@@ -50,7 +50,7 @@ classdef SourceLiteralBatchTransaction
                 plan = yamada.model.SourceLiteralTransaction.plan(document, source, id, requested, registry);
                 edits = [edits plan.Edits]; %#ok<AGROW>
                 names(end + 1) = document.sourceComponentName(id); %#ok<AGROW>
-                obj.Specs(end + 1) = struct("ComponentId", id, "Changes", requested, ...
+                obj.Specs(end + 1) = struct("ComponentId", id, "Changes", plan.Changes, ...
                     "Placements", plan.Placements, "RemovedIds", zeros(1, 0));
             end
             edits = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, source.Analysis, names);

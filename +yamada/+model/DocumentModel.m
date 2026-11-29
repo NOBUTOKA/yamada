@@ -2778,6 +2778,8 @@ classdef DocumentModel < handle
                 end
                 rethrow(exception)
             end
+            % Restated dependents belong to this edit's request, its invalidation and its history.
+            changes = prepared.Changes;
             prepared.applyModel(obj, before, registry);
             obj.publishCurrentSource(prepared.AfterSource);
             [updates, token] = prepared.inputProjection();
@@ -2810,7 +2812,8 @@ classdef DocumentModel < handle
                     yamada.model.SourceLocationUpdate.relocateDiagnostics(previousDiagnostics, prepared.Batch), pending);
             end
             edit = struct("Kind", "source-property", "ComponentId", id, "Changes", changes, ...
-                "SettingIdentities", yamada.model.SourcePropertyHistory.capture(beforeSettings, component.Settings, string({changes.Path})), ...
+                "SettingIdentities", yamada.model.SourcePropertyHistory.capture(beforeSettings, component.Settings, string({changes.Path}), ...
+                yamada.model.SourcePropertyHistory.namedSettings(changes)), ...
                 "Insertions", prepared.Placements, ...
                 "SourceForward", prepared.Batch.Edits, "SourceInverse", prepared.Batch.InverseEdits, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", obj.CurrentSource.StateId);
@@ -2866,7 +2869,8 @@ classdef DocumentModel < handle
             owners = struct("ComponentId", {}, "Changes", {}, "SettingIdentities", {}, "Insertions", {});
             for index = 1:numel(prepared.Specs)
                 spec = prepared.Specs(index); component = obj.getComponent(spec.ComponentId);
-                identities = yamada.model.SourcePropertyHistory.capture(beforeSettings{index}, component.Settings, string({spec.Changes.Path}));
+                identities = yamada.model.SourcePropertyHistory.capture(beforeSettings{index}, component.Settings, string({spec.Changes.Path}), ...
+                    yamada.model.SourcePropertyHistory.namedSettings(spec.Changes));
                 owners(end + 1) = struct("ComponentId", spec.ComponentId, "Changes", spec.Changes, ...
                     "SettingIdentities", identities, "Insertions", spec.Placements); %#ok<AGROW>
             end
@@ -3806,7 +3810,8 @@ classdef DocumentModel < handle
                 stateId = edit.SourceBeforeId;
             end
             owner = obj.getComponent(edit.ComponentId);
-            for target = edit.SettingIdentities.Targets
+            [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(edit.SettingIdentities.Targets, forward);
+            for target = edit.SettingIdentities.Targets(guarded)
                 expected = target.AfterId;
                 if forward, expected = target.BeforeId; end
                 if expected == 0, continue, end
@@ -3816,14 +3821,8 @@ classdef DocumentModel < handle
                     "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
             end
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            changes = struct("Path", {}, "Value", {});
             placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
             if forward, placements = edit.Insertions; end
-            for target = edit.SettingIdentities.Targets
-                if forward, id = target.AfterId; value = target.AfterValue;
-                else, id = target.BeforeId; value = target.BeforeValue; end
-                if id > 0, changes(end + 1) = struct("Path", target.Path, "Value", {value}); end %#ok<AGROW>
-            end
             removed = edit.SettingIdentities.Added;
             if forward, removed = edit.SettingIdentities.Removed; end
             [state, settings, factoryArguments, execution] = yamada.model.IndexedSettingEdit.prepare( ...
@@ -3880,19 +3879,17 @@ classdef DocumentModel < handle
             specs = struct("ComponentId", {}, "Changes", {}, "Placements", {}, "RemovedIds", {});
             for owned = edit.Owners
                 component = obj.getComponent(owned.ComponentId);
-                changes = struct("Path", {}, "Value", {});
                 placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
                 if forward, placements = owned.Insertions; removed = owned.SettingIdentities.Removed;
                 else, removed = owned.SettingIdentities.Added; end
-                for target = owned.SettingIdentities.Targets
-                    if forward, expected = target.BeforeId; id = target.AfterId; value = target.AfterValue;
-                    else, expected = target.AfterId; id = target.BeforeId; value = target.BeforeValue; end
+                [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(owned.SettingIdentities.Targets, forward);
+                for target = owned.SettingIdentities.Targets(guarded)
+                    if forward, expected = target.BeforeId; else, expected = target.AfterId; end
                     if expected > 0
                         entry = component.getProperty(target.Path);
                         assert(~isempty(entry) && isfield(entry.Metadata, "SourceSettingId") && entry.Metadata.SourceSettingId == expected, ...
                             "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
                     end
-                    if id > 0, changes(end + 1) = struct("Path", target.Path, "Value", {value}); end %#ok<AGROW>
                 end
                 specs(end + 1) = struct("ComponentId", owned.ComponentId, "Changes", changes, ...
                     "Placements", placements, "RemovedIds", [removed.Id]); %#ok<AGROW>

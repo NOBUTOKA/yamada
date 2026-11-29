@@ -66,17 +66,22 @@ classdef PropertyInsertionPlanner
     end
 
     methods (Static, Access = ?yamada.model.SourceLiteralTransaction)
-        function plan = tentative(document, component, registry)
-            % tentative Prepare owned insertion edits for mandatory transaction-level local validation.
+        function [plan, restated] = tentative(document, component, registry, validator)
+            % tentative Place owned insertions by judging each candidate slot from its owner-local states.
+            %   validator(edits, placements, restated) returns the owner's states for one candidate
+            %   patch and a rejection reason, without reserving document setting identities.
+            %   restated holds the dependents whose existing literals the chosen slots rewrite.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
                 registry (1, 1) yamada.model.ComponentRegistry
+                validator (1, 1) function_handle
             end
             arguments (Output)
                 plan (1, 1) struct
+                restated (1, :) struct
             end
-            plan = yamada.source.PropertyInsertionPlanner.evaluate(document, component, registry, true);
+            [plan, restated] = yamada.source.PropertyInsertionPlanner.evaluate(document, component, registry, validator);
         end
     end
 
@@ -184,7 +189,7 @@ classdef PropertyInsertionPlanner
             if numel(owners) < 2, return, end
             edits = yamada.source.PropertyInsertionPlanner.replacements(document);
             for owner = reshape(owners, 1, [])
-                tentative = yamada.source.PropertyInsertionPlanner.evaluate(document, owner, registry, true);
+                tentative = yamada.source.PropertyInsertionPlanner.evaluate(document, owner, registry, function_handle.empty, true);
                 plans(end + 1) = struct("ComponentId", owner.Id, ...
                     "Edits", tentative.Edits, "Placements", tentative.Placements); %#ok<AGROW>
                 edits = [edits tentative.Edits]; %#ok<AGROW>
@@ -202,7 +207,7 @@ classdef PropertyInsertionPlanner
             end
             [accepted, candidate] = yamada.source.PropertyInsertionPlanner.candidate( ...
                 source, edits, document.sourceComponentName(owners(1).Id), ...
-                yamada.model.PropertyEntry.empty, registry, false, document);
+                yamada.model.PropertyEntry.empty, registry, function_handle.empty, document);
             if ~accepted, return, end
             % Final values of other unsaved requests must survive the same intermediate-state checks.
             for original = reshape(document.Components, 1, [])
@@ -251,17 +256,24 @@ classdef PropertyInsertionPlanner
             end
         end
 
-        function plan = evaluate(document, component, registry, deferValidation)
-            % evaluate Prepare owned syntax while optionally deferring candidate checks to a batch.
+        function [plan, restatedAll] = evaluate(document, component, registry, validator, deferValidation)
+            % evaluate Prepare owned syntax and judge each candidate slot from a reparsed or an owner-local candidate.
+            %   Without validator, every candidate is reparsed; with it, the validator supplies
+            %   owner-local states. Both judge the states by the same rules. deferValidation
+            %   accepts each first slot unjudged, for the shared batch that proves every owner's
+            %   insertions in one complete candidate.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
                 registry (1, 1) yamada.model.ComponentRegistry
+                validator function_handle = function_handle.empty
                 deferValidation (1, 1) logical = false
             end
             arguments (Output)
                 plan (1, 1) struct
+                restatedAll (1, :) struct
             end
+            restatedAll = struct("Path", {}, "Value", {}, "SettingId", {});
             plan = struct("Edits", struct("Start", {}, "End", {}, "Text", {}), ...
                 "Placements", struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {}), ...
                 "Document", yamada.model.DocumentModel.empty, "Component", yamada.model.ComponentRecord.empty);
@@ -407,12 +419,14 @@ classdef PropertyInsertionPlanner
                             edit = yamada.source.FactoryCallEditor.insert(source, statements(creation), entry, constructor(1), before);
                             earlier = plan.Placements(ismember(string({plan.Placements.Path}), prerequisites));
                             if any([earlier.Offset] > edit.End), continue, end
+                            placement = struct("Path", entry.Path, "Method", "nameValue", ...
+                                "Offset", edit.End, "OwnerMethod", layout.Owner(creation), "Form", "");
                             [accepted, candidate, found, failure] = yamada.source.PropertyInsertionPlanner.candidate( ...
-                                source, [base plan.Edits edit], name, requested, registry, deferValidation, document);
+                                source, [base plan.Edits edit], name, requested, registry, validator, document, ...
+                                [plan.Placements placement], restatedAll, deferValidation);
                             if accepted
                                 plan.Edits(end + 1) = edit;
-                                plan.Placements(end + 1) = struct("Path", entry.Path, "Method", "nameValue", ...
-                                    "Offset", edit.End, "OwnerMethod", layout.Owner(creation), "Form", "");
+                                plan.Placements(end + 1) = placement;
                                 plan.Document = candidate;
                                 plan.Component = found;
                                 break
@@ -466,35 +480,41 @@ classdef PropertyInsertionPlanner
                             text = yamada.source.PropertyInsertionPlanner.assignment(source, document, name, entry, anchor);
                         end
                         edit = struct("Start", anchor.Offset + 1, "End", anchor.Offset, "Text", text);
-                        [accepted, candidate, found, failure] = yamada.source.PropertyInsertionPlanner.candidate( ...
-                            source, [base plan.Edits edit], name, requested, registry, deferValidation, document);
-                        % A later slot must restate existing dependents whose final values it changes.
+                        formId = "";
+                        if kind == "functionCall", formId = string(forms{index}.id); end
+                        placement = struct("Path", entry.Path, "Method", kind, ...
+                            "Offset", anchor.Offset, "OwnerMethod", anchor.OwnerMethod, "Form", formId);
+                        placements = [plan.Placements placement];
+                        [accepted, candidate, found, failure, states] = yamada.source.PropertyInsertionPlanner.candidate( ...
+                            source, [base plan.Edits edit], name, requested, registry, validator, document, placements, restatedAll, deferValidation);
+                        % A later slot must restate existing dependents whose final values it changes,
+                        % and the restated candidate is judged again with those values requested.
                         if accepted && ~deferValidation && anchor.Visit >= preferred
                             [rewrites, restated, rewritable] = yamada.source.PropertyInsertionPlanner.dependentRewrites( ...
-                                candidate, found, sourceSettings, dependents, registry);
+                                states, sourceSettings, dependents);
                             if ~rewritable
                                 accepted = false;
                                 failure = "An existing dependent setting would change without an owned literal to restate it.";
                                 continue
                             end
                             if ~isempty(rewrites)
+                                entries = arrayfun(@(item) yamada.model.PropertyEntry(item.Path, item.Value), restated);
                                 [accepted, candidate, found, failure] = yamada.source.PropertyInsertionPlanner.candidate( ...
-                                    source, [base plan.Edits edit rewrites], name, [requested restated], registry, false, document);
+                                    source, [base plan.Edits edit rewrites], name, [requested entries], registry, validator, ...
+                                    document, placements, [restatedAll restated]);
                                 if ~accepted, continue, end
                                 edit = [edit rewrites]; %#ok<AGROW>
+                                restatedAll = [restatedAll restated]; %#ok<AGROW>
                             end
                         end
                         if accepted
                             plan.Edits = [plan.Edits edit];
-                            formId = "";
                             if kind == "functionCall"
-                                formId = string(forms{index}.id);
                                 [effectPaths, effectValues, owned] = yamada.catalog.AxesSettingFunctionCatalog.effects( ...
                                     forms{index}, entry.LiteralValue);
                                 implied = [implied struct("Path", num2cell(effectPaths(~owned)), "Value", effectValues(~owned))]; %#ok<AGROW>
                             end
-                            plan.Placements(end + 1) = struct("Path", entry.Path, "Method", kind, ...
-                                "Offset", anchor.Offset, "OwnerMethod", anchor.OwnerMethod, "Form", formId);
+                            plan.Placements(end + 1) = placement;
                             plan.Document = candidate;
                             plan.Component = found;
                             break
@@ -528,35 +548,35 @@ classdef PropertyInsertionPlanner
             for index = 1:count, reaches = reaches | (reaches(:, index) & reaches(index, :)); end
         end
 
-        function [edits, restated, rewritable] = dependentRewrites(candidate, found, sourceSettings, dependents, registry)
+        function [edits, restated, rewritable] = dependentRewrites(states, sourceSettings, dependents)
             % dependentRewrites Replace diverged dependent literals with their candidate final values.
+            %   states are the candidate owner's resolved states, from a reparsed candidate or an
+            %   owner-local projection, so both paths restate dependents by this one rule.
             arguments (Input)
-                candidate (1, 1) yamada.model.DocumentModel
-                found (1, 1) yamada.model.ComponentRecord
+                states yamada.model.PropertyState
                 sourceSettings yamada.model.PropertySetting
                 dependents (1, :) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 edits struct
-                restated yamada.model.PropertyEntry
+                restated (1, :) struct
                 rewritable (1, 1) logical
             end
             edits = struct("Start", {}, "End", {}, "Text", {});
-            restated = yamada.model.PropertyEntry.empty;
+            restated = struct("Path", {}, "Value", {}, "SettingId", {});
             rewritable = true;
             if isempty(dependents), return, end
-            states = candidate.getEffectivePropertyStates(registry, found.Id);
+            statePaths = string({states.Path});
 
             % Only the final source occurrence of each dependent determines its stored input.
             for path = dependents
                 settings = sourceSettings(string({sourceSettings.Path}) == path);
                 if isempty(settings), continue, end
                 setting = settings(end);
-                state = states(arrayfun(@(item) item.Definition.Path == path, states));
-                if isempty(state) || ~state.Resolution.IsKnown, continue, end
+                state = states(statePaths == path);
+                if ~isscalar(state) || ~state.IsKnown, continue, end
                 if setting.ValueKind == "literal" && ...
-                        yamada.model.PropertyStateResolver.matchesRequested(state.Resolution, setting.LiteralValue)
+                        yamada.model.PropertyStateResolver.matchesRequested(state, setting.LiteralValue)
                     continue
                 end
                 span = setting.ValueSpan;
@@ -565,10 +585,10 @@ classdef PropertyInsertionPlanner
                     rewritable = false;
                     return
                 end
-                value = state.Resolution.EffectiveValue;
+                value = state.EffectiveValue;
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
                     "Text", yamada.source.LiteralEncoder.encode(value)); %#ok<AGROW>
-                restated(end + 1) = yamada.model.PropertyEntry(path, value); %#ok<AGROW>
+                restated(end + 1) = struct("Path", path, "Value", {value}, "SettingId", setting.Id); %#ok<AGROW>
             end
         end
 
@@ -735,29 +755,45 @@ classdef PropertyInsertionPlanner
             end
         end
 
-        function [accepted, document, component, reason] = candidate(source, edits, name, requested, registry, deferValidation, baseline)
-            % candidate Project owned edits and check intermediate and requested final states.
+        function [accepted, document, component, reason, states] = candidate(source, edits, name, requested, registry, validator, baseline, placements, restated, deferValidation)
+            % candidate Project owned edits and judge the candidate owner's requested final states.
+            %   Without validator the candidate is reparsed from its text; with it, the validator
+            %   projects the owner's settings locally. Both are judged by unmetRequest.
             arguments (Input)
                 source (1, 1) string
                 edits struct
                 name (1, 1) string
                 requested yamada.model.PropertyEntry
                 registry (1, 1) yamada.model.ComponentRegistry
-                deferValidation (1, 1) logical = false
+                validator function_handle
                 baseline yamada.model.DocumentModel = yamada.model.DocumentModel.empty
+                placements struct = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {})
+                restated (1, :) struct = struct("Path", {}, "Value", {}, "SettingId", {})
+                deferValidation (1, 1) logical = false
             end
             arguments (Output)
                 accepted (1, 1) logical
                 document yamada.model.DocumentModel
                 component yamada.model.ComponentRecord
                 reason (1, 1) string
+                states yamada.model.PropertyState
             end
             accepted = false;
             document = yamada.model.DocumentModel.empty;
             component = yamada.model.ComponentRecord.empty;
+            states = yamada.model.PropertyState.empty;
             reason = "";
-            % Tentative first slots are accepted only after the complete batch is validated.
+            % A deferred first slot is accepted here and proven later with the whole batch.
             if deferValidation, accepted = true; return, end
+            % An owner-local candidate is projected by the transaction that owns the patch.
+            if ~isempty(validator)
+                [states, reason] = validator(edits, placements, restated);
+                if strlength(reason) > 0, return, end
+                reason = yamada.source.PropertyInsertionPlanner.unmetRequest(states, requested);
+                accepted = strlength(reason) == 0;
+                return
+            end
+            reason = "";
             edits = yamada.source.CallbackSourceEdits.combineInsertions(edits);
             [~, order] = sort([edits.Start], 'descend');
             for index = order
@@ -775,15 +811,31 @@ classdef PropertyInsertionPlanner
             if yamada.validation.ModelValidator.hasErrors(diagnostics), return, end
             component = document.getComponentByName(name);
             if isempty(component), reason = "The original component was not retained."; return, end
-            states = document.getEffectivePropertyStates(registry, component.Id);
+            resolved = document.getEffectivePropertyStates(registry, component.Id);
+            states = yamada.model.PropertyState.empty;
+            for item = resolved, states(end + 1) = item.Resolution; end %#ok<AGROW>
+            reason = yamada.source.PropertyInsertionPlanner.unmetRequest(states, requested);
+            accepted = strlength(reason) == 0;
+        end
+
+        function reason = unmetRequest(states, requested)
+            % unmetRequest Name the first requested value that a candidate owner's states do not retain.
+            arguments (Input)
+                states yamada.model.PropertyState
+                requested yamada.model.PropertyEntry
+            end
+            arguments (Output)
+                reason (1, 1) string
+            end
+            reason = "";
+            paths = string({states.Path});
             for entry = requested
-                match = find(arrayfun(@(state) state.Definition.Path == entry.Path, states), 1);
-                if isempty(match) || ~yamada.model.PropertyStateResolver.matchesRequested(states(match).Resolution, entry.LiteralValue)
+                match = find(paths == entry.Path, 1);
+                if isempty(match) || ~yamada.model.PropertyStateResolver.matchesRequested(states(match), entry.LiteralValue)
                     reason = "The requested " + entry.Path + " does not survive initialization.";
                     return
                 end
             end
-            accepted = true;
         end
     end
 end
