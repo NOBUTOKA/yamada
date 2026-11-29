@@ -396,6 +396,8 @@ classdef AppSourceParser
                                         "implicit-axes-target", "warning", ...
                                         "Axes setting uses an implicit target inferred as " + target + ".", ...
                                         targetComponent.Id, statement.Span);
+                                    % The statement belongs to the inferred axes, as an explicit call belongs to its target.
+                                    analysis.recordInferredOwner(index, target);
                                 end
                                 document.Metadata.HasAxesSettingCalls = true;
                                 ownedSpans = effects.OwnedSpans; editable = effects.Editable;

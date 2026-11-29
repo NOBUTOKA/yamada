@@ -4,6 +4,28 @@ classdef SourceFormatting
     %   It preserves comments, inline statements, and unrelated blank lines.
 
     methods (Static)
+        function owner = statementOwner(text, inferred)
+            % statementOwner Return the component that one statement configures, or "" when it has none.
+            %   An assignment belongs to the component on its left side, and a call
+            %   with an explicit app.<Name> first argument belongs to that component.
+            %   Otherwise the statement belongs to inferred, the target the parser
+            %   inferred for an axes call without an explicit argument, if any.
+            arguments (Input)
+                text (1, 1) string
+                inferred (1, 1) string = ""
+            end
+            arguments (Output)
+                owner (1, 1) string
+            end
+            code = strtrim(text);
+            name = regexp(code, '^app\.(\w+)(?:\.\w+)*\s*=(?!=)', 'tokens', 'once');
+            if isempty(name)
+                name = regexp(code, '^[A-Za-z]\w*\s*\(\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokens', 'once');
+            end
+            owner = inferred;
+            if ~isempty(name), owner = string(name{1}); end
+        end
+
         function edits = separateLiteralComponents(source, edits, analysis, name)
             % separateLiteralComponents Format known emitted assignments from indexed neighbors without lexical scanning.
             arguments (Input)
@@ -24,14 +46,14 @@ classdef SourceFormatting
                 edit = edits(index);
                 [before, after] = analysis.statementNeighbors(edit.End);
                 if ~isempty(after) && analysis.Statements(after).Span.StartOffset < edit.Start, continue, end
-                starts = zeros(1, 0); owners = strings(1, 0);
-                for owner = name
-                    offsets = strfind(edit.Text, "app." + owner + ".");
-                    starts = [starts offsets]; owners = [owners repmat(owner, size(offsets))]; %#ok<AGROW>
-                end
-                if isempty(starts), continue, end
-                [first, firstIndex] = min(starts); [~, lastIndex] = max(starts);
-                firstOwner = owners(firstIndex); lastOwner = owners(lastIndex);
+                % Inserted statements belong to the edited owners by the shared statement-owner rule.
+                inserted = yamada.source.MatlabLexicalScanner.splitStatements(edit.Text);
+                if isempty(inserted), continue, end
+                owners = arrayfun(@(statement) yamada.source.SourceFormatting.statementOwner(statement.Text), inserted);
+                known = ismember(owners, name);
+                if ~any(known), continue, end
+                firstOwner = owners(find(known, 1)); lastOwner = owners(find(known, 1, 'last'));
+                first = inserted(find(known, 1)).Span.StartOffset;
                 last = find(char(edit.Text) == ';', 1, 'last');
                 assert(~isempty(last));
                 addBefore = false; addAfter = false;
@@ -78,7 +100,6 @@ classdef SourceFormatting
                     strlength(source) == 0 && any(contains(string({edits.Text}), sprintf("\r\n")))
                 ending = string(sprintf("\r\n"));
             end
-            pattern = '^app\.(\w+)(?:\.\w+)*\s*=(?!=)';
             % Include the neighboring statements so new blocks also separate from existing code.
             for index = insertions
                 edit = edits(index);
@@ -98,6 +119,13 @@ classdef SourceFormatting
                 end
                 text = prefix + edit.Text + suffix;
                 local = yamada.source.MatlabLexicalScanner.splitStatements(text);
+                if isempty(local), continue, end
+                % Existing neighbors keep the owners their analysis recorded, including inferred call targets.
+                owners = arrayfun(@(statement) yamada.source.SourceFormatting.statementOwner(statement.Text), local);
+                if ~isempty(analysis)
+                    if ~isempty(before), owners(1) = analysis.Facts.ComponentName(before); end
+                    if ~isempty(after), owners(end) = analysis.Facts.ComponentName(after); end
+                end
                 offsets = zeros(1, 0);
                 first = strlength(prefix) + 1;
                 last = strlength(prefix) + strlength(edit.Text);
@@ -107,9 +135,8 @@ classdef SourceFormatting
                     previousInserted = previous.Span.StartOffset >= first && previous.Span.EndOffset <= last;
                     currentInserted = current.Span.StartOffset >= first && current.Span.EndOffset <= last;
                     if ~previousInserted && ~currentInserted, continue, end
-                    left = regexp(previous.Text, pattern, 'tokens', 'once');
-                    right = regexp(current.Text, pattern, 'tokens', 'once');
-                    if isempty(left) || isempty(right) || string(left{1}) == string(right{1}), continue, end
+                    left = owners(position - 1); right = owners(position);
+                    if strlength(left) == 0 || strlength(right) == 0 || left == right, continue, end
                     gap = extractBetween(text, previous.Span.EndOffset + 1, current.Span.StartOffset - 1);
                     % Preserve inline code and comments; an existing blank line already separates blocks.
                     if isempty(regexp(gap, '^[ \t]*(?:%[^\r\n]*)?\r?\n[ \t]*$', 'once')), continue, end
