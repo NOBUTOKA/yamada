@@ -109,7 +109,7 @@ classdef RoundTripGenerator
             for index = 1:numel(document.Components)
                 component = document.Components(index);
                 if component.isReleaseUnavailable() || any(movedIds == component.Id), continue, end
-                if yamada.source.PropertyInsertionPlanner.needsPlan(document, component)
+                if yamada.source.PropertyInsertionPlanner.needsPlan(document, component, obj.Registry)
                     try
                         if isempty(obj.PreparedInsertions)
                             insertionEdits = yamada.source.PropertyInsertionPlanner.generationEdits(document, component, obj.Registry);

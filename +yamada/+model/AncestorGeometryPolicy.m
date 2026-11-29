@@ -71,11 +71,12 @@ classdef AncestorGeometryPolicy
             if ~isempty(regexp(suffix, '^\s*(%[^\r\n]*)?$', 'once')), offset = offset + strlength(suffix); end
         end
 
-        function result = requiresCombinedPlan(component, document)
+        function result = requiresCombinedPlan(component, document, registry)
             % requiresCombinedPlan Use emitted ordering for pending ancestor geometry.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
+                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
@@ -83,7 +84,7 @@ classdef AncestorGeometryPolicy
             result = false;
             parent = document.getComponent(component.ParentId);
             while ~isempty(parent)
-                result = result || yamada.source.PropertySourcePlan.needsPlan(document, parent);
+                result = result || yamada.source.PropertySourcePlan.needsPlan(document, parent, registry);
                 parent = document.getComponent(parent.ParentId);
             end
         end

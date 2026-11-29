@@ -93,7 +93,6 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             document.setProperty(first.Id, "FontSize", 14, registry);
             document.setProperty(second.Id, "FontSize", 15, registry);
             testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(first, document, registry));
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(first, document));
             testCase.verifyTrue(testCase.state(document, registry, grid, "RowHeight").IsKnown);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Column").EffectiveValue, 2);
             source = yamada.source.RoundTripGenerator(registry).generate(document);

@@ -92,13 +92,12 @@ classdef PropertyStateResolver
             if ~isempty(document) && ~isempty(registry)
                 combined = (yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, registry) || ...
                     yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document, registry) || ...
-                    yamada.model.AncestorGeometryPolicy.requiresCombinedPlan(component, document)) && ...
+                    yamada.model.AncestorGeometryPolicy.requiresCombinedPlan(component, document, registry)) && ...
                     ~(isfield(document.Metadata, "ResolvingCombinedPropertySource") && ...
                     document.Metadata.ResolvingCombinedPropertySource);
             end
             if ~isempty(document) && ~isempty(registry) && ...
-                    (combined || yamada.source.PropertySourcePlan.needsPlan(document, component))
-                planned = true;
+                    (combined || yamada.source.PropertySourcePlan.needsPlan(document, component, registry))
                 try
                     context = document.evaluationContext(registry);
                     [resolved, effectIds, found] = context.configurationStates("combined", component, definitions, document);
@@ -108,32 +107,26 @@ classdef PropertyStateResolver
                         else
                             plan = yamada.source.PropertySourcePlan.plan(document, component, registry);
                         end
-                        % needsPlan is a coarse precondition; a plan without a component inserts nothing.
-                        planned = ~isempty(plan.Component);
-                        if planned
-                            resolved = yamada.model.PropertyStateResolver.resolve(plan.Component, definitions, plan.Document, registry);
-                            effectIds = strings(size(resolved));
-                            for index = 1:numel(resolved)
-                                effectIds(index) = yamada.model.PropertyStateResolver.originalEffectId(component, plan.Component, ...
-                                    resolved(index).EffectKey, document, plan.Document);
-                            end
+                        resolved = yamada.model.PropertyStateResolver.resolve(plan.Component, definitions, plan.Document, registry);
+                        effectIds = strings(size(resolved));
+                        for index = 1:numel(resolved)
+                            effectIds(index) = yamada.model.PropertyStateResolver.originalEffectId(component, plan.Component, ...
+                                resolved(index).EffectKey, document, plan.Document);
                         end
                     end
-                    if planned
-                        incomplete = ~combined && yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, registry);
-                        for index = 1:numel(states)
-                            effective = resolved(index);
-                            if incomplete && any(effective.Path == ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"])
-                                states(index) = states(index).withEffective([], false, "", ...
-                                    "Grid placement requires a combined emitted candidate for pending changes.", "grid-layout");
-                                continue
-                            end
-                            id = effectIds(index);
-                            states(index) = states(index).withEffective(effective.EffectiveValue, effective.IsKnown, ...
-                                id, effective.Reason, effective.ReasonCode);
-                            if ~effective.IsEditable && strlength(effective.ReadOnlyReason) > 0
-                                states(index) = states(index).withReadOnly(effective.ReadOnlyReason);
-                            end
+                    incomplete = ~combined && yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, registry);
+                    for index = 1:numel(states)
+                        effective = resolved(index);
+                        if incomplete && any(effective.Path == ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"])
+                            states(index) = states(index).withEffective([], false, "", ...
+                                "Grid placement requires a combined emitted candidate for pending changes.", "grid-layout");
+                            continue
+                        end
+                        id = effectIds(index);
+                        states(index) = states(index).withEffective(effective.EffectiveValue, effective.IsKnown, ...
+                            id, effective.Reason, effective.ReasonCode);
+                        if ~effective.IsEditable && strlength(effective.ReadOnlyReason) > 0
+                            states(index) = states(index).withReadOnly(effective.ReadOnlyReason);
                         end
                     end
                 catch exception
@@ -143,8 +136,7 @@ classdef PropertyStateResolver
                         states(index) = states(index).withEffective([], false, "unresolved-placement", string(exception.message), "placement");
                     end
                 end
-                % Without a planned addition the ordinary source resolution below applies.
-                if planned, return, end
+                return
             end
 
             % Keep source execution order, treating each constructor as one group.

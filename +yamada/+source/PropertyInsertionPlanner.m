@@ -5,20 +5,23 @@ classdef PropertyInsertionPlanner
     %   bound an interval rather than becoming an excuse to append at EOF.
 
     methods (Static)
-        function result = needsPlan(document, component)
+        function result = needsPlan(document, component, registry)
             % needsPlan Identify source additions owned by this planner rather than relocation.
+            %   The planner's own selection decides, so a true result always leaves evaluate
+            %   at least one setting to insert. The cheap source checks run first; only a
+            %   component that still holds a pending literal consults the catalog.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
+                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
             result = yamada.model.SourceOwnership.hasSource(component) && ...
-                any(arrayfun(@(entry) isempty(entry.SourceSpan) && ...
-                entry.ValueKind == "literal" && ~isfield(entry.Metadata, "SubtreeReferenceId"), component.Properties)) && ...
                 isscalar(document.CurrentText) && strlength(document.CurrentText) > 0;
             if ~result, return, end
+            % A pending relocation owns this component's source instead.
             for pending = document.PendingEdits
                 edit = pending{1};
                 if isstruct(edit) && isfield(edit, "Kind") && edit.Kind == "reparent-subtree" && ...
@@ -27,6 +30,7 @@ classdef PropertyInsertionPlanner
                     return
                 end
             end
+            result = ~isempty(yamada.source.PropertyInsertionPlanner.pendingEntries(document, component, registry));
         end
 
         function plan = plan(document, component, registry)
@@ -39,7 +43,7 @@ classdef PropertyInsertionPlanner
             arguments (Output)
                 plan (1, 1) struct
             end
-            if ~yamada.source.PropertyInsertionPlanner.needsPlan(document, component)
+            if ~yamada.source.PropertyInsertionPlanner.needsPlan(document, component, registry)
                 plan = yamada.source.PropertySourcePlan.combined(document, component, registry);
                 return
             end
@@ -119,6 +123,34 @@ classdef PropertyInsertionPlanner
     end
 
     methods (Static, Access = private)
+        function [entries, definitions] = pendingEntries(document, component, registry)
+            % pendingEntries Select the pending literals that this planner inserts into source.
+            %   needsPlan and evaluate share this selection. A selected entry is a generated
+            %   literal without a source occurrence or subtree reference that the catalog lets
+            %   this component edit under its direct parent and creation arguments.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                registry (1, 1) yamada.model.ComponentRegistry
+            end
+            arguments (Output)
+                entries yamada.model.PropertyEntry
+                definitions yamada.model.PropertyDefinition
+            end
+            definitions = yamada.model.PropertyDefinition.empty;
+            % Screen by source state first; most components hold no pending literal.
+            entries = component.Properties(arrayfun(@(entry) entry.Origin == "generated" && ...
+                isempty(entry.SourceSpan) && entry.ValueKind == "literal" && ...
+                ~isfield(entry.Metadata, "SubtreeReferenceId"), component.Properties));
+            if isempty(entries), return, end
+            % Keep only what the catalog lets this component edit in its parent context.
+            parent = document.getComponent(component.ParentId);
+            parentFactory = "";
+            if ~isempty(parent), parentFactory = parent.Factory; end
+            definitions = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
+            entries = entries(ismember(string({entries.Path}), string({definitions([definitions.IsEditable]).Path})));
+        end
+
         function [plan, found] = sharedBatch(document, component, registry, context)
             % sharedBatch Retain one private candidate while returning independently owned public plans.
             arguments (Input)
@@ -185,7 +217,7 @@ classdef PropertyInsertionPlanner
                 return
             end
             owners = document.Components(arrayfun(@(record) ...
-                yamada.source.PropertyInsertionPlanner.needsPlan(document, record), document.Components));
+                yamada.source.PropertyInsertionPlanner.needsPlan(document, record, registry), document.Components));
             if numel(owners) < 2, return, end
             edits = yamada.source.PropertyInsertionPlanner.replacements(document);
             for owner = reshape(owners, 1, [])
@@ -277,10 +309,12 @@ classdef PropertyInsertionPlanner
             plan = struct("Edits", struct("Start", {}, "End", {}, "Text", {}), ...
                 "Placements", struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {}), ...
                 "Document", yamada.model.DocumentModel.empty, "Component", yamada.model.ComponentRecord.empty);
-            entries = component.Properties([component.Properties.Origin] == "generated");
-            entries = entries(arrayfun(@(entry) isempty(entry.SourceSpan) && entry.ValueKind == "literal" && ...
-                ~isfield(entry.Metadata, "SubtreeReferenceId"), entries));
-            if isempty(entries), return, end
+            % needsPlan admits an owner by the same selection, so an empty selection is a caller error.
+            [entries, definitions] = yamada.source.PropertyInsertionPlanner.pendingEntries(document, component, registry);
+            if isempty(entries)
+                error("yamada:PropertyInsertionPlanner:NoPendingSettings", ...
+                    "The component has no pending setting that this planner inserts.");
+            end
             source = document.CurrentText;
             if isfield(document.Metadata, "SourceSnapshotText") && document.Metadata.SourceSnapshotText ~= source
                 error("yamada:PropertyInsertionPlanner:UnsafePlacement", "The source baseline changed without reparsing.");
@@ -288,12 +322,6 @@ classdef PropertyInsertionPlanner
             if ~component.IsEditable || isempty(component.SourceSpans.Creation) || ~component.SourceSpans.Creation.isKnown()
                 error("yamada:PropertyInsertionPlanner:UnsafePlacement", "New settings require a proven component creation.");
             end
-            parent = document.getComponent(component.ParentId);
-            parentFactory = "";
-            if ~isempty(parent), parentFactory = parent.Factory; end
-            definitions = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
-            entries = entries(ismember(string({entries.Path}), string({definitions([definitions.IsEditable]).Path})));
-            if isempty(entries), return, end
             entries = yamada.model.PropertyApplicationPlanner.order(entries, definitions);
             sourceSettings = component.Settings(string({component.Settings.Method}) ~= "generated");
             % Only a call value that owns no token, or whose target is only inferred, is superseded by a later setting.

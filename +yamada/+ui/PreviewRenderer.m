@@ -804,7 +804,7 @@ classdef PreviewRenderer < handle
                 if obj.UsesCombinedConfiguration && ~isempty(obj.CombinedConfiguration)
                     configurationDocument = obj.CombinedConfiguration;
                     configured = configurationDocument.getComponentByName(component.Name);
-                elseif ~obj.UsesCombinedConfiguration && yamada.source.PropertySourcePlan.needsPlan(document, component)
+                elseif ~obj.UsesCombinedConfiguration && yamada.source.PropertySourcePlan.needsPlan(document, component, obj.Registry)
                     plan = yamada.source.PropertySourcePlan.plan(document, component, obj.Registry);
                     configured = plan.Component;
                     configurationDocument = plan.Document;

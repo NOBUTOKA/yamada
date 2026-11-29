@@ -378,7 +378,7 @@ classdef SourceLiteralTransaction
                 end
                 candidate.setProperty(path, change.Value);
             end
-            if yamada.source.PropertyInsertionPlanner.needsPlan(document, candidate)
+            if yamada.source.PropertyInsertionPlanner.needsPlan(document, candidate, registry)
                 % Each candidate slot is judged from owner-local states without reserving identities.
                 literalEdits = edits;
                 validator = @(trialEdits, trialPlacements, restated) yamada.model.SourceLiteralTransaction.trial( ...
