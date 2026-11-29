@@ -2,7 +2,10 @@ function results = runYamadaFullTestPartition(selection, shard, shardCount)
 % runYamadaFullTestPartition Run a subset of the full suite in this MATLAB session.
 %   Use "all", "ui", or "non-ui" to select tests by their ui tag. When
 %   splitting across CI jobs, pass a one-based shard and the total shard
-%   count. Classes stay intact within the selected subset.
+%   count. Classes stay intact within the selected subset. Like the full
+%   profile of runYamadaTests, it compares every fast-path property commit
+%   with the full path (yamada.validation.ShadowVerification) and restores
+%   the previous switch on exit.
 arguments (Input)
     selection (1, 1) string {mustBeMember(selection, ["all", "ui", "non-ui"])}
     shard (1, 1) double {mustBeInteger, mustBePositive} = 1
@@ -42,8 +45,11 @@ for index = order.'
     costByShard(nextShard) = costByShard(nextShard) + classCosts(index);
 end
 selected = shardByClass(classIndex) == shard;
-fprintf("FULL_SHARD Selection=%s Index=%d Shards=%d Full=%d Included=%d Selected=%d UI=%d\n", ...
-    selection, shard, shardCount, fullCount, numel(suite), nnz(selected), nnz(selected & isUi));
+% Turn shadow verification on for this partition and restore the caller's switch on exit.
+[shadow, previousShadow] = configureShadowVerification("full", string.empty(1, 0));
+restoreShadow = onCleanup(@() yamada.validation.ShadowVerification.enable(previousShadow));
+fprintf("FULL_SHARD Selection=%s Index=%d Shards=%d Full=%d Included=%d Selected=%d UI=%d Shadow=%d\n", ...
+    selection, shard, shardCount, fullCount, numel(suite), nnz(selected), nnz(selected & isUi), shadow);
 
 % Report skips separately from failures for CI and local acceptance records.
 started = tic;
