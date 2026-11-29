@@ -272,21 +272,10 @@ classdef SourceLiteralTransaction
                         else
                             whole = edits(existing).Text;
                         end
-                        [current, safe] = yamada.source.MatlabLiteralParser.parse(whole);
-                        slice = zeros(1, 0);
-                        if safe
-                            slice = yamada.catalog.AxesSettingFunctionCatalog.elementSlice( ...
-                                component.Factory, path, current, registry);
-                        end
-                        if ~isempty(slice)
-                            assert(numel(change.Value) == numel(slice), ...
-                                "yamada:SourceLiteralTransaction:WiderProof", "The value does not fit its call argument.");
-                            current(slice) = change.Value;
-                            assert(~isempty(yamada.catalog.AxesSettingFunctionCatalog.elementSlice( ...
-                                component.Factory, path, current, registry)), ...
-                                "yamada:SourceLiteralTransaction:WiderProof", "The limits must stay increasing.");
-                            encoded = yamada.source.LiteralEncoder.encode(current);
-                        end
+                        [encoded, valid] = yamada.source.AxesSettingPlacement.callValueText( ...
+                            whole, component.Factory, path, change.Value, registry);
+                        assert(valid, "yamada:SourceLiteralTransaction:WiderProof", ...
+                            "The value does not fit its call argument.");
                     end
                     if isempty(existing)
                         edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", encoded); %#ok<AGROW>

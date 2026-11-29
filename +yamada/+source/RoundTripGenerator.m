@@ -153,8 +153,29 @@ classdef RoundTripGenerator
                             return
                         end
                         if ~isequaln(originalSetting(end).LiteralValue, entry.LiteralValue)
-                            edits(end + 1) = obj.edit(entry.Metadata.ValueSpan, ...
-                                yamada.source.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
+                            span = entry.Metadata.ValueSpan;
+                            text = yamada.source.LiteralEncoder.encode(entry.LiteralValue);
+                            existing = [];
+                            if originalSetting(end).Method == "functionCall"
+                                % A call's vector argument is shared by its element effects; compose them.
+                                existing = find([edits.Start] == span.StartOffset & [edits.End] == span.EndOffset, 1);
+                                whole = extractBetween(source, span.StartOffset, span.EndOffset);
+                                if ~isempty(existing), whole = edits(existing).Text; end
+                                [text, valid] = yamada.source.AxesSettingPlacement.callValueText( ...
+                                    whole, component.Factory, entry.Path, entry.LiteralValue, obj.Registry);
+                                if ~valid
+                                    diagnostics(end + 1) = obj.error("invalid-call-value", component, ...
+                                        "The value of " + entry.Path + " does not fit its call argument."); %#ok<AGROW>
+                                    source = "";
+                                    document.Diagnostics = diagnostics;
+                                    return
+                                end
+                            end
+                            if isempty(existing)
+                                edits(end + 1) = obj.edit(span, text); %#ok<AGROW>
+                            else
+                                edits(existing).Text = text;
+                            end
                         end
                         continue
                     end

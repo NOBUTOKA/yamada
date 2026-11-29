@@ -359,19 +359,11 @@ classdef AppSourceParser
                     currentAxes = "";
                 end
                 if isempty(assignment)
-                    % Command syntax such as "axis tight" always targets the current axes implicitly.
-                    command = yamada.source.PropertySettingSyntax.axesCommand(statement, registry);
-                    if any(blockedCallNames == command), command = ""; end
-                    tokens = strings(1, 0); target = "";
                     % Capture reviewed call effects without executing source or granting write ownership.
+                    call = yamada.source.AxesSettingPlacement.recognizeCall(statement, registry, blockedCallNames);
+                    command = call.Command; tokens = call.Tokens; target = call.Target;
                     if strlength(command) > 0 || contains(statement.Text,"(")
-                        if strlength(command) > 0
-                            [name, tokens, valueSpans, forms] = yamada.source.PropertySettingSyntax.axesCommandCall(statement, registry);
-                        else
-                            [name, target, tokens, valueSpans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement, registry);
-                        end
-                        if name == "axes" && ~any(blockedCallNames == name) && ...
-                                strlength(target) > 0 && isempty(tokens)
+                        if call.IsSelection
                             selected = document.getComponentByName(target);
                             currentAxes = "";
                             if ~isempty(selected) && any(created == selected.Id) && ...
@@ -395,9 +387,9 @@ classdef AppSourceParser
                         end
                         targetComponent = document.getComponentByName(target);
                         if ~isempty(tokens) && ~isempty(targetComponent) && any(created == targetComponent.Id) && ...
-                                ~any(blockedCallNames == name) && initializationCertain(visit) && nnz(initializationOrder == index) == 1
-                            [paths, values, argumentsUsed, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
-                                forms, targetComponent.Factory, tokens, implicit);
+                                ~call.IsBlocked && initializationCertain(visit) && nnz(initializationOrder == index) == 1
+                            effects = yamada.source.AxesSettingPlacement.callEffects(call, targetComponent.Factory, implicit);
+                            paths = effects.Paths; values = effects.Values;
                             if ~isempty(paths)
                                 if implicit
                                     diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
@@ -406,10 +398,7 @@ classdef AppSourceParser
                                         targetComponent.Id, statement.Span);
                                 end
                                 document.Metadata.HasAxesSettingCalls = true;
-                                % Explicit targets own their replaceable value tokens; implied effects own none.
-                                [ownedSpans, editable] = yamada.source.AxesSettingPlacement.ownership( ...
-                                    targetComponent.Factory, paths, owned, argumentsUsed, tokens, valueSpans, elements);
-                                editable = editable & ~implicit;
+                                ownedSpans = effects.OwnedSpans; editable = effects.Editable;
                                 for effect = 1:numel(paths)
                                     sequence = sequence + 1;
                                     % An implicit target is only inferred, so a later explicit setting supersedes its values.

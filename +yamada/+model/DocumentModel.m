@@ -278,8 +278,11 @@ classdef DocumentModel < handle
                     end
                 end
                 additions = setdiff(1:numel(analysis.Statements), mapping(mapping > 0));
+                % A new reviewed axes call changes its explicit target, as an assignment changes its owner.
+                calls = yamada.source.EditorSourceProjection.addedCalls(analysis, mapping, obj.Components, registry);
                 for index = additions
                     name = regexp(analysis.Statements(index).Text, '^app\.(\w+)(?:\.|\s*=)', 'tokens', 'once');
+                    if isempty(name) && strlength(calls.Owners(index)) > 0, name = {calls.Owners(index)}; end
                     if isempty(name), continue, end
                     component = obj.getComponentByName(string(name{1}));
                     if ~isempty(component), changed(end + 1) = component.Id; end %#ok<AGROW>
@@ -4016,6 +4019,8 @@ classdef DocumentModel < handle
             states = parsed.getEffectivePropertyStates(registry, reparsed.Id);
             for change = changes
                 entry = reparsed.getProperty(string(change.Path));
+                % A value implied by a call owns no token; its effective state is checked below.
+                if yamada.source.AxesSettingPlacement.isImplied(entry), continue, end
                 if isempty(entry) || entry.ValueKind ~= "literal" || ~isequaln(entry.LiteralValue, change.Value)
                     error("yamada:DocumentModel:UnsafePropertyEdit", ...
                         "Generated source does not retain requested property %s.", change.Path);
