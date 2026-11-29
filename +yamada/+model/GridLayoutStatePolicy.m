@@ -15,7 +15,7 @@ classdef GridLayoutStatePolicy
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
+                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
@@ -455,14 +455,14 @@ classdef GridLayoutStatePolicy
             arguments (Input)
                 members (1, :) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry yamada.model.ComponentRegistry
+                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 planned (1, :) logical
             end
-            % Unchanged source and calls without a catalog keep the original cheap path.
-            planned = arrayfun(@(member) yamada.source.PropertySourcePlan.needsPlan(document, member), members);
-            if isempty(registry) || ~any(planned), return, end
+            % Unchanged source keeps the original cheap path.
+            planned = arrayfun(@(member) yamada.source.PropertySourcePlan.needsPlan(document, member, registry), members);
+            if ~any(planned), return, end
             context = document.evaluationContext(registry);
             key = "grid-source-plans:" + members(1).Id;
             [cached, found] = context.lookup(key);

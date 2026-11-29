@@ -54,18 +54,19 @@ classdef PropertySourcePlan
             context.rememberConfiguration("combined", parsed);
         end
 
-        function result = needsPlan(document, component)
+        function result = needsPlan(document, component, registry)
             % needsPlan Identify parsed components whose initialization source will change location.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
+                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
             result = yamada.model.SourceOwnership.hasSource(component) && ...
                 (yamada.source.SubtreeReparentSourceEdits.contains(document, component.Id) || ...
-                yamada.source.PropertyInsertionPlanner.needsPlan(document, component));
+                yamada.source.PropertyInsertionPlanner.needsPlan(document, component, registry));
         end
 
         function plan = plan(document, component, registry)
