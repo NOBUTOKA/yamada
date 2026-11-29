@@ -702,6 +702,18 @@ classdef SourceAnalysis < handle
         end
     end
 
+    methods (Access = ?yamada.source.AppSourceParser)
+        function recordInferredOwner(obj, index, name)
+            % recordInferredOwner Attribute an axes call without an explicit target to the axes the parser inferred.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                index (1, 1) double {mustBePositive, mustBeInteger}
+                name (1, 1) string
+            end
+            obj.Facts.ComponentName(index) = name;
+        end
+    end
+
     methods (Access = ?yamada.model.SourceSettingRebinder)
         function projected = inheritInitialization(obj, previous, batch, offsets, name)
             % inheritInitialization Reuse the exact prior trace only after proving component-local inert syntax changes.
@@ -741,12 +753,14 @@ classdef SourceAnalysis < handle
             count = numel(obj.Statements);
             facts = struct("Structural", false(1, count), "SafeLocal", false(1, count), ...
                 "ComponentName", strings(1, count), "AnchorOffset", zeros(1, count), "Indent", strings(1, count));
-            refresh = true(1, count);
+            refresh = true(1, count); inferred = strings(1, count);
             if ~isempty(previous)
                 mapping = yamada.source.EditorSourceProjection.statementMap(previous, obj, batch);
                 [anchors, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, previous.Facts.AnchorOffset));
                 for old = find(mapping > 0 & valid)
                     current = mapping(old);
+                    % A rewritten value token keeps a target the parser inferred for its call.
+                    inferred(current) = previous.Facts.ComponentName(old);
                     if previous.Statements(old).Text ~= obj.Statements(current).Text, continue, end
                     for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
                         facts.(field)(current) = previous.Facts.(field)(old);
@@ -758,8 +772,7 @@ classdef SourceAnalysis < handle
             for index = find(refresh)
                 statement = obj.Statements(index); code = strtrim(statement.Text);
                 facts.Structural(index) = ~isempty(regexp(code, '^(end|arguments|function|return)(?!\w)', 'once'));
-                name = regexp(code, '^app\.(\w+)(?:\.\w+)*\s*=(?!=)', 'tokens', 'once');
-                if ~isempty(name), facts.ComponentName(index) = string(name{1}); end
+                facts.ComponentName(index) = yamada.source.SourceFormatting.statementOwner(code, inferred(index));
                 local = regexp(code, '^[A-Za-z]\w*\s*=\s*(.*)$', 'tokens', 'once');
                 if ~isempty(local), [~, facts.SafeLocal(index)] = yamada.source.MatlabLiteralParser.parse(string(local{1})); end
                 ending = statement.Span.EndOffset;

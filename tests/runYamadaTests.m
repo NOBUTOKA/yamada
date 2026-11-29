@@ -6,6 +6,10 @@ function results = runYamadaTests(profile, areas, options)
 %   RESULTS = runYamadaTests(..., Workers=N) splits the selected suite by
 %   test class across N separate batch MATLAB processes and returns the
 %   combined results in suite order. The default of 1 runs in this session.
+%   The full profile and area runs that include "model" or "generation"
+%   compare every fast-path property commit with the full path
+%   (yamada.validation.ShadowVerification); set the environment variable
+%   YAMADA_SHADOW to "1" to do so in any profile.
 %   This developer-only entry point is kept with the test suite; add the
 %   tests folder to the MATLAB path before calling it.
 
@@ -25,8 +29,11 @@ if isempty(areas)
 else
     areaText = join(areas, ",");
 end
-fprintf("TEST_PROFILE Profile=%s Areas=%s Count=%d Workers=%d\n", ...
-    profile, areaText, numel(suite), options.Workers);
+% Restore the caller's switch on exit, including failures, so shadow stays inside the run.
+[shadow, previousShadow] = configureShadowVerification(profile, areas);
+restoreShadow = onCleanup(@() yamada.validation.ShadowVerification.enable(previousShadow));
+fprintf("TEST_PROFILE Profile=%s Areas=%s Count=%d Workers=%d Shadow=%d\n", ...
+    profile, areaText, numel(suite), options.Workers, shadow);
 
 % Run the selected tests and surface a compact aggregate for batch callers.
 started = tic;

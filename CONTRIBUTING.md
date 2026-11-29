@@ -240,6 +240,28 @@ compatibilityResults = runCompatibilityChecks();
 
 For catalog text or promotion changes, also run the PowerShell checks `tests/verifyCatalogProvenance.ps1`, `tests/verifyComponentLedgerSchema.ps1`, and `tests/verifyReleaseProjection.ps1`. They verify reproducible regeneration, independence from reference wording, semantic preservation, rejection of malformed ledger input before mutation, and that every committed release catalog is the current projection of the surface ledger. The checks require PowerShell 7.
 
+### Shadow Verification
+
+yamada applies a property edit, such as one made in the Inspector, in one of two ways:
+
+- **Fast path:** update only the affected literal in the existing source and re-evaluate only the edited component.
+- **Full path:** regenerate the source and parse the whole app again.
+
+Both must produce the same document. Shadow verification checks this during tests. After each fast-path edit, it repeats the edit on a copy of the document through the full path. If the source, component model, diagnostics, or resolved property values differ, the test fails with `ShadowMismatch`. For details, see [Verification Boundaries](doc/ARCHITECTURE.md#verification-boundaries).
+
+It runs automatically in these runs, which restore the previous setting when they end:
+
+- the full profile;
+- `runYamadaFullTestPartition`, which CI and the release checks use;
+- area profiles that include `model` or `generation`.
+
+When a change can affect fast-path edits and you check it with another profile, set `YAMADA_SHADOW` to `1` first. Only `runYamadaTests` reads this variable; `runtests` on a single file ignores it. Shadow verification makes a full run about 1.4 times as long.
+
+```matlab
+setenv("YAMADA_SHADOW", "1");
+areaResults = runYamadaTests("area", "inspector");
+```
+
 ## HTML Editing Canvas Overlay
 
 For overlay data flow, event handling, and source-update responsibilities, see the [architecture reference](doc/ARCHITECTURE.md#safe-preview-and-canvas-overlay). Overlay changes should include the relevant browser tests and editor integration tests, such as `tests/unit/EditorGridActionTest.m`, `tests/unit/EditorGridSelectionTest.m`, and `tests/unit/EditorPreviewCanvasTest.m`.

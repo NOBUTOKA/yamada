@@ -198,6 +198,17 @@ classdef AxesInspectorProperties
                         seed,member=="String",true,metadata); %#ok<AGROW>
                 end
             end
+            % The axes FontSize declares the text sizes it returns to automatic as its affected paths,
+            % beside the applyAfter of those sizes above, so readers learn the effect from the definition.
+            sizes = groups(groups ~= "Label") + ".FontSize";
+            fontIndex = find(string({definitionsOut.Path}) == "FontSize",1);
+            if ~isempty(sizes) && ~isempty(fontIndex)
+                font = definitionsOut(fontIndex);
+                metadata = font.Metadata;
+                metadata.application.affectedPaths = cellstr(union(font.Application.AffectedPaths,sizes,"stable"));
+                definitionsOut(fontIndex) = yamada.model.PropertyDefinition(font.Path, ...
+                    font.DefaultValue,font.HasDefault,font.IsEditable,metadata);
+            end
             for path = yamada.model.AxesInspectorProperties.rulerPaths(factory)
                 axisName = extractBefore(path,"Axis.");
                 member = extractAfter(path,".");

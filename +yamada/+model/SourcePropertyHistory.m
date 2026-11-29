@@ -3,20 +3,29 @@ classdef SourcePropertyHistory
     %   Exact forward/inverse text patches and typed primary values avoid reparsing. Occurrence IDs
     %   and edited-path guards restore ownership when applying the indexed edit in either direction.
     methods (Static)
-        function history = capture(before, after, paths)
+        function history = capture(before, after, paths, settingIds)
             % capture Record only identity additions/removals and the edited paths' ownership guards.
+            %   A positive settingIds element names the edited occurrence of its path, such as a
+            %   restated dependent that a later call supersedes; otherwise the path's final occurrence is.
             arguments (Input)
                 before yamada.model.PropertySetting
                 after yamada.model.PropertySetting
                 paths (1, :) string
+                settingIds (1, :) double = zeros(1, numel(paths))
             end
             arguments (Output)
                 history (1, 1) struct
             end
-            targets = struct("Path", {}, "BeforeId", {}, "AfterId", {}, "BeforeValue", {}, "AfterValue", {});
-            for path = paths
-                old = before(string({before.Path}) == path);
-                current = after(string({after.Path}) == path);
+            targets = struct("Path", {}, "BeforeId", {}, "AfterId", {}, "BeforeValue", {}, "AfterValue", {}, "SettingId", {});
+            for position = 1:numel(paths)
+                path = paths(position); named = settingIds(position);
+                if named > 0
+                    old = before([before.Id] == named);
+                    current = after([after.Id] == named);
+                else
+                    old = before(string({before.Path}) == path);
+                    current = after(string({after.Path}) == path);
+                end
                 first = 0; last = 0;
                 if ~isempty(old), first = old(end).Id; end
                 if ~isempty(current), last = current(end).Id; end
@@ -24,7 +33,7 @@ classdef SourcePropertyHistory
                 if ~isempty(old), beforeValue = old(end).LiteralValue; end
                 if ~isempty(current), afterValue = current(end).LiteralValue; end
                 targets(end + 1) = struct("Path", path, "BeforeId", first, "AfterId", last, ...
-                    "BeforeValue", {beforeValue}, "AfterValue", {afterValue}); %#ok<AGROW>
+                    "BeforeValue", {beforeValue}, "AfterValue", {afterValue}, "SettingId", named); %#ok<AGROW>
             end
             removed = yamada.model.SourcePropertyHistory.identities(before, ~ismember(string({before.Id}), string({after.Id})));
             added = yamada.model.SourcePropertyHistory.identities(after, ~ismember(string({after.Id}), string({before.Id})));
@@ -48,7 +57,49 @@ classdef SourcePropertyHistory
                 settings(index) = settings(index).withHistoryIdentity(identity);
             end
         end
+
+        function ids = namedSettings(changes)
+            % namedSettings Return each change's named occurrence ID, or 0 for a path-addressed change.
+            arguments (Input)
+                changes struct
+            end
+            arguments (Output)
+                ids (1, :) double
+            end
+            ids = zeros(1, numel(changes));
+            if ~isfield(changes, "SettingId"), return, end
+            for index = 1:numel(changes)
+                if ~isempty(changes(index).SettingId), ids(index) = double(changes(index).SettingId); end
+            end
+        end
+
+        function [changes, guarded] = replayChanges(targets, forward)
+            % replayChanges Rebuild one direction's typed values, naming each restated occurrence by ID.
+            %   guarded marks the targets whose path entry must still be bound to the recorded
+            %   occurrence; a named occurrence is addressed directly and needs no entry guard.
+            arguments (Input)
+                targets struct
+                forward (1, 1) logical
+            end
+            arguments (Output)
+                changes struct
+                guarded (1, :) logical
+            end
+            changes = struct("Path", {}, "Value", {}, "SettingId", {});
+            guarded = true(1, numel(targets));
+            for index = 1:numel(targets)
+                target = targets(index);
+                named = isfield(target, "SettingId") && target.SettingId > 0;
+                guarded(index) = ~named;
+                if forward, id = target.AfterId; value = target.AfterValue;
+                else, id = target.BeforeId; value = target.BeforeValue; end
+                if id <= 0, continue, end
+                settingId = []; if named, settingId = target.SettingId; end
+                changes(end + 1) = struct("Path", target.Path, "Value", {value}, "SettingId", settingId); %#ok<AGROW>
+            end
+        end
     end
+
     methods (Static, Access = private)
         function records = identities(settings, included)
             % identities Capture stable IDs and within-path ordinals without source ranges, values or execution sequences.

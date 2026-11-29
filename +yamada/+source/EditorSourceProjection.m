@@ -142,7 +142,8 @@ classdef EditorSourceProjection
             previous = before.executionIndex(); trace = previous.Trace;
             mapping = yamada.source.EditorSourceProjection.statementMap(before, after, batch);
             assert(~isempty(trace.Order), "yamada:EditorSourceProjection:MissingTrace", "Editor publication requires a loaded initialization trace.");
-            projected = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, 1, numel(trace.Order), true);
+            calls = yamada.source.EditorSourceProjection.addedCalls(after, mapping, components, registry);
+            projected = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, 1, numel(trace.Order), true, calls);
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(trace.Diagnostics, batch);
             current = struct("Order", projected.Order, "Certain", projected.Certain, ...
                 "Returns", projected.Returns, "Diagnostics", diagnostics);
@@ -185,6 +186,9 @@ classdef EditorSourceProjection
                 elseif projected.OldRows(visit) > 0
                     old = projected.OldRows(visit);
                     if previous.Assignment(old) > 0, counts(visit) = previous.Counts(old); assignment(visit) = sequence + 1; end
+                elseif calls.Counts(statement) > 0
+                    % A new reviewed call records one event per catalogued effect, like the parser.
+                    counts(visit) = calls.Counts(statement); assignment(visit) = sequence + 1;
                 else
                     name = regexp(after.Statements(statement).Text, '^app\.(\w+)\.[A-Za-z]\w*(?:\.\w+)*\s*=', 'tokens', 'once');
                     if ~isempty(name) && any(names == string(name{1})), counts(visit) = 1; assignment(visit) = sequence + 1; end
@@ -207,9 +211,43 @@ classdef EditorSourceProjection
                 "RangeStarts", [ranges.StartOffset], "RangeEnds", [ranges.EndOffset], "Visits", visits);
         end
     end
+    methods (Static)
+        function calls = addedCalls(after, mapping, components, registry)
+            % addedCalls Recognize new statements that are reviewed axes calls on an explicit component target.
+            %   The parser's shared recognition decides the effects. A name that a class
+            %   method also uses is a method call, so it is rejected at this boundary too,
+            %   independently of the planner that wrote the statement. Counts holds the
+            %   event count per after statement, and Owners the target component name.
+            arguments (Input)
+                after (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+                components yamada.model.ComponentRecord
+                registry (1, 1) yamada.model.ComponentRegistry
+            end
+            arguments (Output)
+                calls (1, 1) struct
+            end
+            count = numel(after.Statements);
+            calls = struct("Counts", zeros(1, count), "Owners", strings(1, count));
+            blocked = string({after.Layout.Methods.Name});
+            names = string({components.Name});
+            for statement = setdiff(1:count, mapping(mapping > 0))
+                call = yamada.source.AxesSettingPlacement.recognizeCall(after.Statements(statement), registry, blocked);
+                if strlength(call.Target) == 0 || call.IsBlocked || call.IsSelection, continue, end
+                target = components(names == call.Target);
+                if ~isscalar(target), continue, end
+                effects = yamada.source.AxesSettingPlacement.callEffects(call, target.Factory, false);
+                if isempty(effects.Paths), continue, end
+                calls.Counts(statement) = numel(effects.Paths); calls.Owners(statement) = call.Target;
+            end
+        end
+    end
+
     methods (Static, Access = private)
-        function result = frame(before, after, mapping, trace, first, last, certain)
+        function result = frame(before, after, mapping, trace, first, last, certain, calls)
             % frame Project one already-proven method invocation, retaining its existing nested calls.
+            %   A new statement is admitted only as an assignment or as a reviewed axes call
+            %   that addedCalls accepted; neither expands into a nested frame.
             arguments (Input)
                 before (1, 1) yamada.source.SourceAnalysis
                 after (1, 1) yamada.source.SourceAnalysis
@@ -218,6 +256,7 @@ classdef EditorSourceProjection
                 first (1, 1) double
                 last (1, 1) double
                 certain (1, 1) logical
+                calls (1, 1) struct
             end
             arguments (Output)
                 result (1, 1) struct
@@ -231,7 +270,7 @@ classdef EditorSourceProjection
                 if isempty(old)
                     if any(mapping == statement), continue, end
                     code = after.Statements(statement).Text;
-                    assert(~isempty(regexp(code, '^app\.\w+(?:\.\w+)*\s*=', 'once')), ...
+                    assert(~isempty(regexp(code, '^app\.\w+(?:\.\w+)*\s*=', 'once')) || calls.Counts(statement) > 0, ...
                         "yamada:EditorSourceProjection:ChangedCall", "An editor patch must not introduce initialization calls or control flow.");
                     old = 0; known = certain && after.Layout.StraightLine(statement);
                 else
@@ -241,7 +280,7 @@ classdef EditorSourceProjection
                 result.Order(end + 1) = statement; result.Certain(end + 1) = known;
                 result.Returns(end + 1) = position; result.OldRows(end + 1) = old;
                 if old > 0 && trace.Returns(old) > old
-                    child = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, old + 1, trace.Returns(old), known);
+                    child = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, old + 1, trace.Returns(old), known, calls);
                     result.Order = [result.Order child.Order]; result.Certain = [result.Certain child.Certain];
                     result.Returns = [result.Returns child.Returns + position]; result.OldRows = [result.OldRows child.OldRows];
                     result.Returns(position) = numel(result.Order);

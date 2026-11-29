@@ -74,6 +74,7 @@ classdef DocumentModel < handle
         PlannedValidation logical = false
         PlannedScope struct = struct()
         Validation yamada.model.ValidationReuse = yamada.model.ValidationReuse.empty
+        ShadowReplay logical = false
         SavedHistoryIndex double = NaN
         HasSavedHistoryCheckpoint logical = false
         ComponentLookup dictionary = dictionary(string([]), [])
@@ -120,6 +121,68 @@ classdef DocumentModel < handle
             end
             obj.inputStamp();
             for index = 1:numel(settings), settings(index) = obj.SettingStore.canonicalize(settings(index)); end
+        end
+    end
+
+    methods (Access = ?yamada.validation.ShadowVerification)
+        function view = shadowView(obj, registry, resolve)
+            % shadowView Project observable results; resolve computes them anew on a replay copy only.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                registry (1, 1) yamada.model.ComponentRegistry
+                resolve (1, 1) logical
+            end
+            arguments (Output)
+                view (1, 1) struct
+            end
+            ids = string({obj.Components.Id}); names = string({obj.Components.Name});
+
+            % Model inputs that Preview renders, keyed by names rather than allocated identities.
+            model = struct("Name", {}, "Factory", {}, "Parent", {}, "Children", {}, "Settings", {});
+            for component = obj.Components
+                parent = names(ids == component.ParentId); if isempty(parent), parent = ""; end
+                [~, positions] = ismember(component.Children, ids);
+                settings = component.Settings;
+                model(end + 1) = struct("Name", component.Name, "Factory", component.Factory, ...
+                    "Parent", parent, "Children", {names(positions(positions > 0))}, ...
+                    "Settings", struct("Path", {settings.Path}, "LiteralValue", {settings.LiteralValue}, ...
+                    "SourceExpression", {settings.SourceExpression}, "Method", {settings.Method})); %#ok<AGROW>
+            end
+
+            % Diagnostics: a full validation on the copy, or only what the commit certified.
+            diagnostics = yamada.model.Diagnostic.empty; pending = strings(1, 0); certified = resolve;
+            if resolve
+                diagnostics = yamada.validation.ModelValidator.validate(obj, registry);
+            elseif ~isempty(obj.Validation) && obj.Validation.isCurrent(obj, registry)
+                diagnostics = obj.Validation.Diagnostics; pending = obj.Validation.Pending; certified = true;
+            end
+            projected = struct("Code", {}, "Severity", {}, "Owner", {}, "Message", {});
+            for diagnostic = reshape(diagnostics, 1, [])
+                owner = names(ids == diagnostic.ComponentId); if isempty(owner), owner = ""; end
+                projected(end + 1) = struct("Code", diagnostic.Code, "Severity", diagnostic.Severity, ...
+                    "Owner", owner, "Message", diagnostic.Message); %#ok<AGROW>
+            end
+
+            % States: resolved anew on the copy, or read from the commit's cache without computing.
+            context = yamada.model.EvaluationContext.empty;
+            if ~resolve && ~isempty(obj.Evaluation) && obj.Evaluation.matches(obj, registry), context = obj.Evaluation; end
+            states = struct("Name", {}, "Found", {}, "Values", {});
+            for component = obj.Components
+                found = false; values = yamada.validation.ShadowVerification.stateValues(yamada.model.PropertyState.empty);
+                if resolve
+                    resolved = obj.getEffectivePropertyStates(registry, component.Id);
+                    if ~isempty(resolved), values = yamada.validation.ShadowVerification.stateValues([resolved.Resolution]); end
+                    found = true;
+                elseif ~isempty(context)
+                    [cached, found] = context.lookup("states:" + component.Id);
+                    if found, values = yamada.validation.ShadowVerification.stateValues(cached.States); end
+                end
+                states(end + 1) = struct("Name", component.Name, "Found", found, "Values", values); %#ok<AGROW>
+            end
+            % Membership order depends on how records were materialized, not on the edit.
+            [~, order] = sort(string({model.Name})); model = model(order);
+            view = struct("Text", obj.CurrentText, "Model", model, "HasDiagnostics", certified, ...
+                "Diagnostics", projected, "Pending", pending, "States", states);
         end
     end
 
@@ -215,8 +278,11 @@ classdef DocumentModel < handle
                     end
                 end
                 additions = setdiff(1:numel(analysis.Statements), mapping(mapping > 0));
+                % A new reviewed axes call changes its explicit target, as an assignment changes its owner.
+                calls = yamada.source.EditorSourceProjection.addedCalls(analysis, mapping, obj.Components, registry);
                 for index = additions
                     name = regexp(analysis.Statements(index).Text, '^app\.(\w+)(?:\.|\s*=)', 'tokens', 'once');
+                    if isempty(name) && strlength(calls.Owners(index)) > 0, name = {calls.Owners(index)}; end
                     if isempty(name), continue, end
                     component = obj.getComponentByName(string(name{1}));
                     if ~isempty(component), changed(end + 1) = component.Id; end %#ok<AGROW>
@@ -580,6 +646,46 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
+        function copy = beginShadow(obj, registry)
+            % beginShadow Take an independent pre-commit copy when shadow verification is on.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                registry yamada.model.ComponentRegistry
+            end
+            arguments (Output)
+                copy yamada.model.DocumentModel
+            end
+            copy = yamada.model.DocumentModel.empty;
+            if obj.ShadowReplay || ~yamada.validation.ShadowVerification.isEnabled(), return, end
+            if isempty(registry), registry = obj.SourceRegistry; end
+            if isempty(registry) || isempty(obj.CurrentSource), return, end
+
+            % Copy records and inputs only; no evaluation or validation state is inherited.
+            snapshot = yamada.model.SubtreeSnapshot(obj, obj.RootComponentId);
+            copy = yamada.model.DocumentModel(obj.ClassName);
+            copy.Components = snapshot.materialize();
+            for field = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
+                    "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata", "RenameEdits"]
+                copy.(field) = obj.(field);
+            end
+            copy.CallbackEdits = obj.CallbackEdits; copy.PendingEdits = obj.PendingEdits;
+            copy.SourceAnalysisData = obj.SourceAnalysisData; copy.CurrentSource = obj.CurrentSource;
+            copy.SourceRegistry = obj.SourceRegistry; copy.ShadowReplay = true;
+        end
+
+        function finishShadow(obj, copy, replay, registry)
+            % finishShadow Compare a completed fast commit with the full path replayed on its copy.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                copy yamada.model.DocumentModel
+                replay (1, 1) function_handle
+                registry yamada.model.ComponentRegistry
+            end
+            if isempty(copy), return, end
+            if isempty(registry), registry = obj.SourceRegistry; end
+            yamada.validation.ShadowVerification.verify(obj, copy, replay, registry);
+        end
+
         function noteInput(obj)
             % noteInput Notify the token only after evaluation has attached it to a complete object.
             arguments (Input)
@@ -1125,6 +1231,7 @@ classdef DocumentModel < handle
             if component.isReleaseUnavailable()
                 error("yamada:DocumentModel:ReadOnlyProperty", "This component is unavailable in the loaded MATLAB release.");
             end
+            requestedValue = value;
             styled = obj.onOffInSourceStyle(component, struct("Path", string(path), "Value", {value}), registry);
             value = styled.Value;
             oldEntry = component.getProperty(path);
@@ -1146,7 +1253,9 @@ classdef DocumentModel < handle
                 end
             end
             changes = yamada.model.PropertyTransaction.singleChange(path, value);
+            shadow = obj.beginShadow(registry);
             if obj.tryImmediateProperties(componentId, changes, registry)
+                obj.finishShadow(shadow, @(copy) copy.setProperty(componentId, path, requestedValue, registry), registry);
                 entry = component.getProperty(path);
                 return
             end
@@ -1191,6 +1300,7 @@ classdef DocumentModel < handle
                 error("yamada:DocumentModel:InvalidPropertyBatch", ...
                     "Property batch paths must be nonempty and unique.");
             end
+            inputChanges = changes;
             changes = obj.withAutomaticModes(component, changes, registry);
             changes = obj.onOffInSourceStyle(component, changes, registry);
             paths = string({changes.Path});
@@ -1229,7 +1339,10 @@ classdef DocumentModel < handle
             historyChanges(unchanged) = [];
             changes(unchanged) = [];
             implied(unchanged) = [];
+            shadow = yamada.model.DocumentModel.empty;
+            if ~isempty(changes), shadow = obj.beginShadow(registry); end
             if ~isempty(changes) && obj.tryImmediateProperties(componentId, requested, registry)
+                obj.finishShadow(shadow, @(copy) copy.setPropertyBatch(componentId, inputChanges, registry), registry);
                 entries = yamada.model.PropertyEntry.empty;
                 for path = string({changes.Path}), entries(end + 1) = component.getProperty(path); end %#ok<AGROW>
                 return
@@ -1456,7 +1569,9 @@ classdef DocumentModel < handle
                 historyChanges(index).NewValue = changes(index).Value;
             end
 
+            shadow = obj.beginShadow(registry);
             if obj.tryImmediatePropertyBatch(changes, registry)
+                obj.finishShadow(shadow, @(copy) copy.applyGridLayoutEdit(gridId, changes, registry), registry);
                 entries = yamada.model.PropertyEntry.empty;
                 for change = changes
                     entries(end + 1) = obj.getComponent(string(change.ComponentId)).getProperty(string(change.Path)); %#ok<AGROW>
@@ -2634,6 +2749,7 @@ classdef DocumentModel < handle
                 result (1, 1) logical
             end
             result = false;
+            if obj.ShadowReplay, return, end
             if isempty(registry), registry = obj.SourceRegistry; end
             if isempty(registry), return, end
             obj.ensureCurrentSource(registry);
@@ -2662,6 +2778,8 @@ classdef DocumentModel < handle
                 end
                 rethrow(exception)
             end
+            % Restated dependents belong to this edit's request, its invalidation and its history.
+            changes = prepared.Changes;
             prepared.applyModel(obj, before, registry);
             obj.publishCurrentSource(prepared.AfterSource);
             [updates, token] = prepared.inputProjection();
@@ -2694,7 +2812,8 @@ classdef DocumentModel < handle
                     yamada.model.SourceLocationUpdate.relocateDiagnostics(previousDiagnostics, prepared.Batch), pending);
             end
             edit = struct("Kind", "source-property", "ComponentId", id, "Changes", changes, ...
-                "SettingIdentities", yamada.model.SourcePropertyHistory.capture(beforeSettings, component.Settings, string({changes.Path})), ...
+                "SettingIdentities", yamada.model.SourcePropertyHistory.capture(beforeSettings, component.Settings, string({changes.Path}), ...
+                yamada.model.SourcePropertyHistory.namedSettings(changes)), ...
                 "Insertions", prepared.Placements, ...
                 "SourceForward", prepared.Batch.Edits, "SourceInverse", prepared.Batch.InverseEdits, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", obj.CurrentSource.StateId);
@@ -2715,6 +2834,7 @@ classdef DocumentModel < handle
                 result (1, 1) logical
             end
             result = false;
+            if obj.ShadowReplay, return, end
             if isempty(registry), registry = obj.SourceRegistry; end
             if isempty(registry), return, end
             obj.ensureCurrentSource(registry);
@@ -2749,7 +2869,8 @@ classdef DocumentModel < handle
             owners = struct("ComponentId", {}, "Changes", {}, "SettingIdentities", {}, "Insertions", {});
             for index = 1:numel(prepared.Specs)
                 spec = prepared.Specs(index); component = obj.getComponent(spec.ComponentId);
-                identities = yamada.model.SourcePropertyHistory.capture(beforeSettings{index}, component.Settings, string({spec.Changes.Path}));
+                identities = yamada.model.SourcePropertyHistory.capture(beforeSettings{index}, component.Settings, string({spec.Changes.Path}), ...
+                    yamada.model.SourcePropertyHistory.namedSettings(spec.Changes));
                 owners(end + 1) = struct("ComponentId", spec.ComponentId, "Changes", spec.Changes, ...
                     "SettingIdentities", identities, "Insertions", spec.Placements); %#ok<AGROW>
             end
@@ -3689,7 +3810,8 @@ classdef DocumentModel < handle
                 stateId = edit.SourceBeforeId;
             end
             owner = obj.getComponent(edit.ComponentId);
-            for target = edit.SettingIdentities.Targets
+            [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(edit.SettingIdentities.Targets, forward);
+            for target = edit.SettingIdentities.Targets(guarded)
                 expected = target.AfterId;
                 if forward, expected = target.BeforeId; end
                 if expected == 0, continue, end
@@ -3699,14 +3821,8 @@ classdef DocumentModel < handle
                     "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
             end
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            changes = struct("Path", {}, "Value", {});
             placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
             if forward, placements = edit.Insertions; end
-            for target = edit.SettingIdentities.Targets
-                if forward, id = target.AfterId; value = target.AfterValue;
-                else, id = target.BeforeId; value = target.BeforeValue; end
-                if id > 0, changes(end + 1) = struct("Path", target.Path, "Value", {value}); end %#ok<AGROW>
-            end
             removed = edit.SettingIdentities.Added;
             if forward, removed = edit.SettingIdentities.Removed; end
             [state, settings, factoryArguments, execution] = yamada.model.IndexedSettingEdit.prepare( ...
@@ -3763,19 +3879,17 @@ classdef DocumentModel < handle
             specs = struct("ComponentId", {}, "Changes", {}, "Placements", {}, "RemovedIds", {});
             for owned = edit.Owners
                 component = obj.getComponent(owned.ComponentId);
-                changes = struct("Path", {}, "Value", {});
                 placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
                 if forward, placements = owned.Insertions; removed = owned.SettingIdentities.Removed;
                 else, removed = owned.SettingIdentities.Added; end
-                for target = owned.SettingIdentities.Targets
-                    if forward, expected = target.BeforeId; id = target.AfterId; value = target.AfterValue;
-                    else, expected = target.AfterId; id = target.BeforeId; value = target.BeforeValue; end
+                [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(owned.SettingIdentities.Targets, forward);
+                for target = owned.SettingIdentities.Targets(guarded)
+                    if forward, expected = target.BeforeId; else, expected = target.AfterId; end
                     if expected > 0
                         entry = component.getProperty(target.Path);
                         assert(~isempty(entry) && isfield(entry.Metadata, "SourceSettingId") && entry.Metadata.SourceSettingId == expected, ...
                             "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
                     end
-                    if id > 0, changes(end + 1) = struct("Path", target.Path, "Value", {value}); end %#ok<AGROW>
                 end
                 specs(end + 1) = struct("ComponentId", owned.ComponentId, "Changes", changes, ...
                     "Placements", placements, "RemovedIds", [removed.Id]); %#ok<AGROW>
@@ -3902,6 +4016,8 @@ classdef DocumentModel < handle
             states = parsed.getEffectivePropertyStates(registry, reparsed.Id);
             for change = changes
                 entry = reparsed.getProperty(string(change.Path));
+                % A value implied by a call owns no token; its effective state is checked below.
+                if yamada.source.AxesSettingPlacement.isImplied(entry), continue, end
                 if isempty(entry) || entry.ValueKind ~= "literal" || ~isequaln(entry.LiteralValue, change.Value)
                     error("yamada:DocumentModel:UnsafePropertyEdit", ...
                         "Generated source does not retain requested property %s.", change.Path);

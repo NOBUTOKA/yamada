@@ -72,14 +72,17 @@ classdef SourceSettingRebinder
                 settings(end + 1) = yamada.model.SourceSettingRebinder.identity(setting, component.Settings, batch); %#ok<AGROW>
             end
             % Read-only call records can survive local token edits outside their statement.
-            previous = component.Settings;
+            previous = component.Settings; carried = zeros(1, 0);
             for original = previous(string({previous.Method}) == "functionCall")
+                % An explicit target is read again below with the parser's rule; only an inferred target is carried.
+                if original.Syntax == "call", continue, end
                 record = original.toStruct();
                 for field = ["SourceSpan","ValueSpan","ScopeSpan"]
                     [record.Location.(field), valid] = batch.mapSpan(record.Location.(field));
                     assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call ownership changed.");
                 end
                 index = analysis.statementIndices(record.Location.SourceSpan);
+                assert(isscalar(index), "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call statement changed.");
                 visit = find(trace.Order == index);
                 assert(isscalar(visit) && sequences.Assignment(visit) > 0, ...
                     "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call execution changed.");
@@ -87,6 +90,27 @@ classdef SourceSettingRebinder
                     string({previous.StatementId}) == original.StatementId);
                 record.Location.Sequence = sequences.Assignment(visit) + numel(same);
                 settings(end + 1) = yamada.model.PropertySetting(record.Path, record.Value, record.Location); %#ok<AGROW>
+                carried(end + 1) = index; %#ok<AGROW>
+            end
+            % A reviewed call with this explicit target that no record carries is read as the parser reads it.
+            blocked = string({analysis.Layout.Methods.Name});
+            for visit = find(~ismember(trace.Order, carried) & (1:numel(trace.Order)) > visits)
+                index = trace.Order(visit);
+                if nnz(trace.Order == index) ~= 1 || ~trace.Certain(visit), continue, end
+                statement = analysis.Statements(index);
+                if ~contains(statement.Text, "app." + component.Name), continue, end
+                call = yamada.source.AxesSettingPlacement.recognizeCall(statement, registry, blocked);
+                if call.Target ~= component.Name || call.IsBlocked || call.IsSelection, continue, end
+                effects = yamada.source.AxesSettingPlacement.callEffects(call, component.Factory, false);
+                for effect = 1:numel(effects.Paths)
+                    location = struct("Method", "functionCall", "Syntax", "call", ...
+                        "SourceSpan", statement.Span, "ValueSpan", effects.OwnedSpans{effect}, ...
+                        "SourceSnapshotId", state.StateId, "Sequence", sequences.Assignment(visit) + effect - 1, ...
+                        "IsEditable", effects.Editable(effect) && ~component.isReleaseUnavailable());
+                    setting = yamada.model.PropertySetting(effects.Paths(effect), effects.Values{effect}, location);
+                    setting = yamada.model.SourceSettingRebinder.scoped(setting, analysis.Layout, index);
+                    settings(end + 1) = yamada.model.SourceSettingRebinder.identity(setting, component.Settings, batch); %#ok<AGROW>
+                end
             end
             [~, order] = sort([settings.Sequence]);
             settings = document.canonicalizeSettings(settings(order));

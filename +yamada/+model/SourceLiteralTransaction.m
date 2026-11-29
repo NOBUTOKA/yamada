@@ -58,6 +58,8 @@ classdef SourceLiteralTransaction
             end
             [obj.InputClock, obj.InputRevision, obj.InputsTracked] = document.inputStamp();
             plan = yamada.model.SourceLiteralTransaction.plan(document, source, id, changes, registry);
+            % Restated dependents join the request, so history and validation cover them.
+            changes = plan.Changes;
             component = document.getComponent(id); candidate = plan.Candidate;
             parentFactory = plan.ParentFactory; definitions = plan.Definitions; edits = plan.Edits;
             obj.NeedsDocumentValidation = plan.NeedsDocumentValidation;
@@ -187,6 +189,97 @@ classdef SourceLiteralTransaction
             document.Metadata = obj.Metadata;
         end
     end
+    methods (Static, Access = private)
+        function [states, reason] = trial(document, source, component, candidate, definitions, changes, edits, placements, restated, registry)
+            % trial Resolve one candidate patch for its owner alone, leaving the document untouched.
+            %   New settings keep detached identities; only the chosen patch is prepared again for
+            %   publication. A projection the indexes cannot prove rejects this candidate only.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                source (1, 1) yamada.model.CurrentSourceState
+                component (1, 1) yamada.model.ComponentRecord
+                candidate (1, 1) yamada.model.ComponentRecord
+                definitions yamada.model.PropertyDefinition
+                changes (1, :) struct
+                edits struct
+                placements struct
+                restated (1, :) struct
+                registry (1, 1) yamada.model.ComponentRegistry
+            end
+            arguments (Output)
+                states yamada.model.PropertyState
+                reason (1, 1) string
+            end
+            states = yamada.model.PropertyState.empty; reason = "";
+            changes = yamada.model.SourceLiteralTransaction.withRestated(changes, restated);
+            % Project the patch exactly as publication would, but with detached identities.
+            try
+                formatted = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, ...
+                    source.Analysis, document.sourceComponentName(component.Id));
+                batch = yamada.source.SourcePatchBatch(source.Text, formatted);
+                [~, settings, factoryArguments] = yamada.model.IndexedSettingEdit.prepare(document, source, component, ...
+                    batch, changes, placements, registry, zeros(1, 0), "", false);
+            catch exception
+                if ~any(string(exception.identifier) == ["yamada:SourceLiteralTransaction:WiderProof", ...
+                        "yamada:SourceSettingRebinder:NeedsModelParse"]), rethrow(exception), end
+                reason = string(exception.message);
+                return
+            end
+            % Resolve the owner's states from a detached copy of the candidate record.
+            copy = yamada.model.SourceLiteralTransaction.detached(candidate);
+            for item = restated, copy.setProperty(item.Path, item.Value); end
+            copy.synchronizeSourceSettings(settings, factoryArguments);
+            [states, diagnostics] = yamada.model.PropertyStateResolver.resolve(copy, definitions);
+            errors = diagnostics(string({diagnostics.Severity}) == "error");
+            if ~isempty(errors), reason = strjoin(string({errors.Message}), newline); end
+        end
+
+        function copy = detached(record)
+            % detached Copy a component record's values without sharing its setting store.
+            arguments (Input)
+                record (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                copy (1, 1) yamada.model.ComponentRecord
+            end
+            copy = yamada.model.ComponentRecord(record.Id, record.Name, record.Factory, record.DeclaredType, record.Origin);
+            copy.ParentId = record.ParentId;
+            copy.CreationArguments = record.CreationArguments;
+            copy.SourceSpans = record.SourceSpans;
+            copy.Metadata = record.Metadata;
+            properties = struct([]);
+            for entry = record.Properties
+                item = entry.toStruct();
+                if isempty(properties), properties = item; else, properties(end + 1) = item; end %#ok<AGROW>
+            end
+            copy.restoreProperties(properties);
+            copy.applyProjectedSettings(record.Settings);
+        end
+
+        function changes = withRestated(changes, restated)
+            % withRestated Append restated dependents to a request in its own field layout.
+            %   A restated dependent names its occurrence by SettingId, because a later call can
+            %   own the same path's final value; the other changes keep their own addressing.
+            arguments (Input)
+                changes (1, :) struct
+                restated (1, :) struct
+            end
+            arguments (Output)
+                changes (1, :) struct
+            end
+            if isempty(restated), return, end
+            if ~isfield(changes, "SettingId"), [changes.SettingId] = deal([]); end
+            for item = restated
+                added = changes(1);
+                for field = reshape(string(fieldnames(added)), 1, []), added.(field) = []; end
+                added.Path = item.Path;
+                added.Value = item.Value;
+                added.SettingId = item.SettingId;
+                changes(end + 1) = added; %#ok<AGROW>
+            end
+        end
+    end
+
     methods (Static, Access = ?yamada.model.SourceLiteralBatchTransaction)
         function result = plan(document, source, id, changes, registry)
             % plan Prove owned literal syntax and insertion recipes against one unchanged source revision.
@@ -272,21 +365,10 @@ classdef SourceLiteralTransaction
                         else
                             whole = edits(existing).Text;
                         end
-                        [current, safe] = yamada.source.MatlabLiteralParser.parse(whole);
-                        slice = zeros(1, 0);
-                        if safe
-                            slice = yamada.catalog.AxesSettingFunctionCatalog.elementSlice( ...
-                                component.Factory, path, current, registry);
-                        end
-                        if ~isempty(slice)
-                            assert(numel(change.Value) == numel(slice), ...
-                                "yamada:SourceLiteralTransaction:WiderProof", "The value does not fit its call argument.");
-                            current(slice) = change.Value;
-                            assert(~isempty(yamada.catalog.AxesSettingFunctionCatalog.elementSlice( ...
-                                component.Factory, path, current, registry)), ...
-                                "yamada:SourceLiteralTransaction:WiderProof", "The limits must stay increasing.");
-                            encoded = yamada.source.LiteralEncoder.encode(current);
-                        end
+                        [encoded, valid] = yamada.source.AxesSettingPlacement.callValueText( ...
+                            whole, component.Factory, path, change.Value, registry);
+                        assert(valid, "yamada:SourceLiteralTransaction:WiderProof", ...
+                            "The value does not fit its call argument.");
                     end
                     if isempty(existing)
                         edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", encoded); %#ok<AGROW>
@@ -297,11 +379,21 @@ classdef SourceLiteralTransaction
                 candidate.setProperty(path, change.Value);
             end
             if yamada.source.PropertyInsertionPlanner.needsPlan(document, candidate)
-                plan = yamada.source.PropertyInsertionPlanner.tentative(document, candidate, registry);
+                % Each candidate slot is judged from owner-local states without reserving identities.
+                literalEdits = edits;
+                validator = @(trialEdits, trialPlacements, restated) yamada.model.SourceLiteralTransaction.trial( ...
+                    document, source, component, candidate, definitions, changes, [literalEdits trialEdits], ...
+                    trialPlacements, restated, registry);
+                [plan, restated] = yamada.source.PropertyInsertionPlanner.tentative(document, candidate, registry, validator);
                 edits = [edits plan.Edits];
                 placements = plan.Placements;
+                % A restated dependent outside the owner-local scope needs the wider proof.
+                assert(all(ismember(string({restated.Path}), localPaths)), ...
+                    "yamada:SourceLiteralTransaction:WiderProof", "A restated dependent needs its coupled model scope.");
+                changes = yamada.model.SourceLiteralTransaction.withRestated(changes, restated);
+                for item = restated, candidate.setProperty(item.Path, item.Value); end
             end
-            result = struct("Candidate", candidate, "ParentFactory", parentFactory, "Definitions", definitions, ...
+            result = struct("Candidate", candidate, "ParentFactory", parentFactory, "Definitions", definitions, "Changes", changes, ...
                 "Edits", edits, "Placements", placements, "NeedsDocumentValidation", needsDocumentValidation, ...
                 "CanReuseStates", canReuseStates, "CanReuseEligibility", canReuseEligibility);
         end

@@ -19,6 +19,7 @@ else
     areaList = split(areas, ",")';
 end
 suite = selectYamadaTests(profile, areaList);
+configureShadowVerification(profile, areaList);
 owners = extractBefore(string({suite.Name}), "/");
 classes = readlines(fullfile(queueFolder, "classes.txt"), "EmptyLineRule", "skip")';
 

@@ -3,8 +3,10 @@ classdef IndexedSettingEdit
     %   The editor supplies values and placement recipes. Source text is not parsed to
     %   rediscover occurrences, ownership, method membership or execution order.
     methods (Static)
-        function [state, settings, factoryArguments, execution] = prepare(document, source, component, batch, changes, placements, registry, removedIds, restoredStateId)
+        function [state, settings, factoryArguments, execution] = prepare(document, source, component, batch, changes, placements, registry, removedIds, restoredStateId, reserve)
             % prepare Apply one known literal edit to settings, statements, layout and execution indexes.
+            %   With reserve false, new settings keep detached temporary identities, so a
+            %   candidate that may be discarded leaves the document's identity counter unchanged.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) yamada.model.CurrentSourceState
@@ -15,6 +17,7 @@ classdef IndexedSettingEdit
                 registry (1, 1) yamada.model.ComponentRegistry
                 removedIds (1, :) double = zeros(1, 0)
                 restoredStateId (1, 1) string = ""
+                reserve (1, 1) logical = true
             end
             arguments (Output)
                 state (1, 1) yamada.model.CurrentSourceState
@@ -23,13 +26,14 @@ classdef IndexedSettingEdit
                 execution (1, 1) struct
             end
             spec = struct("ComponentId", component.Id, "Changes", changes, "Placements", placements, "RemovedIds", removedIds);
-            [state, bindings, execution] = yamada.model.IndexedSettingEdit.prepareMany(document, source, spec, batch, registry, restoredStateId);
+            [state, bindings, execution] = yamada.model.IndexedSettingEdit.prepareMany(document, source, spec, batch, registry, restoredStateId, reserve);
             settings = bindings.Settings;
             factoryArguments = bindings.FactoryArguments;
         end
 
-        function [state, bindings, execution] = prepareMany(document, source, specs, batch, registry, restoredStateId)
+        function [state, bindings, execution] = prepareMany(document, source, specs, batch, registry, restoredStateId, reserve)
             % prepareMany Project one atomic patch across independently owned setting lists using shared execution indexes.
+            %   reserve false keeps new settings detached; see prepare.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) yamada.model.CurrentSourceState
@@ -37,6 +41,7 @@ classdef IndexedSettingEdit
                 batch (1, 1) yamada.source.SourcePatchBatch
                 registry (1, 1) yamada.model.ComponentRegistry
                 restoredStateId (1, 1) string = ""
+                reserve (1, 1) logical = true
             end
             arguments (Output)
                 state (1, 1) yamada.model.CurrentSourceState
@@ -79,19 +84,28 @@ classdef IndexedSettingEdit
                         [record.Location.(field), valid] = batch.mapSpan(record.Location.(field));
                         assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "An edit crossed another owned token boundary.");
                     end
-                    % A shared call argument can own several occurrences with distinct paths.
+                    % A change names its occurrence by SettingId, as a shared call argument or a restated
+                    % dependent does, or else by path through the property entry's bound occurrence.
+                    change = [];
+                    named = false(1, numel(changes));
                     if isfield(changes, "SettingId")
-                        change = find([changes.SettingId] == settings(index).Id, 1);
-                    else
-                        change = find(string({changes.Path}) == settings(index).Path, 1);
+                        named = arrayfun(@(item) ~isempty(item.SettingId), changes);
+                        change = find(named & arrayfun(@(item) isequal(item.SettingId, settings(index).Id), changes), 1);
+                    end
+                    % Specialized axes rows name every occurrence and carry no paths.
+                    if isempty(change) && isfield(changes, "Path")
+                        change = find(~named & string({changes.Path}) == settings(index).Path, 1);
                         entry = component.getProperty(settings(index).Path);
                         if isempty(entry) || ~isfield(entry.Metadata, "SourceSettingId") || ...
                                 entry.Metadata.SourceSettingId ~= settings(index).Id
                             change = [];
                         end
+                        % A path-addressed request treats a call whose target is only inferred as
+                        % implying its value; specialized axes rows address such a token by SettingId.
+                        if yamada.source.AxesSettingPlacement.isImpliedSetting(settings(index)), change = []; end
                     end
-                    % A value implied by a call owns no token, so the call keeps implying it
-                    % while a new setting supersedes it.
+                    % A value implied by a call owns no token, so the call keeps implying it while a new
+                    % setting supersedes it.
                     if settings(index).Method == "functionCall" && isempty(settings(index).ValueSpan), change = []; end
                     if ~isempty(change), record.Value = changes(change).Value; end
                     settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
@@ -101,7 +115,7 @@ classdef IndexedSettingEdit
                 for placement = placements
                     if isfield(placement, "Statement")
                         % Axes commands carry the exact inserted statement and its typed occurrence.
-                        settings = [settings document.canonicalizeSettings(placement.Setting)]; %#ok<AGROW>
+                        settings = [settings yamada.model.IndexedSettingEdit.identify(document, placement.Setting, reserve)]; %#ok<AGROW>
                         % An option added to an existing call extends that statement's events in place.
                         if isempty(placement.Statement)
                             [call, ~] = analysis.statementNeighbors(placement.Offset);
@@ -156,8 +170,8 @@ classdef IndexedSettingEdit
                         created = yamada.source.AxesSettingPlacement.callSettings(component.Factory, form, value, ...
                             placement.Path, sourceSpan, valueSpan, source.StateId);
                         for setting = created
-                            settings(end + 1) = document.canonicalizeSettings( ...
-                                setting.withScope(placement.OwnerMethod, location.ScopeSpan)); %#ok<AGROW>
+                            settings(end + 1) = yamada.model.IndexedSettingEdit.identify(document, ...
+                                setting.withScope(placement.OwnerMethod, location.ScopeSpan), reserve); %#ok<AGROW>
                         end
                         addedOwners(end + 1) = sourceName; %#ok<AGROW>
                         addedCounts(end + 1) = numel(created); %#ok<AGROW>
@@ -189,7 +203,7 @@ classdef IndexedSettingEdit
                         constructorDelta(creationVisit) = constructorDelta(creationVisit) + 1;
                     end
                     setting = yamada.model.PropertySetting(placement.Path, value, location);
-                    settings(end + 1) = document.canonicalizeSettings(setting); %#ok<AGROW>
+                    settings(end + 1) = yamada.model.IndexedSettingEdit.identify(document, setting, reserve); %#ok<AGROW>
                 end
                 bindings(end + 1) = struct("ComponentId", component.Id, "Settings", settings, ...
                     "FactoryArguments", {component.CreationArguments}); %#ok<AGROW>
@@ -246,6 +260,19 @@ classdef IndexedSettingEdit
         end
     end
     methods (Static, Access = private)
+        function settings = identify(document, settings, reserve)
+            % identify Reserve document identities for new settings only when the patch is being published.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                settings yamada.model.PropertySetting
+                reserve (1, 1) logical
+            end
+            arguments (Output)
+                settings yamada.model.PropertySetting
+            end
+            if reserve, settings = document.canonicalizeSettings(settings); end
+        end
+
         function key = valueOrder(setting)
             % valueOrder Order a setting within its statement by its value token.
             %   An implied call effect has no token and follows the call's owned values.

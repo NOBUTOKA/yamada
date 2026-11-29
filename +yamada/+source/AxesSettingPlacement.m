@@ -13,6 +13,91 @@ classdef AxesSettingPlacement
     %           "uiaxes", "XLim", [0 1], registry);
 
     methods (Static)
+        function call = recognizeCall(statement, registry, blockedNames)
+            % recognizeCall Read one statement as a catalogued axes call, independent of execution context.
+            %   This is the syntax half of the parser's call recognition, shared by every
+            %   reader of source. blockedNames lists class method names, which a call may
+            %   invoke instead of a catalogued function. Target is empty for command
+            %   syntax and for a call without an explicit axes argument; the caller
+            %   resolves such an implicit target from its own execution context.
+            arguments (Input)
+                statement (1, 1) yamada.source.SourceStatement
+                registry (1, 1) yamada.model.ComponentRegistry
+                blockedNames (1, :) string
+            end
+            arguments (Output)
+                call (1, 1) struct
+            end
+            call = struct("Name", "", "Target", "", "Command", "", "Tokens", strings(1, 0), ...
+                "ValueSpans", yamada.model.SourceSpan.empty, "Forms", {{}}, "IsSelection", false, "IsBlocked", false);
+            % Command syntax such as "axis tight" always targets the current axes implicitly.
+            command = yamada.source.PropertySettingSyntax.axesCommand(statement, registry);
+            if any(blockedNames == command), command = ""; end
+            call.Command = command;
+            if strlength(command) == 0 && ~contains(statement.Text, "("), return, end
+            if strlength(command) > 0
+                [call.Name, call.Tokens, call.ValueSpans, call.Forms] = ...
+                    yamada.source.PropertySettingSyntax.axesCommandCall(statement, registry);
+            else
+                [call.Name, call.Target, call.Tokens, call.ValueSpans, call.Forms] = ...
+                    yamada.source.PropertySettingSyntax.axesCall(statement, registry);
+            end
+            call.IsBlocked = any(blockedNames == call.Name);
+            call.IsSelection = call.Name == "axes" && ~call.IsBlocked && strlength(call.Target) > 0 && isempty(call.Tokens);
+        end
+
+        function effects = callEffects(call, factory, implicit)
+            % callEffects Return the catalogued effects of a recognized call on an axes of one factory.
+            %   Paths is empty when no reviewed form accepts the tokens. Explicit targets
+            %   own their replaceable value tokens; implied effects and implicit targets own none.
+            arguments (Input)
+                call (1, 1) struct
+                factory (1, 1) string
+                implicit (1, 1) logical
+            end
+            arguments (Output)
+                effects (1, 1) struct
+            end
+            effects = struct("Paths", strings(1, 0), "Values", {{}}, "OwnedSpans", {{}}, "Editable", false(1, 0));
+            if isempty(call.Tokens) || call.IsBlocked, return, end
+            [paths, values, argumentsUsed, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
+                call.Forms, factory, call.Tokens, implicit);
+            if isempty(paths), return, end
+            [ownedSpans, editable] = yamada.source.AxesSettingPlacement.ownership( ...
+                factory, paths, owned, argumentsUsed, call.Tokens, call.ValueSpans, elements);
+            effects = struct("Paths", paths, "Values", {values}, "OwnedSpans", {ownedSpans}, "Editable", editable & ~implicit);
+        end
+
+        function [text, valid] = callValueText(whole, factory, path, value, registry)
+            % callValueText Encode a call-owned value, rewriting only its slice of a shared vector argument.
+            %   whole is the current text of the owned token, including earlier changes
+            %   in the same edit. An element effect, such as XLim of axis(ax, [x1 x2 y1 y2]),
+            %   replaces its own elements; valid is false when the value does not fit
+            %   the slice or the vector no longer satisfies its argument kind.
+            arguments (Input)
+                whole (1, 1) string
+                factory (1, 1) string
+                path (1, 1) string
+                value
+                registry (1, 1) yamada.model.ComponentRegistry
+            end
+            arguments (Output)
+                text (1, 1) string
+                valid (1, 1) logical
+            end
+            text = yamada.source.LiteralEncoder.encode(value); valid = true;
+            [current, safe] = yamada.source.MatlabLiteralParser.parse(whole);
+            if ~safe, return, end
+            slice = yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current, registry);
+            if isempty(slice), return, end
+            % The slice must keep its size, and the composed vector must remain a valid argument.
+            valid = numel(value) == numel(slice);
+            if ~valid, return, end
+            current(slice) = value;
+            valid = ~isempty(yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current, registry));
+            if valid, text = yamada.source.LiteralEncoder.encode(current); end
+        end
+
         function [valueSpans, editable] = ownership(factory, paths, owned, argumentsUsed, tokens, spans, elements)
             % ownership Return each call effect's value token and whether it is replaceable in place.
             %   An implied literal effect owns no token, nor does an effect sharing its token
@@ -232,6 +317,19 @@ classdef AxesSettingPlacement
                 entry.Metadata.SettingMethod == "functionCall" && isfield(entry.Metadata, "ValueSpan") && ...
                 (isempty(entry.Metadata.ValueSpan) || ...
                 (isfield(entry.Metadata, "SettingSyntax") && entry.Metadata.SettingSyntax == "implicitCall"));
+        end
+
+        function result = isImpliedSetting(setting)
+            % isImpliedSetting Apply the isImplied rule to one source occurrence.
+            %   Its call keeps setting the recorded value while a later setting supersedes it,
+            %   so a requested change never rewrites the occurrence's value.
+            arguments (Input)
+                setting (1, 1) yamada.model.PropertySetting
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = setting.Method == "functionCall" && (isempty(setting.ValueSpan) || setting.Syntax == "implicitCall");
         end
     end
 end

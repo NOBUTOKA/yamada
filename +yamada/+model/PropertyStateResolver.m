@@ -98,6 +98,7 @@ classdef PropertyStateResolver
             end
             if ~isempty(document) && ~isempty(registry) && ...
                     (combined || yamada.source.PropertySourcePlan.needsPlan(document, component))
+                planned = true;
                 try
                     context = document.evaluationContext(registry);
                     [resolved, effectIds, found] = context.configurationStates("combined", component, definitions, document);
@@ -107,26 +108,32 @@ classdef PropertyStateResolver
                         else
                             plan = yamada.source.PropertySourcePlan.plan(document, component, registry);
                         end
-                        resolved = yamada.model.PropertyStateResolver.resolve(plan.Component, definitions, plan.Document, registry);
-                        effectIds = strings(size(resolved));
-                        for index = 1:numel(resolved)
-                            effectIds(index) = yamada.model.PropertyStateResolver.originalEffectId(component, plan.Component, ...
-                                resolved(index).EffectKey, document, plan.Document);
+                        % needsPlan is a coarse precondition; a plan without a component inserts nothing.
+                        planned = ~isempty(plan.Component);
+                        if planned
+                            resolved = yamada.model.PropertyStateResolver.resolve(plan.Component, definitions, plan.Document, registry);
+                            effectIds = strings(size(resolved));
+                            for index = 1:numel(resolved)
+                                effectIds(index) = yamada.model.PropertyStateResolver.originalEffectId(component, plan.Component, ...
+                                    resolved(index).EffectKey, document, plan.Document);
+                            end
                         end
                     end
-                    incomplete = ~combined && yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, registry);
-                    for index = 1:numel(states)
-                        effective = resolved(index);
-                        if incomplete && any(effective.Path == ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"])
-                            states(index) = states(index).withEffective([], false, "", ...
-                                "Grid placement requires a combined emitted candidate for pending changes.", "grid-layout");
-                            continue
-                        end
-                        id = effectIds(index);
-                        states(index) = states(index).withEffective(effective.EffectiveValue, effective.IsKnown, ...
-                            id, effective.Reason, effective.ReasonCode);
-                        if ~effective.IsEditable && strlength(effective.ReadOnlyReason) > 0
-                            states(index) = states(index).withReadOnly(effective.ReadOnlyReason);
+                    if planned
+                        incomplete = ~combined && yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, registry);
+                        for index = 1:numel(states)
+                            effective = resolved(index);
+                            if incomplete && any(effective.Path == ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"])
+                                states(index) = states(index).withEffective([], false, "", ...
+                                    "Grid placement requires a combined emitted candidate for pending changes.", "grid-layout");
+                                continue
+                            end
+                            id = effectIds(index);
+                            states(index) = states(index).withEffective(effective.EffectiveValue, effective.IsKnown, ...
+                                id, effective.Reason, effective.ReasonCode);
+                            if ~effective.IsEditable && strlength(effective.ReadOnlyReason) > 0
+                                states(index) = states(index).withReadOnly(effective.ReadOnlyReason);
+                            end
                         end
                     end
                 catch exception
@@ -136,7 +143,8 @@ classdef PropertyStateResolver
                         states(index) = states(index).withEffective([], false, "unresolved-placement", string(exception.message), "placement");
                     end
                 end
-                return
+                % Without a planned addition the ordinary source resolution below applies.
+                if planned, return, end
             end
 
             % Keep source execution order, treating each constructor as one group.
@@ -598,9 +606,9 @@ classdef PropertyStateResolver
 
             % Setting the axes FontSize returns every axes text size to automatic, as native
             % R2023a through R2026b observations confirm, even after an explicit text size.
+            % The definition declares those sizes as its affected paths.
             if path == "FontSize"
-                textSizes = paths(ismember(paths, ["Title", "Subtitle", "XLabel", "YLabel", "ZLabel"] + ".FontSize"));
-                for target = textSizes
+                for target = policy.AffectedPaths(ismember(policy.AffectedPaths, paths))
                     states = setUnknown(states, target, id, ...
                         "Setting the axes FontSize returns this size to automatic.", "automatic-text");
                 end
