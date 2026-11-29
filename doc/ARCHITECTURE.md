@@ -1231,6 +1231,7 @@ A syntax form may be parsed for preservation without becoming editable.
 - Select the `quick`, `area`, or `full` profile in `tests/runYamadaTests.m` according to the change, and run focused test files while iterating. Current known failures and unfinished product capabilities belong in [ROADMAP.md](../ROADMAP.md), not in this architecture reference.
 - Synthetic DOM dispatch does not prove OS mouse or physical keyboard automation.
 - Preserved handle-class inputs live directly under `tests/fixtures/`, with their notices and adaptation provenance retained.
+- `yamada.validation.ShadowVerification` is off by default. When on, `setProperty`, `setPropertyBatch` and `applyGridLayoutEdit` take an independent copy before a fast literal commit, without inherited evaluation or validation state. They then replay the same request on that copy with every fast path disabled, and require equal generated source, component model (names, hierarchy, settings), certified diagnostics, and every effective state the commit retained, including replayed axes call effects. The comparison only reads the committed document. Area runs that include `model` or `generation` turn it on; `YAMADA_SHADOW=1` turns it on for any profile.
 
 **Explanation**
 
