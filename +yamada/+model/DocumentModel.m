@@ -964,13 +964,25 @@ classdef DocumentModel < handle
 
         function set.CurrentSource(obj, value)
             % set.CurrentSource Freeze the shared analysis of every published source state.
+            %   A state whose text or history identity differs is a new semantic input and
+            %   advances the input token. Establishing the first state from the construction
+            %   text, or republishing the same state with another analysis, changes neither.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 value yamada.model.CurrentSourceState
             end
 
             if ~isempty(value) && ~isempty(value.Analysis), value.Analysis.markPublished(); end
+            % Compare with the text readers saw, which is the construction input before a first state.
+            previous = obj.CurrentSource;
+            text = obj.CurrentText; %#ok<MCSUP>
+            changed = isempty(value) && ~isempty(previous);
+            if ~isempty(value)
+                changed = changed || value.Text ~= text || ...
+                    (~isempty(previous) && value.StateId ~= previous.StateId);
+            end
             obj.CurrentSource = value;
+            if changed, obj.noteInput(); end
         end
 
         function set.PendingEdits(obj, value)
@@ -2989,8 +3001,7 @@ classdef DocumentModel < handle
             obj.PendingEdits = {};
             obj.CallbackEdits = yamada.model.CallbackEdit.empty;
             obj.RenameEdits = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {});
-            % Safety net: reads already reject results whose input token this publication advances.
-            obj.Validation = yamada.model.ValidationReuse.empty;
+            % A changed source advanced the input token above, so reads reject validation of the old one.
             obj.Metadata.SourceSnapshotText = state.Text;
             [clock, revision] = obj.inputStamp();
             obj.SourceInputRevision = revision;
