@@ -606,9 +606,9 @@ classdef PropertyStateResolver
 
             % Setting the axes FontSize returns every axes text size to automatic, as native
             % R2023a through R2026b observations confirm, even after an explicit text size.
+            % The definition declares those sizes as its affected paths.
             if path == "FontSize"
-                textSizes = paths(ismember(paths, ["Title", "Subtitle", "XLabel", "YLabel", "ZLabel"] + ".FontSize"));
-                for target = textSizes
+                for target = policy.AffectedPaths(ismember(policy.AffectedPaths, paths))
                     states = setUnknown(states, target, id, ...
                         "Setting the axes FontSize returns this size to automatic.", "automatic-text");
                 end

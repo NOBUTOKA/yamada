@@ -239,12 +239,15 @@ classdef ModelValidator
             end
             % A finite owner-local setter can change followers without adding explicit source settings.
             % Compare already-resolved local results; retain document-dependent states from the proven baseline.
+            % An unknown value can change why it is unknown, such as a text size that the axes FontSize
+            % returns to automatic, so the reason is compared as well.
             localPaths = yamada.model.PropertyStateResolver.ownerLocalPaths(definitions);
             for index = find(ismember(string({states.Path}), localPaths))
                 current = states(index); old = previous(index);
                 if current.IsKnown ~= old.IsKnown || current.IsEditable ~= old.IsEditable || ...
                         ~isequaln(current.EffectiveValue, old.EffectiveValue) || current.EffectKey ~= old.EffectKey || ...
-                        current.ReadOnlyReason ~= old.ReadOnlyReason
+                        current.ReadOnlyReason ~= old.ReadOnlyReason || current.ReasonCode ~= old.ReasonCode || ...
+                        current.Reason ~= old.Reason
                     affected = union(affected, current.Path, "stable");
                 end
             end
