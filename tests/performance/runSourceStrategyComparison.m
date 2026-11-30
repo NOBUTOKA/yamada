@@ -44,7 +44,7 @@ checkpoint = engine.save(fullfile(output, "UpdateDistributionFixture.m"));
 saveSeconds = toc(clock);
 if profiled, profile off; writeSourceStrategyProfile(output, "save"); end
 % Output correctness and full index checks remain outside operation timings.
-parsed = yamada.source.AppSourceParser.parseText(checkpoint.SourceText, registry);
+parsed = yamada.source.AppSourceParser.parseText(checkpoint.SourceText);
 for request = engine.Requests
     entry = parsed.getComponentByName(request.Name).getProperty(request.Path);
     assert(isequaln(entry.LiteralValue, request.Value));

@@ -74,7 +74,7 @@ saveSeconds = toc(clock);
 if profiled, profile off; writeSourceStrategyProfile(output, "save"); end
 assert(~app.Document.IsDirty && isfile(fullfile(output, "UpdateDistributionFixture.m")));
 text = string(fileread(fullfile(output, "UpdateDistributionFixture.m")));
-parsed = yamada.source.AppSourceParser.parseText(text, registry);
+parsed = yamada.source.AppSourceParser.parseText(text);
 for request = engine.Requests
     entry = parsed.getComponentByName(request.Name).getProperty(request.Path);
     assert(~isempty(entry) && isequaln(entry.LiteralValue, request.Value));

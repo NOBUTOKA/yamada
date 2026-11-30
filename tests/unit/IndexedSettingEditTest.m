@@ -32,14 +32,14 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
             registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             operations = {"TopLeftLabel", "Text", "Longer quoted ""text"" 日本語"; ...
                 "CenterLabel", "Tooltip", "A new tooltip"; ...
                 "BottomRightButton", "FontSize", 21; ...
                 "TopLeftLabel", "FontColor", [0.1 0.2 0.3]};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3}, registry);
+                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
                 verifyIndependent(testCase, document, registry);
             end
             for index = 1:size(operations, 1), document.undo(); verifyIndependent(testCase, document, registry); end
@@ -50,13 +50,13 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
         function editsAfterStructuralChangesMatchIndependentParsing(testCase)
             % editsAfterStructuralChangesMatchIndependentParsing Preserve source indexes when new components precede distinct edits.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("IndexedAfterInsert", registry);
-            first = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            second = document.insertComponent(registry, "uibutton", document.RootComponentId);
-            third = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("IndexedAfterInsert");
+            first = document.insertComponent("uilabel", document.RootComponentId);
+            second = document.insertComponent("uibutton", document.RootComponentId);
+            third = document.insertComponent("uilabel", document.RootComponentId);
             operations = {first.Id, "Tooltip", "First hint"; second.Id, "FontSize", 22; third.Id, "Text", "Longer third text"};
             for index = 1:size(operations, 1)
-                document.setProperty(operations{index, 1}, operations{index, 2}, operations{index, 3}, registry);
+                document.setProperty(operations{index, 1}, operations{index, 2}, operations{index, 3});
                 verifyIndependent(testCase, document, registry);
             end
             document.undo(); document.redo();
@@ -66,7 +66,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
         function multiOwnerGridEditsPreserveTextPositionsAndIdentities(testCase)
             % multiOwnerGridEditsPreserveTextPositionsAndIdentities Replay mixed constructor, assignment and new child settings atomically.
             registry = yamada.model.ComponentRegistry.current();
-            source = gridSource(); document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = gridSource(); document = yamada.source.AppSourceParser.parseText(source);
             grid = document.getComponentByName("Grid"); first = document.getComponentByName("First");
             second = document.getComponentByName("Second");
             original = [grid.Settings first.Settings second.Settings];
@@ -74,7 +74,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
                 struct("ComponentId", first.Id, "Path", "Layout.Row", "Value", 1), ...
                 struct("ComponentId", second.Id, "Path", "Layout.Row", "Value", 1), ...
                 struct("ComponentId", second.Id, "Path", "Layout.Column", "Value", 2)];
-            document.applyGridLayoutEdit(grid.Id, changes, registry);
+            document.applyGridLayoutEdit(grid.Id, changes);
             testCase.verifyEqual(document.HistoryIndex, 1);
             testCase.verifyEqual(first.getProperty("Layout.Row").LiteralValue, 1);
             testCase.verifyEqual(second.getProperty("Layout.Column").LiteralValue, 2);
@@ -92,8 +92,8 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
             verifyIndependent(testCase, document, registry);
             % Save As changes class-name lengths without introducing a history node.
             renamed = yamada.source.AppClassIdentityRewriter.rewrite(after, "LongerIndexedGridFixture");
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, renamed, fullfile(tempdir, "LongerIndexedGridFixture.m"), registry);
-            document.confirmSavedSource(checkpoint, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, renamed, fullfile(tempdir, "LongerIndexedGridFixture.m"));
+            document.confirmSavedSource(checkpoint);
             document.undo();
             testCase.verifyEqual(document.CurrentText, yamada.source.AppClassIdentityRewriter.rewrite(source, "LongerIndexedGridFixture"));
             verifyIndependent(testCase, document, registry);
@@ -106,12 +106,12 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
         function rejectedMultiOwnerGridEditRetainsEveryOwner(testCase)
             % rejectedMultiOwnerGridEditRetainsEveryOwner Keep source, settings and history unchanged when any requested value cannot survive.
             registry = yamada.model.ComponentRegistry.current();
-            source = gridSource(); document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = gridSource(); document = yamada.source.AppSourceParser.parseText(source);
             grid = document.getComponentByName("Grid"); second = document.getComponentByName("Second");
             original = [grid.Settings second.Settings];
             changes = [struct("ComponentId", grid.Id, "Path", "RowHeight", "Value", {{55}}), ...
                 struct("ComponentId", second.Id, "Path", "Layout.Column", "Value", 2)];
-            testCase.verifyError(@() document.applyGridLayoutEdit(grid.Id, changes, registry), ...
+            testCase.verifyError(@() document.applyGridLayoutEdit(grid.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.CurrentText, source);
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -123,12 +123,12 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
             % historyBranchNeverReusesAnIssuedOccurrence Keep old identities distinct after an insertion is undone.
             % Guarantee and failure mode: shared with canonicalAddressesAreStableAcrossRemovalAndRestore.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("IntegerBranch", registry);
-            label = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            document.setProperty(label.Id, "Tooltip", "First branch", registry);
+            document = yamada.model.NewAppFactory.createEmpty("IntegerBranch");
+            label = document.insertComponent("uilabel", document.RootComponentId);
+            document.setProperty(label.Id, "Tooltip", "First branch");
             first = label.getSettings("Tooltip");
             document.undo();
-            document.setProperty(label.Id, "FontSize", 19, registry);
+            document.setProperty(label.Id, "FontSize", 19);
             second = label.getSettings("FontSize");
             testCase.verifyGreaterThan(second.Id, first.Id);
             testCase.verifyEmpty(label.getSettings("Tooltip"));
@@ -159,7 +159,7 @@ arguments (Input)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
-reference = yamada.source.AppSourceParser.parseText(document.CurrentText, registry);
+reference = yamada.source.AppSourceParser.parseText(document.CurrentText);
 actual = document.sourceAnalysis().Statements;
 expected = reference.sourceAnalysis().Statements;
 testCase.assertEqual(numel(actual), numel(expected));

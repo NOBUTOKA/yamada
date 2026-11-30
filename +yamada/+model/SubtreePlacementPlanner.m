@@ -9,18 +9,18 @@ classdef SubtreePlacementPlanner
     end
 
     methods (Static)
-        function accepted = accepts(document, parent, definition, registry, excludedIds)
+        function accepted = accepts(document, parent, definition, excludedIds)
             % accepts Decide catalog and child-family compatibility before constructing a placement edit.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 parent (1, 1) yamada.model.ComponentRecord
                 definition (1, 1) yamada.model.ComponentDefinition
-                registry (1, 1) yamada.model.ComponentRegistry
                 excludedIds (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 accepted (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             accepted = any(definition.AllowedParentFactories == parent.Factory);
             if accepted && definition.Factory == "colorbar"
                 attached = document.Components(string({document.Components.ParentId}) == parent.Id & ...
@@ -36,13 +36,12 @@ classdef SubtreePlacementPlanner
             accepted = isempty(members) || all(string({members.Factory}) == definition.Factory);
         end
 
-        function plan = prepare(document, snapshot, parentId, registry, excludedIds, measuredPosition, offset, targetCell, targetPosition, allowOverlap)
+        function plan = prepare(document, snapshot, parentId, excludedIds, measuredPosition, offset, targetCell, targetPosition, allowOverlap)
             % prepare Resolve valid root placement under an explicit destination parent.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 snapshot (1, 1) yamada.model.SubtreeSnapshot
                 parentId (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
                 excludedIds string = strings(1, 0)
                 measuredPosition double {mustBeFinite} = []
                 offset (1, 2) double {mustBeFinite} = [0 0]
@@ -55,6 +54,7 @@ classdef SubtreePlacementPlanner
             end
 
             % Validate hierarchy and catalog applicability before choosing geometry.
+            registry = yamada.model.ComponentRegistry.current();
             parent = document.getComponent(parentId);
             if isempty(parent) || ~parent.IsEditable
                 error("yamada:SubtreePlacementPlanner:InvalidParent", "Destination parent is missing or read-only.");
@@ -106,7 +106,7 @@ classdef SubtreePlacementPlanner
                     parentFactory = ancestor.Factory;
                 end
                 if ~any(definition.AllowedParentFactories == parentFactory) || ...
-                        record.Id == root.Id && ~yamada.model.SubtreePlacementPlanner.accepts(document, parent, definition, registry, excludedIds)
+                        record.Id == root.Id && ~yamada.model.SubtreePlacementPlanner.accepts(document, parent, definition, excludedIds)
                     error("yamada:SubtreePlacementPlanner:InvalidParent", "The destination does not accept this construction style.");
                 end
             end
@@ -140,7 +140,7 @@ classdef SubtreePlacementPlanner
                 width = 1;
                 if wasGrid || hasGridPlacement
                     if movingSourceOnly && wasGrid
-                        coordinates = yamada.model.GridLayoutStatePolicy.previewChildCoordinates(source, document, registry);
+                        coordinates = yamada.model.GridLayoutStatePolicy.previewChildCoordinates(source, document);
                         [rows, columns] = coordinates{:};
                         if isempty(rows) || isempty(columns)
                             error("yamada:SubtreePlacementPlanner:ImplicitPlacement", "The current grid span cannot be resolved.");
@@ -152,8 +152,8 @@ classdef SubtreePlacementPlanner
                     height = rows(end) - rows(1) + 1;
                     width = columns(end) - columns(1) + 1;
                 end
-                rowCount = yamada.model.SubtreePlacementPlanner.trackCount(parent, "RowHeight", 1, registry);
-                columnCount = yamada.model.SubtreePlacementPlanner.trackCount(parent, "ColumnWidth", 2, registry);
+                rowCount = yamada.model.SubtreePlacementPlanner.trackCount(parent, "RowHeight", 1);
+                columnCount = yamada.model.SubtreePlacementPlanner.trackCount(parent, "ColumnWidth", 2);
                 if allowOverlap
                     % Reparenting permits overlap and clips spans at the chosen destination cell.
                     cell = [1 1];
@@ -171,7 +171,7 @@ classdef SubtreePlacementPlanner
                     for childId = parent.Children
                         if any(excludedIds == childId), continue, end
                         child = document.getComponent(childId);
-                        values = yamada.model.SubtreeSnapshot.gridCoordinates(document, childId, registry);
+                        values = yamada.model.SubtreeSnapshot.gridCoordinates(document, childId);
                         rows = yamada.model.SubtreePlacementPlanner.coordinate(values, "Layout.Row");
                         columns = yamada.model.SubtreePlacementPlanner.coordinate(values, "Layout.Column");
                         if rows(end) > rowCount || columns(end) > columnCount || isempty(child)
@@ -236,7 +236,7 @@ classdef SubtreePlacementPlanner
                             position = yamada.model.SubtreePlacementPlanner.literal( ...
                                 snapshot.CopyConfiguration(1).Properties, "Position", []);
                         else
-                            states = document.getEffectivePropertyStates(registry, root.Id);
+                            states = document.getEffectivePropertyStates(root.Id);
                             state = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
                             if ~state.IsKnown
                                 error("yamada:SubtreePlacementPlanner:MissingGeometry", "Cannot place unresolved position: %s", state.Reason);
@@ -273,7 +273,7 @@ classdef SubtreePlacementPlanner
                         end
                         source = document.getComponent(root.Id);
                         if ~known && ~isempty(source)
-                            states = document.getEffectivePropertyStates(registry, root.Id);
+                            states = document.getEffectivePropertyStates(root.Id);
                             selected = states(arrayfun(@(item) item.Definition.Path == "Orientation", states));
                             if isscalar(selected) && selected.Resolution.IsKnown
                                 orientation = string(selected.Resolution.EffectiveValue); known = true;
@@ -327,17 +327,17 @@ classdef SubtreePlacementPlanner
             value = double(value);
         end
 
-        function count = trackCount(grid, path, axis, registry)
+        function count = trackCount(grid, path, axis)
             % trackCount Derive dimensions from literal tracks, construction size or catalog defaults.
             arguments (Input)
                 grid (1, 1) yamada.model.ComponentRecord
                 path (1, 1) string
                 axis (1, 1) double
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 count (1, 1) double
             end
+            registry = yamada.model.ComponentRegistry.current();
             entry = grid.getProperty(path);
             if ~isempty(entry)
                 if entry.ValueKind ~= "literal"

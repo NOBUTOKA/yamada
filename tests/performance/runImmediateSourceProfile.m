@@ -43,15 +43,15 @@ for index=1:size(operations,1)
     writeJson(fullfile(output,"measurements.json"),struct("fixture",fixtureName,"loaded",string(which("yamada")),"startupSeconds",startup,"openSeconds",openSeconds,"samples",samples));
 end
 if profiled, writeSourceStrategyProfile(output, "edits", profiles); end
-source=yamada.source.RoundTripGenerator(registry).generate(app.Document);
-parsed=yamada.source.AppSourceParser.parseText(source,registry);
+source=yamada.source.RoundTripGenerator().generate(app.Document);
+parsed=yamada.source.AppSourceParser.parseText(source);
 for item=samples
     entry=parsed.getComponentByName(item.name).getProperty(item.path);
     assert(~isempty(entry)&&isequaln(entry.LiteralValue,item.value));
 end
 % Audit current offsets against the exact editor text rather than normalized save output.
 if isprop(app.Document,"CurrentText")
-    current=yamada.source.AppSourceParser.parseText(app.Document.CurrentText,registry);
+    current=yamada.source.AppSourceParser.parseText(app.Document.CurrentText);
     for owner=app.Document.Components
         expected=current.getComponentByName(owner.Name);
         assert(isequaln(owner.SourceSpans,expected.SourceSpans));

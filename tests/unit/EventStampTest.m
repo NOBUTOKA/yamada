@@ -8,20 +8,19 @@ classdef (TestTags = {'fast', 'ui'}) EventStampTest < matlab.unittest.TestCase
         % Failure mode: a delayed request from an older revision, a replaced document, or for a removed component edits whatever is current instead.
         function staleOrForeignRequestsAreNotCurrent(testCase)
             % staleOrForeignRequestsAreNotCurrent Reject each way a stamp can become obsolete.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("EventStampFixture", registry);
-            button = document.insertComponent(registry, "uibutton", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("EventStampFixture");
+            button = document.insertComponent("uibutton", document.RootComponentId);
             stamp = yamada.ui.EventStamp(document, button.Id, 3);
             testCase.verifyTrue(stamp.isCurrent(document, 3));
             testCase.verifyFalse(stamp.isCurrent(document, 4));
-            other = yamada.model.NewAppFactory.createEmpty("EventStampFixture", registry);
+            other = yamada.model.NewAppFactory.createEmpty("EventStampFixture");
             testCase.verifyFalse(stamp.isCurrent(other, 3));
             testCase.verifyFalse(stamp.isCurrent(yamada.model.DocumentModel.empty, 3));
 
             % A stamp without a document scope follows the displayed document but still needs its target.
             unscoped = yamada.ui.EventStamp(yamada.model.DocumentModel.empty, button.Id, 3);
             testCase.verifyTrue(unscoped.isCurrent(document, 3));
-            document.removeSubtree(button.Id, registry);
+            document.removeSubtree(button.Id);
             testCase.verifyFalse(unscoped.isCurrent(document, 3));
             testCase.verifyFalse(stamp.isCurrent(document, 3));
             testCase.verifyTrue(yamada.ui.EventStamp(document, "", 3).isCurrent(document, 3));

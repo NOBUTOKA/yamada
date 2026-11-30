@@ -6,7 +6,6 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
         % Failure mode: insertion by file order puts a child before its parent's helper, or writes a read-only Position.
         function newChildFollowsParentCreationAcrossHelpers(testCase)
             % newChildFollowsParentCreationAcrossHelpers Use execution visits when helper file order differs.
-            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef AnchorApp < handle"; "properties"; ...
                 "UIFigure matlab.ui.Figure"; "EarlyPanel matlab.ui.container.Panel"; ...
                 "LatePanel matlab.ui.container.Panel"; "end"; "methods"; ...
@@ -14,14 +13,14 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
                 "function createLate(app)"; "app.LatePanel = uipanel(app.UIFigure);"; "end"; ...
                 "function createEarly(app)"; "app.UIFigure = uifigure(Visible='off');"; ...
                 "app.EarlyPanel = uipanel(app.UIFigure);"; "end"; "end"; "end"], newline) + newline;
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             parent = document.getComponentByName("LatePanel");
             child = yamada.model.ComponentRecord("new-child", "NewChild", "uilabel", "matlab.ui.control.Label");
             child.setProperty("Text", "retained");
             document.addComponent(child, parent.Id);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.assertGreaterThan(strlength(source), 0);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             actual = parsed.getComponentByName("NewChild");
             testCase.assertNotEmpty(actual);
             testCase.verifyEqual(actual.ParentId, parsed.getComponentByName("LatePanel").Id);
@@ -76,8 +75,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
             % insertedGridOmitsReadOnlyPosition Avoid read-only assignments when extending parsed apps.
 
             [document, generator] = RoundTripGeneratorTest.parsedFixture();
-            registry = yamada.model.ComponentRegistry.current();
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             testCase.verifyEmpty(grid.getProperty("Position"));
             grid.setProperty("Position", [1 1 300 200]);
             grid.setProperty("InnerPosition", [1 1 300 200]);
@@ -107,8 +105,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
                 "            app.GridLayout.OuterPosition = [1 1 640 480];" + newline + ...
                 "            app.UIFigure.Number = 1;" + newline + ...
                 "            app.GridLayout.CustomUnknownProperty = 123;");
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(original, registry);
+            document = yamada.source.AppSourceParser.parseText(original);
             grid = document.getComponentByName("GridLayout");
             testCase.assertNotEmpty(grid.getProperty("Position"));
             [source, diagnostics] = generator.generate(document);
@@ -129,8 +126,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
 
         function openedEditFieldCallbacksSurviveGenerationAndEdits(testCase)
             % openedEditFieldCallbacksSurviveGenerationAndEdits Preserve text and numeric registrations until explicit deletion.
-            registry = yamada.model.ComponentRegistry.current();
-            generator = yamada.source.RoundTripGenerator(registry);
+            generator = yamada.source.RoundTripGenerator();
             for style = ["text", "numeric"]
                 type = "matlab.ui.control.EditField";
                 if style == "numeric", type = "matlab.ui.control.NumericEditField"; end
@@ -147,14 +143,14 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
                         "% FieldValueChanged Preserve this callback without executing it."; ...
                         "error('CallbackRetentionFixture:Executed', 'Callback must remain inert.');"; ...
                         "end"; "end"; "end"], sprintf("\r\n")) + sprintf("\r\n");
-                    document = yamada.source.AppSourceParser.parseText(original, registry);
+                    document = yamada.source.AppSourceParser.parseText(original);
                     [source, diagnostics] = generator.generate(document);
                     testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     testCase.verifyEqual(source, original);
 
                     % Ordinary property edits must preserve the registration and method verbatim.
                     root = document.getComponent(document.RootComponentId);
-                    document.setProperty(root.Id, "Name", "After", registry);
+                    document.setProperty(root.Id, "Name", "After");
                     [source, diagnostics] = generator.generate(document);
                     testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     expected = replace(original, "app.UIFigure.Name = 'Before';", ...
@@ -163,7 +159,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
 
                     % Disconnect removes only the binding, and undo restores its exact source.
                     field = document.getComponentByName("Field");
-                    document.applyCallbackAction(field.Id, "ValueChangedFcn", "Disconnect", registry);
+                    document.applyCallbackAction(field.Id, "ValueChangedFcn", "Disconnect");
                     [source, diagnostics] = generator.generate(document);
                     testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     testCase.verifyFalse(contains(source, "app.Field.ValueChangedFcn ="));
@@ -177,7 +173,6 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
         function checkboxTreePreservesWritableGeometrySettings(testCase)
             % checkboxTreePreservesWritableGeometrySettings Keep owned public geometry writes and edit the existing Position token.
             % Guarantee and failure mode: shared with propertyEditChangesOnlyOwnedAssignment.
-            registry = yamada.model.ComponentRegistry.current();
             bodies = {["app.Tree = uitree(app.UIFigure, 'checkbox');", ...
                 "app.Tree.InnerPosition = [10 20 150 200];", "app.Tree.Position = [30 40 160 210];"], ...
                 "app.Tree = uitree(app.UIFigure, 'checkbox', InnerPosition=[10 20 150 200], Position=[30 40 160 210]);", ...
@@ -188,20 +183,20 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
                     "function app = GeometryFixture", "createComponents(app);", "end", ...
                     "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                     body{1}, "end", "end", "end"], sprintf('\r\n'));
-                document = yamada.source.AppSourceParser.parseText(original, registry);
-                generator = yamada.source.RoundTripGenerator(registry);
+                document = yamada.source.AppSourceParser.parseText(original);
+                generator = yamada.source.RoundTripGenerator();
                 [source, diagnostics] = generator.generate(document);
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 testCase.verifyEqual(source, original);
                 tree = document.getComponentByName("Tree");
                 testCase.assertNumElements(tree.getSettings("InnerPosition"), 1);
                 target = tree.getSettings("Position");
-                document.setProperty(tree.Id, "Position", [50 60 170 220], registry);
+                document.setProperty(tree.Id, "Position", [50 60 170 220]);
                 [source, diagnostics] = generator.generate(document);
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 testCase.verifyEqual(source, replace(original, "[30 40 160 210]", "[50 60 170 220]"));
                 testCase.verifyEqual(tree.getSettings("Position").Id, target.Id);
-                reopened = yamada.source.AppSourceParser.parseText(source, registry);
+                reopened = yamada.source.AppSourceParser.parseText(source);
                 other = reopened.getComponentByName("Tree");
                 testCase.verifyEqual(other.getProperty("Position").LiteralValue, [50 60 170 220]);
                 testCase.verifyEqual(other.getSettings("Position").Method, target.Method);
@@ -255,9 +250,8 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
             testPath = mfilename("fullpath");
             fixturePath = string(fullfile(fileparts(fileparts(testPath)), ...
                 "fixtures", "SimpleCalculatorApp.m"));
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
-            generator = yamada.source.RoundTripGenerator(registry);
+            document = yamada.source.AppSourceParser.parseFile(fixturePath);
+            generator = yamada.source.RoundTripGenerator();
         end
     end
 end

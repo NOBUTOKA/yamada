@@ -230,8 +230,7 @@ classdef EditorPreviewCanvasTest < matlab.unittest.TestCase
             testCase.verifyEmpty(diagnostics);
             testCase.verifyTrue(contains(source, ...
                 "app.UIFigure.Position = [100 100 1240 930];"));
-            reopened = yamada.source.AppSourceParser.parseText(source, ...
-                yamada.model.ComponentRegistry.current(), fixture);
+            reopened = yamada.source.AppSourceParser.parseText(source, fixture);
             reopenedRoot = reopened.getComponent(reopened.RootComponentId);
             testCase.verifyEqual(reopenedRoot.getProperty("Position").LiteralValue, ...
                 [100 100 1240 930]);

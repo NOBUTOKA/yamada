@@ -13,11 +13,11 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             for index = 1:size(cases, 1)
                 [document, registry, control] = testCase.fixture(cases{index, 1}, cases{index, 2});
                 before = control.CreationArguments;
-                values = yamada.model.PropertyApplicationPlanner.forPreviewArguments(control, registry);
+                values = yamada.model.PropertyApplicationPlanner.forPreviewArguments(control);
                 testCase.verifyFalse(any(ismember(string(values(1:2:end)), ...
                     ["CreateFcn", "DeleteFcn", "HTMLSource", "Position", "InnerPosition", "OuterPosition"])));
                 testCase.verifyEqual(control.CreationArguments, before);
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             end
         end
 
@@ -38,7 +38,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             position = testCase.state(document, registry, control, "Position");
             testCase.verifyEqual(position.ExplicitValue, [10 20 130 35]);
             testCase.verifyNotEqual(position.LastSettingId, position.EffectSettingId);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             testCase.verifyEqual(control.settingSnapshot(), before);
         end
 
@@ -50,7 +50,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 "app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", ...
                 "app.Control.InnerPosition = [30 40 150 45];"]);
             before = control.settingSnapshot();
-            testCase.verifyError(@() document.setProperty(control.Id, "Position", [50 60 170 55], registry), ...
+            testCase.verifyError(@() document.setProperty(control.Id, "Position", [50 60 170 55]), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(control.settingSnapshot(), before);
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -65,11 +65,11 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             for index = 1:numel(bodies)
                 [document, registry, control] = testCase.fixture(bodies{index});
                 original = document.OriginalText;
-                document.setProperty(control.Id, "Position", [50 60 170 55], registry);
-                generator = yamada.source.RoundTripGenerator(registry);
+                document.setProperty(control.Id, "Position", [50 60 170 55]);
+                generator = yamada.source.RoundTripGenerator();
                 source = generator.generate(document);
                 testCase.verifyEqual(generator.generate(document), source);
-                reopened = yamada.source.AppSourceParser.parseText(source, registry);
+                reopened = yamada.source.AppSourceParser.parseText(source);
                 other = reopened.getComponentByName("Control");
                 method = "nameValue";
                 if index == 1, method = "assignment"; end
@@ -95,15 +95,15 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             for body = bodies
                 [document, registry, control, target] = testCase.fixture(body{1});
                 before = control.settingSnapshot();
-                snapshot = document.copySubtree(control.Id, registry);
-                copy = document.pasteSubtree(snapshot, target.Id, registry);
+                snapshot = document.copySubtree(control.Id);
+                copy = document.pasteSubtree(snapshot, target.Id);
                 testCase.verifyEqual(copy.getProperty("Position").LiteralValue, [40 50 150 45]);
                 testCase.verifyNotEmpty(copy.getProperty("InnerPosition"));
                 testCase.verifyEqual(testCase.state(document, registry, copy, "OuterPosition").EffectiveValue, [40 50 150 45]);
                 testCase.verifyEqual(SourceAssertions.retained(control.settingSnapshot(), before), SourceAssertions.semantics(before));
                 testCase.verifyEqual(document.HistoryIndex, 1);
                 document.undo();
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
                 document.redo();
                 testCase.verifyEqual(testCase.state(document, registry, document.getComponent(copy.Id), "Position").EffectiveValue, [40 50 150 45]);
             end
@@ -120,8 +120,8 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 testCase.verifyFalse(state.IsKnown);
                 testCase.verifyEqual(state.ReasonCode, "position-alias");
             end
-            testCase.verifyNotEmpty(document.copySubtree(control.Id, registry));
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyNotEmpty(document.copySubtree(control.Id));
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             [document, registry, control] = testCase.fixture([body, "app.Control.Position = [50 60 170 55];"]);
             testCase.verifyEqual(testCase.state(document, registry, control, "InnerPosition").EffectiveValue, [50 60 170 55]);
         end
@@ -131,7 +131,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             % Guarantee and failure mode: shared with copiesPreserveAliasesAndApplyFinalOffset.
             [document, registry, control, target] = testCase.fixture( ...
                 "app.Control = uibutton(app.Left, InnerPosition=[10 20 0 0]);");
-            copy = document.pasteSubtree(document.copySubtree(control.Id, registry), target.Id, registry);
+            copy = document.pasteSubtree(document.copySubtree(control.Id), target.Id);
             testCase.verifyEqual(copy.getProperty("Position").LiteralValue, [20 30 0 0]);
             testCase.verifyEqual(testCase.state(document, registry, copy, "InnerPosition").EffectiveValue, [20 30 0 0]);
         end
@@ -143,11 +143,11 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 "app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", ...
                 "app.Control.InnerPosition = [30 40 150 45];"]);
             before = document.CurrentText; parent = control.ParentId;
-            document.reparentSubtree(control.Id, target.Id, registry, [], [], [60 70 150 45]);
+            document.reparentSubtree(control.Id, target.Id, [], [], [60 70 150 45]);
             testCase.verifyEqual(control.ParentId, target.Id);
             testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, [60 70 150 45]);
             testCase.verifyTrue(contains(document.CurrentText, "app.Control.InnerPosition = [30 40 150 45];"));
-            parsed = yamada.source.AppSourceParser.parseText(document.CurrentText, registry);
+            parsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
             testCase.verifyEqual(testCase.state(parsed, registry, parsed.getComponentByName(control.Name), "Position").EffectiveValue, [60 70 150 45]);
             document.undo();
             testCase.verifyEqual(document.CurrentText, before); testCase.verifyEqual(control.ParentId, parent);
@@ -162,7 +162,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 "app.Control = uilamp(app.Left, InnerPosition=[10 20 130 35]);", "uilamp");
             testCase.verifyEqual(control.getProperty("InnerPosition").LiteralValue, [10 20 130 35]);
             testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, [10 20 35 35]);
-            copy = document.pasteSubtree(document.copySubtree(control.Id, registry), target.Id, registry);
+            copy = document.pasteSubtree(document.copySubtree(control.Id), target.Id);
             testCase.verifyEqual(copy.getProperty("Position").LiteralValue, [20 30 35 35]);
             testCase.verifyEqual(testCase.state(document, registry, copy, "InnerPosition").EffectiveValue, [20 30 35 35]);
         end
@@ -176,9 +176,9 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             state = testCase.state(document, registry, control, "InnerPosition");
             testCase.verifyFalse(state.IsKnown);
             testCase.verifyEqual(state.ReasonCode, "layout-managed");
-            snapshot = document.copySubtree(control.Id, registry);
+            snapshot = document.copySubtree(control.Id);
             testCase.verifyEmpty(snapshot.SourcePosition);
-            copy = document.pasteSubtree(snapshot, target.Id, registry, [10 20 130 35]);
+            copy = document.pasteSubtree(snapshot, target.Id, [10 20 130 35]);
             testCase.verifyEqual(copy.getProperty("Position").LiteralValue, [20 30 130 35]);
         end
 
@@ -187,11 +187,11 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             % Guarantee and failure mode: shared with shadowedPositionEditsFailAtomically.
             [document, registry, control, target] = testCase.fixture([ ...
                 "app.Control = uibutton(app.Left);", "app.Control.InnerPosition = [30 40 150 45];"]);
-            document.reparentSubtree(control.Id, target.Id, registry, [], [], [60 70 150 45]);
+            document.reparentSubtree(control.Id, target.Id, [], [], [60 70 150 45]);
             source = document.GeneratedText;
             testCase.verifySubstring(source, "app.Control.InnerPosition = [30 40 150 45];");
             testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, [60 70 150 45]);
-            reopened = yamada.source.AppSourceParser.parseText(source, registry);
+            reopened = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(testCase.state(reopened, registry, reopened.getComponentByName("Control"), "Position").EffectiveValue, [60 70 150 45]);
         end
     end
@@ -206,7 +206,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             callback = "'setappdata(groot, ''" + key + "'', true)'";
             [document, registry, control] = testCase.fixture( ...
                 "app.Control = uibutton(app.Left, Text='Owned', CreateFcn=" + callback + ", DeleteFcn=" + callback + ");");
-            [handles, diagnostics] = yamada.ui.PreviewRenderer(registry).render(document, figure);
+            [handles, diagnostics] = yamada.ui.PreviewRenderer().render(document, figure);
             testCase.assertTrue(isKey(handles, control.Id));
             testCase.verifyEmpty(handles(control.Id).CreateFcn);
             testCase.verifyEmpty(handles(control.Id).DeleteFcn);
@@ -225,7 +225,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             figureCleanup = onCleanup(@() delete(figure));
             [document, registry, control] = testCase.fixture( ...
                 "app.Control = uiimage(app.Left, ImageSource=" + yamada.source.LiteralEncoder.encode(imagePath) + ", Position=[10 20 130 35]);", "uiimage");
-            [handles, diagnostics] = yamada.ui.PreviewRenderer(registry).render(document, figure);
+            [handles, diagnostics] = yamada.ui.PreviewRenderer().render(document, figure);
             testCase.assertTrue(isKey(handles, control.Id));
             testCase.verifyEqual(string(handles(control.Id).ImageSource), imagePath);
             testCase.verifyFalse(any(string({diagnostics.Code}) == "preview-property-failed"));
@@ -242,7 +242,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 "app.Control.InnerPosition = [10 20 130 35] + [0 0 0 0];"], "uibutton-push", []};
             for index = 1:size(cases, 1)
                 [document, registry, control] = testCase.fixture(cases{index, 1}, cases{index, 2});
-                [handles, diagnostics] = yamada.ui.PreviewRenderer(registry).render(document, figure);
+                [handles, diagnostics] = yamada.ui.PreviewRenderer().render(document, figure);
                 testCase.verifyTrue(isKey(handles, control.Id));
                 if isempty(cases{index, 3})
                     testCase.verifyTrue(any(string({diagnostics.Code}) == "preview-position-unknown"));
@@ -294,7 +294,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 "app.Left = uipanel(app.UIFigure, Units='pixels', Position=[1 1 200 300]);", gridCreation, body, ...
                 "app.Right = uipanel(app.UIFigure, Units='pixels', Position=[220 1 200 300]);", ...
                 "end", "end", "end"], sprintf('\r\n'));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             control = document.getComponentByName("Control");
             target = document.getComponentByName("Right");
         end
@@ -310,7 +310,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             arguments (Output)
                 resolution (1, 1) yamada.model.PropertyState
             end
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             resolution = states(arrayfun(@(item) item.Definition.Path == path, states)).Resolution;
         end
     end

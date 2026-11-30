@@ -39,30 +39,28 @@ classdef ValidationReuse
             obj.Diagnostics = diagnostics; obj.Pending = pending;
         end
 
-        function result = isCurrent(obj, document, registry)
+        function result = isCurrent(obj, document)
             % isCurrent Require the issuing document and an unchanged input and catalog token.
             arguments (Input)
                 obj (1, 1) yamada.model.ValidationReuse
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
-            result = obj.Document == document && obj.Context.matches(document, registry);
+            result = obj.Document == document && obj.Context.matches(document);
         end
 
-        function result = isComplete(obj, document, registry)
+        function result = isComplete(obj, document)
             % isComplete Require current results with no pending owner and no error.
             arguments (Input)
                 obj (1, 1) yamada.model.ValidationReuse
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
-            result = isempty(obj.Pending) && obj.isCurrent(document, registry) && ...
+            result = isempty(obj.Pending) && obj.isCurrent(document) && ...
                 ~yamada.validation.ModelValidator.hasErrors(obj.Diagnostics);
         end
 

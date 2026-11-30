@@ -279,20 +279,20 @@ classdef SourceAnalysis < handle
             analysis.Execution = execution;
         end
 
-        function [analysis, additions] = withComponentPatches(obj, batch, names, document, registry, relocating)
+        function [analysis, additions] = withComponentPatches(obj, batch, names, document, relocating)
             % withComponentPatches Splice only emitted declarations and initializer statements into maintained indexes.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 batch (1, 1) yamada.source.SourcePatchBatch
                 names (1, :) string
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 relocating (1, 1) logical = false
             end
             arguments (Output)
                 analysis yamada.source.SourceAnalysis
                 additions yamada.source.SourceStatement
             end
+            registry = yamada.model.ComponentRegistry.current();
             additions = yamada.source.SourceStatement.empty;
             anchors = []; owners = strings(1, 0); kinds = strings(1, 0); counts = [];
             removed = [];
@@ -333,7 +333,7 @@ classdef SourceAnalysis < handle
                     else
                         declared = regexp(code, '^([A-Za-z]\w*)\s+[A-Za-z]\w*(?:\.\w+)*$', 'tokens', 'once');
                         if isempty(declared)
-                            [~, owner, tokens, ~, forms] = yamada.source.PropertySettingSyntax.axesCall(statement, registry);
+                            [~, owner, tokens, ~, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
                             component = document.getComponentByName(owner);
                             assert(any(names == owner) && ~isempty(component), "yamada:SourceAnalysis:StructuralPatch", ...
                                 "A copied axes call needs an explicit inserted target.");
@@ -534,13 +534,12 @@ classdef SourceAnalysis < handle
             % Source-bound trace/callback caches are rebuilt lazily from this exact lexical revision.
         end
 
-        function analysis = withEditorPatches(obj, batch, components, registry)
+        function analysis = withEditorPatches(obj, batch, components)
             % withEditorPatches Project known editor commands without parsing the class or retracing initialization.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 batch (1, 1) yamada.source.SourcePatchBatch
                 components yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 analysis (1, 1) yamada.source.SourceAnalysis
@@ -548,7 +547,7 @@ classdef SourceAnalysis < handle
             [analysis, local] = obj.withPatches(batch, true); assert(local);
             % An empty batch returns this shared analysis, whose cached events already describe its text.
             if analysis == obj && ~isempty(fieldnames(obj.Execution)) && obj.HasTrace, return, end
-            analysis.rememberExecution(yamada.source.EditorSourceProjection.execution(obj, analysis, batch, components, registry));
+            analysis.rememberExecution(yamada.source.EditorSourceProjection.execution(obj, analysis, batch, components));
             analysis.Trace = analysis.Execution.Trace; analysis.HasTrace = true;
             owners = analysis.Execution.Owners;
             analysis.TraceOffsets = sort(arrayfun(@(item) item.Span.StartOffset, analysis.Statements(owners(owners > 0))));

@@ -6,18 +6,18 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
         function implicitGridValuesSurviveDistinctPreparedChanges(testCase)
             % implicitGridValuesSurviveDistinctPreparedChanges Preserve absent source settings without repeating grid resolution.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(sourceFixture(), registry);
+            document = yamada.source.AppSourceParser.parseText(sourceFixture());
             second = document.getComponentByName("Second");
             testCase.verifyEmpty(second.getProperty("Layout.Row"));
-            resolved = document.getEffectivePropertyStates(registry, second.Id);
+            resolved = document.getEffectivePropertyStates(second.Id);
             row = resolved(arrayfun(@(item) item.Definition.Path == "Layout.Row", resolved));
             testCase.verifyEqual(row.Resolution.EffectiveValue, 3);
             operations = {"First", "Tooltip", "first hint"; "Second", "FontSize", 19; "Second", "Text", "A longer button"};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3}, registry);
-                diagnostics = document.validatePropertyCommit(registry);
-                document.getEffectivePropertyStates(registry, owner.Id);
+                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
+                diagnostics = document.validatePropertyCommit();
+                document.getEffectivePropertyStates(owner.Id);
                 testCase.verifyEmpty(diagnostics);
                 verifyIndependent(testCase, document, registry);
                 testCase.verifyEmpty(second.getProperty("Layout.Row"));
@@ -27,24 +27,24 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
         function partialParsingNeverProvidesAFullLoadProof(testCase)
             % partialParsingNeverProvidesAFullLoadProof Require established validation for components outside a limited parse.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(sourceFixture(), registry, "", "Second");
+            document = yamada.source.AppSourceParser.parseText(sourceFixture(), "", "Second");
             owner = document.getComponentByName("Second");
-            document.setProperty(owner.Id, "Tooltip", "limited", registry);
-            document.validatePropertyCommit(registry);
+            document.setProperty(owner.Id, "Tooltip", "limited");
+            document.validatePropertyCommit();
             verifyIndependent(testCase, document, registry);
         end
 
         function layoutChangesAndExternalWritesRetainValidation(testCase)
             % layoutChangesAndExternalWritesRetainValidation Recompute affected configuration and reject stale baseline proofs.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(sourceFixture(), registry);
+            document = yamada.source.AppSourceParser.parseText(sourceFixture());
             grid = document.getComponentByName("Grid");
-            document.setProperty(grid.Id, "RowHeight", {100, 120, 140}, registry);
-            document.validatePropertyCommit(registry);
+            document.setProperty(grid.Id, "RowHeight", {100, 120, 140});
+            document.validatePropertyCommit();
             verifyIndependent(testCase, document, registry);
             document.Metadata.OtherWriter = true;
-            testCase.verifyEqual(document.validatePropertyCommit(registry), ...
-                yamada.validation.ModelValidator.validate(document, registry));
+            testCase.verifyEqual(document.validatePropertyCommit(), ...
+                yamada.validation.ModelValidator.validate(document));
             verifyIndependent(testCase, document, registry);
         end
 
@@ -80,10 +80,10 @@ arguments (Input)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
-expected = yamada.source.AppSourceParser.parseText(document.CurrentText, registry);
+expected = yamada.source.AppSourceParser.parseText(document.CurrentText);
 for owner = document.Components
-    actual = document.getEffectivePropertyStates(registry, owner.Id);
-    fresh = expected.getEffectivePropertyStates(registry, expected.getComponentByName(owner.Name).Id);
+    actual = document.getEffectivePropertyStates(owner.Id);
+    fresh = expected.getEffectivePropertyStates(expected.getComponentByName(owner.Name).Id);
     testCase.verifyEqual(arrayfun(@(item) item.Definition.Path, actual), arrayfun(@(item) item.Definition.Path, fresh));
     for index = 1:numel(actual)
         for field = ["EffectiveValue", "IsKnown", "IsEditable", "ReadOnlyReason", "ExplicitKind"]

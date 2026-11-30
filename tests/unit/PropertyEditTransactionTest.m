@@ -11,7 +11,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             [document, registry, component] = testCase.sliderFixture();
             before = component.settingSnapshot();
             diagnostics = document.Diagnostics;
-            testCase.verifyError(@() document.setProperty(component.Id, "Value", 30, registry), ...
+            testCase.verifyError(@() document.setProperty(component.Id, "Value", 30), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Value").LiteralValue, 20);
             testCase.verifyEqual(component.settingSnapshot(), before);
@@ -23,11 +23,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
         function rawNoOpsStillCheckTheRequestedEffectiveValue(testCase)
             % rawNoOpsStillCheckTheRequestedEffectiveValue Do not silently accept the old literal when its actual effect differs.
             [document, registry, component] = testCase.sliderFixture();
-            testCase.verifyError(@() document.setProperty(component.Id, "Value", 20, registry), ...
+            testCase.verifyError(@() document.setProperty(component.Id, "Value", 20), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 20), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [60 100])];
-            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes, registry), ...
+            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Limits").LiteralValue, [50 100]);
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -41,15 +41,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             original = component.getSettings("Value");
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 75), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [60 100])];
-            document.setPropertyBatch(component.Id, changes, registry);
+            document.setPropertyBatch(component.Id, changes);
             testCase.verifyEqual(document.HistoryIndex, 1);
-            states = document.getEffectivePropertyStates(registry, component.Id);
+            states = document.getEffectivePropertyStates(component.Id);
             state = states(arrayfun(@(entry) entry.Definition.Path == "Value", states)).Resolution;
             testCase.verifyEqual(state.EffectiveValue, 75);
             testCase.verifyEqual(state.ExplicitValue, 75);
             testCase.verifyEqual(state.LastSettingId, original.Id);
             document.undo();
-            states = document.getEffectivePropertyStates(registry, component.Id);
+            states = document.getEffectivePropertyStates(component.Id);
             testCase.verifyEqual(states(arrayfun(@(entry) entry.Definition.Path == "Value", states)).Resolution.EffectiveValue, 50);
             testCase.verifyFalse(document.IsDirty);
             document.redo();
@@ -63,7 +63,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             [document, registry, component] = testCase.sliderFixture();
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 150), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [120 200])];
-            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes, registry), ...
+            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.HistoryIndex, 0);
         end
@@ -74,8 +74,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
                 "app.Slider = uislider(app.UIFigure, Value=75, Limits=[50 100]);");
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 150), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [120 200])];
-            document.setPropertyBatch(component.Id, changes, registry);
-            generated = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setPropertyBatch(component.Id, changes);
+            generated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(generated, "Value=150, Limits=[120 200]");
             testCase.verifyFalse(contains(generated, "app.Slider.Value ="));
             testCase.verifyEqual(document.HistoryIndex, 1);
@@ -86,9 +86,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
         function rootOnlyDocumentsCanPreflightCanvasResize(testCase)
             % rootOnlyDocumentsCanPreflightCanvasResize Handle empty child collections independent of orientation.
 
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("CanvasEdit", registry);
-            document.setProperty(document.RootComponentId, "Position", [100 80 640 500], registry);
+            document = yamada.model.NewAppFactory.createEmpty("CanvasEdit");
+            document.setProperty(document.RootComponentId, "Position", [100 80 640 500]);
             testCase.verifyEqual(document.getComponent(document.RootComponentId).getProperty("Position").LiteralValue, ...
                 [100 80 640 500]);
             testCase.verifyEqual(document.HistoryIndex, 1);
@@ -97,20 +96,19 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
         function tableColumnWidthsUseTheirOwnSchema(testCase)
             % tableColumnWidthsUseTheirOwnSchema Distinguish table widths from grid track settings.
 
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("TableWidths", registry);
-            component = document.insertComponent(registry, "uitable", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("TableWidths");
+            component = document.insertComponent("uitable", document.RootComponentId);
             document.setProperty(component.Id, "Data", reshape(1:6, 2, 3));
             changes = [yamada.model.PropertyTransaction.singleChange("ColumnWidth", 'fit'), ...
                 yamada.model.PropertyTransaction.singleChange("ColumnEditable", true), ...
                 yamada.model.PropertyTransaction.singleChange("ColumnSortable", true), ...
                 yamada.model.PropertyTransaction.singleChange("ColumnFormat", {'bank'})];
-            document.setPropertyBatch(component.Id, changes, registry);
+            document.setPropertyBatch(component.Id, changes);
             testCase.verifyEqual(component.getProperty("ColumnWidth").LiteralValue, 'fit');
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors( ...
-                yamada.validation.ModelValidator.validate(document, registry)));
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            testCase.verifyError(@() document.setProperty(grid.Id, "ColumnWidth", 'fit', registry), ...
+                yamada.validation.ModelValidator.validate(document)));
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            testCase.verifyError(@() document.setProperty(grid.Id, "ColumnWidth", 'fit'), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
         end
 
@@ -123,7 +121,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             before = component.settingSnapshot();
             changes = [yamada.model.PropertyTransaction.singleChange("Text", "Changed"), ...
                 yamada.model.PropertyTransaction.singleChange("Position", [1 2 3])];
-            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes, registry), ...
+            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Text").LiteralValue, "First");
             testCase.verifyEqual(component.getProperty("Position").LiteralValue, [10 20 100 30]);
@@ -139,12 +137,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
 
             [document, registry, component] = testCase.fixture();
             original = component.getSettings("Text");
-            document.setProperty(component.Id, "Text", "Changed", registry);
+            document.setProperty(component.Id, "Text", "Changed");
             testCase.verifyEqual(component.getSettings("Text").Id, original.Id);
             testCase.verifyEqual(component.getSettings("Text").LiteralValue, "Changed");
-            document.setProperty(component.Id, "Text", "Changed", registry);
+            document.setProperty(component.Id, "Text", "Changed");
             document.setPropertyBatch(component.Id, ...
-                yamada.model.PropertyTransaction.singleChange("Text", "Changed"), registry);
+                yamada.model.PropertyTransaction.singleChange("Text", "Changed"));
             testCase.verifyEqual(document.HistoryIndex, 1);
             document.undo();
             testCase.verifyEqual(component.getProperty("Text").LiteralValue, "First");
@@ -158,10 +156,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
 
             [document, registry, component] = testCase.fixture();
             document.OriginalText = "% changed outside parser" + newline + document.OriginalText;
-            [source, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(document);
+            [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(source, "");
             testCase.verifyTrue(any(string({diagnostics.Code}) == "stale-source-snapshot"));
-            testCase.verifyError(@() document.setProperty(component.Id, "Text", "Changed", registry), ...
+            testCase.verifyError(@() document.setProperty(component.Id, "Text", "Changed"), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Text").LiteralValue, "First");
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -193,13 +191,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
                 registry (1, 1) yamada.model.ComponentRegistry
                 component (1, 1) yamada.model.ComponentRecord
             end
+            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef StateEditApp < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Slider matlab.ui.control.Slider", "end", "methods", ...
                 "function app = StateEditApp", "createComponents(app);", "end", ...
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 initialization, "end", "end", "end"], sprintf("\r\n"));
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Slider");
         end
 
@@ -211,6 +209,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
                 component (1, 1) yamada.model.ComponentRecord
             end
 
+            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef EditApp < handle", ...
                 "    properties", "        UIFigure matlab.ui.Figure", ...
                 "        Label matlab.ui.control.Label", "    end", "    methods", ...
@@ -220,8 +219,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
                 "            app.Label = uilabel(app.UIFigure, Text=""First"");", ...
                 "            app.Label.Position = [10 20 100 30];", ...
                 "        end", "    end", "end"], sprintf("\r\n"));
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Label");
         end
     end

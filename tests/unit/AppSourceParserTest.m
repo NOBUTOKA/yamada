@@ -11,30 +11,29 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % retainsReleaseWarningWhenEditingRangeSlider Keep newer Step settings out of runtime diagnostics.
 
             % Load a recognized range slider with settings unavailable until R2024a.
-            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
-                fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023b"));
+            registry = useCatalogRelease(testCase, "R2023b");
             source = join(["classdef ReleaseExample < handle", "properties", "Figure", "Slider", "end", ...
                 "methods", "function app = ReleaseExample", "app.Figure = uifigure();", ...
                 "app.Slider = uislider(app.Figure, ""range"");", ...
                 "app.Slider.Limits = [0 100];", "app.Slider.Step = 5;", ...
                 "app.Slider.StepMode = ""manual"";", "end", "end", "end"], newline);
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry, "", strings(1, 0), "R2023b");
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, "", strings(1, 0), "R2023b");
             testCase.assertNotEmpty(diagnostics);
             testCase.verifyEqual(diagnostics(1).Code, "source-release-range");
             testCase.verifyFalse(any(ismember(string({diagnostics.Code}), ["unsupported-property", "context-inapplicable-property"])));
 
             % Revalidate the editing transaction and regenerate without touching the newer settings.
             slider = document.getComponentByName("Slider");
-            document.setProperty(slider.Id, "Limits", [0 120], registry);
-            diagnostics = document.validatePropertyCommit(registry);
+            document.setProperty(slider.Id, "Limits", [0 120]);
+            diagnostics = document.validatePropertyCommit();
             testCase.assertNotEmpty(diagnostics);
             testCase.verifyEqual(diagnostics(1).Code, "source-release-range");
             testCase.verifyFalse(any(string({diagnostics.Code}) == "unsupported-property"));
-            [generated, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(document);
+            [generated, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(generated, replace(source, "[0 100]", "[0 120]"));
             testCase.assertNotEmpty(diagnostics);
             testCase.verifyEqual(diagnostics(1).Code, "source-release-range");
-            entries = yamada.model.PropertyApplicationPlanner.forPreview(slider, document, registry);
+            entries = yamada.model.PropertyApplicationPlanner.forPreview(slider, document);
             testCase.verifyFalse(any(ismember(string({entries.Path}), ["Step", "StepMode"])));
         end
 
@@ -42,30 +41,29 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % preservesUnavailableEnumWithoutReplayingIt Keep unsupported enum literals in both source forms.
 
             % An older UIFigure must keep the docked spelling and preview without it.
-            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
-                fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
+            registry = useCatalogRelease(testCase, "R2023a");
             constructors = ["app.Figure = uifigure(WindowStyle='docked');", ...
                 "app.Figure = uifigure();" + newline + "app.Figure.WindowStyle = 'docked';"];
             for constructor = constructors
                 source = join(["classdef ReleaseExample < handle", "properties", "Figure", "end", ...
                     "methods", "function app = ReleaseExample", constructor, ...
                     "app.Figure.Name = 'Before';", "end", "end", "end"], newline);
-                [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+                [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 figure = document.getComponentByName("Figure");
                 testCase.verifyTrue(figure.getSettings("WindowStyle").IsReleaseUnavailable);
                 testCase.verifyFalse(figure.getProperty("WindowStyle").IsEditable);
-                states = document.getEffectivePropertyStates(registry, figure.Id);
+                states = document.getEffectivePropertyStates(figure.Id);
                 style = states(arrayfun(@(state) state.Definition.Path == "WindowStyle", states)).Resolution;
                 testCase.verifyTrue(style.IsReleaseUnavailable);
                 testCase.verifyEqual(string(style.ExplicitValue), "docked");
-                testCase.verifyEmpty(yamada.model.PropertyApplicationPlanner.forPreviewArguments(figure, registry));
-                entries = yamada.model.PropertyApplicationPlanner.forPreview(figure, document, registry);
+                testCase.verifyEmpty(yamada.model.PropertyApplicationPlanner.forPreviewArguments(figure));
+                entries = yamada.model.PropertyApplicationPlanner.forPreview(figure, document);
                 testCase.verifyFalse(any(string({entries.Path}) == "WindowStyle"));
 
                 % The adjacent supported edit only changes its own source token.
                 document.setProperty(figure.Id, "Name", "After");
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), ...
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), ...
                     replace(source, "'Before'", yamada.source.LiteralEncoder.encode("After")));
             end
         end
@@ -74,8 +72,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % editsSupportedSettingAlongsideUnavailableProperty Preserve explicit newer settings during local edits.
 
             % Exercise both source locations with the older runtime capability surface.
-            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
-                fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
+            registry = useCatalogRelease(testCase, "R2023a");
             constructors = ["app.Table = uitable(app.Figure, DisplaySelection=false);", ...
                 "app.Table = uitable(app.Figure);" + newline + "app.Table.DisplaySelection = false;"];
             for constructor = constructors
@@ -84,7 +81,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                     "methods", "function app = ReleaseExample", ...
                     "app.Figure = uifigure();", constructor, ...
                     "app.Table.RowStriping = 'on';", "end", "end", "end"], newline);
-                [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+                [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 table = document.getComponentByName("Table");
                 testCase.verifyFalse(table.getProperty("DisplaySelection").IsEditable);
@@ -93,11 +90,11 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
 
                 % Prove the edit changes only the supported occurrence and remains reversible.
                 document.setProperty(table.Id, "RowStriping", "off");
-                actual = yamada.source.RoundTripGenerator(registry).generate(document);
+                actual = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifyEqual(actual, replace(source, "'on'", ...
                     yamada.source.LiteralEncoder.encode("off")));
                 document.undo();
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
             end
         end
 
@@ -112,10 +109,9 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "app.Table.Extent = app.Table.Extent;", ...
                 "end", "end", "end"], newline);
             for release = ["R2023a", "R2023b", "R2024b", "R2025a"]
-                registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
-                    fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), release));
+                registry = useCatalogRelease(testCase, release);
                 [~, diagnostics] = yamada.source.AppSourceParser.parseText( ...
-                    source, registry, "", strings(1, 0), release);
+                    source, "", strings(1, 0), release);
 
                 % Both endpoints in the inferred range are compatible.
                 if any(release == ["R2023b", "R2024b"])
@@ -133,15 +129,14 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % detectsUnavailableFactoryAndStyle Diagnose recognized variants outside the runtime catalog.
 
             % Compare preserved fixture variants without automatic release selection.
-            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
-                fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
+            registry = useCatalogRelease(testCase, "R2023a");
             fixtureRoot = fileparts(AppSourceParserTest.fixturePath("SimpleCalculatorApp.m"));
             folders = [fullfile(fixtureRoot, "R2023a"), fullfile(fixtureRoot, "R2023b"), fixtureRoot];
             minimums = ["", "R2023b", "R2024a"];
             for index = 1:numel(folders)
                 source = string(fileread(fullfile(folders(index), "ControlGalleryApp.m")));
                 [document, diagnostics] = yamada.source.AppSourceParser.parseText( ...
-                    source, registry, "", strings(1, 0), "R2023a");
+                    source, "", strings(1, 0), "R2023a");
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 unavailable = document.Components(arrayfun(@(part) part.isReleaseUnavailable(), document.Components));
                 testCase.verifyNumElements(unavailable, index - 1);
@@ -154,33 +149,33 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                     testCase.verifyError(@() document.setProperty(slider.Id, "Value", [10 20]), ...
                         "yamada:DocumentModel:ReadOnlyProperty");
                 end
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
                 if index == 3
                     button = document.getComponentByName("SaveButton");
                     grid = document.getComponentByName("FormGrid");
-                    testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, slider.Id, registry).Enabled);
-                    document.removeSubtree(slider.Id, registry);
+                    testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, slider.Id).Enabled);
+                    document.removeSubtree(slider.Id);
                     testCase.verifyEmpty(document.getComponentByName("IntensitySlider"));
                     testCase.verifyFalse(contains(document.CurrentText, "app.IntensitySlider"));
                     document.undo();
                     testCase.verifyEqual(document.CurrentText, source);
-                    testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, grid.Id, registry).Enabled);
-                    document.removeSubtree(grid.Id, registry);
+                    testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, grid.Id).Enabled);
+                    document.removeSubtree(grid.Id);
                     testCase.verifyEmpty(document.getComponentByName("AccentColorPicker"));
                     document.undo();
                     testCase.verifyEqual(document.CurrentText, source);
                     testCase.verifyEqual(document.HistoryIndex, 0);
-                    document.setProperty(button.Id, "Text", "Save preferences", registry);
-                    diagnostics = document.validatePropertyCommit(registry);
+                    document.setProperty(button.Id, "Text", "Save preferences");
+                    diagnostics = document.validatePropertyCommit();
                     codes = string({diagnostics.Code});
                     testCase.verifyEqual(codes(1), "source-release-range");
                     testCase.verifyEqual(nnz(codes == "source-release-component"), 2);
                     testCase.verifyFalse(any(codes == "unsupported-factory"));
                     testCase.verifyTrue(document.getComponentByName("IntensitySlider").isReleaseUnavailable());
                     testCase.verifyTrue(document.getComponentByName("AccentColorPicker").isReleaseUnavailable());
-                    scoped = yamada.validation.ModelValidator.validateOwners(document, registry, slider.Id);
+                    scoped = yamada.validation.ModelValidator.validateOwners(document, slider.Id);
                     testCase.verifyEqual(string({scoped.Code}), "source-release-component");
-                    edited = yamada.source.RoundTripGenerator(registry).generate(document);
+                    edited = yamada.source.RoundTripGenerator().generate(document);
                     testCase.verifyEqual(edited, replace(source, "Save settings", "Save preferences"));
                     document.undo();
                     testCase.verifyEqual(document.CurrentText, source);
@@ -192,10 +187,10 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                         "app.AccentColorPicker = uicolorpicker(app.FormGrid);", ...
                         "app.AccentColorPicker = uicolorpicker(app.FormGrid, ValueChangedFcn=@(~,~) disp(1));");
                     testCase.assertNotEqual(callbackSource, source);
-                    protected = yamada.source.AppSourceParser.parseText(callbackSource, registry);
+                    protected = yamada.source.AppSourceParser.parseText(callbackSource);
                     picker = protected.getComponentByName("AccentColorPicker");
-                    testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(protected, picker.Id, registry).Enabled);
-                    protected.removeSubtree(picker.Id, registry);
+                    testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(protected, picker.Id).Enabled);
+                    protected.removeSubtree(picker.Id);
                     testCase.verifyEmpty(protected.getComponent(picker.Id));
                     protected.undo();
                     testCase.verifyEqual(protected.CurrentText, callbackSource);
@@ -217,9 +212,8 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
 
             % Read the preserved fixture without adding it to the MATLAB path.
             fixturePath = AppSourceParserTest.fixturePath("SimpleCalculatorApp.m");
-            registry = yamada.model.ComponentRegistry.current();
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile( ...
-                fixturePath, registry);
+                fixturePath);
 
             % Verify class identity, source preservation, and hierarchy recovery.
             testCase.verifyEqual(document.ClassName, "SimpleCalculatorApp");
@@ -245,8 +239,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
 
             % Parse values from the same fixture through the shared document model.
             fixturePath = AppSourceParserTest.fixturePath("SimpleCalculatorApp.m");
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
+            document = yamada.source.AppSourceParser.parseFile(fixturePath);
             label = document.getComponentByName("LeftValueLabel");
             dropDown = document.getComponentByName("OperatorDropDown");
             button = document.getComponentByName("CalculateButton");
@@ -276,13 +269,12 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
         % Failure mode: every callback binding warns, or an uncertain expression is silently accepted.
         function recognizedCallbackBindingsDoNotProduceExpressionWarnings(testCase)
             % recognizedCallbackBindingsDoNotProduceExpressionWarnings Distinguish known registrations from data expressions.
-            registry = yamada.model.ComponentRegistry.current();
             evalin("base", "clear yamadaCallbackDiagnosticSentinel");
             expressions = ["@app.Pressed", "@(~, event) app.Pressed(event)", ...
                 "@(~,~) app.Pressed()", "@(source,event) app.Pressed(source,event)"];
             for expression = expressions
                 source = AppSourceParserTest.callbackFixture(expression);
-                [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+                [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
                 button = document.getComponentByName("Button");
                 label = document.getComponentByName("Label");
                 callback = button.getProperty("ButtonPushedFcn");
@@ -295,21 +287,20 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 regions = document.UnknownRegions(string({document.UnknownRegions.Reason}) == "source-expression");
                 testCase.verifyNumElements(regions, 1);
                 testCase.verifySubstring(regions.Text, "app.Label.Text = message");
-                states = yamada.source.CallbackSourceAnalyzer.analyze(document, button.Id, registry);
+                states = yamada.source.CallbackSourceAnalyzer.analyze(document, button.Id);
                 testCase.verifyEqual(states(string({states.Name}) == "ButtonPushedFcn").State, "editable");
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
                 testCase.verifyEqual(evalin("base", "exist('yamadaCallbackDiagnosticSentinel','var')"), 0);
             end
         end
 
         function unsupportedOrUncertainCallbackExpressionsKeepWarnings(testCase)
             % unsupportedOrUncertainCallbackExpressionsKeepWarnings Retain diagnostics outside proven callback syntax.
-            registry = yamada.model.ComponentRegistry.current();
             expressions = ["@(source,event) disp(event)", "@(~,event) app.Pressed(event.Value)", ...
                 "@(~,event) app.Pressed(captured)"];
             for expression = expressions
                 [document, diagnostics] = yamada.source.AppSourceParser.parseText( ...
-                    AppSourceParserTest.callbackFixture(expression), registry);
+                    AppSourceParserTest.callbackFixture(expression));
                 button = document.getComponentByName("Button");
                 warnings = diagnostics(string({diagnostics.Code}) == "source-expression");
                 testCase.verifyTrue(any(string({warnings.ComponentId}) == button.Id));
@@ -317,7 +308,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             source = AppSourceParserTest.callbackFixture("@(~,event) app.Pressed(event)");
             binding = "app.Button.ButtonPushedFcn = @(~,event) app.Pressed(event);";
             source = replace(source, binding, strjoin(["if true"; binding; "end"], newline));
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
             button = document.getComponentByName("Button");
             warnings = diagnostics(string({diagnostics.Code}) == "source-expression");
             testCase.verifyTrue(any(string({warnings.ComponentId}) == button.Id));
@@ -326,7 +317,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % A method-handle expression on an ordinary data property is still unsupported source.
             source = replace(AppSourceParserTest.callbackFixture("@app.Pressed"), ...
                 "app.Label.Text = message;", "app.Label.Text = @app.Pressed;");
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
             warnings = diagnostics(string({diagnostics.Code}) == "source-expression");
             testCase.verifyTrue(any(string({warnings.ComponentId}) == label.Id));
@@ -349,8 +340,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.current();
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
 
             % Recover the root and its literal constructor values without evaluation.
             root = document.getComponentByName("UIFigure");
@@ -385,8 +375,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.current();
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
 
             % Retain both conditional occurrences without claiming a definite final value.
             statusLabel = document.getComponentByName("StatusLabel");
@@ -424,8 +413,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.current();
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
 
             % Confirm source callbacks do not prevent the renderable control model.
             runButton = document.getComponentByName("RunButton");
@@ -447,13 +435,12 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             fixtureNames = ["ControlGalleryApp.m", "NavigationDataApp.m", ...
                 "AxesExplorerApp.m", "FigureToolsApp.m"];
             expectedComponentCounts = [16 19 5 9];
-            registry = yamada.model.ComponentRegistry.current();
 
             % Verify class identity and lossless structural recovery per fixture.
             for index = 1:numel(fixtureNames)
                 fixturePath = AppSourceParserTest.fixturePath(fixtureNames(index));
                 [document, diagnostics] = yamada.source.AppSourceParser.parseFile( ...
-                    fixturePath, registry);
+                    fixturePath);
                 expectedClassName = erase(fixtureNames(index), ".m");
                 testCase.verifyEqual(document.ClassName, expectedClassName);
                 testCase.verifyEqual(numel(document.Components), ...
@@ -480,8 +467,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.current();
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
 
             % Keep supported literals while retaining the callback as opaque source.
             root = document.getComponentByName("UIFigure");
@@ -501,8 +487,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % Use the production source as a regression fixture without executing it.
             projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             sourcePath = string(fullfile(projectRoot, "yamada.m"));
-            registry = yamada.model.ComponentRegistry.current();
-            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(sourcePath, registry);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(sourcePath);
 
             % Recover the class and report only the root diagnostic as an error.
             testCase.verifyEqual(document.ClassName, "yamada");
@@ -538,8 +523,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", newline, ...
                 "    end", newline, ...
                 "end", newline];
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
 
             % Successful recovery proves the source was inspected rather than run.
             testCase.verifyEqual(document.ClassName, "NonExecutingApp");
@@ -555,7 +539,6 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % parseFileRejectsMissingPathsAndDirectories Validate file inputs early.
 
             % Supply a nonexistent path and a directory instead of a source file.
-            registry = yamada.model.ComponentRegistry.current();
             missingPath = string(tempname) + ".m";
             inputPaths = [missingPath string(tempdir)];
 
@@ -563,7 +546,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             for inputPath = inputPaths
                 caughtException = MException.empty;
                 try
-                    yamada.source.AppSourceParser.parseFile(inputPath, registry);
+                    yamada.source.AppSourceParser.parseFile(inputPath);
                 catch exception
                     caughtException = exception;
                 end
@@ -580,11 +563,10 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 uint8(255)];
             fixturePath = AppSourceParserTest.writeTemporaryBytes(sourceBytes);
             cleanup = onCleanup(@() deleteIfPresent(fixturePath));
-            registry = yamada.model.ComponentRegistry.current();
 
             % Report an error without constructing editable component records.
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile( ...
-                fixturePath, registry);
+                fixturePath);
             encodingDiagnostic = diagnostics([diagnostics.Code] == "invalid-utf8");
             testCase.verifyEqual(encodingDiagnostic.Severity, "error");
             testCase.verifyEmpty(document.Components);
@@ -603,10 +585,9 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             fixturePath = AppSourceParserTest.writeTemporaryBytes( ...
                 unicode2native(source, "UTF-8"));
             cleanup = onCleanup(@() deleteIfPresent(fixturePath));
-            registry = yamada.model.ComponentRegistry.current();
 
             % Do not normalize an opened LF source to the new-document default.
-            document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
+            document = yamada.source.AppSourceParser.parseFile(fixturePath);
             testCase.verifyEqual(document.LineEnding, "LF");
             clear cleanup
         end

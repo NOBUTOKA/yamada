@@ -49,30 +49,29 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
         % Failure mode: Value is assigned outside default Limits and MATLAB errors, or gauge values are wrongly clamped like slider values.
         function generatedNumericControlsEstablishRangeBeforeValue(testCase)
             % generatedNumericControlsEstablishRangeBeforeValue Use the promoted policy in canonical output.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("OrderedNumericApp", registry);
-            slider = document.insertComponent(registry, "uislider", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("OrderedNumericApp");
+            slider = document.insertComponent("uislider", document.RootComponentId);
             slider.setProperty("Value", 75);
             slider.setProperty("Limits", [50 100]);
-            entries = yamada.model.PropertyApplicationPlanner.forComponent(slider, document, registry);
+            entries = yamada.model.PropertyApplicationPlanner.forComponent(slider, document);
             paths = string({entries.Path});
             testCase.verifyLessThan(find(paths == "Limits"), find(paths == "Value"));
-            [source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
+            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             prefix = "app." + slider.Name + ".";
             testCase.verifyLessThan(strfind(source, prefix + "Limits ="), strfind(source, prefix + "Value ="));
-            reloaded = yamada.source.AppSourceParser.parseText(source, registry);
+            reloaded = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(reloaded.getComponentByName(slider.Name).getProperty("Value").LiteralValue, 75);
         end
 
         function generationAcceptsDocumentedOffScaleGaugeValues(testCase)
             % generationAcceptsDocumentedOffScaleGaugeValues Avoid applying slider restrictions to a gauge.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("OffScaleGaugeApp", registry);
-            gauge = document.insertComponent(registry, "uigauge", document.RootComponentId, {"circular"});
+            document = yamada.model.NewAppFactory.createEmpty("OffScaleGaugeApp");
+            gauge = document.insertComponent("uigauge", document.RootComponentId, {"circular"});
             gauge.setProperty("Value", 150);
             gauge.setProperty("Limits", [0 100]);
-            [source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
+            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifySubstring(source, "app." + gauge.Name + ".Value = 150;");
             testCase.verifyEmpty(registry.get("uigauge", {"circular"}).getProperty("Value").Application.ApplyAfter);
@@ -90,12 +89,11 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
                 "app.Slider = uislider(app.UIFigure);", "app.Slider.Value = 20;", ...
                 "app.Slider.Limits = [0 50];", "end", "end", "methods (Access=public)", ...
                 "function app = ParsedPolicyApp", "createComponents(app);", "end", "end", "end"], ending);
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(source, registry);
-            generated = yamada.source.RoundTripGenerator(registry).generate(document);
+            document = yamada.source.AppSourceParser.parseText(source);
+            generated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(generated, source);
             component = document.getComponentByName("Slider");
-            entries = yamada.model.PropertyApplicationPlanner.forPreview(component, document, registry);
+            entries = yamada.model.PropertyApplicationPlanner.forPreview(component, document);
             testCase.verifyEqual(string({entries.Path}), ["Value", "Limits"]);
             testCase.verifyEqual(entries(1).LiteralValue, 20);
             testCase.verifyEqual(entries(2).LiteralValue, [0 50]);

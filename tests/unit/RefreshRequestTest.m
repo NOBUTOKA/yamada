@@ -6,37 +6,35 @@ classdef (TestTags = {'fast', 'catalog'}) RefreshRequestTest < matlab.unittest.T
         % Failure mode: a refresh skips geometry when a fit ancestor depends on the change, or treats a property the catalog marks as geometry-free as a geometry change.
         function separatesFreeFixedAndFitGeometry(testCase)
             % separatesFreeFixedAndFitGeometry Retain geometry only when the layout mechanism requires it.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("GeometryPolicyFixture", registry);
-            label = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("GeometryPolicyFixture");
+            label = document.insertComponent("uilabel", document.RootComponentId);
             handles = dictionary(string([]), gobjects(0));
             request = yamada.ui.RefreshRequest("properties", label.Id, "Text");
-            testCase.verifyFalse(request.affectsGeometry(document, registry, handles));
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            document.reparentSubtree(label.Id, grid.Id, registry);
+            testCase.verifyFalse(request.affectsGeometry(document, handles));
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            document.reparentSubtree(label.Id, grid.Id);
             figure = uifigure(Visible="off");
             cleanup = onCleanup(@() delete(figure));
             native = uigridlayout(figure, [1 1]);
             handles(grid.Id) = native;
             native.RowHeight = {100}; native.ColumnWidth = {'1x'};
-            testCase.verifyFalse(request.affectsGeometry(document, registry, handles));
+            testCase.verifyFalse(request.affectsGeometry(document, handles));
             native.RowHeight = {'fit'};
-            testCase.verifyTrue(request.affectsGeometry(document, registry, handles));
-            testCase.verifyFalse(yamada.ui.RefreshRequest("properties", label.Id, "FontColor").affectsGeometry(document, registry, handles));
-            testCase.verifyTrue(yamada.ui.RefreshRequest("properties", label.Id, "Layout.Row").affectsGeometry(document, registry, handles));
-            testCase.verifyTrue(yamada.ui.RefreshRequest("properties", grid.Id, "Padding").affectsGeometry(document, registry, handles));
+            testCase.verifyTrue(request.affectsGeometry(document, handles));
+            testCase.verifyFalse(yamada.ui.RefreshRequest("properties", label.Id, "FontColor").affectsGeometry(document, handles));
+            testCase.verifyTrue(yamada.ui.RefreshRequest("properties", label.Id, "Layout.Row").affectsGeometry(document, handles));
+            testCase.verifyTrue(yamada.ui.RefreshRequest("properties", grid.Id, "Padding").affectsGeometry(document, handles));
             handles(grid.Id) = [];
-            testCase.verifyTrue(request.affectsGeometry(document, registry, handles));
+            testCase.verifyTrue(request.affectsGeometry(document, handles));
             clear cleanup
         end
 
         function followsAncestorFit(testCase)
             % followsAncestorFit Detect a fit dependency through a nested grid ancestor.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("NestedGeometryFixture", registry);
-            outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            inner = document.insertComponent(registry, "uigridlayout", outer.Id);
-            label = document.insertComponent(registry, "uilabel", inner.Id);
+            document = yamada.model.NewAppFactory.createEmpty("NestedGeometryFixture");
+            outer = document.insertComponent("uigridlayout", document.RootComponentId);
+            inner = document.insertComponent("uigridlayout", outer.Id);
+            label = document.insertComponent("uilabel", inner.Id);
             figure = uifigure(Visible="off");
             cleanup = onCleanup(@() delete(figure));
             nativeOuter = uigridlayout(figure, [1 1]);
@@ -46,9 +44,9 @@ classdef (TestTags = {'fast', 'catalog'}) RefreshRequestTest < matlab.unittest.T
             handles = dictionary(string([]), gobjects(0));
             handles([outer.Id, inner.Id]) = [nativeOuter, nativeInner];
             request = yamada.ui.RefreshRequest("properties", label.Id, "Text");
-            testCase.verifyTrue(request.affectsGeometry(document, registry, handles));
-            testCase.verifyTrue(yamada.ui.RefreshRequest("properties", label.Id, "Missing").affectsGeometry(document, registry, handles));
-            testCase.verifyTrue(yamada.ui.RefreshRequest("structure").affectsGeometry(document, registry, handles));
+            testCase.verifyTrue(request.affectsGeometry(document, handles));
+            testCase.verifyTrue(yamada.ui.RefreshRequest("properties", label.Id, "Missing").affectsGeometry(document, handles));
+            testCase.verifyTrue(yamada.ui.RefreshRequest("structure").affectsGeometry(document, handles));
             clear cleanup
         end
     end

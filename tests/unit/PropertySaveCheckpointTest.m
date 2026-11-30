@@ -12,7 +12,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
                     "app.Control = uidropdown(app.Left, 'Items', [""A"" ""B""], 'Value', 'A');"]
                 [document, registry, control] = testCase.fixture([creation, "app.Control.Value = 'A';"]);
                 baseline = document.OriginalText;
-                document.setProperty(control.Id, "Value", 'B', registry);
+                document.setProperty(control.Id, "Value", 'B');
                 original = control.settingSnapshot();
                 history = document.HistoryIndex;
                 checkpoint = testCase.save(document, registry);
@@ -37,16 +37,16 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
         function repeatedSaveAndReopenRetainNewSettings(testCase)
             % repeatedSaveAndReopenRetainNewSettings Track inserted pairs and edit them after a fresh parse.
             [document, registry, control] = testCase.fixture("app.Control = uidropdown(app.Left, Items=[""A"" ""B""]); ");
-            document.setProperty(control.Id, "Value", 'B', registry);
+            document.setProperty(control.Id, "Value", 'B');
             first = testCase.save(document, registry);
             testCase.verifySubstring(first.SourceText, "Value='B'");
-            document.setProperty(control.Id, "Tooltip", "日本語の長い説明", registry);
+            document.setProperty(control.Id, "Tooltip", "日本語の長い説明");
             second = testCase.save(document, registry);
             testCase.verifyNotEqual(first.SourceSnapshotId, second.SourceSnapshotId);
             testCase.verifySubstring(second.SourceText, "日本語の長い説明");
-            reopened = yamada.source.AppSourceParser.parseText(second.SourceText, registry);
+            reopened = yamada.source.AppSourceParser.parseText(second.SourceText);
             other = reopened.getComponentByName("Control");
-            reopened.setProperty(other.Id, "Value", 'A', registry);
+            reopened.setProperty(other.Id, "Value", 'A');
             third = testCase.save(reopened, registry);
             testCase.verifySubstring(third.SourceText, "Value='A'");
             testCase.verifySubstring(third.SourceText, "日本語の長い説明");
@@ -60,18 +60,18 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
                 "app.Control.Value = 'B';"]);
             original = document.OriginalText;
             settingIds = string({control.Settings.Id});
-            document.setProperty(control.Id, "Value", 'A', registry);
+            document.setProperty(control.Id, "Value", 'A');
             first = testCase.save(document, registry);
-            document.setProperty(control.Id, "Tooltip", "Saved later", registry);
+            document.setProperty(control.Id, "Tooltip", "Saved later");
             second = testCase.save(document, registry);
             document.undo();
             testCase.verifyTrue(document.IsDirty);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), first.SourceText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), first.SourceText);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), original);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), original);
             document.redo();
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), second.SourceText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), second.SourceText);
             testCase.verifyTrue(document.IsDirty);
             testCase.verifyEqual(document.SavedSource.SourceText, second.SourceText);
             testCase.verifyEqual(string({control.Settings(ismember(string({control.Settings.Id}), settingIds)).Id}), settingIds);
@@ -86,17 +86,17 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             % exactSavedBytesOwnNormalizedUnicodePositions Match saved offsets after mixed line endings and Save As renaming.
             [document, registry, control] = testCase.fixture("app.Control = uidropdown(app.Left, Items=[""A"" ""B""]); ");
             mixed = replace(document.OriginalText, "app.Left =", newline + "app.Left =");
-            document = yamada.source.AppSourceParser.parseText(mixed, registry);
+            document = yamada.source.AppSourceParser.parseText(mixed);
             document.LineEnding = "LF";
             control = document.getComponentByName(control.Name);
-            document.setProperty(control.Id, "Tooltip", "保存値 日本語", registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(control.Id, "Tooltip", "保存値 日本語");
+            source = yamada.source.RoundTripGenerator().generate(document);
             source = yamada.source.AppClassIdentityRewriter.rewrite(source, "RenamedSavedApp");
             path = string(tempname) + ".m";
             cleanup = onCleanup(@() delete(path));
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, path, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, path);
             yamada.source.SourceWriter.write(path, checkpoint.SourceText, document.LineEnding);
-            document.confirmSavedSource(checkpoint, registry);
+            document.confirmSavedSource(checkpoint);
             bytes = yamada.ui.DocumentLifecycleService().readSourceBytes(path);
             testCase.verifyFalse(numel(bytes) >= 3 && isequal(bytes(1:3), uint8([239 187 191])));
             testCase.verifyEqual(string(native2unicode(bytes, 'UTF-8')), checkpoint.SourceText);
@@ -107,7 +107,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             span = settings.Location.ValueSpan;
             testCase.verifyEqual(extractBetween(checkpoint.SourceText, span.StartOffset, span.EndOffset), ...
                 yamada.source.LiteralEncoder.encode("保存値 日本語"));
-            document.setProperty(control.Id, "Value", 'B', registry);
+            document.setProperty(control.Id, "Value", 'B');
             next = testCase.save(document, registry);
             testCase.verifySubstring(next.SourceText, "classdef RenamedSavedApp");
             testCase.verifySubstring(next.SourceText, "保存値 日本語");
@@ -116,12 +116,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
         function saveAsRebasesUndoAndRedoWithoutAnExtraEdit(testCase)
             % saveAsRebasesUndoAndRedoWithoutAnExtraEdit Keep the saved class identity through both history branches.
             [document, registry, control] = testCase.fixture("app.Control = uidropdown(app.Left, Items=[""A"" ""B""], Value='A');");
-            document.setProperty(control.Id, "Tooltip", "Long changed length", registry);
-            document.setProperty(control.Id, "Value", 'B', registry);
+            document.setProperty(control.Id, "Tooltip", "Long changed length");
+            document.setProperty(control.Id, "Value", 'B');
             document.undo();
             source = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, "RenamedHistoryApp");
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "RenamedHistoryApp.m", registry);
-            document.confirmSavedSource(checkpoint, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "RenamedHistoryApp.m");
+            document.confirmSavedSource(checkpoint);
             testCase.verifyEqual(document.HistoryIndex, 1);
             document.undo();
             testCase.verifySubstring(document.CurrentText, "classdef RenamedHistoryApp");
@@ -140,10 +140,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
                 "app.Left.Title = 'Independent';", "app.Control.Value = 'A';"]);
             changes = [yamada.model.PropertyTransaction.singleChange("Tooltip", "Long changed hint"), ...
                 yamada.model.PropertyTransaction.singleChange("Value", 'B')];
-            document.setPropertyBatch(control.Id, changes, registry);
+            document.setPropertyBatch(control.Id, changes);
             source = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, "RenamedSeparatedApp");
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "RenamedSeparatedApp.m", registry);
-            document.confirmSavedSource(checkpoint, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "RenamedSeparatedApp.m");
+            document.confirmSavedSource(checkpoint);
             document.undo();
             testCase.verifyEmpty(control.getProperty("Tooltip"));
             testCase.verifyEqual(control.getProperty("Value").LiteralValue, 'A');
@@ -160,10 +160,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             [document, registry, control] = testCase.fixture("app.Control = uidropdown(app.Left, Items=[""A"" ""B""], Value='A');");
             checkpoint = testCase.save(document, registry);
             source = replace(checkpoint.SourceText, "Value='A'", "Value='B'");
-            testCase.verifyError(@() yamada.model.SavedSourceCheckpoint(document, source, "Other.m", registry), ...
+            testCase.verifyError(@() yamada.model.SavedSourceCheckpoint(document, source, "Other.m"), ...
                 "yamada:SavedSourceCheckpoint:StateMismatch");
-            document.setProperty(control.Id, "Value", 'B', registry);
-            testCase.verifyError(@() document.confirmSavedSource(checkpoint, registry), ...
+            document.setProperty(control.Id, "Value", 'B');
+            testCase.verifyError(@() document.confirmSavedSource(checkpoint), ...
                 "yamada:SavedSourceCheckpoint:StaleCheckpoint");
             testCase.verifyTrue(document.IsDirty);
             testCase.verifyEqual(document.SavedSource.SourceText, checkpoint.SourceText);
@@ -176,28 +176,28 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             [document, registry, control, target] = testCase.fixture([ ...
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], Value='A');", "app.Control.Value = 'B';"]);
             original = document.OriginalText;
-            document.reparentSubtree(control.Id, target.Id, registry, [], [], [10 20 100 22]);
+            document.reparentSubtree(control.Id, target.Id, [], [], [10 20 100 22]);
             moved = testCase.save(document, registry);
-            copy = document.pasteSubtree(document.copySubtree(control.Id, registry), ...
-                document.getComponentByName("Left").Id, registry);
+            copy = document.pasteSubtree(document.copySubtree(control.Id), ...
+                document.getComponentByName("Left").Id);
             pasted = testCase.save(document, registry);
-            document.removeSubtree(control.Id, registry);
+            document.removeSubtree(control.Id);
             deleted = testCase.save(document, registry);
             testCase.verifyFalse(any(string({deleted.Snapshot.Records.Name}) == control.Name));
             testCase.verifyTrue(any(string({deleted.Snapshot.Records.Name}) == copy.Name));
             document.undo();
             testCase.verifyEqual(yamada.source.SourceWriter.normalize( ...
-                yamada.source.RoundTripGenerator(registry).generate(document), document.LineEnding), pasted.SourceText);
+                yamada.source.RoundTripGenerator().generate(document), document.LineEnding), pasted.SourceText);
             document.undo();
             testCase.verifyEqual(yamada.source.SourceWriter.normalize( ...
-                yamada.source.RoundTripGenerator(registry).generate(document), document.LineEnding), moved.SourceText);
+                yamada.source.RoundTripGenerator().generate(document), document.LineEnding), moved.SourceText);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), original);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), original);
             document.redo();
             document.redo();
             document.redo();
             testCase.verifyEqual(yamada.source.SourceWriter.normalize( ...
-                yamada.source.RoundTripGenerator(registry).generate(document), document.LineEnding), deleted.SourceText);
+                yamada.source.RoundTripGenerator().generate(document), document.LineEnding), deleted.SourceText);
             testCase.verifyEqual(document.SavedSource.SourceText, deleted.SourceText);
         end
 
@@ -211,9 +211,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
                 "app.Control.MajorTicksMode = 'auto';"], "matlab.ui.control.Slider");
             checkpoint = testCase.save(document, registry);
             testCase.verifyEqual(control.getProperty("Value").LiteralValue, 20);
-            saved = yamada.source.AppSourceParser.parseText(checkpoint.SourceText, registry);
+            saved = yamada.source.AppSourceParser.parseText(checkpoint.SourceText);
             other = saved.getComponentByName("Control");
-            states = saved.getEffectivePropertyStates(registry, other.Id);
+            states = saved.getEffectivePropertyStates(other.Id);
             value = states(arrayfun(@(state) state.Definition.Path == "Value", states)).Resolution;
             ticks = states(arrayfun(@(state) state.Definition.Path == "MajorTicks", states)).Resolution;
             testCase.verifyTrue(value.IsKnown);
@@ -230,7 +230,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], Value=""A"" + """");", ...
                 "app.Control.Value = 'A';"]);
-            document.setProperty(control.Id, "Value", 'B', registry);
+            document.setProperty(control.Id, "Value", 'B');
             checkpoint = testCase.save(document, registry);
             testCase.verifySubstring(checkpoint.SourceText, """A"" + """"");
             record = checkpoint.Snapshot.Records(string({checkpoint.Snapshot.Records.Name}) == "Control");
@@ -251,10 +251,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             arguments (Output)
                 checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
             end
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             source = yamada.source.AppClassIdentityRewriter.rewrite(source, document.ClassName);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m", registry);
-            document.confirmSavedSource(checkpoint, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m");
+            document.confirmSavedSource(checkpoint);
         end
 
         function [document, registry, control, target] = fixture(body, declaredType)
@@ -277,7 +277,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 "app.Left = uipanel(app.UIFigure);", body, ...
                 "app.Right = uipanel(app.UIFigure);", "end", "end", "end"], sprintf('\r\n'));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             control = document.getComponentByName("Control");
             target = document.getComponentByName("Right");
         end

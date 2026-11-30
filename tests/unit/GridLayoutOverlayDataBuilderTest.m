@@ -41,15 +41,15 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             testCase.addTeardown(@() delete(cleanup));
             builder = yamada.ui.GridLayoutOverlayDataBuilder();
             snapshot = builder.nativeInputs(handles, panel);
-            expected = builder.build(document, handles, panel, grid.Id, first.Id, 1, registry, snapshot);
+            expected = builder.build(document, handles, panel, grid.Id, first.Id, 1, true, snapshot);
             preview = handles(grid.Id);
             preview.RowHeight = {80, 90};
             drawnow;
             yamada.ui.waitForPreviewLayout(ancestor(panel, "figure"), preview);
             drawnow;
-            actual = builder.build(document, handles, panel, grid.Id, first.Id, 1, registry, snapshot);
+            actual = builder.build(document, handles, panel, grid.Id, first.Id, 1, true, snapshot);
             testCase.verifyEqual(actual, expected);
-            fresh = builder.build(document, handles, panel, grid.Id, first.Id, 1, registry);
+            fresh = builder.build(document, handles, panel, grid.Id, first.Id, 1, true);
             testCase.verifyNotEqual(fresh.children, expected.children);
         end
 
@@ -59,25 +59,25 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
                 testCase.renderGrid([40 50], [60 70]);
             testCase.addTeardown(@() delete(cleanup));
             builder = yamada.ui.GridLayoutOverlayDataBuilder();
-            [before, safe] = builder.cacheInputs(document, registry, grid.Id);
+            [before, safe] = builder.cacheInputs(document, grid.Id);
             testCase.assertTrue(safe);
-            expected = builder.build(document, handles, panel, grid.Id, first.Id, 1, registry);
+            expected = builder.build(document, handles, panel, grid.Id, first.Id, 1, true);
             document.setProperty(first.Id, "Text", "Independent text");
-            [after, safe] = builder.cacheInputs(document, registry, grid.Id);
+            [after, safe] = builder.cacheInputs(document, grid.Id);
             testCase.verifyTrue(safe);
             testCase.verifyEqual(after, before);
-            testCase.verifyEqual(builder.build(document, handles, panel, grid.Id, first.Id, 1, registry), expected);
+            testCase.verifyEqual(builder.build(document, handles, panel, grid.Id, first.Id, 1, true), expected);
 
             % A returned key owns values and cannot mutate the document or future reads.
             after.Children(1).Row.Value = 99;
-            [again, ~] = builder.cacheInputs(document, registry, grid.Id);
+            [again, ~] = builder.cacheInputs(document, grid.Id);
             testCase.verifyEqual(again, before);
             testCase.verifyEqual(first.getProperty("Layout.Row").LiteralValue, 1);
             second.setProperty("Layout.Row", 1);
-            [moved, ~] = builder.cacheInputs(document, registry, grid.Id);
+            [moved, ~] = builder.cacheInputs(document, grid.Id);
             testCase.verifyNotEqual(moved, before);
             second.IsEditable = false;
-            [locked, ~] = builder.cacheInputs(document, registry, grid.Id);
+            [locked, ~] = builder.cacheInputs(document, grid.Id);
             testCase.verifyNotEqual(locked, moved);
         end
 
@@ -128,7 +128,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             testCase.addTeardown(@() delete(cleanup));
             builder = yamada.ui.GridLayoutOverlayDataBuilder();
             document.setProperty(first.Id, "Layout.Row", [1 2]);
-            pending = builder.build(document, handles, panel, grid.Id, first.Id, 1, registry);
+            pending = builder.build(document, handles, panel, grid.Id, first.Id, 1, true);
             testCase.verifyFalse(pending.geometryAvailable);
             testCase.verifyTrue(pending.geometryPending);
             testCase.verifySubstring(pending.readOnlyReason, "do not agree");
@@ -136,11 +136,11 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             document.setProperty(first.Id, "Layout.Row", 1);
             native.Layout.Row = 1;
             testCase.waitForLayout(handles(grid.Id));
-            ready = builder.build(document, handles, panel, grid.Id, first.Id, 2, registry);
+            ready = builder.build(document, handles, panel, grid.Id, first.Id, 2, true);
             testCase.verifyTrue(ready.geometryAvailable);
             testCase.verifyFalse(ready.geometryPending);
             grid.getProperty("RowHeight").setSourceExpression("unresolvedTracks");
-            opaque = builder.build(document, handles, panel, grid.Id, first.Id, 3, registry);
+            opaque = builder.build(document, handles, panel, grid.Id, first.Id, 3, true);
             testCase.verifyFalse(opaque.geometryAvailable);
             testCase.verifyFalse(opaque.geometryPending);
         end
@@ -152,20 +152,20 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
                 testCase.renderGrid({"fit", "1x"}, [60 70]);
             testCase.addTeardown(@() delete(cleanup));
             builder = yamada.ui.GridLayoutOverlayDataBuilder();
-            baseline = builder.build(document, handles, panel, grid.Id, first.Id, 1, registry);
+            baseline = builder.build(document, handles, panel, grid.Id, first.Id, 1, true);
             testCase.assertTrue(baseline.geometryAvailable);
             stamp = builder.nativeInputs(handles, panel);
             native = handles(first.Id);
             original = native.Text;
             native.Text = ["Line one"; "Line two"; "Line three"];
             testCase.waitForLayout(handles(grid.Id));
-            grown = builder.build(document, handles, panel, grid.Id, first.Id, 2, registry);
+            grown = builder.build(document, handles, panel, grid.Id, first.Id, 2, true);
             testCase.assertTrue(grown.geometryAvailable);
             testCase.verifyGreaterThan(grown.rowTracks(1).bounds(4), baseline.rowTracks(1).bounds(4));
             testCase.verifyNotEqual(builder.nativeInputs(handles, panel), stamp);
             native.Text = original;
             testCase.waitForLayout(handles(grid.Id));
-            shrunk = builder.build(document, handles, panel, grid.Id, first.Id, 3, registry);
+            shrunk = builder.build(document, handles, panel, grid.Id, first.Id, 3, true);
             testCase.assertTrue(shrunk.geometryAvailable);
             testCase.verifyEqual(shrunk.rowBoundaries, baseline.rowBoundaries, "AbsTol", 1);
         end
@@ -184,7 +184,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
                     entry = grid.getProperty(paths(opaqueCount));
                     entry.setSourceExpression("unresolvedTracks");
                 end
-                actual = builder.build(document, handles, panel, grid.Id, second.Id, 7, registry);
+                actual = builder.build(document, handles, panel, grid.Id, second.Id, 7, true);
                 if opaqueCount == 0
                     testCase.verifyEqual(actual, baseline);
                 else
@@ -198,28 +198,27 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             % alignsNestedFitTracksInAnOffsetParentCell Avoid adding nested grid coordinates twice.
             % Guarantee and failure mode: shared with publishesFixedTrackBoundsAndImmediateChildren.
 
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("NestedFitGridApp", registry);
-            outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("NestedFitGridApp");
+            outer = document.insertComponent("uigridlayout", document.RootComponentId);
             document.setProperty(outer.Id, "RowHeight", {180, "1x"});
             document.setProperty(outer.Id, "ColumnWidth", {230, "1x"});
             document.setProperty(outer.Id, "Padding", [13 17 19 23]);
-            inner = document.insertComponent(registry, "uigridlayout", outer.Id);
+            inner = document.insertComponent("uigridlayout", outer.Id);
             document.setProperty(inner.Id, "Layout.Row", 2);
             document.setProperty(inner.Id, "Layout.Column", 2);
             document.setProperty(inner.Id, "RowHeight", {"fit", "1x"});
             document.setProperty(inner.Id, "ColumnWidth", {"fit", "1x"});
             document.setProperty(inner.Id, "Padding", [5 7 11 13]);
-            label = document.insertComponent(registry, "uilabel", inner.Id);
+            label = document.insertComponent("uilabel", inner.Id);
             document.setProperty(label.Id, "Text", "Nested fit label");
-            button = document.insertComponent(registry, "uibutton", inner.Id);
+            button = document.insertComponent("uibutton", inner.Id);
             document.setProperty(button.Id, "Layout.Row", 2);
             document.setProperty(button.Id, "Layout.Column", 2);
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
             panel = uipanel(figure, "Position", [21 31 760 560]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
             testCase.verifyEmpty(diagnostics);
             GridLayoutOverlayDataBuilderTest.waitForLayout(handles(inner.Id));
@@ -278,19 +277,18 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
 
         function reconstructsAmbiguousFitSpans(testCase)
             % reconstructsAmbiguousFitSpans Preserve measured spans and publish usable inferred rows.
-            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             for name = ["DisjointSpans", "OverlapCross"]
                 path = fullfile(root, "fixtures", "fit-spans", name + ".m");
-                document = yamada.source.AppSourceParser.parseFile(path, registry);
+                document = yamada.source.AppSourceParser.parseFile(path);
                 grid = document.getComponentByName("Grid");
                 figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
                 cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
                 panel = uipanel(figure, "Position", [1 1 760 560]);
-                [handles, diagnostics, canvas] = yamada.ui.PreviewRenderer(registry).render(document, panel);
+                [handles, diagnostics, canvas] = yamada.ui.PreviewRenderer().render(document, panel);
                 testCase.verifyEmpty(diagnostics);
                 GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));
-                data = yamada.ui.GridLayoutOverlayDataBuilder().build(document, handles, canvas, grid.Id, grid.Id, 1, registry);
+                data = yamada.ui.GridLayoutOverlayDataBuilder().build(document, handles, canvas, grid.Id, grid.Id, 1, true);
                 testCase.assertTrue(data.geometryAvailable, name + ": " + data.readOnlyReason);
                 testCase.verifyFalse(data.geometryPending);
                 testCase.verifyGreaterThanOrEqual(data.rowBoundaries(:, 4), 0);
@@ -333,22 +331,21 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
         function publishesSpanningChildAgainstMeasuredTrackBounds(testCase)
             % publishesSpanningChildAgainstMeasuredTrackBounds Preserve an explicit span without size inference.
 
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("SpanningGridOverlayApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("SpanningGridOverlayApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             document.setProperty(grid.Id, "RowHeight", {40, "1x"});
             document.setProperty(grid.Id, "ColumnWidth", {60, "1x"});
             document.setProperty(grid.Id, "RowSpacing", 8);
             document.setProperty(grid.Id, "ColumnSpacing", 9);
             document.setProperty(grid.Id, "Padding", [5 6 7 8]);
-            child = document.insertComponent(registry, "uilabel", grid.Id);
+            child = document.insertComponent("uilabel", grid.Id);
             document.setProperty(child.Id, "Layout.Row", [1 2]);
             document.setProperty(child.Id, "Layout.Column", [1 2]);
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 760 560]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
             testCase.verifyEmpty(diagnostics);
             GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));
@@ -371,14 +368,13 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
 
             testPath = mfilename("fullpath");
             projectRoot = fileparts(fileparts(fileparts(testPath)));
-            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseFile(fullfile(projectRoot, ...
-                "tests", "fixtures", "SimpleCalculatorApp.m"), registry);
+                "tests", "fixtures", "SimpleCalculatorApp.m"));
             grid = document.getComponentByName("GridLayout");
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 760 560]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
             testCase.verifyEmpty(diagnostics);
             GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));
@@ -402,14 +398,13 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
         function reconstructsParsedControlGalleryFitTracks(testCase)
             % reconstructsParsedControlGalleryFitTracks Include decorated control bounds in fit rows.
 
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseFile(yamadaFixturePath("ControlGalleryApp.m"), registry);
+            document = yamada.source.AppSourceParser.parseFile(yamadaFixturePath("ControlGalleryApp.m"));
             grid = document.getComponentByName("FormGrid");
             selected = document.getComponentByName("DueDatePicker");
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 760 560]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
             testCase.verifyEmpty(diagnostics);
             GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));
@@ -442,19 +437,18 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             % Guarantee: empty fit tracks, alone or adjacent, stay addressable at zero size and in the correct position.
             % Failure mode: adjacent collapsed tracks get overlapping or shifted bounds, so the overlay addresses the wrong track.
 
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("AdjacentCollapsedFitGridApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("AdjacentCollapsedFitGridApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             document.setProperty(grid.Id, "RowHeight", {"fit", "fit", "1x"});
             document.setProperty(grid.Id, "ColumnWidth", {"fit", "fit", "1x"});
-            child = document.insertComponent(registry, "uilabel", grid.Id);
+            child = document.insertComponent("uilabel", grid.Id);
             document.setProperty(child.Id, "Layout.Row", 3);
             document.setProperty(child.Id, "Layout.Column", 3);
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 760 560]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
             testCase.verifyEmpty(diagnostics);
             GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));
@@ -502,22 +496,22 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             end
 
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("GridOverlayApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("GridOverlayApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             document.setProperty(grid.Id, "RowHeight", rowHeight);
             document.setProperty(grid.Id, "ColumnWidth", columnWidth);
             document.setProperty(grid.Id, "RowSpacing", 8);
             document.setProperty(grid.Id, "ColumnSpacing", 9);
             document.setProperty(grid.Id, "Padding", [5 6 7 8]);
-            first = document.insertComponent(registry, "uilabel", grid.Id);
-            second = document.insertComponent(registry, "uilabel", grid.Id);
+            first = document.insertComponent("uilabel", grid.Id);
+            second = document.insertComponent("uilabel", grid.Id);
             document.setProperty(second.Id, "Layout.Row", 2);
             document.setProperty(second.Id, "Layout.Column", 2);
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 760 560]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
             testCase.verifyEmpty(diagnostics);
             GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));

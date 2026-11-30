@@ -8,10 +8,9 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
         % Failure mode: unsupported class shapes are accepted, or edits break the shutdown fallback or callback convention.
         function cleanupRethrowPreservesCertainInitialization(testCase)
             % cleanupRethrowPreservesCertainInitialization Trace the successful constructor path only when proven.
-            registry = yamada.model.ComponentRegistry.current();
-            original = yamada.model.NewAppFactory.createEmpty("GuardedApp", registry);
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            original = yamada.model.NewAppFactory.createEmpty("GuardedApp");
+            source = yamada.source.NewAppGenerator().generate(original);
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEmpty(diagnostics);
             testCase.verifyTrue(document.getComponent(document.RootComponentId).getProperty("Name").IsEditable);
             testCase.verifyFalse(document.getComponent(document.RootComponentId).getProperty("CloseRequestFcn").IsEditable);
@@ -19,16 +18,15 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
 
             % Swallowing an exception does not prove that initialization completed.
             source = replace(source, "                rethrow(exception);", "");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyFalse(document.getComponent(document.RootComponentId).getProperty("Name").IsEditable);
         end
 
         function rejectsOtherBasesAndMissingOrMultipleFigures(testCase)
             % rejectsOtherBasesAndMissingOrMultipleFigures Enforce the supported class and root count.
-            registry = yamada.model.ComponentRegistry.current();
             for base = ["matlab.apps.AppBase", "OtherBase"]
                 text = "classdef UnsupportedApp < " + base + newline + "end";
-                [~, diagnostics] = yamada.source.AppSourceParser.parseText(text, registry);
+                [~, diagnostics] = yamada.source.AppSourceParser.parseText(text);
                 testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics));
             end
             for count = 0:2
@@ -40,7 +38,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
                     if count == 2, lines(end + 1) = "app.OtherFigure = uifigure();"; end %#ok<AGROW>
                 end
                 [document, diagnostics] = yamada.source.AppSourceParser.parseText( ...
-                    strjoin([lines; "end"; "end"; "end"], newline), registry);
+                    strjoin([lines; "end"; "end"; "end"], newline));
                 testCase.verifyEqual(nnz(string({document.Components.Factory}) == "uifigure"), count);
                 testCase.verifyEqual(any(string({diagnostics.Code}) == "invalid-root-count"), count ~= 1);
                 testCase.verifyEqual(yamada.validation.ModelValidator.hasErrors(diagnostics), count ~= 1);
@@ -49,18 +47,17 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
 
         function defaultCloseCanBeEditedDeletedAndUndone(testCase)
             % defaultCloseCanBeEditedDeletedAndUndone Preserve the shutdown fallback across source edits.
-            registry = yamada.model.ComponentRegistry.current();
-            original = yamada.model.NewAppFactory.createEmpty("CloseApp", registry);
-            generator = yamada.source.RoundTripGenerator(registry);
+            original = yamada.model.NewAppFactory.createEmpty("CloseApp");
+            generator = yamada.source.RoundTripGenerator();
             source = generator.generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
-            states = yamada.source.CallbackSourceAnalyzer.analyze(document, document.RootComponentId, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
+            states = yamada.source.CallbackSourceAnalyzer.analyze(document, document.RootComponentId);
             testCase.verifyEqual(states(string({states.Name}) == "CloseRequestFcn").State, "absent");
-            document.applyCallbackAction(document.RootComponentId, "CloseRequestFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, document.RootComponentId, "CloseRequestFcn", registry));
+            document.applyCallbackAction(document.RootComponentId, "CloseRequestFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, document.RootComponentId, "CloseRequestFcn"));
             added = generator.generate(document);
             testCase.verifySubstring(added, "CloseRequestFcn = @app.");
-            reopened = yamada.source.AppSourceParser.parseText(added, registry);
-            reopened.applyCallbackAction(reopened.RootComponentId, "CloseRequestFcn", "Disconnect", registry);
+            reopened = yamada.source.AppSourceParser.parseText(added);
+            reopened.applyCallbackAction(reopened.RootComponentId, "CloseRequestFcn", "Disconnect");
             restored = generator.generate(reopened);
             testCase.verifySubstring(restored, yamada.source.CallbackSourceEdits.defaultClose("UIFigure"));
             testCase.verifyEqual(count(restored, ".CloseRequestFcn ="), 1);
@@ -75,11 +72,11 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
         function generatedCallbacksReceiveSourceAndEvent(testCase)
             % generatedCallbacksReceiveSourceAndEvent Exercise the documented bound-method calling convention.
             [document, registry] = testCase.runtimeDocument();
-            button = document.insertComponent(registry, "uibutton", document.RootComponentId);
+            button = document.insertComponent("uibutton", document.RootComponentId);
             tag = document.ClassName + "-button";
             button.setProperty("Tag", tag);
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(document);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
             source = replace(source, "% Add callback behavior here.", ...
                 "source.UserData = event; app." + button.Name + ".Text = source.Text + "" changed"";");
             app = testCase.instantiate(document, source);
@@ -101,7 +98,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
             % closeAndExplicitDeleteDestroyOwnerAndFigure Cover normal close and programmatic owner deletion.
             for action = ["close", "delete"]
                 [document, registry] = testCase.runtimeDocument();
-                app = testCase.instantiate(document, yamada.source.NewAppGenerator(registry).generate(document));
+                app = testCase.instantiate(document, yamada.source.NewAppGenerator().generate(document));
                 figure = findall(0, "Type", "figure", "Name", document.ClassName);
                 testCase.assertNumElements(figure, 1);
                 cleanup = onCleanup(@() delete(app));
@@ -116,7 +113,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
         function figureDeletionPreservesUserDeleteCallback(testCase)
             % figureDeletionPreservesUserDeleteCallback Keep user callbacks while releasing the owner.
             [document, registry] = testCase.runtimeDocument();
-            app = testCase.instantiate(document, yamada.source.NewAppGenerator(registry).generate(document));
+            app = testCase.instantiate(document, yamada.source.NewAppGenerator().generate(document));
             figure = findall(0, "Type", "figure", "Name", document.ClassName);
             testCase.assertNumElements(figure, 1);
             cleanup = onCleanup(@() delete(app));
@@ -132,7 +129,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
         function outputlessStartupRetainsOwnerUntilClose(testCase)
             % outputlessStartupRetainsOwnerUntilClose Retain an app through its figure without a caller variable.
             [document, registry] = testCase.runtimeDocument();
-            testCase.installSource(document, yamada.source.NewAppGenerator(registry).generate(document));
+            testCase.installSource(document, yamada.source.NewAppGenerator().generate(document));
             feval(document.ClassName);
             figure = findall(0, "Type", "figure", "Name", document.ClassName);
             testCase.assertNumElements(figure, 1);
@@ -149,8 +146,8 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
         function canceledCloseKeepsOwnerUntilExplicitDelete(testCase)
             % canceledCloseKeepsOwnerUntilExplicitDelete Keep the shutdown decision outside the destructor.
             [document, registry] = testCase.runtimeDocument();
-            document.applyCallbackAction(document.RootComponentId, "CloseRequestFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, document.RootComponentId, "CloseRequestFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(document);
+            document.applyCallbackAction(document.RootComponentId, "CloseRequestFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, document.RootComponentId, "CloseRequestFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
             source = replace(source, "            delete(app);", "            return");
             app = testCase.instantiate(document, source);
             cleanup = onCleanup(@() delete(app));
@@ -168,8 +165,8 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
             % constructionFailureReleasesPartialFigure Run cleanup before listener registration is reached.
             for stage = ["before-figure", "after-figure"]
                 [document, registry] = testCase.runtimeDocument();
-                button = document.insertComponent(registry, "uibutton", document.RootComponentId);
-                source = yamada.source.NewAppGenerator(registry).generate(document);
+                button = document.insertComponent("uibutton", document.RootComponentId);
+                source = yamada.source.NewAppGenerator().generate(document);
                 anchor = "app." + button.Name + " = uibutton(app.UIFigure);";
                 if stage == "before-figure"
                     anchor = "app.UIFigure = uifigure(""Visible"", ""off"");";
@@ -243,7 +240,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
             end
             registry = yamada.model.ComponentRegistry.current();
             name = "HandleApp" + erase(string(java.util.UUID.randomUUID()), "-");
-            document = yamada.model.NewAppFactory.createEmpty(name, registry);
+            document = yamada.model.NewAppFactory.createEmpty(name);
             document.getComponent(document.RootComponentId).setProperty("Visible", "off");
         end
 

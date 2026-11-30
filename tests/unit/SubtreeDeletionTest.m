@@ -8,12 +8,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             % Guarantee: deleting a subtree is one undo step that restores exact collection and child order.
             % Failure mode: Undo restores children in a different order or needs several steps.
             [document, registry, panel] = SubtreeDeletionTest.fixture();
-            sibling = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            sibling = document.insertComponent("uilabel", document.RootComponentId);
             before = document.Components;
             children = document.getComponent(document.RootComponentId).Children;
             document.markSaved();
             history = document.HistoryIndex;
-            document.removeSubtree(panel.Id, registry);
+            document.removeSubtree(panel.Id);
             testCase.verifyEqual(document.HistoryIndex, history + 1);
             testCase.verifyEqual(string({document.Components.Id}), [document.RootComponentId sibling.Id]);
             document.undo();
@@ -29,33 +29,33 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
         function openedSourceAllowsInternalParentReferences(testCase)
             % openedSourceAllowsInternalParentReferences Remove all owned subtree spans together.
             [original, registry, panel] = SubtreeDeletionTest.fixture();
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             panel = document.getComponentByName(panel.Name);
             before = document.OriginalText;
-            document.removeSubtree(panel.Id, registry);
-            [after, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.removeSubtree(panel.Id);
+            [after, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifyFalse(contains(after, "app." + panel.Name));
-            reopened = yamada.source.AppSourceParser.parseText(after, registry);
+            reopened = yamada.source.AppSourceParser.parseText(after);
             testCase.verifyEqual(numel(reopened.Components), 1);
             document.undo();
-            restored = yamada.source.RoundTripGenerator(registry).generate(document);
+            restored = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(restored, before);
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), after);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), after);
         end
 
         function commentsAndStringsAreNotExternalReferences(testCase)
             % commentsAndStringsAreNotExternalReferences Ignore textual mentions while preserving their bytes.
             [original, registry, panel] = SubtreeDeletionTest.fixture();
-            source = yamada.source.NewAppGenerator(registry).generate(original);
+            source = yamada.source.NewAppGenerator().generate(original);
             marker = "app." + panel.Name;
             source = replace(source, "delete(app.UIFigure);", ...
                 "disp(""" + marker + """); % " + marker + newline + "            delete(app.UIFigure);");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             panel = document.getComponentByName(panel.Name);
-            document.removeSubtree(panel.Id, registry);
+            document.removeSubtree(panel.Id);
             testCase.verifySubstring(document.GeneratedText, "disp(""" + marker + """); % " + marker);
         end
 
@@ -63,8 +63,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             % frozenOwnershipSurvivesLaterModelChanges Preserve deletion proof from independent source values.
             [original, registry, panel] = SubtreeDeletionTest.fixture();
             name = panel.Name;
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             panel = document.getComponentByName(name);
             subtree = yamada.model.SubtreeSnapshot(document, panel.Id);
             records = document.Components(ismember(string({document.Components.Id}), string({subtree.Records.Id})));
@@ -77,7 +77,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             actual = yamada.source.SubtreeSourceEdits.deletion(ownership);
             testCase.verifyEqual(actual, expected);
             result = yamada.source.SourcePatchBatch(source, actual).AfterText;
-            parsed = yamada.source.AppSourceParser.parseText(result, registry);
+            parsed = yamada.source.AppSourceParser.parseText(result);
             testCase.verifyEmpty(parsed.getComponentByName(name));
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(parsed.Diagnostics));
         end
@@ -101,10 +101,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             % Guarantee: the root is never deletable, while read-only descendants are deleted with their parent.
             % Failure mode: the root is deleted, or a read-only child blocks deletion of its container.
             [document, registry, panel] = SubtreeDeletionTest.fixture();
-            testCase.verifyError(@() document.removeSubtree(document.RootComponentId, registry), ...
+            testCase.verifyError(@() document.removeSubtree(document.RootComponentId), ...
                 "yamada:DocumentModel:RootDeletion");
             document.getComponent(panel.Children(1)).IsEditable = false;
-            document.removeSubtree(panel.Id, registry);
+            document.removeSubtree(panel.Id);
             testCase.verifyEmpty(document.getComponent(panel.Id));
             document.undo();
             testCase.verifyNotEmpty(document.getComponent(panel.Id));
@@ -120,10 +120,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
                 panel (1, 1) yamada.model.ComponentRecord
             end
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("SubtreeApp", registry);
-            panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            nested = document.insertComponent(registry, "uipanel", panel.Id);
-            document.insertComponent(registry, "uilabel", nested.Id);
+            document = yamada.model.NewAppFactory.createEmpty("SubtreeApp");
+            panel = document.insertComponent("uipanel", document.RootComponentId);
+            nested = document.insertComponent("uipanel", panel.Id);
+            document.insertComponent("uilabel", nested.Id);
         end
     end
 end

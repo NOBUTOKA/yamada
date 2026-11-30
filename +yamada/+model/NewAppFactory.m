@@ -8,20 +8,17 @@ classdef NewAppFactory
     %       document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
 
     methods (Static)
-        function document = createEmpty(className, registry)
+        function document = createEmpty(className)
             % createEmpty Create a new document with one editable UIFigure root.
             arguments (Input)
                 className string
-                registry = []
             end
             arguments (Output)
                 document (1, 1) yamada.model.DocumentModel
             end
 
-            % Use the standard registry unless the caller provides an extension.
-            if isempty(registry)
-                registry = yamada.model.ComponentRegistry.current();
-            end
+            % Build the root from the current catalog.
+            registry = yamada.model.ComponentRegistry.current();
 
             % Create the shared document and registry-backed root record.
             definition = registry.get("uifigure");

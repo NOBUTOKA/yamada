@@ -19,16 +19,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
         function textRepresentationsRetainExactLiteralValues(testCase)
             % textRepresentationsRetainExactLiteralValues Preserve quotes, arrays, char matrices, and row cells.
             [document, first] = testCase.fixture("absolute");
-            document.setProperty(first.Id, "Text", "Warm", testCase.Registry);
-            document.validatePropertyCommit(testCase.Registry);
+            document.setProperty(first.Id, "Text", "Warm");
+            document.validatePropertyCommit();
             values = {"", "日本語 ""quoted"" % ; ...", 'char''s literal', ...
                 ["line one"; "line two"], {'first', 'second'}, ['ab'; 'cd'], cell(0, 0)};
             for index = 1:numel(values)
                 requested = values{index};
-                document.setProperty(first.Id, "Text", requested, testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
-                source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
-                parsed = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
+                document.setProperty(first.Id, "Text", requested);
+                document.validatePropertyCommit();
+                source = yamada.source.RoundTripGenerator().generate(document);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 testCase.verifyEqual(parsed.getComponentByName("First").getProperty("Text").LiteralValue, requested);
             end
         end
@@ -42,22 +42,22 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
                         "app.First.Text = 'latest'; % latest"]; %#ok<AGROW>
                 end
                 [document, first] = testCase.fixture("absolute", lines);
-                document.setProperty(first.Id, "Text", "First replacement", testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
+                document.setProperty(first.Id, "Text", "First replacement");
+                document.validatePropertyCommit();
                 settings = first.getSettings("Text");
                 ids = string({settings.Id});
-                document.setProperty(first.Id, "Text", "A longer final replacement", testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
+                document.setProperty(first.Id, "Text", "A longer final replacement");
+                document.validatePropertyCommit();
                 after = first.getSettings("Text");
                 testCase.verifyEqual(string({after.Id}), ids);
-                source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
+                source = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifySubstring(source, "% creation");
                 if ~constructor
                     testCase.verifySubstring(source, "app.First.Text = 'earlier'; % earlier");
                     testCase.verifySubstring(source, "'Text','constructor'");
                     testCase.verifySubstring(source, "% latest");
                 end
-                parsed = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 testCase.verifyEqual(parsed.getComponentByName("First").getProperty("Text").LiteralValue, ...
                     "A longer final replacement");
             end
@@ -70,13 +70,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
             for kind = ["other-owner", "metadata", "source"]
                 [document, first] = testCase.fixture("flat");
                 registry = yamada.model.ComponentRegistry.current();
-                document.setProperty(first.Id, "Text", "Warm", registry);
-                document.validatePropertyCommit(registry);
+                document.setProperty(first.Id, "Text", "Warm");
+                document.validatePropertyCommit();
                 switch kind
                     case "other-owner"
                         second = document.getComponentByName("Second");
-                        document.setProperty(second.Id, "Text", "Different owner", registry);
-                        document.validatePropertyCommit(registry);
+                        document.setProperty(second.Id, "Text", "Different owner");
+                        document.validatePropertyCommit();
                     case "metadata"
                         document.Metadata.RecheckText = true;
                     case "source"
@@ -85,8 +85,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
                 if kind == "source"
                     identifier = testCase.attempt(document, first.Id, "After invalidation", registry);
                 else
-                    document.setProperty(first.Id, "Text", "After invalidation", registry);
-                    document.validatePropertyCommit(registry);
+                    document.setProperty(first.Id, "Text", "After invalidation");
+                    document.validatePropertyCommit();
                 end
                 if kind == "source"
                     testCase.verifyEqual(identifier, "yamada:DocumentModel:UnsafePropertyEdit");
@@ -101,24 +101,24 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
             % oldPlansAndHistoryRemainIndependent Keep previous versions and public copies stable after text edits.
             % Guarantee and failure mode: shared with textRepresentationsRetainExactLiteralValues.
             [document, first] = testCase.fixture("nested");
-            document.setProperty(first.Id, "Text", "One", testCase.Registry);
-            document.validatePropertyCommit(testCase.Registry);
-            old = yamada.source.PropertySourcePlan.combined(document, first, testCase.Registry);
+            document.setProperty(first.Id, "Text", "One");
+            document.validatePropertyCommit();
+            old = yamada.source.PropertySourcePlan.combined(document, first);
             document.setPropertyBatch(first.Id, ...
-                yamada.model.PropertyTransaction.singleChange("Text", "Two"), testCase.Registry);
-            document.validatePropertyCommit(testCase.Registry);
+                yamada.model.PropertyTransaction.singleChange("Text", "Two"));
+            document.validatePropertyCommit();
             testCase.verifyEqual(old.Component.getProperty("Text").LiteralValue, "One");
-            copy = yamada.source.PropertySourcePlan.combined(document, first, testCase.Registry);
+            copy = yamada.source.PropertySourcePlan.combined(document, first);
             copy.Component.setProperty("Text", "External mutation");
-            copy = yamada.source.PropertySourcePlan.combined(document, first, testCase.Registry);
+            copy = yamada.source.PropertySourcePlan.combined(document, first);
             testCase.verifyEqual(copy.Component.getProperty("Text").LiteralValue, "Two");
             document.undo();
             testCase.verifyEqual(first.getProperty("Text").LiteralValue, "One");
             document.redo();
             testCase.verifyEqual(first.getProperty("Text").LiteralValue, "Two");
-            source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             checkpoint = yamada.model.SavedSourceCheckpoint(document, source, ...
-                fullfile(tempdir, "LocalTextFixture.m"), testCase.Registry);
+                fullfile(tempdir, "LocalTextFixture.m"));
             testCase.verifyEqual(checkpoint.SourceText, yamada.source.SourceWriter.normalize(source, document.LineEnding));
             testCase.verifyEqual(document.HistoryIndex, 2);
         end
@@ -131,10 +131,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
             for index = 1:numel(values)
                 [document, first] = testCase.fixture("absolute");
                 [reference, referenceFirst] = testCase.fixture("absolute");
-                document.setProperty(first.Id, "Text", "Warm", testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
-                reference.setProperty(referenceFirst.Id, "Text", "Warm", testCase.Registry);
-                reference.validatePropertyCommit(testCase.Registry);
+                document.setProperty(first.Id, "Text", "Warm");
+                document.validatePropertyCommit();
+                reference.setProperty(referenceFirst.Id, "Text", "Warm");
+                reference.validatePropertyCommit();
                 reference.Metadata.ForceFullPreflight = true;
                 expected = testCase.attempt(reference, referenceFirst.Id, values{index}, testCase.Registry);
                 actual = testCase.attempt(document, first.Id, values{index}, testCase.Registry);
@@ -156,18 +156,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
             % Guarantee and failure mode: shared with repeatedTextAvoidsWholeDocumentWork.
             for path = ["Title", "Tooltip"]
                 registry = testCase.Registry;
-                document = yamada.model.NewAppFactory.createEmpty("TextDomainsFixture", registry);
-                panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
+                document = yamada.model.NewAppFactory.createEmpty("TextDomainsFixture");
+                panel = document.insertComponent("uipanel", document.RootComponentId);
                 name = panel.Name;
-                source = yamada.source.NewAppGenerator(registry).generate(document);
-                document = yamada.source.AppSourceParser.parseText(source, registry);
+                source = yamada.source.NewAppGenerator().generate(document);
+                document = yamada.source.AppSourceParser.parseText(source);
                 panel = document.getComponentByName(name);
-                document.setProperty(panel.Id, path, "First edit", registry);
-                document.validatePropertyCommit(registry);
-                document.setProperty(panel.Id, path, "Second edit", registry);
-                document.validatePropertyCommit(registry);
-                source = yamada.source.RoundTripGenerator(registry).generate(document);
-                parsed = yamada.source.AppSourceParser.parseText(source, registry);
+                document.setProperty(panel.Id, path, "First edit");
+                document.validatePropertyCommit();
+                document.setProperty(panel.Id, path, "Second edit");
+                document.validatePropertyCommit();
+                source = yamada.source.RoundTripGenerator().generate(document);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 testCase.verifyEqual(parsed.getComponentByName(name).getProperty(path).LiteralValue, "Second edit");
             end
         end
@@ -208,7 +208,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
             source = strjoin(["classdef LocalTextFixture < handle", "properties", declarations, ...
                 "end", "methods", "function app = LocalTextFixture", "createComponents(app);", ...
                 "end", "function createComponents(app)", body, "end", "end", "end"], sprintf("\r\n"));
-            document = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             first = document.getComponentByName("First");
         end
     end
@@ -227,7 +227,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
             end
             identifier = "";
             try
-                document.setProperty(id, "Text", value, registry);
+                document.setProperty(id, "Text", value);
             catch exception
                 identifier = string(exception.identifier);
             end

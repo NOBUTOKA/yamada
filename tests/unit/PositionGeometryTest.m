@@ -40,36 +40,36 @@ classdef (TestTags = {'fast', 'model', 'generation', 'parser'}) PositionGeometry
             for id = ["uiswitch-rocker", "uiswitch-slider", "uiswitch-toggle", "uigauge-semicircular", "uigauge-linear"]
                 definition = registry.getById(id);
                 source = PositionGeometryTest.source(definition);
-                document = yamada.source.AppSourceParser.parseText(source, registry);
+                document = yamada.source.AppSourceParser.parseText(source);
                 component = document.getComponentByName("Control");
-                states = document.getEffectivePropertyStates(registry, component.Id);
+                states = document.getEffectivePropertyStates(component.Id);
                 resolution = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
                 testCase.verifyTrue(resolution.IsEditable, id);
                 testCase.verifyTrue(resolution.IsKnown, id);
-                before = yamada.source.RoundTripGenerator(registry).generate(document);
+                before = yamada.source.RoundTripGenerator().generate(document);
                 original = component.settingSnapshot();
                 orientation = "horizontal";
                 if definition.Id == "uigauge-semicircular", orientation = "north"; end
                 spec = yamada.model.PositionGeometry.constraint(definition.getProperty("Position").Application.EffectPolicy, orientation, true);
                 requested = yamada.model.PositionGeometry.edit(resolution.EffectiveValue, 3, 90, spec);
                 history = document.HistoryIndex;
-                document.setProperty(component.Id, "Position", requested, registry);
+                document.setProperty(component.Id, "Position", requested);
                 testCase.verifyEqual(document.HistoryIndex, history + 1);
                 testCase.verifyEqual(numel(component.Settings), numel(original));
-                snapshot = document.copySubtree(component.Id, registry);
-                pasted = document.pasteSubtree(snapshot, document.RootComponentId, registry);
+                snapshot = document.copySubtree(component.Id);
+                pasted = document.pasteSubtree(snapshot, document.RootComponentId);
                 testCase.verifyNotEmpty(pasted);
                 document.undo();
                 document.undo();
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), before);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), before);
                 document.redo();
-                emitted = yamada.source.RoundTripGenerator(registry).generate(document);
+                emitted = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifySubstring(emitted, "% keep position comment");
-                checkpoint = yamada.model.SavedSourceCheckpoint(document, emitted, fullfile(tempdir, "PositionFixture.m"), registry);
+                checkpoint = yamada.model.SavedSourceCheckpoint(document, emitted, fullfile(tempdir, "PositionFixture.m"));
                 testCase.verifyEqual(checkpoint.SourceText, emitted);
                 requested(1) = requested(1) + 5;
-                document.setProperty(component.Id, "Position", requested, registry);
-                states = document.getEffectivePropertyStates(registry, component.Id);
+                document.setProperty(component.Id, "Position", requested);
+                states = document.getEffectivePropertyStates(component.Id);
                 value = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
                 testCase.verifyTrue(yamada.model.PropertyStateResolver.matchesRequested(value, requested));
             end

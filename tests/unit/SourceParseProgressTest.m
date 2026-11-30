@@ -31,11 +31,10 @@ classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest
         % Failure mode: one editor's parse opens a notification in another editor, or the notification stays open after the command.
         function documentParsesReachOnlyTheFollowingEditor(testCase)
             % documentParsesReachOnlyTheFollowingEditor Rename on save reparses one document under two editors.
-            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            first = yamada.source.AppSourceParser.parseText(source, registry);
-            second = yamada.source.AppSourceParser.parseText(source, registry);
+            first = yamada.source.AppSourceParser.parseText(source);
+            second = yamada.source.AppSourceParser.parseText(source);
             parents = [uifigure("Visible", "on", "Position", [100 100 320 200]), ...
                 uifigure("Visible", "on", "Position", [450 100 320 200])];
             cleanup = onCleanup(@() delete(parents));
@@ -48,8 +47,8 @@ classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest
 
             % Saving under a new class name makes the document reparse its rebased source.
             renamed = yamada.source.AppClassIdentityRewriter.rewrite(first.CurrentText, "RenamedProgressApp");
-            checkpoint = yamada.model.SavedSourceCheckpoint(first, renamed, "RenamedProgressApp.m", registry);
-            first.confirmSavedSource(checkpoint, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(first, renamed, "RenamedProgressApp.m");
+            first.confirmSavedSource(checkpoint);
             testCase.verifyGreaterThan(testCase.Counts(1), 0);
             testCase.verifyEqual(testCase.Counts(2), 0);
             testCase.verifyEmpty(displays(1).Dialog);

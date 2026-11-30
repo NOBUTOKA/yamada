@@ -4,35 +4,34 @@ classdef PropertySourcePlan
     %   parsed configurations. Original records and edit identities stay intact.
 
     methods (Static)
-        function plan = combined(document, component, registry)
+        function plan = combined(document, component)
             % combined Bind complete emitted initialization through editor-owned source indexes.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 plan (1, 1) struct
             end
             if document.hasPublishedModel()
-                current = document.structuralCandidate(registry);
+                current = document.structuralCandidate();
                 plan = struct("Document", current, "Component", current.getComponent(component.Id));
                 return
             end
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             [plan, found] = context.configuration("combined", component.Name);
             if found, return, end
             % The detached candidate may use conservative states during generation.
             candidate = document.structuralCandidate();
             candidate.Metadata.ResolvingCombinedPropertySource = true;
-            [source, diagnostics, patches] = yamada.source.RoundTripGenerator(registry).generate(candidate);
+            [source, diagnostics, patches] = yamada.source.RoundTripGenerator().generate(candidate);
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:PropertySourcePlan:UnsafeCombinedPlacement", "%s", strjoin(string({diagnostics.Message}), newline));
             end
             % Only an exact complete emission may substitute for parsing this same output again.
-            candidateContext = candidate.evaluationContext(registry);
+            candidateContext = candidate.evaluationContext();
             [emitted, reused] = candidateContext.lookup("complete-insertion-source");
-            reused = reused && candidateContext.matches(candidate, registry) && emitted == source;
+            reused = reused && candidateContext.matches(candidate) && emitted == source;
             if reused
                 [validated, reused] = candidateContext.configuration("combined", component.Name);
                 reused = reused && validated.Document.CurrentText == source;
@@ -40,7 +39,7 @@ classdef PropertySourcePlan
             if reused
                 parsed = validated.Document;
             else
-                [parsed, ~] = candidate.editedSourceCandidate(source, patches, registry);
+                [parsed, ~] = candidate.editedSourceCandidate(source, patches);
                 diagnostics = parsed.Diagnostics;
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
                     error("yamada:PropertySourcePlan:UnsafeCombinedPlacement", "%s", strjoin(string({diagnostics.Message}), newline));
@@ -54,46 +53,44 @@ classdef PropertySourcePlan
             context.rememberConfiguration("combined", parsed);
         end
 
-        function result = needsPlan(document, component, registry)
+        function result = needsPlan(document, component)
             % needsPlan Identify parsed components whose initialization source will change location.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
             result = yamada.model.SourceOwnership.hasSource(component) && ...
                 (yamada.source.SubtreeReparentSourceEdits.contains(document, component.Id) || ...
-                yamada.source.PropertyInsertionPlanner.needsPlan(document, component, registry));
+                yamada.source.PropertyInsertionPlanner.needsPlan(document, component));
         end
 
-        function plan = plan(document, component, registry)
+        function plan = plan(document, component)
             % plan Return the actual parsed configuration used by localized source generation.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 plan (1, 1) struct
             end
             % A committed preflight already owns the complete emitted configuration.
             if document.hasPublishedModel()
-                current = document.structuralCandidate(registry);
+                current = document.structuralCandidate();
                 plan = struct("Document", current, "Component", current.getComponent(component.Id));
                 return
             end
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             [plan, found] = context.configuration("combined", component.Name);
             if found, return, end
             if yamada.source.SubtreeReparentSourceEdits.contains(document, component.Id)
-                [~, ~, candidate] = yamada.source.SubtreeReparentSourceEdits.build(document, registry);
+                [~, ~, candidate] = yamada.source.SubtreeReparentSourceEdits.build(document);
                 configured = candidate.getComponentByName(document.sourceComponentName(component.Id));
                 plan = struct("Document", candidate, "Component", configured);
             else
-                plan = yamada.source.PropertyInsertionPlanner.plan(document, component, registry);
+                plan = yamada.source.PropertyInsertionPlanner.plan(document, component);
             end
         end
     end

@@ -7,10 +7,9 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
         % Failure mode: the first callback on a New document rewrites root values, a replacement edits another binding that shares the handler, or Undo needs several steps.
         function firstCallbackCreationPreservesRootAndHistory(testCase)
             % firstCallbackCreationPreservesRootAndHistory Preserve root values, identity and clean Undo on the first callback creation.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("FirstCallbackFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("FirstCallbackFixture");
             root = document.getComponent(document.RootComponentId);
-            document.applyCallbackAction(root.Id, "SizeChangedFcn", "New", registry, "RootSized");
+            document.applyCallbackAction(root.Id, "SizeChangedFcn", "New", "RootSized");
             document.undo();
             testCase.verifyFalse(document.IsDirty);
             document.redo();
@@ -26,7 +25,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             % candidatesUseCachedSignaturesAndFixedArity Exclude optional fourth inputs and retain unknown constraints.
             [document, registry, button] = CallbackBindingSelectionTest.fixture();
             analysis = document.sourceAnalysis();
-            targets = yamada.source.CallbackMethodTargets.list(document, button.Id, "ButtonPushedFcn", registry);
+            targets = yamada.source.CallbackMethodTargets.list(document, button.Id, "ButtonPushedFcn");
             names = string({targets.Name});
             testCase.verifyTrue(all(ismember(["run0", "run1", "run2", "unknown", "baseEvent", "ignoredSource", "ignoredEvent"], names)));
             testCase.verifyFalse(any(ismember(["four", "variadic", "wrongSource", "wrongEvent", "delete", "createComponents", document.ClassName], names)));
@@ -44,10 +43,10 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             testCase.verifyTrue(accepted && known);
             [accepted, known] = yamada.source.CallbackMethodTargets.compatible("double", "event.EventData");
             testCase.verifyTrue(~accepted && known);
-            testCase.verifyError(@() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", registry, "missing"), ...
+            testCase.verifyError(@() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", "missing"), ...
                 "yamada:DocumentModel:UnsafeCallbackTarget");
             for index = 1:3
-                testCase.verifyEqual(yamada.source.CallbackMethodTargets.list(document, button.Id, "ButtonPushedFcn", registry), targets);
+                testCase.verifyEqual(yamada.source.CallbackMethodTargets.list(document, button.Id, "ButtonPushedFcn"), targets);
                 testCase.verifyEqual(document.sourceAnalysis(), analysis);
             end
         end
@@ -55,18 +54,18 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
         function preparedChoicesFollowSourceAndHistory(testCase)
             % preparedChoicesFollowSourceAndHistory Refresh listed methods and binding ownership after edits and replay.
             [document, registry, button] = CallbackBindingSelectionTest.fixture();
-            before = document.callbackRevision(registry);
-            targets = document.callbackTargets(button.Id, "ButtonPushedFcn", registry);
+            before = document.callbackRevision();
+            targets = document.callbackTargets(button.Id, "ButtonPushedFcn");
             testCase.verifyFalse(any(string({targets.Name}) == "CreatedByChoice"));
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, "CreatedByChoice");
-            testCase.verifyNotEqual(document.callbackRevision(registry), before);
-            targets = document.callbackTargets(button.Id, "ButtonPushedFcn", registry);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", "CreatedByChoice");
+            testCase.verifyNotEqual(document.callbackRevision(), before);
+            targets = document.callbackTargets(button.Id, "ButtonPushedFcn");
             testCase.verifyTrue(any(string({targets.Name}) == "CreatedByChoice"));
             document.undo();
-            targets = document.callbackTargets(button.Id, "ButtonPushedFcn", registry);
+            targets = document.callbackTargets(button.Id, "ButtonPushedFcn");
             testCase.verifyFalse(any(string({targets.Name}) == "CreatedByChoice"));
             document.redo();
-            states = document.callbackStates(button.Id, registry);
+            states = document.callbackStates(button.Id);
             selected = states(string({states.Name}) == "ButtonPushedFcn");
             testCase.verifyEqual(selected.HandlerName, "CreatedByChoice");
         end
@@ -77,14 +76,14 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             % callbackThenLiteralEditSurvivesSaveAndHistory Preserve current callback and value bindings through Save As and replay.
             [document, registry, button] = CallbackBindingSelectionTest.fixture();
             initial = document.CurrentText;
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, "CreatedThenEdited");
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", "CreatedThenEdited");
             connected = document.CurrentText;
-            document.setProperty(button.Id, "Text", "Changed after callback", registry);
+            document.setProperty(button.Id, "Text", "Changed after callback");
             source = document.CurrentText;
             savedClass = "SavedCallbackThenLiteral";
             source = yamada.source.AppClassIdentityRewriter.rewrite(source, savedClass);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, savedClass + ".m", registry);
-            document.confirmSavedSource(checkpoint, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, savedClass + ".m");
+            document.confirmSavedSource(checkpoint);
             saved = document.CurrentText;
             document.undo();
             testCase.verifyEqual(document.CurrentText, yamada.source.AppClassIdentityRewriter.rewrite(connected, document.ClassName));
@@ -93,13 +92,13 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             document.redo(); document.redo();
             testCase.verifyEqual(document.CurrentText, saved);
             testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Changed after callback");
-            testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(document.validatePropertyCommit(registry)));
+            testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(document.validatePropertyCommit()));
         end
 
         function detachedBuilderComponentsBindBeforeFirstCallback(testCase)
             % detachedBuilderComponentsBindBeforeFirstCallback Retain nested records and distinct constructor and assignment occurrence identities.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("DetachedCallbackFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("DetachedCallbackFixture");
             definition = registry.get("uipanel");
             panel = yamada.model.ComponentRecord("panel", "Panel", definition.Factory, definition.DeclaredType, "generated");
             panel.setProperty("Position", [10 10 300 200]);
@@ -108,7 +107,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             button = yamada.model.ComponentRecord("button", "Button", definition.Factory, definition.DeclaredType, "generated");
             button.setProperty("Text", "Run");
             document.addComponent(button, panel.Id);
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, "RunPushed");
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", "RunPushed");
             testCase.verifyEqual(document.getComponent(button.Id), button);
             testCase.verifyEqual(button.ParentId, panel.Id);
             testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Run");
@@ -123,16 +122,16 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             % replaceAndDisconnectKeepEveryMethodBody Edit only assignments even when another callback shares the target.
             % Guarantee and failure mode: shared with firstCallbackCreationPreservesRootAndHistory.
             [document, registry, button] = CallbackBindingSelectionTest.fixture();
-            other = document.insertComponent(registry, "uibutton", document.RootComponentId);
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", registry, "run0");
-            document.applyCallbackAction(other.Id, "ButtonPushedFcn", "Connect", registry, "run0");
-            states = yamada.source.CallbackSourceAnalyzer.analyze(document, button.Id, registry, true);
+            other = document.insertComponent("uibutton", document.RootComponentId);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", "run0");
+            document.applyCallbackAction(other.Id, "ButtonPushedFcn", "Connect", "run0");
+            states = yamada.source.CallbackSourceAnalyzer.analyze(document, button.Id, true);
             testCase.verifyEqual(states([states.Name] == "ButtonPushedFcn").State, "editable");
             before = document.CurrentText;
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", registry, "run1");
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", "run1");
             replacement = document.CurrentText;
             testCase.verifySubstring(replacement, "app." + button.Name + ".ButtonPushedFcn = @(~, event) app.run1(event);");
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect", registry);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect");
             testCase.verifySubstring(document.CurrentText, "function run0(app)");
             testCase.verifySubstring(document.CurrentText, "function run1(app, event)");
             testCase.verifySubstring(document.CurrentText, "app." + other.Name + ".ButtonPushedFcn = @(~, ~) app.run0();");
@@ -140,7 +139,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             document.undo(); testCase.verifyEqual(document.CurrentText, before);
             document.redo(); document.redo();
             count = document.HistoryIndex;
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect", registry);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect");
             testCase.verifyEqual(document.HistoryIndex, count);
         end
 
@@ -150,21 +149,21 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             initial = document.CurrentText;
             count = document.HistoryIndex;
             for invalid = ["run0", "delete", "bad-name", "end", document.ClassName]
-                testCase.verifyError(@() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, invalid), ...
+                testCase.verifyError(@() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", invalid), ...
                     "yamada:DocumentModel:CallbackNameCollision");
                 testCase.verifyEqual(document.CurrentText, initial);
                 testCase.verifyEqual(document.HistoryIndex, count);
             end
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, "CustomPushed");
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", "CustomPushed");
             created = document.CurrentText;
             testCase.verifySubstring(created, "function CustomPushed(app, source, event)");
             document.undo(); testCase.verifyEqual(document.CurrentText, initial);
             document.redo(); testCase.verifyEqual(document.CurrentText, created);
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect", registry);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect");
             testCase.verifySubstring(document.CurrentText, "function CustomPushed(app, source, event)");
             testCase.verifyFalse(contains(document.CurrentText, "ButtonPushedFcn = @app.CustomPushed"));
-            reopened = yamada.source.AppSourceParser.parseText(document.CurrentText, registry);
-            targets = yamada.source.CallbackMethodTargets.list(reopened, reopened.getComponentByName(button.Name).Id, "ButtonPushedFcn", registry);
+            reopened = yamada.source.AppSourceParser.parseText(document.CurrentText);
+            targets = yamada.source.CallbackMethodTargets.list(reopened, reopened.getComponentByName(button.Name).Id, "ButtonPushedFcn");
             testCase.verifyTrue(any(string({targets.Name}) == "CustomPushed"));
         end
 
@@ -179,8 +178,8 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
                 button (1, 1) yamada.model.ComponentRecord
             end
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("CallbackSelectionFixture", registry);
-            button = document.insertComponent(registry, "uibutton", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("CallbackSelectionFixture");
+            button = document.insertComponent("uibutton", document.RootComponentId);
             source = document.CurrentText;
             anchor = document.sourceAnalysis().Layout.MethodAnchor;
             methods = [""; "function run0(app)"; "disp('retained marker')"; "end"; ...
@@ -197,7 +196,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
                 "function variadic(app, varargin)"; "end"; ""];
             batch = yamada.source.SourcePatchBatch(source, struct("Start", anchor + 1, "End", anchor, "Text", strjoin(methods, newline)));
             buttonName = button.Name;
-            document = yamada.source.AppSourceParser.parseText(batch.AfterText, registry);
+            document = yamada.source.AppSourceParser.parseText(batch.AfterText);
             button = document.getComponentByName(buttonName);
         end
     end

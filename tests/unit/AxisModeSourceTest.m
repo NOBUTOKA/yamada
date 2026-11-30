@@ -24,16 +24,16 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(other.getSettings("XTick").LiteralValue, [1 2]);
             testCase.verifyEmpty(control.getSettings("XTick"));
             testCase.verifyEqual(control.getSettings("XTickMode").LiteralValue, "manual");
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyFalse(testCase.state(states,"XLim").IsKnown);
             testCase.verifyEqual(string(testCase.state(states,"ZGrid").EffectiveValue), "off");
             % Both the implicit function call and the command-syntax call are reported.
             codes = string({document.Diagnostics.Code});
             testCase.verifyEqual(nnz(codes == "implicit-axes-target"), 2);
-            document.insertComponent(registry, "uibutton", document.RootComponentId);
+            document.insertComponent("uibutton", document.RootComponentId);
             testCase.verifyEqual(other.getSettings("XTick").LiteralValue, [1 2]);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
         % Guarantee: axes edits keep the existing function-call form and edit paired values together.
@@ -42,7 +42,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % copyRetargetsRecognizedAxesCalls Keep a recognized call with its copied component.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "xlabel(app.Control, 'original');"]);
-            copy = document.pasteSubtree(document.copySubtree(control.Id, registry), document.RootComponentId, registry);
+            copy = document.pasteSubtree(document.copySubtree(control.Id), document.RootComponentId);
             testCase.verifySubstring(document.CurrentText, "xlabel(app." + copy.Name + ", 'original');");
             testCase.verifyEqual(copy.getSettings("XLabel.String").LiteralValue, 'original');
             source = document.CurrentText;
@@ -57,10 +57,9 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % Guarantee and failure mode: shared with readsAxesCallsInInitializationOrder.
             [fixtureDocument, registry] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "xscale(app.Control, 'log');"]);
-            catalogs = fileparts(registry.CatalogRoot);
             for release = ["R2023a","R2023b"]
-                projected = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile(catalogs,release));
-                document = yamada.source.AppSourceParser.parseText(fixtureDocument.OriginalText,projected);
+                useCatalogRelease(testCase, release);
+                document = yamada.source.AppSourceParser.parseText(fixtureDocument.OriginalText);
                 control = document.getComponentByName("Control");
                 settings = control.getSettings("XScale");
                 if release == "R2023a"
@@ -70,7 +69,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                     testCase.verifyEqual(settings.Method,"functionCall");
                     testCase.verifyEqual(string(settings.LiteralValue),"log");
                 end
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(projected).generate(document),fixtureDocument.OriginalText);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document),fixtureDocument.OriginalText);
             end
         end
 
@@ -82,12 +81,12 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(string(component.getSettings("XAxis.TickLabelFormat").LiteralValue),"%.1f");
             % xtickformat also returns manual tick labels to automatic labels.
             testCase.verifyEqual(string(component.getSettings("XTickLabelMode").LiteralValue),"auto");
-            document.editAxesInspector(component.Id,"XAxis.TickLabelFormat","%.2f","set",registry);
-            document.editAxesInspector(component.Id,"YAxis.TickLabelFormat","%.3f","set",registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.editAxesInspector(component.Id,"XAxis.TickLabelFormat","%.2f","set");
+            document.editAxesInspector(component.Id,"YAxis.TickLabelFormat","%.3f","set");
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(source,"xtickformat(app.Control, '%.2f'); % keep");
             testCase.verifySubstring(source,'app.Control.YAxis.TickLabelFormat = "%.3f";');
-            reloaded = yamada.source.AppSourceParser.parseText(source,registry);
+            reloaded = yamada.source.AppSourceParser.parseText(source);
             owner = reloaded.getComponentByName("Control");
             testCase.verifyEqual(string(owner.getSettings("YAxis.TickLabelFormat").LiteralValue),"%.3f");
             document.undo();
@@ -103,10 +102,10 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 value = str2double(fixtures(index,3));
                 [document, registry, component] = testCase.fixture( ...
                     "app.Control = " + factory + "(app.UIFigure);", factory);
-                document.editAxesInspector(component.Id,path,value,"set",registry);
-                source = yamada.source.RoundTripGenerator(registry).generate(document);
+                document.editAxesInspector(component.Id,path,value,"set");
+                source = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifySubstring(source,"app.Control." + path + " = " + fixtures(index,3) + ";");
-                reloaded = yamada.source.AppSourceParser.parseText(source,registry);
+                reloaded = yamada.source.AppSourceParser.parseText(source);
                 owner = reloaded.getComponentByName("Control");
                 testCase.verifyEqual(owner.getSettings(path).LiteralValue,value);
                 document.undo();
@@ -118,21 +117,21 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % editsSecondaryLabelWithTheAvailableSourceForm Use the release's call form when one exists.
             [document, registry, component] = testCase.fixture("app.Control = uiaxes(app.UIFigure);");
             path = "XAxis.SecondaryLabel.String";
-            document.editAxesInspector(component.Id,path,"units","set",registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            if isempty(yamada.catalog.AxesSettingFunctionCatalog.forName("xsecondarylabel",registry))
+            document.editAxesInspector(component.Id,path,"units","set");
+            source = yamada.source.RoundTripGenerator().generate(document);
+            if isempty(yamada.catalog.AxesSettingFunctionCatalog.forName("xsecondarylabel"))
                 testCase.verifySubstring(source,'app.Control.XAxis.SecondaryLabel.String = "units";');
             else
                 testCase.verifySubstring(source,'xsecondarylabel(app.Control, "units");');
             end
             [calls, registry, component] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "xsecondarylabel(app.Control, 'units');"]);
-            if isempty(yamada.catalog.AxesSettingFunctionCatalog.forName("xsecondarylabel",registry))
+            if isempty(yamada.catalog.AxesSettingFunctionCatalog.forName("xsecondarylabel"))
                 testCase.verifyEmpty(component.getSettings(path));
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(calls),calls.OriginalText);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(calls),calls.OriginalText);
             else
-                calls.editAxesInspector(component.Id,path,"new units","set",registry);
-                testCase.verifySubstring(yamada.source.RoundTripGenerator(registry).generate(calls), ...
+                calls.editAxesInspector(component.Id,path,"new units","set");
+                testCase.verifySubstring(yamada.source.RoundTripGenerator().generate(calls), ...
                     "xsecondarylabel(app.Control, 'new units');");
             end
         end
@@ -149,7 +148,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(control.getSettings("ThetaTick").LiteralValue, [0 90]);
             testCase.verifyEqual(string(control.getSettings("RTickLabelMode").LiteralValue), "auto");
             testCase.verifyTrue(any(string({document.Diagnostics.Code}) == "unresolved-axes-target"));
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
         function retainsRequestedGeographicLimitsInSourceOrder(testCase)
@@ -166,7 +165,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEmpty(component.getSettings("LongitudeLimits"));
             modes = component.getSettings("GeographicLimitsMode");
             testCase.verifyEqual(string({modes.LiteralValue}),["manual","auto"]);
-            entries = yamada.model.PropertyApplicationPlanner.forPreview(component,document,registry);
+            entries = yamada.model.PropertyApplicationPlanner.forPreview(component,document);
             paths = string({entries.Path});
             geographic = find(paths == "GeographicLimits");
             testCase.assertNumElements(geographic,3);
@@ -176,7 +175,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyGreaterThan(center,geographic(1));
             testCase.verifyLessThan(center,geographic(2));
             testCase.verifyTrue(any(string({document.Diagnostics.Code}) == "implicit-axes-target"));
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document),document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document),document.OriginalText);
         end
 
         function editsGeographicLimitsAsOneSourceTransaction(testCase)
@@ -184,14 +183,14 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document,registry,component] = testCase.fixture( ...
                 "app.Control = geoaxes(app.UIFigure, Basemap='none'); % keep","geoaxes");
             original = document.CurrentText;
-            document.editAxesInspector(component.Id,"GeographicLimits",[-15 15;170 -170],"set",registry);
+            document.editAxesInspector(component.Id,"GeographicLimits",[-15 15;170 -170],"set");
             inserted = document.CurrentText;
             testCase.verifySubstring(inserted,"geolimits(app.Control, [-15 15], [170 -170]);");
             testCase.verifySubstring(inserted,"% keep");
-            document.editAxesInspector(component.Id,"GeographicLimits",[-10 20;170 190],"set",registry);
+            document.editAxesInspector(component.Id,"GeographicLimits",[-10 20;170 190],"set");
             edited = document.CurrentText;
             testCase.verifySubstring(edited,"geolimits(app.Control, [-10 20], [170 190]);");
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document),edited);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document),edited);
             document.undo();
             testCase.verifyEqual(document.CurrentText,inserted);
             document.undo();
@@ -213,11 +212,11 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(control.getSettings("CLim").LiteralValue, [1 3]);
             testCase.verifyEqual(string(control.getSettings("Grid").LiteralValue), "off");
             before = [control.Settings.Sequence];
-            document.setProperty(control.Id, "FontSize", 15, registry);
+            document.setProperty(control.Id, "FontSize", 15);
             testCase.verifyEqual([control.Settings.Sequence], before);
             testCase.verifyEqual(control.getSettings("CLim").LiteralValue, [1 3]);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
         function readsRotationForTheApplicableAxes(testCase)
@@ -229,7 +228,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(control.getSettings("RTickLabelRotation").LiteralValue,25);
             testCase.verifyEmpty(control.getSettings("XTickLabelRotation"));
             testCase.verifyEqual(nnz(string({document.Diagnostics.Code}) == "unresolved-initialization-call"),1);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document),document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document),document.OriginalText);
         end
 
         function readsSharedTitleOptionsWithIndependentTextRanges(testCase)
@@ -248,7 +247,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(titleColor.LiteralValue,[1 0 0]);
             testCase.verifyEqual(extractBetween(document.OriginalText,titleColor.ValueSpan.StartOffset, ...
                 titleColor.ValueSpan.EndOffset),"[1 0 0]");
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document),document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document),document.OriginalText);
         end
 
         function editsAxesTextAndSubtitleLink(testCase)
@@ -258,22 +257,22 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 "app.Control = uiaxes(app.UIFigure);", ...
                 "title('Before', 'Sub', Color=[1 0 0]);"]);
             id = control.Id;
-            document.editAxesInspector(id,"Title.String",["First","Second"],"set",registry);
+            document.editAxesInspector(id,"Title.String",["First","Second"],"set");
             testCase.verifySubstring(document.CurrentText,"title({'First', 'Second'}, 'Sub', Color=[1 0 0]);");
             testCase.verifyTrue(any(string({document.Diagnostics.Code}) == "implicit-axes-target"));
-            document.editAxesInspector(id,"Title.Color",[0 0 1],"set",registry);
+            document.editAxesInspector(id,"Title.Color",[0 0 1],"set");
             testCase.verifyEqual(control.getSettings("Subtitle.Color").LiteralValue,[0 0 1]);
             document.undo();
             testCase.verifyEqual(control.getSettings("Subtitle.Color").LiteralValue,[1 0 0]);
             testCase.verifyTrue(yamada.model.AxesInspectorProperties.subtitleLink(control,"Subtitle.Color"));
-            document.editAxesInspector(id,"Subtitle.Color",[],"override",registry);
+            document.editAxesInspector(id,"Subtitle.Color",[],"override");
             testCase.verifyFalse(yamada.model.AxesInspectorProperties.subtitleLink(control,"Subtitle.Color"));
-            document.editAxesInspector(id,"Subtitle.Color",[0 1 0],"set",registry);
+            document.editAxesInspector(id,"Subtitle.Color",[0 1 0],"set");
             testCase.verifyEqual(control.getSettings("Title.Color").LiteralValue,[1 0 0]);
             testCase.verifyEqual(control.getProperty("Subtitle.Color").LiteralValue,[0 1 0]);
-            document.editAxesInspector(id,"Subtitle.Color",[],"share",registry);
+            document.editAxesInspector(id,"Subtitle.Color",[],"share");
             testCase.verifyTrue(yamada.model.AxesInspectorProperties.subtitleLink(control,"Subtitle.Color"));
-            reopened = yamada.source.AppSourceParser.parseText(document.CurrentText,registry);
+            reopened = yamada.source.AppSourceParser.parseText(document.CurrentText);
             testCase.verifyTrue(yamada.model.AxesInspectorProperties.subtitleLink( ...
                 reopened.getComponentByName("Control"),"Subtitle.Color"));
             document.undo();
@@ -287,9 +286,9 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document, registry, control] = testCase.fixture( ...
                 "app.Control = geoaxes(app.UIFigure, Basemap='none');","geoaxes");
             original = document.CurrentText;
-            document.editAxesInspector(control.Id,"TickLabelFormat","dd","set",registry);
+            document.editAxesInspector(control.Id,"TickLabelFormat","dd","set");
             testCase.verifySubstring(document.CurrentText,'geotickformat(app.Control, "dd");');
-            document.editAxesInspector(control.Id,"TickLabelFormat","-dm","set",registry);
+            document.editAxesInspector(control.Id,"TickLabelFormat","-dm","set");
             testCase.verifySubstring(document.CurrentText,'geotickformat(app.Control, "-dm");');
             testCase.verifyEqual(string(control.getSettings("TickLabelFormat").LiteralValue),"-dm");
             document.undo();
@@ -314,24 +313,24 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                     end
                     [document, registry, control] = testCase.fixture(creation, factory);
                     original = control.settingSnapshot();
-                    document.setProperty(control.Id, "XTickMode", "auto", registry);
-                    source = yamada.source.RoundTripGenerator(registry).generate(document);
-                    saved = yamada.source.AppSourceParser.parseText(source, registry);
+                    document.setProperty(control.Id, "XTickMode", "auto");
+                    source = yamada.source.RoundTripGenerator().generate(document);
+                    saved = yamada.source.AppSourceParser.parseText(source);
                     other = saved.getComponentByName("Control");
                     setting = other.getSettings("XTickMode");
                     testCase.verifyNumElements(setting, 1);
                     testCase.verifyEqual(setting.Method, "functionCall");
                     testCase.verifyGreaterThan(setting.ValueSpan.StartOffset, other.getSettings("XTick").ValueSpan.StartOffset);
-                    states = saved.getEffectivePropertyStates(registry, other.Id);
+                    states = saved.getEffectivePropertyStates(other.Id);
                     testCase.verifyEqual(testCase.state(states, "XTickMode").EffectiveValue, "auto");
                     testCase.verifyFalse(testCase.state(states, "XTick").IsKnown);
                     after = control.settingSnapshot();
                     testCase.verifyEqual(SourceAssertions.retained(after, original), SourceAssertions.semantics(original));
                     testCase.verifyNumElements(after, numel(original) + 1);
                     document.undo();
-                    testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+                    testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
                     document.redo();
-                    testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+                    testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
                 end
             end
         end
@@ -343,20 +342,20 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "xlim(app.Control, [1 4]);", ...
                 "app.Control.YLim = [0 2];"]);
-            document.setPropertyBatch(control.Id, struct("Path", "XLimMode", "Value", "auto"), registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setPropertyBatch(control.Id, struct("Path", "XLimMode", "Value", "auto"));
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(source, "xlim(app.Control, [1 4]);");
             testCase.verifyLessThan(strfind(source, "xlim(app.Control, [1 4]);"), ...
                 regexp(source, "xlim\(app\.Control, [""']auto[""']\);"));
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(string(testCase.state(states, "XLimMode").EffectiveValue), "auto");
             testCase.verifyEqual(testCase.state(states, "YLim").EffectiveValue, [0 2]);
-            reloaded = yamada.source.AppSourceParser.parseText(source, registry);
+            reloaded = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual([control.Settings.Sequence], [reloaded.getComponentByName("Control").Settings.Sequence]);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             % The implying call keeps its implied value, so Undo restores the manual mode.
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(string(testCase.state(states, "XLimMode").EffectiveValue), "manual");
         end
 
@@ -366,14 +365,14 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % axisLimitSlicesShareOneVectorToken Rewrite only the edited limits and keep the vector reloadable.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "axis(app.Control, [0 1 2 3]);"]);
-            document.setPropertyBatch(control.Id, struct("Path", "XLim", "Value", [5 9]), registry);
-            document.setPropertyBatch(control.Id, struct("Path", {"XLim", "YLim"}, "Value", {[1 2], [7 8]}), registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setPropertyBatch(control.Id, struct("Path", "XLim", "Value", [5 9]));
+            document.setPropertyBatch(control.Id, struct("Path", {"XLim", "YLim"}, "Value", {[1 2], [7 8]}));
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(source, "axis(app.Control, [1 2 7 8]);");
-            reloaded = yamada.source.AppSourceParser.parseText(source, registry).getComponentByName("Control");
+            reloaded = yamada.source.AppSourceParser.parseText(source).getComponentByName("Control");
             testCase.verifyEqual([reloaded.getSettings("XLim").LiteralValue, reloaded.getSettings("YLim").LiteralValue], [1 2 7 8]);
             document.undo(); document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
         % Guarantee: A value whose call token also sets other paths, such as XLimitMethod of axis tight, is changed by a new setting after the call, and Undo and Redo restore both states.
@@ -382,17 +381,17 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % sharedCallTokenIsSupersededAfterItsCall Keep axis tight and add the requested method after it.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "axis(app.Control, ""tight"");"]);
-            document.setPropertyBatch(control.Id, struct("Path", "XLimitMethod", "Value", "padded"), registry);
-            edited = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setPropertyBatch(control.Id, struct("Path", "XLimitMethod", "Value", "padded"));
+            edited = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(edited, "axis(app.Control, ""tight"");" + sprintf('\r\n') + ...
                 "app.Control.XLimitMethod = ""padded"";");
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(string(testCase.state(states, "YLimitMethod").EffectiveValue), "tight");
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             testCase.verifyFalse(control.getProperty("XLimitMethod").IsEditable);
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), edited);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), edited);
         end
 
         % Guarantee: Choosing an axis style rewrites only the keyword of the last axis call, rebuilds that call's implied ratio and limit settings, leaves later overriding settings in place, writes a new call after every setting when none exists, and Undo restores the original call and its effects.
@@ -405,23 +404,23 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 "app.Control.DataAspectRatio = [1 2 1];"]);
             callPaths = @(component) string({component.Settings(arrayfun(@(setting) ...
                 isequal(setting.SourceSpan, component.getSettings("AxisStyle").SourceSpan), component.Settings)).Path});
-            document.editAxesInspector(control.Id, "AxisStyle", "square", "set", registry);
-            edited = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
+            edited = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(edited, "axis(app.Control, 'square');" + sprintf('\r\n') + ...
                 "app.Control.DataAspectRatio = [1 2 1];");
             testCase.verifyEqual(count(edited, "axis("), 1);
             testCase.verifyEqual(sort(callPaths(control)), formPaths(registry,"axis.square"));
             testCase.verifyEqual(control.getSettings("DataAspectRatio").Method, "assignment");
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             testCase.verifyEqual(sort(callPaths(control)), formPaths(registry,"axis.equal"));
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), edited);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), edited);
 
             % Without a call, the chosen keyword is written after every certain setting.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "app.Control.Box = 'on';"]);
-            document.editAxesInspector(control.Id, "AxisStyle", "image", "set", registry);
+            document.editAxesInspector(control.Id, "AxisStyle", "image", "set");
             testCase.verifySubstring(document.CurrentText, "app.Control.Box = 'on';" + sprintf('\r\n') + ...
                 "axis(app.Control, ""image"");");
             testCase.verifyEqual(sort(callPaths(control)), formPaths(registry,"axis.image"));
@@ -443,34 +442,34 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual([style string(vis3d)], ["equal" "true"]);
 
             % The style keeps vis3d, and turning vis3d off removes only its keyword.
-            document.editAxesInspector(control.Id, "AxisStyle", "square", "set", registry);
+            document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
             testCase.verifySubstring(document.CurrentText, "axis(app.Control, 'square', 'vis3d');");
-            document.editAxesInspector(control.Id, "AxisVis3d", false, "set", registry);
-            edited = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.editAxesInspector(control.Id, "AxisVis3d", false, "set");
+            edited = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(edited, "axis(app.Control, 'square');");
             testCase.verifyEqual(count(edited, "axis("), 1);
             [~, vis3d] = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
             testCase.verifyFalse(vis3d);
             document.undo();
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
 
             % A later normal returns the vis3d Modes to auto; turning vis3d on appends it after normal.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "axis(app.Control, ""vis3d"", ""normal"");"]);
             [style, vis3d] = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
             testCase.verifyEqual([style string(vis3d)], ["normal" "false"]);
-            document.editAxesInspector(control.Id, "AxisVis3d", true, "set", registry);
+            document.editAxesInspector(control.Id, "AxisVis3d", true, "set");
             testCase.verifySubstring(document.CurrentText, "axis(app.Control, ""vis3d"", ""normal"", ""vis3d"");");
 
             % Without a call, vis3d writes a new call that turning it off removes again.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "app.Control.Box = 'on';"]);
-            document.editAxesInspector(control.Id, "AxisVis3d", true, "set", registry);
+            document.editAxesInspector(control.Id, "AxisVis3d", true, "set");
             testCase.verifySubstring(document.CurrentText, "app.Control.Box = 'on';" + sprintf('\r\n') + ...
                 "axis(app.Control, ""vis3d"");");
-            document.editAxesInspector(control.Id, "AxisVis3d", false, "set", registry);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            document.editAxesInspector(control.Id, "AxisVis3d", false, "set");
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             testCase.verifyEmpty(control.getSettings("AxisStyle"));
         end
 
@@ -495,26 +494,26 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(nnz(contains(messages, """xlim"" has no explicit target")), 1);
 
             % The command stays as written; explicit calls after it change the style and then turn vis3d off.
-            document.editAxesInspector(control.Id, "AxisStyle", "square", "set", registry);
+            document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
             testCase.verifySubstring(document.CurrentText, "grid on" + sprintf('\r\n') + "axis(app.Control, ""square"");");
             [style, vis3d] = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
             testCase.verifyEqual([style string(vis3d)], ["square" "true"]);
-            document.editAxesInspector(control.Id, "AxisVis3d", false, "set", registry);
-            edited = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.editAxesInspector(control.Id, "AxisVis3d", false, "set");
+            edited = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(edited, "axis(app.Control, ""normal"", ""square"");");
             testCase.verifySubstring(edited, "axis equal vis3d");
             [style, vis3d] = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
             testCase.verifyEqual([style string(vis3d)], ["square" "false"]);
             document.undo();
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
 
             % A value that is an argument of an inferred-target call is superseded the same way.
             [document, registry, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", "xlim auto"]);
-            document.setPropertyBatch(control.Id, struct("Path", "XLimMode", "Value", "manual"), registry);
+            document.setPropertyBatch(control.Id, struct("Path", "XLimMode", "Value", "manual"));
             testCase.verifySubstring(document.CurrentText, "xlim auto" + sprintf('\r\n') + "xlim(app.Control, ""manual"");");
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
         % Guarantee: Editing a setting that only shapes an automatic value, such as XLimitMethod or a tick label format, also turns that value's Auto on with one call placed after the manual setting, and Undo restores both.
@@ -525,20 +524,20 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "xlim(app.Control, [0 4]);", ...
                 "app.Control.XTickLabel = {'a','b'};"]);
-            document.setPropertyBatch(control.Id, struct("Path", "XLimitMethod", "Value", "padded"), registry);
-            document.editAxesInspector(control.Id, "XAxis.TickLabelFormat", "%.2f", "set", registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setPropertyBatch(control.Id, struct("Path", "XLimitMethod", "Value", "padded"));
+            document.editAxesInspector(control.Id, "XAxis.TickLabelFormat", "%.2f", "set");
+            source = yamada.source.RoundTripGenerator().generate(document);
             ending = sprintf('\r\n');
             testCase.verifySubstring(source, "xlim(app.Control, [0 4]);" + ending + ...
                 "app.Control.XTickLabel = {'a','b'};" + ending + "xlim(app.Control, ""padded"");" + ending + ...
                 "xtickformat(app.Control, ""%.2f"");");
             testCase.verifyEqual(count(source, "XLimMode"), 0);
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(string(testCase.state(states, "XLimMode").EffectiveValue), "auto");
             testCase.verifyEqual(string(testCase.state(states, "XTickLabelMode").EffectiveValue), "auto");
             document.undo(); document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(string(testCase.state(states, "XLimMode").EffectiveValue), "manual");
         end
 
@@ -551,18 +550,18 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 "app.Control = uiaxes(app.UIFigure);", "title(app.Control, 'T', 'FontWeight', 'bold');", ...
                 "app.Control.Title.FontSize = 9;", "app.Control.XLabel.FontSize = 7;", ...
                 "app.Control.FontSize = 20;", "app.Control.YLabel.FontSize = 7;", "ylabel(app.Control, 'Y');"]);
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(testCase.state(states, "Title.FontSize").ReasonCode, "automatic-text");
             testCase.verifyEqual(testCase.state(states, "XLabel.FontSize").ReasonCode, "automatic-text");
             testCase.verifyEqual(testCase.state(states, "YLabel.FontSize").ReasonCode, "automatic-text");
             weight = testCase.state(states, "TitleFontWeight");
             testCase.verifyFalse(weight.IsEditable);
             testCase.verifySubstring(weight.ReadOnlyReason, "Title.FontWeight");
-            document.editAxesInspector(control.Id, "Title.FontSize", 14, "set", registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.editAxesInspector(control.Id, "Title.FontSize", 14, "set");
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyLessThan(strfind(source, "app.Control.FontSize = 20;"), ...
                 strfind(source, "app.Control.Title.FontSize = 14;"));
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(testCase.state(states, "Title.FontSize").EffectiveValue, 14);
         end
 
@@ -572,12 +571,12 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % undoingAnAddedOptionKeepsItsCall Restore the original call and its main value.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "title(app.Control, 'A');"]);
-            document.editAxesInspector(control.Id, "Title.Color", [1 0 0], "set", registry);
+            document.editAxesInspector(control.Id, "Title.Color", [1 0 0], "set");
             testCase.verifySubstring(document.CurrentText, "title(app.Control, 'A', ""Color"", [1 0 0]);");
             document.undo();
             testCase.verifyEqual(document.CurrentText, document.OriginalText);
             testCase.verifyEqual(control.getSettings("Title.String").LiteralValue, 'A');
-            document.editAxesInspector(control.Id, "Title.FontSize", 14, "set", registry);
+            document.editAxesInspector(control.Id, "Title.FontSize", 14, "set");
             testCase.verifySubstring(document.CurrentText, "title(app.Control, 'A', ""FontSize"", 14);");
         end
 
@@ -586,10 +585,10 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "app.Control.XTick = [0 1];"]);
             original = document.OriginalText;
-            document.setProperty(control.Id, "XTickMode", "auto", registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "AxisModeFixture.m", registry);
-            document.confirmSavedSource(checkpoint, registry);
+            document.setProperty(control.Id, "XTickMode", "auto");
+            source = yamada.source.RoundTripGenerator().generate(document);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "AxisModeFixture.m");
+            document.confirmSavedSource(checkpoint);
             record = checkpoint.Snapshot.Records(string({checkpoint.Snapshot.Records.Name}) == "Control");
             tick = record.Settings(string({record.Settings.Path}) == "XTick");
             mode = record.Settings(string({record.Settings.Path}) == "XTickMode");
@@ -604,24 +603,24 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % originalModeBeforeValueCannotBeMovedToHideAnOverride Reject an unachievable replacement without adding shadow assignments.
             [document, registry, control] = testCase.fixture( ...
                 "app.Control = uiaxes(app.UIFigure, XTickMode='manual', XTick=[0 1]);");
-            states = document.getEffectivePropertyStates(registry, control.Id);
+            states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(testCase.state(states, "XTickMode").EffectiveValue, "manual");
-            testCase.verifyError(@() document.setProperty(control.Id, "XTickMode", "auto", registry), ...
+            testCase.verifyError(@() document.setProperty(control.Id, "XTickMode", "auto"), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.HistoryIndex, 0);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
         function automaticModeCopiesRetainedInputsWithFreshOwnership(testCase)
             % automaticModeCopiesRetainedInputsWithFreshOwnership Preserve explicit inputs and auto intent without claiming computed equality.
             [document, registry, control] = testCase.fixture( ...
                 "app.Control = uiaxes(app.UIFigure, Units='pixels', Position=[10 20 200 100], XTick=[0 1], XTickMode='auto');");
-            snapshot = document.copySubtree(control.Id, registry);
-            copy = document.pasteSubtree(snapshot, document.RootComponentId, registry);
+            snapshot = document.copySubtree(control.Id);
+            copy = document.pasteSubtree(snapshot, document.RootComponentId);
             testCase.verifyEqual(copy.getProperty("XTick").LiteralValue, [0 1]);
             testCase.verifyEqual(copy.getProperty("XTickMode").LiteralValue, 'auto');
             testCase.verifyFalse(any(ismember(string({copy.Settings.Id}), string({control.Settings.Id}))));
-            states = document.getEffectivePropertyStates(registry, copy.Id);
+            states = document.getEffectivePropertyStates(copy.Id);
             testCase.verifyFalse(testCase.state(states, "XTick").IsKnown);
             testCase.verifyEqual(string(testCase.state(states, "XTickMode").EffectiveValue), "auto");
             testCase.verifyEqual(control.getSettings("XTick").LiteralValue, [0 1]);
@@ -641,15 +640,15 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 definition = registry.get(factory);
                 policy = definition.Properties([definition.Properties.Path] == "GridColor").Application.EffectPolicy;
                 if policy ~= "modeFlag"
-                    testCase.verifyError(@() document.setProperty(control.Id, "GridColor", [0.6 0.2 0.1], registry), ...
+                    testCase.verifyError(@() document.setProperty(control.Id, "GridColor", [0.6 0.2 0.1]), ...
                         "yamada:DocumentModel:UnsafePropertyEdit", factory);
                     continue
                 end
-                document.setProperty(control.Id, "GridColor", [0.6 0.2 0.1], registry);
-                source = yamada.source.RoundTripGenerator(registry).generate(document);
-                reopened = yamada.source.AppSourceParser.parseText(source, registry);
+                document.setProperty(control.Id, "GridColor", [0.6 0.2 0.1]);
+                source = yamada.source.RoundTripGenerator().generate(document);
+                reopened = yamada.source.AppSourceParser.parseText(source);
                 other = reopened.getComponentByName("Control");
-                states = reopened.getEffectivePropertyStates(registry, other.Id);
+                states = reopened.getEffectivePropertyStates(other.Id);
                 testCase.verifyEqual(testCase.state(states, "GridColor").EffectiveValue, [0.6 0.2 0.1], factory);
                 testCase.verifyEqual(string(testCase.state(states, "GridColorMode").EffectiveValue), "auto", factory);
                 testCase.verifyNumElements(other.getSettings("GridColor"), 1, factory);
@@ -663,7 +662,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "app.Control.XTick = [0 1];", "app.Control.XTickMode = 'auto';"]);
             before = control.settingSnapshot();
-            testCase.verifyError(@() document.setProperty(control.Id, "XTick", [0.2 0.8], registry), ...
+            testCase.verifyError(@() document.setProperty(control.Id, "XTick", [0.2 0.8]), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(control.settingSnapshot(), before);
             testCase.verifyEqual(control.getProperty("XTick").LiteralValue, [0 1]);
@@ -677,12 +676,11 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [fixtureDocument, registry] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", "axis(app.Control, false);", ...
                 "grid(app.Control, 2);", "box(app.Control, matlab.lang.OnOffSwitchState.on);", "box(app.Control, NaN);"]);
-            catalogs = fileparts(registry.CatalogRoot);
             expected = struct("Release", {"R2023a", "R2023b", "R2026b"}, ...
                 "Visible", {strings(1,0), strings(1,0), "off"}, "XGrid", {strings(1,0), strings(1,0), "on"});
             for item = expected
-                projected = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile(catalogs, item.Release));
-                document = yamada.source.AppSourceParser.parseText(fixtureDocument.OriginalText, projected);
+                useCatalogRelease(testCase, item.Release);
+                document = yamada.source.AppSourceParser.parseText(fixtureDocument.OriginalText);
                 control = document.getComponentByName("Control");
                 % Values are kept as written and read as native on/off states.
                 values = @(path) reshape(string(arrayfun(@(setting) yamada.model.OnOffState.read(setting.LiteralValue), ...
@@ -692,15 +690,15 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 % box(ax, NaN) fails natively, so only the enumeration state is modeled.
                 testCase.verifyEqual(values("Box"), "on", item.Release);
                 testCase.verifyTrue(any(contains(string({document.Diagnostics.Message}), "'box'")), item.Release);
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(projected).generate(document), fixtureDocument.OriginalText);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), fixtureDocument.OriginalText);
                 if item.Release ~= "R2026b", continue, end
 
                 % An edit keeps the logical form of the owned state token.
-                document.setPropertyBatch(control.Id, struct("Path", "Visible", "Value", "on"), projected);
-                edited = yamada.source.RoundTripGenerator(projected).generate(document);
+                document.setPropertyBatch(control.Id, struct("Path", "Visible", "Value", "on"));
+                edited = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifyEqual(edited, replace(fixtureDocument.OriginalText, "axis(app.Control, false);", "axis(app.Control, true);"));
                 document.undo();
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(projected).generate(document), fixtureDocument.OriginalText);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), fixtureDocument.OriginalText);
             end
         end
     end
@@ -724,7 +722,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 "function app = AxisModeFixture", "createComponents(app);", "end", ...
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 body, "end", "end", "end"], sprintf('\r\n'));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             control = document.getComponentByName("Control");
         end
 
@@ -752,7 +750,7 @@ arguments (Output)
     paths (1,:) string
 end
 
-form = yamada.catalog.AxesSettingFunctionCatalog.formById(id, registry);
+form = yamada.catalog.AxesSettingFunctionCatalog.formById(id);
 effects = form.effects;
 if ~iscell(effects), effects = num2cell(effects); end
 paths = sort(string(cellfun(@(effect) effect.path, effects, "UniformOutput", false)));

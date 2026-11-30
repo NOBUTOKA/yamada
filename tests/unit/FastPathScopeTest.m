@@ -10,20 +10,20 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
         function eligibleCommandsAvoidWholeDocumentWork(testCase)
             % eligibleCommandsAvoidWholeDocumentWork Count whole-document calls across representative fast commands.
             [document, labels, button, registry] = FastPathScopeTest.fixture();
-            document.validatePropertyCommit(registry);
+            document.validatePropertyCommit();
             yamada.validation.FastPathScope.resetCalls();
             for label = labels
                 for text = ["First edit", "quoted ""text""; % end"]
-                    FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, "Text", text, registry));
+                    FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, "Text", text));
                 end
-                FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, "FontSize", 23, registry));
+                FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, "FontSize", 23));
                 FastPathScopeTest.edit(document, registry, "property-batch", @() document.setPropertyBatch(label.Id, ...
-                    yamada.model.PropertyTransaction.singleChange("FontSize", 31), registry));
+                    yamada.model.PropertyTransaction.singleChange("FontSize", 31)));
                 testCase.verifyEqual(label.getProperty("FontSize").LiteralValue, 31);
             end
-            FastPathScopeTest.edit(document, registry, "callback", @() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, ...
-                yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry)));
-            FastPathScopeTest.command("rename", @() document.renameComponent(button.Id, "RunButton", registry));
+            FastPathScopeTest.edit(document, registry, "callback", @() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", ...
+                yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn")));
+            FastPathScopeTest.command("rename", @() document.renameComponent(button.Id, "RunButton"));
             testCase.verifySubstring(document.CurrentText, "app.RunButton");
 
             % The shadow replay is the test harness's own comparison, not command work.
@@ -38,11 +38,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
             % unprovenRenameUsesDeclaredFallback Require the unproven-baseline reason after a rejected rename.
             % A rejected rename discards the validation proof that the next rename would reuse.
             [document, ~, button, registry] = FastPathScopeTest.fixture();
-            document.validatePropertyCommit(registry);
-            testCase.verifyError(@() document.renameComponent(button.Id, "bad name", registry), ...
+            document.validatePropertyCommit();
+            testCase.verifyError(@() document.renameComponent(button.Id, "bad name"), ...
                 "yamada:DocumentModel:InvalidComponentName");
             yamada.validation.FastPathScope.resetCalls();
-            FastPathScopeTest.command("rename", @() document.renameComponent(button.Id, "RunButton", registry));
+            FastPathScopeTest.command("rename", @() document.renameComponent(button.Id, "RunButton"));
             calls = yamada.validation.FastPathScope.calls();
             testCase.verifyEqual(keys(calls), "unproven-baseline");
             testCase.verifySubstring(document.CurrentText, "app.RunButton");
@@ -60,7 +60,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
             end
             scope = yamada.validation.FastPathScope.enter(name); %#ok<NASGU>
             action();
-            document.validatePropertyCommit(registry);
+            document.validatePropertyCommit();
         end
 
         function command(name, action)
@@ -82,19 +82,19 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
                 registry (1, 1) yamada.model.ComponentRegistry
             end
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("FastPathScopeFixture", registry);
-            absolute = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("FastPathScopeFixture");
+            absolute = document.insertComponent("uilabel", document.RootComponentId);
             absolute.setProperty("Position", [10 10 80 22]);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             grid.setProperty("RowHeight", {"fit", "1x"});
             grid.setProperty("ColumnWidth", {"1x"});
-            nested = document.insertComponent(registry, "uilabel", grid.Id);
+            nested = document.insertComponent("uilabel", grid.Id);
             nested.setProperty("Layout.Row", 1);
             nested.setProperty("Layout.Column", 1);
-            pushed = document.insertComponent(registry, "uibutton", document.RootComponentId);
+            pushed = document.insertComponent("uibutton", document.RootComponentId);
             names = [absolute.Name, nested.Name, pushed.Name];
-            text = yamada.source.NewAppGenerator(registry).generate(document);
-            document = yamada.source.AppSourceParser.parseText(text, registry);
+            text = yamada.source.NewAppGenerator().generate(document);
+            document = yamada.source.AppSourceParser.parseText(text);
             labels = [document.getComponentByName(names(1)), document.getComponentByName(names(2))];
             button = document.getComponentByName(names(3));
         end

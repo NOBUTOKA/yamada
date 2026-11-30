@@ -11,14 +11,14 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], ItemsData=[10 20], Value=10);", ...
                 "app.Control.Value = 10;", "app.Control.Value  =  20;"]);
-            document.setProperty(component.Id, "Value", 10, registry);
-            before = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(component.Id, "Value", 10);
+            before = yamada.source.RoundTripGenerator().generate(document);
             ids = string({component.Settings.Id});
-            document.reparentSubtree(component.Id, target.Id, registry, [], [], [10 20 100 22]);
+            document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             source = document.GeneratedText;
             testCase.verifySubstring(source, "uidropdown(app.Right, Items=[""A"" ""B""], ItemsData=[10 20], Value=10)");
             testCase.verifySubstring(source, "app.Control.Value  =  10;");
-            reopened = yamada.source.AppSourceParser.parseText(source, registry);
+            reopened = yamada.source.AppSourceParser.parseText(source);
             history = reopened.getComponentByName("Control").getSettings("Value");
             testCase.verifyNumElements(history, 3);
             testCase.verifyEqual(string({history.Method}), ["nameValue" "assignment" "assignment"]);
@@ -26,9 +26,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             original = component.Settings(string({component.Settings.Method}) ~= "generated");
             testCase.verifyEqual(string({original(ismember(string({original.Id}), ids)).Id}), ids);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), before);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), before);
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
         end
 
         function existingConstructorSettingCanBeReeditedAfterMove(testCase)
@@ -37,20 +37,20 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], ItemsData=[10 20], Value=10);");
             original = document.OriginalText;
             settingId = component.getSettings("Value").Id;
-            document.reparentSubtree(component.Id, target.Id, registry, [], [], [10 20 100 22]);
+            document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             moved = document.GeneratedText;
-            document.setProperty(component.Id, "Value", 20, registry);
-            edited = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(component.Id, "Value", 20);
+            edited = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(edited, "Value=20");
             testCase.verifyFalse(contains(edited, "app.Control.Value ="));
             testCase.verifyEqual(component.getSettings("Value").Id, settingId);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), moved);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), moved);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), original);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), original);
             document.redo();
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), edited);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), edited);
         end
 
         function repeatedInitializerCannotBeRelocated(testCase)
@@ -60,13 +60,13 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             [original, registry] = testCase.fixture("app.Control = uidropdown(app.Left, Position=[10 20 100 22]);");
             source = replace(original.OriginalText, "createComponents(app);", ...
                 "createComponents(app);" + sprintf("\r\n") + "createComponents(app);");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Control");
             before = component.settingSnapshot();
             parent = component.ParentId;
             snapshot = yamada.model.SubtreeSnapshot(document, component.Id);
             document.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records);
-            testCase.verifyError(@() yamada.source.SubtreeReparentSourceEdits.build(document, registry), ...
+            testCase.verifyError(@() yamada.source.SubtreeReparentSourceEdits.build(document), ...
                 "yamada:SubtreeReparentSourceEdits:UnsafeSource");
             testCase.verifyEqual(component.ParentId, parent);
             testCase.verifyEqual(component.settingSnapshot(), before);
@@ -80,12 +80,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uidropdown(app.Left);", "app.Control.Items = [""A"" ""B""];", ...
                 "app.Control.ItemsData = [10 20];"]);
-            document.setProperty(component.Id, "Value", 20, registry);
+            document.setProperty(component.Id, "Value", 20);
             pendingId = component.getSettings("Value").Id;
-            document.reparentSubtree(component.Id, target.Id, registry, [], [], [10 20 100 22]);
+            document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             source = document.GeneratedText;
             testCase.verifyGreaterThan(strfind(source, "app.Control.Value = 20;"), strfind(source, "app.Control.ItemsData = [10 20];"));
-            states = document.getEffectivePropertyStates(registry, component.Id);
+            states = document.getEffectivePropertyStates(component.Id);
             value = states(arrayfun(@(state) state.Definition.Path == "Value", states)).Resolution;
             testCase.verifyEqual(value.EffectiveValue, 20);
             testCase.verifyEqual(value.LastSettingId, pendingId);
@@ -97,13 +97,13 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             % pendingConstructorSelectionStaysInOriginalStyle Avoid duplicating constructor settings as assignments.
             [document, registry, component, target] = testCase.fixture( ...
                 "app.Control = uidropdown(app.Left, 'Items', {'A','B'}, 'ItemsData', [10 20]);");
-            document.setProperty(component.Id, "Value", 20, registry);
-            document.reparentSubtree(component.Id, target.Id, registry, [], [], [10 20 100 22]);
+            document.setProperty(component.Id, "Value", 20);
+            document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             source = document.GeneratedText;
             testCase.verifySubstring(source, "'Value', 20");
             testCase.verifyFalse(contains(source, "app.Control.Items ="));
             testCase.verifyFalse(contains(source, "app.Control.Value ="));
-            reopened = yamada.source.AppSourceParser.parseText(source, registry);
+            reopened = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(reopened.getComponentByName("Control").getSettings("Value").Method, "nameValue");
         end
 
@@ -111,11 +111,11 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             % pendingLimitsRepairIntermediateValueBeforeMove Reuse insertion proof rather than appending a domain repair.
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uislider(app.Left);", "app.Control.Value = 150;"]);
-            document.setProperty(component.Id, "Limits", [0 200], registry);
-            document.reparentSubtree(component.Id, target.Id, registry, [], [], [10 20 100 3]);
+            document.setProperty(component.Id, "Limits", [0 200]);
+            document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 3]);
             source = document.GeneratedText;
             testCase.verifyLessThan(strfind(source, "app.Control.Limits = [0 200];"), strfind(source, "app.Control.Value = 150;"));
-            states = document.getEffectivePropertyStates(registry, component.Id);
+            states = document.getEffectivePropertyStates(component.Id);
             value = states(arrayfun(@(state) state.Definition.Path == "Value", states)).Resolution;
             testCase.verifyEqual(value.EffectiveValue, 150);
         end
@@ -128,12 +128,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
                 "    Position=[10 20 100 22], ... % old position", ...
                 "    Tooltip='Hint');"]);
             grid = document.getComponentByName("Grid");
-            document.reparentSubtree(component.Id, grid.Id, registry);
+            document.reparentSubtree(component.Id, grid.Id);
             source = document.GeneratedText;
             testCase.verifyFalse(contains(source, "Position=[10 20 100 22]"));
             testCase.verifySubstring(source, "% creation");
             testCase.verifySubstring(source, "% old position");
-            reopened = yamada.source.AppSourceParser.parseText(source, registry);
+            reopened = yamada.source.AppSourceParser.parseText(source);
             selected = reopened.getComponentByName("Control");
             testCase.verifyEmpty(selected.getProperty("Position"));
             testCase.verifyEqual(selected.getProperty("Layout.Row").LiteralValue, 1);
@@ -149,10 +149,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
                 "app.Other.Value = ""Y"";", "app.Control.Value = ""B""; % last selection"]);
             source = replace(original.OriginalText, "Grid matlab.ui.container.GridLayout", ...
                 "Other" + sprintf("\r\n") + "Grid matlab.ui.container.GridLayout");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             left = document.getComponentByName("Left");
             right = document.getComponentByName("Right");
-            document.reparentSubtree(left.Id, right.Id, registry, [], [], [10 20 200 200]);
+            document.reparentSubtree(left.Id, right.Id, [], [], [10 20 200 200]);
             moved = document.GeneratedText;
             testCase.verifyLessThan(strfind(moved, "app.Other.Value = ""Y"";"), strfind(moved, "app.Control.Value = ""B"";"));
             testCase.verifySubstring(moved, "app.Control.Value = ""B""; % last selection");
@@ -166,10 +166,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             [original, registry] = testCase.fixture("app.Control = uidropdown(app.Left, Position=[10 20 100 22]);");
             source = replace(original.OriginalText, "app.Grid = uigridlayout(app.Right);", ...
                 "app.Grid = uigridlayout(app.Right);" + sprintf("\r\n") + "app.UIFigure.Visible = 'on';");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Control");
             right = document.getComponentByName("Right");
-            document.reparentSubtree(component.Id, right.Id, registry);
+            document.reparentSubtree(component.Id, right.Id);
             moved = document.GeneratedText;
             testCase.verifyGreaterThan(strfind(moved, "app.UIFigure.Visible = 'on';"), strfind(moved, "app.Control = uidropdown(app.Right"));
         end
@@ -179,7 +179,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             % Guarantee and failure mode: shared with mixedHistoryAndBoundTokenSurviveMove.
             [document, registry, component, target] = testCase.fixture( ...
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], Tooltip=""Opaque"" + ""Hint"");");
-            document.reparentSubtree(component.Id, target.Id, registry, [], [], [10 20 100 22]);
+            document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             source = document.GeneratedText;
             testCase.verifySubstring(source, "Tooltip=""Opaque"" + ""Hint""");
             testCase.verifyFalse(contains(source, "app.Control.Tooltip ="));
@@ -207,7 +207,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 "app.Left = uipanel(app.UIFigure);", body, "app.Right = uipanel(app.UIFigure);", ...
                 "app.Grid = uigridlayout(app.Right);", "end", "end", "end"], sprintf("\r\n"));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Control");
             target = document.getComponentByName("Right");
         end

@@ -34,7 +34,7 @@ classdef SourceStrategyExperiment < handle
             obj.Registry = registry;
             obj.Mode = mode;
             obj.Source = source;
-            [obj.Document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [obj.Document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
             assert(~yamada.validation.ModelValidator.hasErrors(diagnostics));
             parsed = obj.Document;
             obj.Document = yamada.model.DocumentModel(parsed.ClassName);
@@ -214,7 +214,7 @@ classdef SourceStrategyExperiment < handle
             end
             source = obj.emit();
             source = yamada.source.SourceWriter.normalize(source, obj.Document.LineEnding);
-            [saved, diagnostics] = yamada.source.AppSourceParser.parseText(source, obj.Registry, path);
+            [saved, diagnostics] = yamada.source.AppSourceParser.parseText(source, path);
             assert(~yamada.validation.ModelValidator.hasErrors(diagnostics));
             assert(numel(saved.Components) == numel(obj.Document.Components));
             for component = obj.Document.Components
@@ -226,7 +226,7 @@ classdef SourceStrategyExperiment < handle
                 if ~isempty(parent), assert(parent.Name == savedParent.Name); end
                 definitions = obj.Definitions{component.Name};
                 expected = yamada.model.PropertyStateResolver.resolve(component, definitions);
-                actual = saved.getEffectivePropertyStates(obj.Registry, other.Id);
+                actual = saved.getEffectivePropertyStates(other.Id);
                 for state = expected
                     if ~state.IsKnown, continue, end
                     match = actual(arrayfun(@(item) item.Definition.Path == state.Path, actual));

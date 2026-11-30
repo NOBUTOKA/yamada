@@ -124,9 +124,8 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             % Failure mode: a menu action bypasses editor history.
             app = yamada();
             cleanup = onCleanup(@() delete(app));
-            registry = yamada.model.ComponentRegistry.current();
-            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "New", registry, "RootSized");
-            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "Disconnect", registry);
+            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "New", "RootSized");
+            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "Disconnect");
             figure = findall(0, "Type", "figure", "Tag", "yamada-editor");
             tree = findall(figure, "Type", "uitree");
             menu = findall(figure, "Tag", "yamada-hierarchy-context");
@@ -176,8 +175,7 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             tree = uitree(figure, "Position", [10 10 320 270]);
             root = uitreenode(tree, "Text", "UIFigure", "NodeData", "root");
             button = uitreenode(root, "Text", "Button", "NodeData", "button");
-            adapter = yamada.ui.HierarchyContextMenu(figure, tree, ...
-                yamada.model.ComponentRegistry.current(), @() testCase.Document, ...
+            adapter = yamada.ui.HierarchyContextMenu(figure, tree, @() testCase.Document, ...
                 @(id) testCase.receive(id));
             figure.UserData = adapter;
             menu = findall(figure, "Tag", "yamada-hierarchy-context");

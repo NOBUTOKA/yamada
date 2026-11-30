@@ -4,11 +4,10 @@ classdef ReparentOverlayDataBuilder
     %   geometry. It does not mutate the model or run an opened application.
 
     methods (Static)
-        function [source, targets] = build(document, registry, handles, canvas, id, revision, visibleFcn, gridFcn, boundsFcn, snapshot)
+        function [source, targets] = build(document, handles, canvas, id, revision, visibleFcn, gridFcn, boundsFcn, snapshot)
             % build Describe the selected source and visible container destinations.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 handles dictionary
                 canvas (1, 1) matlab.ui.container.Panel
                 id (1, 1) string
@@ -22,6 +21,7 @@ classdef ReparentOverlayDataBuilder
                 source (1, 1) struct
                 targets struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             source = struct("id", "", "parentId", "", "bounds", zeros(1, 4), ...
                 "rowSpan", 1, "columnSpan", 1, "fillsParent", false, "sourceOnly", false);
             targets = struct("id", {}, "name", {}, "bounds", {}, "origin", {}, "depth", {}, ...

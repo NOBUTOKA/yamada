@@ -8,25 +8,25 @@ classdef GridLayoutOverlayDataBuilder
     %       data = builder.build(document, handles, panel, gridId, selectedId, 1);
 
     methods
-        function [inputs, safe] = cacheInputs(~, document, registry, gridId)
+        function [inputs, safe] = cacheInputs(~, document, gridId)
             % cacheInputs Project immutable model dependencies used by one grid overlay payload.
             arguments (Input)
                 ~
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 gridId (1, 1) string
             end
             arguments (Output)
                 inputs (1, 1) struct
                 safe (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             inputs = struct();
             grid = document.getComponent(gridId);
             safe = ~isempty(grid) && grid.Factory == "uigridlayout";
             if ~safe, return, end
 
             % Effective tracks retain initialization effects; child placement stays source-explicit.
-            states = yamada.ui.GridLayoutOverlayDataBuilder.trackStates(document, registry, grid);
+            states = yamada.ui.GridLayoutOverlayDataBuilder.trackStates(document, grid, true);
             resolutions = yamada.model.PropertyState.empty;
             for state = states
                 if any(state.Definition.Path == ["RowHeight", "ColumnWidth"])
@@ -53,8 +53,10 @@ classdef GridLayoutOverlayDataBuilder
         end
 
         function data = build(~, document, previewHandles, previewPanel, ...
-                activeGridId, selectedComponentId, revision, registry, snapshot)
+                activeGridId, selectedComponentId, revision, resolveTracks, snapshot)
             % build Return one versioned overlay payload for the active Grid Layout.
+            %   Track sizes are resolved from the model only when resolveTracks is true;
+            %   otherwise the payload carries measured geometry without editable tracks.
             arguments (Input)
                 ~
                 document (1, 1) yamada.model.DocumentModel
@@ -63,7 +65,7 @@ classdef GridLayoutOverlayDataBuilder
                 activeGridId (1, 1) string
                 selectedComponentId (1, 1) string
                 revision (1, 1) double
-                registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
+                resolveTracks (1, 1) logical = false
                 snapshot (1, 1) struct = struct()
             end
             arguments (Output)
@@ -98,8 +100,7 @@ classdef GridLayoutOverlayDataBuilder
             data.innerBounds = innerBounds;
 
             % Both axes consume one model state; native geometry stays freshly measured.
-            states = yamada.ui.GridLayoutOverlayDataBuilder.trackStates(document, registry, grid);
-            resolveTracks = ~isempty(registry);
+            states = yamada.ui.GridLayoutOverlayDataBuilder.trackStates(document, grid, resolveTracks);
             [rowValue, rowEditable, rowReason] = ...
                 yamada.ui.GridLayoutOverlayDataBuilder.trackValue(grid, item, "RowHeight", states, resolveTracks);
             [columnValue, columnEditable, columnReason] = ...
@@ -239,24 +240,23 @@ classdef GridLayoutOverlayDataBuilder
             inputs.Editable = entry.IsEditable;
         end
 
-        function states = trackStates(document, registry, grid)
+        function states = trackStates(document, grid, resolveTracks)
             % trackStates Resolve both axes together only when at least one literal axis can be displayed.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry yamada.model.ComponentRegistry
                 grid (1, 1) yamada.model.ComponentRecord
+                resolveTracks (1, 1) logical
             end
             arguments (Output)
                 states struct
             end
             states = struct([]);
-            resolveTracks = ~isempty(registry);
             if resolveTracks
                 rowEntry = grid.getProperty("RowHeight");
                 columnEntry = grid.getProperty("ColumnWidth");
                 if isempty(rowEntry) || rowEntry.ValueKind == "literal" || ...
                         isempty(columnEntry) || columnEntry.ValueKind == "literal"
-                    states = document.getEffectivePropertyStates(registry, grid.Id);
+                    states = document.getEffectivePropertyStates(grid.Id);
                 end
             end
         end

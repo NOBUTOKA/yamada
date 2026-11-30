@@ -3,7 +3,7 @@ classdef IndexedSettingEdit
     %   The editor supplies values and placement recipes. Source text is not parsed to
     %   rediscover occurrences, ownership, method membership or execution order.
     methods (Static)
-        function [state, settings, factoryArguments, execution] = prepare(document, source, component, batch, changes, placements, registry, removedIds, restoredStateId, reserve)
+        function [state, settings, factoryArguments, execution] = prepare(document, source, component, batch, changes, placements, removedIds, restoredStateId, reserve)
             % prepare Apply one known literal edit to settings, statements, layout and execution indexes.
             %   With reserve false, new settings keep detached temporary identities, so a
             %   candidate that may be discarded leaves the document's identity counter unchanged.
@@ -14,7 +14,6 @@ classdef IndexedSettingEdit
                 batch (1, 1) yamada.source.SourcePatchBatch
                 changes (1, :) struct
                 placements (1, :) struct
-                registry (1, 1) yamada.model.ComponentRegistry
                 removedIds (1, :) double = zeros(1, 0)
                 restoredStateId (1, 1) string = ""
                 reserve (1, 1) logical = true
@@ -26,12 +25,12 @@ classdef IndexedSettingEdit
                 execution (1, 1) struct
             end
             spec = struct("ComponentId", component.Id, "Changes", changes, "Placements", placements, "RemovedIds", removedIds);
-            [state, bindings, execution] = yamada.model.IndexedSettingEdit.prepareMany(document, source, spec, batch, registry, restoredStateId, reserve);
+            [state, bindings, execution] = yamada.model.IndexedSettingEdit.prepareMany(document, source, spec, batch, restoredStateId, reserve);
             settings = bindings.Settings;
             factoryArguments = bindings.FactoryArguments;
         end
 
-        function [state, bindings, execution] = prepareMany(document, source, specs, batch, registry, restoredStateId, reserve)
+        function [state, bindings, execution] = prepareMany(document, source, specs, batch, restoredStateId, reserve)
             % prepareMany Project one atomic patch across independently owned setting lists using shared execution indexes.
             %   reserve false keeps new settings detached; see prepare.
             arguments (Input)
@@ -39,7 +38,6 @@ classdef IndexedSettingEdit
                 source (1, 1) yamada.model.CurrentSourceState
                 specs (1, :) struct
                 batch (1, 1) yamada.source.SourcePatchBatch
-                registry (1, 1) yamada.model.ComponentRegistry
                 restoredStateId (1, 1) string = ""
                 reserve (1, 1) logical = true
             end
@@ -50,7 +48,7 @@ classdef IndexedSettingEdit
             end
             analysis = source.Analysis;
             execution = yamada.model.SourceSettingRebinder.executionSequences(document, source, ...
-                yamada.source.SourcePatchBatch(source.Text), registry);
+                yamada.source.SourcePatchBatch(source.Text));
             additions = yamada.source.SourceStatement.empty;
             anchors = zeros(1, 0); removedStatements = zeros(1, 0);
             constructorDelta = zeros(size(execution.Trace.Order));
@@ -159,7 +157,7 @@ classdef IndexedSettingEdit
                         anchors(end + 1) = anchor; %#ok<AGROW>
                     elseif placement.Method == "functionCall"
                         % A reviewed call form owns its argument and records its implied effects.
-                        form = yamada.catalog.AxesSettingFunctionCatalog.formById(placement.Form, registry);
+                        form = yamada.catalog.AxesSettingFunctionCatalog.formById(placement.Form);
                         assert(isscalar(form), "yamada:SourceLiteralTransaction:WiderProof", "The call form is unavailable.");
                         [prefix, suffix] = yamada.source.AxesSettingPlacement.callText(form, "app." + sourceName);
                         raw = prefix + encoded + suffix;

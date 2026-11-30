@@ -51,7 +51,7 @@ classdef EvaluationContext < handle
                 changed(index) = ~isequaln(before(index), after(index));
             end
             % Nested coupled descendants share exactly the same complete dependency scope.
-            groups = yamada.model.EvaluationContext.scopeGroups(after, obj.Registry);
+            groups = yamada.model.EvaluationContext.scopeGroups(after);
             componentIds = string({after.Id});
             checked = false(1, numel(after));
             retained = false(1, numel(after));
@@ -63,7 +63,7 @@ classdef EvaluationContext < handle
                 if group > 0 && checked(group)
                     reuse = retained(group);
                 else
-                    indices = yamada.model.EvaluationContext.stateScope(after, id, obj.Registry);
+                    indices = yamada.model.EvaluationContext.stateScope(after, id);
                     reuse = ~isempty(indices) && ~any(changed(indices));
                     if group > 0
                         checked(group) = true;
@@ -117,15 +117,15 @@ classdef EvaluationContext < handle
                 all(ismember(obj.TransitionPaths, request.pathsFor(obj.TransitionOwner)));
         end
 
-        function result = isReading(obj, registry)
+        function result = isReading(obj)
             % isReading Identify nested pure evaluation in the same registry version.
             arguments (Input)
                 obj (1, 1) yamada.model.EvaluationContext
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             result = obj.ReadDepth > 0 && ...
                 obj.Registry == registry && obj.RegistryRevision == registry.Revision && ...
                 obj.InputClock.IsTracked && obj.InputClock.Revision == obj.InputRevision;
@@ -144,12 +144,12 @@ classdef EvaluationContext < handle
             cleanup = onCleanup(@() obj.finishRead());
         end
 
-        function obj = EvaluationContext(document, registry)
+        function obj = EvaluationContext(document)
             % EvaluationContext Capture semantic inputs without retaining live component records.
             arguments (Input)
                 document yamada.model.DocumentModel = yamada.model.DocumentModel.empty
-                registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
             end
+            registry = yamada.model.ComponentRegistry.current();
             if isempty(document), return, end
             obj.Key = yamada.model.EvaluationContext.capture(document);
             [obj.InputClock, obj.InputRevision] = document.inputStamp();
@@ -157,16 +157,16 @@ classdef EvaluationContext < handle
             obj.RegistryRevision = registry.Revision;
         end
 
-        function result = matches(obj, document, registry)
+        function result = matches(obj, document)
             % matches Reject stale results after direct edits, history branches, or registry changes.
             arguments (Input)
                 obj (1, 1) yamada.model.EvaluationContext
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             result = obj.Registry == registry && obj.RegistryRevision == registry.Revision;
             if result
                 [clock, revision, tracked] = document.inputStamp();
@@ -242,7 +242,7 @@ classdef EvaluationContext < handle
             states = yamada.model.PropertyState.empty;
             effectIds = strings(1, 0);
             owned = document.getComponent(original.Id);
-            found = obj.matches(document, obj.Registry) && ~isempty(owned) && owned == original && ...
+            found = obj.matches(document) && ~isempty(owned) && owned == original && ...
                 isKey(obj.Plans, name);
             if ~found, return, end
             saved = obj.configurationDocument(obj.Plans{name}, false);
@@ -251,7 +251,7 @@ classdef EvaluationContext < handle
             if ~found, return, end
 
             % Resolve synchronously and map source identities before returning immutable values.
-            states = yamada.model.PropertyStateResolver.resolve(component, definitions, saved, obj.Registry);
+            states = yamada.model.PropertyStateResolver.resolve(component, definitions, saved);
             effectIds = strings(size(states));
             for index = 1:numel(states)
                 effectIds(index) = yamada.model.PropertyStateResolver.originalEffectId(original, component, ...
@@ -275,7 +275,7 @@ classdef EvaluationContext < handle
             result = struct();
             owned = document.getComponent(grid.Id);
             ownedOwner = document.getComponent(owner.Id);
-            found = obj.matches(document, obj.Registry) && grid.Factory == "uigridlayout" && ...
+            found = obj.matches(document) && grid.Factory == "uigridlayout" && ...
                 ~isempty(owned) && owned == grid && ~isempty(ownedOwner) && ownedOwner == owner && ...
                 isKey(obj.Plans, name);
             if ~found, return, end
@@ -284,7 +284,7 @@ classdef EvaluationContext < handle
             saved = obj.configurationDocument(obj.Plans{name}, false);
             found = ~isempty(saved.getComponentByName(owner.Name));
             if ~found, return, end
-            result = yamada.model.GridLayoutStatePolicy.projectConfiguration(grid, document, saved, obj.Registry);
+            result = yamada.model.GridLayoutStatePolicy.projectConfiguration(grid, document, saved);
         end
 
         function rememberConfiguration(obj, name, document)
@@ -299,15 +299,15 @@ classdef EvaluationContext < handle
     end
 
     methods (Static, Access = ?yamada.model.DocumentModel)
-        function obj = fromValidated(document, registry)
+        function obj = fromValidated(document)
             % fromValidated Snapshot values certified by a semantic proof or a model-owned callback patch projection.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 obj (1, 1) yamada.model.EvaluationContext
             end
+            registry = yamada.model.ComponentRegistry.current();
             [clock, revision, tracked] = document.inputStamp();
             % DocumentModel calls this after a semantic join or an owned callback-only source projection.
             safe = tracked && isempty(document.PendingEdits) && ...
@@ -327,7 +327,7 @@ classdef EvaluationContext < handle
                 record.Properties = properties;
                 if isempty(components), components = record; else, components(end + 1) = record; end %#ok<AGROW>
             end
-            if ~safe, obj = yamada.model.EvaluationContext(document, registry); return, end
+            if ~safe, obj = yamada.model.EvaluationContext(document); return, end
             obj = yamada.model.EvaluationContext();
             obj.Key = struct("ClassName", document.ClassName, "FilePath", document.FilePath, ...
                 "OriginalText", document.CurrentText, "RootComponentId", document.RootComponentId, ...
@@ -338,11 +338,10 @@ classdef EvaluationContext < handle
             obj.InputClock = clock; obj.InputRevision = revision; obj.Registry = registry; obj.RegistryRevision = registry.Revision;
         end
 
-        function obj = projectSource(document, registry, previous, updates, ownerId, paths, token)
+        function obj = projectSource(document, previous, updates, ownerId, paths, token)
             % projectSource Publish a value-only key from a document-certified source transaction without whole-tree freezing.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 previous (1, 1) yamada.model.EvaluationContext
                 updates yamada.model.SourceLocationUpdate
                 ownerId (1, :) string
@@ -352,13 +351,14 @@ classdef EvaluationContext < handle
             arguments (Output)
                 obj (1, 1) yamada.model.EvaluationContext
             end
+            registry = yamada.model.ComponentRegistry.current();
             [oldToken, ~] = previous.revisionToken();
             [clock, revision, tracked] = document.inputStamp();
             reusable = tracked && ~isempty(fieldnames(token)) && ...
                 yamada.model.EvaluationContext.sameToken(oldToken, token) && clock == previous.InputClock && ...
                 registry == previous.Registry && registry.Revision == previous.RegistryRevision;
             if ~reusable
-                obj = yamada.model.EvaluationContext(document, registry); return
+                obj = yamada.model.EvaluationContext(document); return
             end
             key = previous.Key;
             assert(numel(key.Components) == numel(document.Components));
@@ -425,7 +425,7 @@ classdef EvaluationContext < handle
                     end
                 end
                 if ~any(checked == member.Id), continue, end
-                affected = union(affected, ids(yamada.model.EvaluationContext.stateScope(topologyRecords, member.Id, obj.Registry)), "stable");
+                affected = union(affected, ids(yamada.model.EvaluationContext.stateScope(topologyRecords, member.Id)), "stable");
                 affected = union(affected, yamada.model.EvaluationContext.descendants(after, member.Id), "stable");
                 parent = member.ParentId; visited = strings(1, 0);
                 while parent ~= ""
@@ -505,7 +505,7 @@ classdef EvaluationContext < handle
             for field = ["Id", "Name", "Factory", "DeclaredType", "Origin", "ParentId", "Children"]
                 if ~isequaln({before.(field)}, {after.(field)}), return, end
             end
-            groups = yamada.model.EvaluationContext.scopeGroups(after, obj.Registry);
+            groups = yamada.model.EvaluationContext.scopeGroups(after);
             ids = string({after.Id}); checked = false(size(groups)); reusable = checked;
             for name = keys(previous.Values)'
                 if ~startsWith(name, "states:"), continue, end
@@ -513,7 +513,7 @@ classdef EvaluationContext < handle
                 if isempty(index) || groups(index) == 0, continue, end
                 group = groups(index);
                 if ~checked(group)
-                    scope = yamada.model.EvaluationContext.stateScope(after, ids(index), obj.Registry);
+                    scope = yamada.model.EvaluationContext.stateScope(after, ids(index));
                     reusable(group) = ~any(ismember(ids(scope), changedIds)); checked(group) = true;
                 end
                 if ~reusable(group), continue, end
@@ -678,15 +678,15 @@ classdef EvaluationContext < handle
             key.Components = components;
         end
 
-        function groups = scopeGroups(components, registry)
+        function groups = scopeGroups(components)
             % scopeGroups Group identical coupled scopes without changing their dependency membership.
             arguments (Input)
                 components struct
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 groups (1, :) double
             end
+            registry = yamada.model.ComponentRegistry.current();
             count = numel(components);
             groups = 1:count;
             ids = string({components.Id});
@@ -744,16 +744,16 @@ classdef EvaluationContext < handle
             end
         end
 
-        function indices = stateScope(components, id, registry)
+        function indices = stateScope(components, id)
             % stateScope Include ancestors and the complete subtrees of ancestors that couple child state.
             arguments (Input)
                 components struct
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 indices (1, :) double
             end
+            registry = yamada.model.ComponentRegistry.current();
             indices = zeros(1, 0);
             if isempty(components), return, end
             ids = string({components.Id});

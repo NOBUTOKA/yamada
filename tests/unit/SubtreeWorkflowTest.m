@@ -9,18 +9,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             % moveThenCutRestoresEachSourceState Preserve old property ownership after grid conversion.
             [document, registry, left, right, leaf] = SubtreeWorkflowTest.fixture();
             original = document.OriginalText;
-            grid = document.insertComponent(registry, "uigridlayout", right.Id);
-            document.reparentSubtree(leaf.Id, grid.Id, registry);
+            grid = document.insertComponent("uigridlayout", right.Id);
+            document.reparentSubtree(leaf.Id, grid.Id);
             moved = document.GeneratedText;
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.cut(document, leaf.Id, registry);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            clipboard.cut(document, leaf.Id);
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyEmpty(reopened.getComponentByName(leaf.Name));
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), moved);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), moved);
             document.undo();
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), original);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), original);
             testCase.verifyEqual(leaf.ParentId, left.Id);
         end
 
@@ -30,29 +30,29 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             % mixedReleaseCopyEditsWithRunningCatalog Copy, paste, edit, save, and reopen a mixed-release container.
 
             % Write the app with a newer catalog, then open it as R2023a, which has no Color Picker.
-            newer = yamada.catalog.ComponentCatalogLoader.loadReference("R2026b");
-            original = yamada.model.NewAppFactory.createEmpty("MixedReleaseApp", newer);
-            panel = original.insertComponent(newer, "uipanel", original.RootComponentId);
-            original.insertComponent(newer, "uicolorpicker", panel.Id);
-            original.insertComponent(newer, "uibutton", panel.Id);
-            source = yamada.source.NewAppGenerator(newer).generate(original);
+            useCatalogRelease(testCase, "R2026b");
+            original = yamada.model.NewAppFactory.createEmpty("MixedReleaseApp");
+            panel = original.insertComponent("uipanel", original.RootComponentId);
+            original.insertComponent("uicolorpicker", panel.Id);
+            original.insertComponent("uibutton", panel.Id);
+            source = yamada.source.NewAppGenerator().generate(original);
             registry = useCatalogRelease(testCase, "R2023a");
             testCase.assertFalse(registry.contains("uicolorpicker"), "R2023a must lack the newer component.");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             panel = document.getComponentByName(panel.Name);
 
             % Copy the container and paste it beside the original.
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, panel.Id, registry);
-            pasted = clipboard.paste(document, document.RootComponentId, registry);
+            clipboard.copy(document, panel.Id);
+            pasted = clipboard.paste(document, document.RootComponentId);
             children = arrayfun(@(id) document.getComponent(id), pasted.Children);
             picker = children(string({children.Factory}) == "uicolorpicker");
             button = children(string({children.Factory}) == "uibutton");
             testCase.verifyTrue(picker.isReleaseUnavailable());
 
             % Edit the available child with the running catalog, then save and reopen.
-            document.setProperty(button.Id, "Text", "Apply", registry);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            document.setProperty(button.Id, "Text", "Apply");
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyEqual(reopened.getComponentByName(button.Name).getProperty("Text").LiteralValue, "Apply");
             reopenedPicker = reopened.getComponentByName(picker.Name);
             testCase.verifyTrue(reopenedPicker.isReleaseUnavailable());
@@ -63,14 +63,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
         function detachedChildSurvivesDeletionOfOriginalParent(testCase)
             % detachedChildSurvivesDeletionOfOriginalParent Ignore only the rewritten constructor parent reference.
             [document, registry, left, right, leaf] = SubtreeWorkflowTest.fixture();
-            document.reparentSubtree(leaf.Id, right.Id, registry);
+            document.reparentSubtree(leaf.Id, right.Id);
             moved = document.GeneratedText;
-            document.removeSubtree(left.Id, registry);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            document.removeSubtree(left.Id);
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyEmpty(reopened.getComponentByName(left.Name));
             testCase.verifyEqual(reopened.getComponentByName(leaf.Name).ParentId, reopened.getComponentByName(right.Name).Id);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), moved);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), moved);
             document.redo();
             testCase.verifyEmpty(document.getComponent(left.Id));
         end
@@ -80,16 +80,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             [document, registry, left, right] = SubtreeWorkflowTest.fixture();
             original = document.OriginalText;
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, left.Id, registry);
-            pasted = clipboard.paste(document, document.RootComponentId, registry);
-            document.reparentSubtree(pasted.Id, right.Id, registry);
+            clipboard.copy(document, left.Id);
+            pasted = clipboard.paste(document, document.RootComponentId);
+            document.reparentSubtree(pasted.Id, right.Id);
             moved = document.GeneratedText;
-            clipboard.cut(document, pasted.Id, registry);
+            clipboard.cut(document, pasted.Id);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), moved);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), moved);
             document.undo();
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), original);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), original);
             testCase.verifyTrue(clipboard.hasContents());
         end
 
@@ -98,9 +98,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
         function parsedChildCanMoveUnderGeneratedParent(testCase)
             % parsedChildCanMoveUnderGeneratedParent Generate the new parent before relocated parsed initialization.
             [document, registry, ~, right, leaf] = SubtreeWorkflowTest.fixture();
-            generated = document.insertComponent(registry, "uipanel", right.Id);
-            document.reparentSubtree(leaf.Id, generated.Id, registry);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            generated = document.insertComponent("uipanel", right.Id);
+            document.reparentSubtree(leaf.Id, generated.Id);
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyNotEmpty(reopened.getComponentByName(generated.Name));
             testCase.verifyNotEmpty(reopened.getComponentByName(leaf.Name));
             testCase.verifyEqual(reopened.getComponentByName(leaf.Name).ParentId, reopened.getComponentByName(generated.Name).Id);
@@ -110,10 +110,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             % pasteUnderMovedParsedParentKeepsGenerationOrder Insert generated descendants after their relocated parent.
             [document, registry, left, right, leaf] = SubtreeWorkflowTest.fixture();
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, leaf.Id, registry);
-            document.reparentSubtree(left.Id, right.Id, registry);
-            pasted = clipboard.paste(document, left.Id, registry);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            clipboard.copy(document, leaf.Id);
+            document.reparentSubtree(left.Id, right.Id);
+            pasted = clipboard.paste(document, left.Id);
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyNotEmpty(reopened.getComponentByName(pasted.Name));
             testCase.verifyEqual(reopened.getComponentByName(pasted.Name).ParentId, reopened.getComponentByName(left.Name).Id);
             testCase.verifyEqual(numel(reopened.Components), numel(document.Components));
@@ -132,12 +132,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
                 leaf (1, 1) yamada.model.ComponentRecord
             end
             registry = yamada.model.ComponentRegistry.current();
-            original = yamada.model.NewAppFactory.createEmpty("WorkflowApp", registry);
-            left = original.insertComponent(registry, "uipanel", original.RootComponentId);
-            leaf = original.insertComponent(registry, "uilabel", left.Id);
-            right = original.insertComponent(registry, "uipanel", original.RootComponentId);
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            original = yamada.model.NewAppFactory.createEmpty("WorkflowApp");
+            left = original.insertComponent("uipanel", original.RootComponentId);
+            leaf = original.insertComponent("uilabel", left.Id);
+            right = original.insertComponent("uipanel", original.RootComponentId);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             left = document.getComponentByName(left.Name);
             right = document.getComponentByName(right.Name);
             leaf = document.getComponentByName(leaf.Name);

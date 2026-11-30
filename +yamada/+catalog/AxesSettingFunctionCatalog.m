@@ -4,37 +4,35 @@ classdef AxesSettingFunctionCatalog
     %   callers retain statement ownership and decide when the target is certain.
 
     methods (Static)
-        function forms = forName(name, registry)
+        function forms = forName(name)
             % forName Look up the exact function name in the packaged catalog.
             arguments (Input)
                 name (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 forms cell
             end
 
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.index(registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.index();
             forms = {};
             if isKey(catalog.ByName, name), forms = catalog.ByName{name}; end
         end
 
-        function form = formById(id, registry)
+        function form = formById(id)
             % formById Return one packaged call form, or an empty struct when the release lacks it.
             arguments (Input)
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 form struct
             end
 
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.index(registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.index();
             form = struct([]);
             if isKey(catalog.ById, id), form = catalog.ById{id}; end
         end
 
-        function elements = elementSlice(factory, path, current, registry)
+        function elements = elementSlice(factory, path, current)
             % elementSlice Return the slice of a vector argument that one path owns.
             %   current is the whole decoded argument. The result is empty when no
             %   element effect of a form for the factory accepts it for the path.
@@ -42,14 +40,13 @@ classdef AxesSettingFunctionCatalog
                 factory (1, 1) string
                 path (1, 1) string
                 current
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 elements (1, :) double
             end
 
             elements = zeros(1, 0);
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.index(registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.index();
             for item = values(catalog.ById)'
                 form = item{1};
                 if ~any(string(form.targetFactories) == factory), continue, end
@@ -66,7 +63,7 @@ classdef AxesSettingFunctionCatalog
             end
         end
 
-        function form = insertionForm(factory, path, value, registry, requested)
+        function form = insertionForm(factory, path, value, requested)
             % insertionForm Select the reviewed call form that writes one new value for a property.
             %   An insertion form's implied effects match a plain assignment. A companion
             %   form, such as xlim(ax,"padded"), is used only when every value it implies,
@@ -75,14 +72,13 @@ classdef AxesSettingFunctionCatalog
                 factory (1, 1) string
                 path (1, 1) string
                 value
-                registry (1, 1) yamada.model.ComponentRegistry
                 requested struct = struct("Path", {}, "Value", {})
             end
             arguments (Output)
                 form struct
             end
 
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.index(registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.index();
             form = struct([]);
             key = factory + " " + path;
             if isKey(catalog.Insertion, key)
@@ -105,37 +101,36 @@ classdef AxesSettingFunctionCatalog
             if yamada.catalog.AxesSettingFunctionCatalog.accepts(args{1}, value), form = candidate; end
         end
 
-        function paths = automaticPaths(factory, path, registry)
+        function paths = automaticPaths(factory, path)
             % automaticPaths Return the explicit values a call owning a path returns to automatic.
             arguments (Input)
                 factory (1, 1) string
                 path (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 paths (1, :) string
             end
 
+            registry = yamada.model.ComponentRegistry.current();
             paths = strings(1, 0);
             if strlength(registry.CatalogRoot) == 0, return, end
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.index(registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.index();
             key = factory + " " + path;
             if isKey(catalog.Automatic, key), paths = catalog.Automatic{key}; end
         end
 
-        function forms = formsWritingPath(factory, path, registry)
+        function forms = formsWritingPath(factory, path)
             % formsWritingPath Return the call forms for a factory whose argument owns a path.
             arguments (Input)
                 factory (1, 1) string
                 path (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 forms cell
             end
 
             forms = {};
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.index(registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.index();
             key = factory + " " + path;
             if isKey(catalog.Companion, key), forms{end + 1} = catalog.ById{catalog.Companion(key)}; end
             if isKey(catalog.Insertion, key), forms{end + 1} = catalog.ById{catalog.Insertion(key)}; end
@@ -159,20 +154,19 @@ classdef AxesSettingFunctionCatalog
             end
         end
 
-        function [main, form] = settingGroup(factory, path, registry)
+        function [main, form] = settingGroup(factory, path)
             % settingGroup Return the main path and call form whose option owns a dependent path.
             %   A group exists only where the dependent setting is meaningless without its main path.
             arguments (Input)
                 factory (1, 1) string
                 path (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 main string
                 form struct
             end
 
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.index(registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.index();
             main = strings(1, 0);
             form = struct([]);
             for group = catalog.Groups
@@ -291,15 +285,13 @@ classdef AxesSettingFunctionCatalog
     end
 
     methods (Static, Access = private)
-        function catalog = index(registry)
+        function catalog = index()
             % index Return the call forms that the registry loaded with its catalog.
-            arguments (Input)
-                registry (1, 1) yamada.model.ComponentRegistry
-            end
             arguments (Output)
                 catalog (1, 1) struct
             end
 
+            registry = yamada.model.ComponentRegistry.current();
             catalog = registry.axesSettingCatalog();
         end
     end

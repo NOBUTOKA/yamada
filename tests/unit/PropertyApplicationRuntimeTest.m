@@ -389,8 +389,8 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
                     "SourceSpan", yamada.model.SourceSpan(index, index));
                 component.recordSetting(yamada.model.PropertySetting(writes{index, 1}, writes{index, 2}, location));
             end
-            document = yamada.model.NewAppFactory.createEmpty("OwnedReplayApp", registry);
-            entries = yamada.model.PropertyApplicationPlanner.forPreview(component, document, registry);
+            document = yamada.model.NewAppFactory.createEmpty("OwnedReplayApp");
+            entries = yamada.model.PropertyApplicationPlanner.forPreview(component, document);
             testCase.verifyEqual(string({entries.Path}), ["Value", "Limits", "Value", "Limits"]);
             target = uislider(figure);
             for entry = entries
@@ -413,9 +413,9 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
                 figure (1, 1) matlab.ui.Figure
                 registry (1, 1) yamada.model.ComponentRegistry
             end
+            registry = yamada.model.ComponentRegistry.current();
             figure = uifigure("Visible", "off");
             testCase.addTeardown(@() delete(figure));
-            registry = yamada.model.ComponentRegistry.current();
         end
     end
 

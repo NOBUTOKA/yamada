@@ -17,7 +17,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
             plans = struct([]);
             for index = 1:numel(destinations)
                 prepared = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, ...
-                    destinations(index).Id, registry, source.Id);
+                    destinations(index).Id, source.Id);
                 if isempty(plans), plans = prepared; else, plans(end + 1) = prepared; end %#ok<AGROW>
             end
             for index = 1:numel(plans)
@@ -29,7 +29,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
             expected = plans(1);
             plans(1).Changes(1).Value = 99;
             testCase.verifyNotEqual(plans(1), expected);
-            again = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, destinations(1).Id, registry, source.Id);
+            again = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, destinations(1).Id, source.Id);
             testCase.verifyEqual(again, expected);
         end
 
@@ -39,9 +39,9 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
             snapshot = yamada.model.SubtreeSnapshot(document, source.Id);
             parent = destinations(1);
             child = document.getComponent(parent.Children(1));
-            yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, registry, source.Id);
+            yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
             child.setProperty("Layout.Column", 2);
-            changed = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, registry, source.Id);
+            changed = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
             column = changed.Changes(string({changed.Changes.Path}) == "Layout.Column");
             testCase.verifyEqual(column.Value, 1);
         end
@@ -53,9 +53,9 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
             for kind = "live-data"
                 [document, registry, source, destinations, outsider] = fixture(3);
                 snapshot = yamada.model.SubtreeSnapshot(document, source.Id);
-                expected = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, destinations(1).Id, registry, source.Id);
+                expected = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, destinations(1).Id, source.Id);
                 outsider.Metadata.UnsafeValue = @() error("PlacementProjectionTest:Executed", "Must not run.");
-                actual = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, destinations(1).Id, registry, source.Id);
+                actual = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, destinations(1).Id, source.Id);
                 testCase.verifyEqual(actual, expected, kind);
             end
         end
@@ -66,7 +66,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
                 [document, registry, source, destinations] = fixture(3);
                 snapshot = yamada.model.SubtreeSnapshot(document, source.Id);
                 parent = destinations(1);
-                yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, registry, source.Id);
+                yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
                 child = document.getComponent(parent.Children(1));
                 if kind == "missing-coordinate"
                     child.removeProperty("Layout.Row");
@@ -76,7 +76,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
                     expected = "yamada:SubtreeSnapshot:UnsupportedValue";
                 end
                 testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, ...
-                    parent.Id, registry, source.Id), expected);
+                    parent.Id, source.Id), expected);
             end
         end
     end
@@ -95,21 +95,21 @@ arguments (Output)
     outsider (1, 1) yamada.model.ComponentRecord
 end
 registry = yamada.model.ComponentRegistry.current();
-document = yamada.model.NewAppFactory.createEmpty("PlacementProjectionFixture", registry);
-outsider = document.insertComponent(registry, "uipanel", document.RootComponentId);
-source = document.insertComponent(registry, "uibutton", outsider.Id);
+document = yamada.model.NewAppFactory.createEmpty("PlacementProjectionFixture");
+outsider = document.insertComponent("uipanel", document.RootComponentId);
+source = document.insertComponent("uibutton", outsider.Id);
 source.setProperty("Position", [10 10 80 22]);
 parent = document.RootComponentId;
 destinations = yamada.model.ComponentRecord.empty(1, 0);
 for index = 1:depth
-    grid = document.insertComponent(registry, "uigridlayout", parent);
+    grid = document.insertComponent("uigridlayout", parent);
     grid.setProperty("RowHeight", repmat({"1x"}, 1, 12));
     grid.setProperty("ColumnWidth", {"1x", "1x"});
     destinations(end + 1) = grid; %#ok<AGROW>
     parent = grid.Id;
 end
 for index = 1:4
-    child = document.insertComponent(registry, "uilabel", parent);
+    child = document.insertComponent("uilabel", parent);
     child.setProperty("Layout.Row", index);
     child.setProperty("Layout.Column", 1);
 end

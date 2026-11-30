@@ -13,46 +13,43 @@ classdef ComponentClipboard < handle
     end
 
     methods
-        function copy(obj, document, id, registry, measuredPosition)
+        function copy(obj, document, id, measuredPosition)
             % copy Replace clipboard contents only after validating a complete snapshot.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentClipboard
                 document (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
                 measuredPosition double {mustBeFinite} = []
             end
-            snapshot = document.copySubtree(id, registry);
+            snapshot = document.copySubtree(id);
             obj.Snapshot = snapshot;
             obj.IsCut = false;
             obj.PasteCount = 0;
             obj.MeasuredPosition = measuredPosition;
         end
 
-        function cut(obj, document, id, registry, measuredPosition)
+        function cut(obj, document, id, measuredPosition)
             % cut Atomically delete the subtree before replacing clipboard contents.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentClipboard
                 document (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
                 measuredPosition double {mustBeFinite} = []
             end
-            snapshot = document.copySubtree(id, registry);
-            document.removeSubtree(id, registry);
+            snapshot = document.copySubtree(id);
+            document.removeSubtree(id);
             obj.Snapshot = snapshot;
             obj.IsCut = true;
             obj.PasteCount = 0;
             obj.MeasuredPosition = measuredPosition;
         end
 
-        function component = paste(obj, document, targetId, registry, measuredPosition)
+        function component = paste(obj, document, targetId, measuredPosition)
             % paste Insert under the nearest compatible target ancestor with deterministic offsets.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentClipboard
                 document (1, 1) yamada.model.DocumentModel
                 targetId (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
                 measuredPosition double {mustBeFinite} = []
             end
             arguments (Output)
@@ -61,28 +58,27 @@ classdef ComponentClipboard < handle
             if ~obj.hasContents()
                 error("yamada:ComponentClipboard:Empty", "No subtree is on the clipboard.");
             end
-            parentId = obj.destination(document, targetId, registry);
+            parentId = obj.destination(document, targetId);
             if isempty(measuredPosition), measuredPosition = obj.MeasuredPosition; end
-            component = document.pasteSubtree(obj.Snapshot, parentId, registry, measuredPosition, ...
+            component = document.pasteSubtree(obj.Snapshot, parentId, measuredPosition, ...
                 [10 10] * (obj.PasteCount + 1), obj.IsCut);
             obj.PasteCount = obj.PasteCount + 1;
         end
 
-        function state = availability(obj, action, document, id, registry)
+        function state = availability(obj, action, document, id)
             % availability Check selection and clipboard contents without resolving a destination.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentClipboard
                 action (1, 1) string {mustBeMember(action, ["Copy", "Cut", "Paste"])}
                 document (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 state (1, 1) struct
             end
             state = struct("Enabled", false, "Reason", "");
             if any(action == ["Copy", "Cut"])
-                result = yamada.model.DocumentEditAvailability.copying(document, id, registry);
+                result = yamada.model.DocumentEditAvailability.copying(document, id);
                 state.Enabled = result.Enabled;
                 state.Reason = result.Reason;
                 return
@@ -95,17 +91,17 @@ classdef ComponentClipboard < handle
             if ~state.Enabled, state.Reason = "No component is selected."; end
         end
 
-        function parentId = destination(obj, document, targetId, registry)
+        function parentId = destination(obj, document, targetId)
             % destination Resolve the nearest catalog-compatible ancestor without changing state.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentClipboard
                 document (1, 1) yamada.model.DocumentModel
                 targetId (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 parentId (1, 1) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             parentId = "";
             if ~obj.hasContents(), return, end
             root = obj.Snapshot.Records(1);

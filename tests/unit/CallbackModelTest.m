@@ -7,18 +7,17 @@ classdef (TestTags = {'fast', 'model'}) CallbackModelTest < matlab.unittest.Test
         % Failure mode: a request for a missing component or callback or a repeated handler name is applied, or a rejected request still changes history.
         function rejectsRepeatedAndInvalidRequestsWithoutChangingState(testCase)
             % rejectsRepeatedAndInvalidRequestsWithoutChangingState Reject stale and unknown action targets before mutation.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("CallbackApp", registry);
-            button = document.insertComponent(registry, "uibutton", document.RootComponentId);
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
+            document = yamada.model.NewAppFactory.createEmpty("CallbackApp");
+            button = document.insertComponent("uibutton", document.RootComponentId);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
             before = document.CallbackEdits;
             history = document.History;
             handler = document.History{end}.After(1).HandlerName;
-            testCase.verifyError(@() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, handler), ...
+            testCase.verifyError(@() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", handler), ...
                 "yamada:DocumentModel:CallbackNameCollision");
-            testCase.verifyError(@() document.applyCallbackAction("missing", "ButtonPushedFcn", "Disconnect", registry), ...
+            testCase.verifyError(@() document.applyCallbackAction("missing", "ButtonPushedFcn", "Disconnect"), ...
                 "yamada:DocumentModel:UnsafeCallbackEdit");
-            testCase.verifyError(@() document.applyCallbackAction(button.Id, "UnknownFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "UnknownFcn", registry)), ...
+            testCase.verifyError(@() document.applyCallbackAction(button.Id, "UnknownFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "UnknownFcn")), ...
                 "yamada:DocumentModel:UnsafeCallbackEdit");
             testCase.verifyEqual(document.CallbackEdits, before);
             testCase.verifyEqual(document.History, history);
@@ -28,14 +27,13 @@ classdef (TestTags = {'fast', 'model'}) CallbackModelTest < matlab.unittest.Test
             % generatedNamesAvoidSourceAndPendingCollisions Generate distinct valid names for multiple callback additions.
             % Guarantee: default handler names offered for New are valid and unique against source members and the class name.
             % Failure mode: a default name equals the class name or an existing handler, so accepting the prompt generates invalid source.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("UIFigureSizeChanged", registry);
+            document = yamada.model.NewAppFactory.createEmpty("UIFigureSizeChanged");
             root = document.RootComponentId;
-            document.applyCallbackAction(root, "SizeChangedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, root, "SizeChangedFcn", registry));
+            document.applyCallbackAction(root, "SizeChangedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, root, "SizeChangedFcn"));
             first = document.History{end}.After(1);
             testCase.verifyNotEqual(first.HandlerName, document.ClassName);
             testCase.verifyTrue(isvarname(first.HandlerName));
-            document.applyCallbackAction(root, "CloseRequestFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, root, "CloseRequestFcn", registry));
+            document.applyCallbackAction(root, "CloseRequestFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, root, "CloseRequestFcn"));
             testCase.verifyNotEqual(document.History{end}.After(1).HandlerName, first.HandlerName);
         end
     end

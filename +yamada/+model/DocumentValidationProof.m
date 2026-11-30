@@ -12,23 +12,23 @@ classdef DocumentValidationProof
         Diagnostics yamada.model.Diagnostic
     end
     methods (Access = ?yamada.model.DocumentModel)
-        function obj = DocumentValidationProof(document, registry, diagnostics)
+        function obj = DocumentValidationProof(document, diagnostics)
             % DocumentValidationProof Capture immutable states only after the document certifies its full validation baseline.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 diagnostics yamada.model.Diagnostic
             end
             arguments (Output)
                 obj (1, 1) yamada.model.DocumentValidationProof
             end
+            registry = yamada.model.ComponentRegistry.current();
             obj.SourceText = document.CurrentText; obj.ClassName = document.ClassName;
             obj.RootName = document.getComponent(document.RootComponentId).Name;
             obj.Catalog = registry; obj.CatalogRevision = registry.Revision;
             obj.Diagnostics = diagnostics;
             obj.Owners = struct("Id", {}, "Name", {}, "Factory", {}, "DeclaredType", {}, "ParentName", {}, "ChildNames", {}, ...
                 "CreationArguments", {}, "IsEditable", {}, "Spans", {}, "Settings", {}, "Properties", {}, "Resolved", {});
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             for owner = document.Components
                 [resolved, found] = context.lookup("states:" + owner.Id);
                 assert(found, "yamada:DocumentValidationProof:MissingState", "A full proof must retain every supported owner's states.");
@@ -45,18 +45,18 @@ classdef DocumentValidationProof
             end
         end
 
-        function [owners, diagnostics, ready] = rebind(obj, document, registry)
+        function [owners, diagnostics, ready] = rebind(obj, document)
             % rebind Guard the exact semantic join before returning values with live owner and setting identities.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentValidationProof
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 owners (1, :) struct
                 diagnostics yamada.model.Diagnostic
                 ready (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             owners = struct("ComponentId", {}, "Resolved", {}); diagnostics = yamada.model.Diagnostic.empty; ready = false;
             if obj.Catalog ~= registry || obj.CatalogRevision ~= registry.Revision || ...
                     obj.ClassName ~= document.ClassName || numel(obj.Owners) ~= numel(document.Components), return, end

@@ -52,8 +52,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
 
         function numericStatementLookupsMatchIndependentSearch(testCase)
             % numericStatementLookupsMatchIndependentSearch Preserve start-only and complete-range ownership matching.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(analysisSource(), registry);
+            document = yamada.source.AppSourceParser.parseText(analysisSource());
             for analysis = [yamada.source.SourceAnalysis(analysisSource()), document.sourceAnalysis()]
                 statements = analysis.Statements;
                 for statement = statements
@@ -129,23 +128,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
         % Failure mode: a cache lets one candidate mutate another, survives a source change, or upgrades an opaque value to editable.
         function candidatesShareDerivedInputButNotComponentValues(testCase)
             % candidatesShareDerivedInputButNotComponentValues Keep shared analysis independent of mutable records.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(analysisSource(), registry);
-            context = document.evaluationContext(registry);
+            document = yamada.source.AppSourceParser.parseText(analysisSource());
+            context = document.evaluationContext();
             analysis = document.sourceAnalysis();
             candidate = document.structuralCandidate();
             testCase.verifyEqual(candidate.sourceAnalysis(), analysis);
             candidate.getComponentByName("Label").setProperty("FontSize", 18);
             testCase.verifyEqual(document.getComponentByName("Label").getProperty("FontSize").LiteralValue, 12);
-            testCase.verifyTrue(context.matches(document, registry));
+            testCase.verifyTrue(context.matches(document));
             testCase.verifyEqual(candidate.sourceAnalysis(), analysis);
         end
 
         function sourceChangesReplaceOnlyTheChangedDocumentAnalysis(testCase)
             % sourceChangesReplaceOnlyTheChangedDocumentAnalysis Reject a stale source while preserving the original.
-            registry = yamada.model.ComponentRegistry.current();
             source = analysisSource();
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             candidate = document.structuralCandidate();
             original = document.sourceAnalysis();
             candidate.OriginalText = source + newline + "% Changed source version";
@@ -154,21 +151,20 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
             testCase.verifyTrue(original.matches(source));
             testCase.verifyTrue(replacement.matches(candidate.OriginalText));
             testCase.verifyEqual(document.sourceAnalysis(), original);
-            [~, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(candidate);
+            [~, diagnostics] = yamada.source.RoundTripGenerator().generate(candidate);
             testCase.verifyTrue(any(string({diagnostics.Code}) == "stale-source-snapshot"));
         end
 
         function opaqueValuesRemainUnknownAndReadOnly(testCase)
             % opaqueValuesRemainUnknownAndReadOnly Never execute or upgrade opaque source through a shared cache.
-            registry = yamada.model.ComponentRegistry.current();
             source = replace(analysisSource(), "app.Label.FontSize = 12;", ...
                 "app.Label.FontSize = externalValue();");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             candidate = document.structuralCandidate();
             testCase.verifyEqual(document.sourceAnalysis(), candidate.sourceAnalysis());
             for current = [document, candidate]
                 component = current.getComponentByName("Label");
-                states = current.getEffectivePropertyStates(registry, component.Id);
+                states = current.getEffectivePropertyStates(component.Id);
                 state = states(arrayfun(@(item) item.Definition.Path == "FontSize", states)).Resolution;
                 testCase.verifyFalse(state.IsKnown);
                 testCase.verifyFalse(state.IsEditable);

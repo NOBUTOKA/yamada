@@ -17,12 +17,11 @@ classdef HierarchyContextMenu < handle
     end
 
     methods
-        function obj = HierarchyContextMenu(figure, tree, registry, documentFcn, commandFcn, editCommandFcn, availabilityFcn)
+        function obj = HierarchyContextMenu(figure, tree, documentFcn, commandFcn, editCommandFcn, availabilityFcn)
             % HierarchyContextMenu Attach one shared native menu to an editor tree.
             arguments (Input)
                 figure (1, 1) matlab.ui.Figure
                 tree (1, 1) matlab.ui.container.Tree
-                registry (1, 1) yamada.model.ComponentRegistry
                 documentFcn (1, 1) function_handle
                 commandFcn (1, 1) function_handle
                 editCommandFcn (1, 1) function_handle = @(action, id) []
@@ -32,6 +31,7 @@ classdef HierarchyContextMenu < handle
                 obj (1, 1) yamada.ui.HierarchyContextMenu
             end
             % Retain narrow command seams separately from transient menu targeting.
+            registry = yamada.model.ComponentRegistry.current();
             obj.Tree = tree;
             obj.Registry = registry;
             obj.DocumentFcn = documentFcn;

@@ -132,14 +132,14 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
                 "settingGroups", {{}}, "forms", {forms(names == "title")});
             testCase.writeJson(root, "axes-setting-functions.json", calls);
             first = yamada.catalog.ComponentCatalogLoader.loadReference(root);
-            testCase.assertNotEmpty(yamada.catalog.AxesSettingFunctionCatalog.forName("title", first));
+            testCase.assertTrue(isKey(first.axesSettingCatalog().ByName, "title"));
 
             % A load after the edit reads the new forms; the earlier registry keeps its own.
             calls.forms = {};
             testCase.writeJson(root, "axes-setting-functions.json", calls);
             second = yamada.catalog.ComponentCatalogLoader.loadReference(root);
-            testCase.verifyEmpty(yamada.catalog.AxesSettingFunctionCatalog.forName("title", second));
-            testCase.verifyNotEmpty(yamada.catalog.AxesSettingFunctionCatalog.forName("title", first));
+            testCase.verifyFalse(isKey(second.axesSettingCatalog().ByName, "title"));
+            testCase.verifyTrue(isKey(first.axesSettingCatalog().ByName, "title"));
         end
 
         function loadsApplicationPolicyWithoutChangingInspectorOrder(testCase)

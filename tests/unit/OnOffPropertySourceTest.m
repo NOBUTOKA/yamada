@@ -10,30 +10,30 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) OnOffPropertySou
         function onOffValuesKeepTheirSourceForm(testCase)
             % onOffValuesKeepTheirSourceForm Read native on/off forms and edit them in place.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.source.AppSourceParser.parseText(testCase.source(registry), registry);
+            document = yamada.source.AppSourceParser.parseText(testCase.source(registry));
             list = document.getComponentByName("List");
             button = document.getComponentByName("Button");
 
             % A numeric Multiselect state allows a multiple selection.
-            document.setProperty(list.Id, "Value", {'A', 'B'}, registry);
+            document.setProperty(list.Id, "Value", {'A', 'B'});
             testCase.verifyEqual(list.getProperty("Value").LiteralValue, {'A', 'B'});
 
             % Owned values keep their logical, numeric, or enumeration form; text follows the text convention.
-            document.setProperty(button.Id, "Enable", true, registry);
-            document.setProperty(button.Id, "Visible", "on", registry);
-            document.setProperty(list.Id, "Visible", "off", registry);
-            document.setProperty(list.Id, "Enable", false, registry);
-            document.setProperty(button.Id, "WordWrap", true, registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(button.Id, "Enable", true);
+            document.setProperty(button.Id, "Visible", "on");
+            document.setProperty(list.Id, "Visible", "off");
+            document.setProperty(list.Id, "Enable", false);
+            document.setProperty(button.Id, "WordWrap", true);
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(source, "uibutton(app.UIFigure, Enable=1);");
             testCase.verifySubstring(source, "app.Button.Visible = matlab.lang.OnOffSwitchState.on;");
             testCase.verifySubstring(source, "app.List.Visible = false;");
             testCase.verifySubstring(source, "app.List.Enable = ""off"";");
             testCase.verifyMatches(source, "WordWrap['""]?[ =,]*""on""");
-            reloaded = yamada.source.AppSourceParser.parseText(source, registry);
+            reloaded = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(reloaded.getComponentByName("Button").getProperty("Enable").LiteralValue, 1);
             while document.HistoryIndex > 0, document.undo(); end
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
     end
 

@@ -152,7 +152,7 @@ classdef ComponentRegistry < handle
 
     end
 
-    methods (Access = ?yamada.catalog.AxesSettingFunctionCatalog)
+    methods (Access = {?yamada.catalog.AxesSettingFunctionCatalog, ?matlab.unittest.TestCase})
         function catalog = axesSettingCatalog(obj)
             % axesSettingCatalog Return the axes setting call forms of this registry's catalog root.
             %   A registry not produced by the loader reads them on first use.

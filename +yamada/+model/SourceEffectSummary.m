@@ -3,13 +3,13 @@ classdef SourceEffectSummary
     %   This summary inspects model values and catalog metadata only. It neither
     %   parses source text nor evaluates application expressions or callbacks.
     methods (Static)
-        function refresh(document, registry)
+        function refresh(document)
             % refresh Update execution-effect flags after loading or a proven structural edit.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             % Construction callbacks can mutate any previously created object.
+            registry = yamada.model.ComponentRegistry.current();
             document.Metadata.HasUnresolvedLifecycleEffects = false;
             document.Metadata.HasUnresolvedExecutableEffects = false;
             document.Metadata.HasUnrecognizedSetter = false;

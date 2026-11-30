@@ -13,15 +13,14 @@ classdef (TestTags = {'fast', 'model'}) ComponentLookupTest < matlab.unittest.Te
                 records(end + 1) = ComponentLookupTest.record("id" + index, "Label" + index); %#ok<AGROW>
             end
             for record = records, document.addComponent(record); end
-            registry = yamada.model.ComponentRegistry.current();
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             before = context.inputs();
             for repeat = 1:2
                 for index = 3:-1:1
                     testCase.verifyEqual(document.getComponent("id" + index), records(index));
                 end
             end
-            testCase.verifyEqual(document.evaluationContext(registry), context);
+            testCase.verifyEqual(document.evaluationContext(), context);
             after = context.inputs();
             testCase.verifyEqual(after, before);
         end
@@ -43,14 +42,13 @@ classdef (TestTags = {'fast', 'model'}) ComponentLookupTest < matlab.unittest.Te
 
         function structuralHistoryReturnsTheCurrentCollection(testCase)
             % structuralHistoryReturnsTheCurrentCollection Follow insertion, removal, Undo, and Redo.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("HistoryLookupFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("HistoryLookupFixture");
             root = document.getComponent(document.RootComponentId);
-            label = document.insertComponent(registry, "uilabel", root.Id);
-            last = document.insertComponent(registry, "uibutton", root.Id);
+            label = document.insertComponent("uilabel", root.Id);
+            last = document.insertComponent("uibutton", root.Id);
             testCase.verifyEqual(document.getComponent(label.Id), label);
             % Removal shifts later indices, so a reused index must not return another record.
-            document.removeSubtree(label.Id, registry);
+            document.removeSubtree(label.Id);
             testCase.verifyEmpty(document.getComponent(label.Id));
             testCase.verifyEqual(document.getComponent(last.Id), last);
             document.undo();

@@ -8,16 +8,16 @@ classdef SubtreeCopyPlanner
     %   and the original document retain their bindings and method bodies.
 
     methods (Static)
-        function paths = callbackPaths(document, componentId, registry)
+        function paths = callbackPaths(document, componentId)
             % callbackPaths Identify omitted bindings from the effective catalog, never from name suffixes.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 paths (1, :) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             component = document.getComponent(componentId);
             parent = document.getComponent(component.ParentId);
             parentFactory = "";
@@ -26,16 +26,16 @@ classdef SubtreeCopyPlanner
             paths = string({definitions.Path});
         end
 
-        function configuration = prepare(document, snapshot, registry)
+        function configuration = prepare(document, snapshot)
             % prepare Resolve frozen source records without running input code or mutating the source document.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 snapshot (1, 1) yamada.model.SubtreeSnapshot
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 configuration (1, :) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             context = document.structuralCandidate();
             frozen = snapshot.materialize();
             for component = frozen
@@ -58,13 +58,13 @@ classdef SubtreeCopyPlanner
             for index = 1:numel(snapshot.Records)
                 record = snapshot.Records(index);
                 component = frozen(index);
-                callbackPaths = yamada.model.SubtreeCopyPlanner.callbackPaths(context, record.Id, registry);
+                callbackPaths = yamada.model.SubtreeCopyPlanner.callbackPaths(context, record.Id);
                 % Omitted registrations must not taint the configuration being copied.
                 % Source execution guards still reject callbacks invoked during construction.
                 parent = context.getComponent(component.ParentId);
                 definitions = registry.getEffectiveProperties(component.Factory, parent.Factory, component.CreationArguments);
                 definitions = definitions(~ismember(string({definitions.Path}), callbackPaths));
-                [resolved, diagnostics] = yamada.model.PropertyStateResolver.resolve(component, definitions, context, registry);
+                [resolved, diagnostics] = yamada.model.PropertyStateResolver.resolve(component, definitions, context);
                 states = struct("Definition", {}, "Resolution", {});
                 for stateIndex = 1:numel(definitions)
                     states(end + 1) = struct("Definition", definitions(stateIndex), "Resolution", resolved(stateIndex)); %#ok<AGROW>
@@ -151,21 +151,20 @@ classdef SubtreeCopyPlanner
             end
         end
 
-        function verify(document, configuration, inserted, changes, registry)
+        function verify(document, configuration, inserted, changes)
             % verify Check every frozen known value after source generation and independent reparsing.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 configuration (1, :) struct
                 inserted yamada.model.ComponentRecord
                 changes (1, :) struct
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             for index = 1:numel(configuration)
                 component = document.getComponentByName(inserted(index).Name);
                 if isempty(component)
                     error("yamada:DocumentModel:UnsafeSubtreeEdit", "The generated copy is missing.");
                 end
-                states = document.getEffectivePropertyStates(registry, component.Id);
+                states = document.getEffectivePropertyStates(component.Id);
                 checks = configuration(index).Expected;
                 if index == 1
                     % Verify placement changes too; an emitted alias must not undo an offset.

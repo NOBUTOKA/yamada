@@ -5,12 +5,11 @@ classdef ModelValidator
     %   component values or generating source.
 
     methods (Static)
-        function [diagnostics, validatedIds] = validate(document, registry, propertyNames)
+        function [diagnostics, validatedIds] = validate(document, propertyNames)
             % validate Check names, hierarchy, registry support, and edit safety.
             %   Optional property names bound state checks; structural checks remain document-wide.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 propertyNames (1, :) string = strings(1, 0)
             end
             arguments (Output)
@@ -18,10 +17,11 @@ classdef ModelValidator
                 validatedIds (1, :) string
             end
             % Fast commands declare any whole-document work they reach.
+            registry = yamada.model.ComponentRegistry.current();
             yamada.validation.FastPathScope.check("validate");
 
             % Validate the class identity before traversing component records.
-            evaluationScope = document.evaluationContext(registry).readScope(); %#ok<NASGU>
+            evaluationScope = document.evaluationContext().readScope(); %#ok<NASGU>
             diagnostics = yamada.model.Diagnostic.empty;
             if isfield(document.Metadata, "SourceReleaseDiagnostic")
                 diagnostics = document.Metadata.SourceReleaseDiagnostic;
@@ -107,7 +107,7 @@ classdef ModelValidator
 
                 % Retain global structural checks while bounding property-state evaluation.
                 if ~isempty(propertyNames) && ~any(propertyNames == component.Name), continue, end
-                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document, registry)]; %#ok<AGROW>
+                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document)]; %#ok<AGROW>
             end
 
             % Require one resolvable registered root for every app document.
@@ -121,18 +121,18 @@ classdef ModelValidator
             document.Diagnostics = diagnostics;
         end
 
-        function diagnostics = validateOwners(document, registry, ids, checkStructure)
+        function diagnostics = validateOwners(document, ids, checkStructure)
             % validateOwners Check accepted inputs and local constraints without rechecking the whole document structure.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 ids (1, :) string
                 checkStructure (1, 1) logical = false
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
             end
-            scope = document.evaluationContext(registry).readScope(); %#ok<NASGU>
+            registry = yamada.model.ComponentRegistry.current();
+            scope = document.evaluationContext().readScope(); %#ok<NASGU>
             diagnostics = yamada.model.Diagnostic.empty;
             for component = document.Components(ismember(string({document.Components.Id}), ids))
                 if component.isReleaseUnavailable()
@@ -168,18 +168,17 @@ classdef ModelValidator
                             "RadioButton and ToggleButton cannot share one ButtonGroup.", component.Id); %#ok<AGROW>
                     end
                 end
-                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document, registry)]; %#ok<AGROW>
+                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document)]; %#ok<AGROW>
             end
         end
 
-        function message = nonPixelUnitsWarning(component, unitsState, document, registry)
+        function message = nonPixelUnitsWarning(component, unitsState, document)
             % nonPixelUnitsWarning Return the auto-resize warning text for one child's Units, or "".
             %   The Inspector uses this to mark the Units editor with the same rule as validation.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 unitsState (1, 1) yamada.model.PropertyState
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 message (1, 1) string
@@ -189,7 +188,7 @@ classdef ModelValidator
             parent = document.getComponent(component.ParentId);
             if isempty(parent), return, end
             diagnostic = yamada.validation.ModelValidator.autoResizeUnits( ...
-                component, parent, unitsState, document, registry);
+                component, parent, unitsState, document);
             if ~isempty(diagnostic), message = diagnostic.Message; end
         end
 
@@ -328,13 +327,12 @@ classdef ModelValidator
             names = unique(names, "stable");
         end
 
-        function [transaction, states, diagnostics] = propertyTransaction(component, definitions, document, registry)
+        function [transaction, states, diagnostics] = propertyTransaction(component, definitions, document)
             % propertyTransaction Resolve audited state before validating the current values.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 definitions yamada.model.PropertyDefinition
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 transaction (1, 1) yamada.model.PropertyTransaction
@@ -342,19 +340,19 @@ classdef ModelValidator
                 diagnostics yamada.model.Diagnostic
             end
 
-            [states, diagnostics] = yamada.model.PropertyStateResolver.resolve(component, definitions, document, registry);
+            [states, diagnostics] = yamada.model.PropertyStateResolver.resolve(component, definitions, document);
             transaction = yamada.model.PropertyStateResolver.transaction(states);
         end
-        function diagnostics = properties(component, document, registry)
+        function diagnostics = properties(component, document)
             % properties Validate one owner's effective setting values and supported property schemas.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
             end
+            registry = yamada.model.ComponentRegistry.current();
             diagnostics = yamada.model.Diagnostic.empty;
             parent = document.getComponent(component.ParentId);
             % Resolve direct-parent applicability before reporting unknown paths.
@@ -366,14 +364,14 @@ classdef ModelValidator
                 component.CreationArguments);
             supportedPaths = [effectiveProperties.Path];
             [transaction, resolved, stateDiagnostics] = yamada.validation.ModelValidator.propertyTransaction( ...
-                component, effectiveProperties, document, registry);
+                component, effectiveProperties, document);
             diagnostics = [diagnostics stateDiagnostics];
             % Warn when a resizing parent lays out a non-pixel direct child.
             if ~isempty(parent)
                 unitsIndex = find(supportedPaths == "Units", 1);
                 if ~isempty(unitsIndex)
                     diagnostics = [diagnostics yamada.validation.ModelValidator.autoResizeUnits( ...
-                        component, parent, resolved(unitsIndex), document, registry)]; %#ok<AGROW>
+                        component, parent, resolved(unitsIndex), document)]; %#ok<AGROW>
                 end
             end
             for propertyIndex = 1:numel(component.Properties)
@@ -416,10 +414,10 @@ classdef ModelValidator
                     end
                 end
             end
-            diagnostics = [diagnostics yamada.validation.ModelValidator.referenceWarnings(component, document, registry, parentFactory)];
+            diagnostics = [diagnostics yamada.validation.ModelValidator.referenceWarnings(component, document, parentFactory)];
         end
 
-        function diagnostics = referenceWarnings(component, document, registry, parentFactory)
+        function diagnostics = referenceWarnings(component, document, parentFactory)
             % referenceWarnings Warn about copied references whose targets the class does not define.
             %   A pasted ContextMenu reference and a callback binding are copied as
             %   written, and keeping their targets is the source author's
@@ -428,13 +426,13 @@ classdef ModelValidator
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 parentFactory (1, 1) string
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
             end
 
+            registry = yamada.model.ComponentRegistry.current();
             diagnostics = yamada.model.Diagnostic.empty;
             defined = strings(1, 0);
             % Only catalog callback properties bind handlers; another property may hold any function handle.
@@ -470,7 +468,7 @@ classdef ModelValidator
             end
         end
 
-        function diagnostics = autoResizeUnits(component, parent, unitsState, document, registry)
+        function diagnostics = autoResizeUnits(component, parent, unitsState, document)
             % autoResizeUnits Report a non-pixel child of a container that resizes its children.
             %   Child Units must be known. A parent without an AutoResizeChildren setting keeps the native 'on',
             %   as in AncestorGeometryPolicy; the catalog decides which parents have the property.
@@ -479,13 +477,13 @@ classdef ModelValidator
                 parent (1, 1) yamada.model.ComponentRecord
                 unitsState (1, 1) yamada.model.PropertyState
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
             end
 
             % Skip pixel or unresolved child units before resolving the parent.
+            registry = yamada.model.ComponentRegistry.current();
             diagnostics = yamada.model.Diagnostic.empty;
             if ~unitsState.IsKnown || strcmpi(string(unitsState.EffectiveValue), "pixels") || ...
                     parent.isReleaseUnavailable() || ~registry.contains(parent.Factory)
@@ -500,7 +498,7 @@ classdef ModelValidator
             if isempty(autoDefinition), return, end
 
             % An absent setting keeps the native 'on'; an unresolved explicit setting reports nothing.
-            autoState = yamada.model.PropertyStateResolver.resolve(parent, autoDefinition, document, registry);
+            autoState = yamada.model.PropertyStateResolver.resolve(parent, autoDefinition, document);
             if isempty(autoState), return, end
             if autoState(1).IsKnown
                 isOn = strcmpi(string(autoState(1).EffectiveValue), "on");

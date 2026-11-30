@@ -48,7 +48,7 @@ classdef PreviewRenderer < handle
             geometryChanged = false;
             obj.FallbackReason = "unsupported-change";
             if request.Kind ~= "properties" || isempty(request.Paths) || isempty(request.ComponentIds), return, end
-            context = document.evaluationContext(obj.Registry);
+            context = document.evaluationContext();
             inputs = context.inputs();
             if isempty(fieldnames(obj.RenderedInputs)) || ...
                     obj.RenderedRegistryRevision ~= obj.Registry.Revision
@@ -95,7 +95,7 @@ classdef PreviewRenderer < handle
                 if id == document.RootComponentId
                     if isempty(obj.PreviewSurface) || ~isvalid(obj.PreviewSurface), return, end
                     obj.updatePreviewSurface(component, obj.PreviewSurface.Parent.Parent.Parent);
-                    geometryChanged = geometryChanged || componentRequest.affectsGeometry(document, obj.Registry, handles);
+                    geometryChanged = geometryChanged || componentRequest.affectsGeometry(document, handles);
                     continue
                 end
                 if component.Factory == "geoaxes" && any(ismember(localPaths, ...
@@ -108,7 +108,7 @@ classdef PreviewRenderer < handle
                     reconstructed = true;
                     continue
                 end
-                states = document.getEffectivePropertyStates(obj.Registry, id);
+                states = document.getEffectivePropertyStates(id);
                 paths = string(arrayfun(@(state) state.Definition.Path, states));
                 [found, requested] = ismember(localPaths, paths);
                 if ~all(found), return, end
@@ -144,11 +144,11 @@ classdef PreviewRenderer < handle
                         obj.setProperty(preview, state.Definition.Path, value, component);
                     end
                     obj.synchronizeCoupledScope(document, component, handles, states(requested));
-                    if ~isempty(component.Children) && componentRequest.affectsGeometry(document, obj.Registry, handles)
+                    if ~isempty(component.Children) && componentRequest.affectsGeometry(document, handles)
                         obj.synchronizeDescendantGeometry(document, component, handles);
                     end
                     componentRequest = yamada.ui.RefreshRequest("properties", id, unique([localPaths paths(indices)], "stable"));
-                    geometryChanged = geometryChanged || componentRequest.affectsGeometry(document, obj.Registry, handles);
+                    geometryChanged = geometryChanged || componentRequest.affectsGeometry(document, handles);
                 catch exception
                     % A failed native transition is repaired from the accepted model, never left half-applied.
                     obj.FallbackReason = "local-reconstruction:" + string(exception.identifier);
@@ -160,7 +160,7 @@ classdef PreviewRenderer < handle
                 end
             end
             obj.RenderedInputs = inputs;
-            obj.RenderedToken = document.evaluationContext(obj.Registry).revisionToken();
+            obj.RenderedToken = document.evaluationContext().revisionToken();
             obj.RenderedVisualInputs = visualAfter;
             obj.SynchronizationCount = obj.SynchronizationCount + 1;
             if ~reconstructed, obj.FallbackReason = ""; end
@@ -229,7 +229,7 @@ classdef PreviewRenderer < handle
                 end
             end
 
-            context = document.evaluationContext(obj.Registry);
+            context = document.evaluationContext();
             inputs = context.inputs();
             % The editor passes the accepted source configuration after publishing the structural edit.
             obj.Diagnostics = yamada.model.Diagnostic.empty;
@@ -266,7 +266,7 @@ classdef PreviewRenderer < handle
                 applied (1, 1) logical
             end
             applied = false;
-            inputs = document.evaluationContext(obj.Registry).inputs();
+            inputs = document.evaluationContext().inputs();
             if isempty(fieldnames(obj.RenderedInputs)) || obj.RenderedRegistryRevision ~= obj.Registry.Revision
                 return
             end
@@ -276,7 +276,7 @@ classdef PreviewRenderer < handle
                 return
             end
             obj.RenderedInputs = inputs;
-            obj.RenderedToken = document.evaluationContext(obj.Registry).revisionToken();
+            obj.RenderedToken = document.evaluationContext().revisionToken();
             obj.RenderedVisualInputs = struct();
             obj.FallbackReason = "";
             applied = true;
@@ -292,7 +292,7 @@ classdef PreviewRenderer < handle
                 applied (1, 1) logical
             end
             applied = false;
-            inputs = document.evaluationContext(obj.Registry).inputs();
+            inputs = document.evaluationContext().inputs();
             if isempty(fieldnames(obj.RenderedInputs)) || ...
                     obj.RenderedRegistryRevision ~= obj.Registry.Revision
                 return
@@ -302,7 +302,7 @@ classdef PreviewRenderer < handle
                 return
             end
             obj.RenderedInputs = inputs;
-            obj.RenderedToken = document.evaluationContext(obj.Registry).revisionToken();
+            obj.RenderedToken = document.evaluationContext().revisionToken();
             obj.RenderedVisualInputs = struct();
             obj.FallbackReason = "";
             applied = true;
@@ -320,17 +320,14 @@ classdef PreviewRenderer < handle
                 "fallbackReason", obj.FallbackReason, "subtreeRebuilds", obj.SubtreeRebuildCount);
         end
 
-        function obj = PreviewRenderer(registry)
+        function obj = PreviewRenderer()
             % PreviewRenderer Create a renderer backed by one component registry.
-            arguments (Input)
-                registry (1, 1) yamada.model.ComponentRegistry = ...
-                    yamada.model.ComponentRegistry.current()
-            end
             arguments (Output)
                 obj (1, 1) yamada.ui.PreviewRenderer
             end
 
             % Use the same capability definitions as parsing and validation.
+            registry = yamada.model.ComponentRegistry.current();
             obj.Registry = registry;
         end
 
@@ -366,11 +363,11 @@ classdef PreviewRenderer < handle
 
             % Cross-component pending grid writes share one complete parsed configuration.
             obj.UsesCombinedConfiguration = any(arrayfun(@(component) ...
-                (yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, obj.Registry) || ...
-                yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document, obj.Registry)), document.Components));
+                (yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document) || ...
+                yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document)), document.Components));
             if obj.UsesCombinedConfiguration
                 try
-                    plan = yamada.source.PropertySourcePlan.combined(document, root, obj.Registry);
+                    plan = yamada.source.PropertySourcePlan.combined(document, root);
                     obj.CombinedConfiguration = plan.Document;
                     obj.CombinedConfiguration.FilePath = document.FilePath;
                 catch exception
@@ -387,9 +384,9 @@ classdef PreviewRenderer < handle
             end
             diagnostics = obj.Diagnostics;
             obj.Diagnostics = yamada.model.Diagnostic.empty;
-            inputs = document.evaluationContext(obj.Registry).inputs();
+            inputs = document.evaluationContext().inputs();
             obj.RenderedInputs = inputs;
-            obj.RenderedToken = document.evaluationContext(obj.Registry).revisionToken();
+            obj.RenderedToken = document.evaluationContext().revisionToken();
             obj.RenderedRegistryRevision = obj.Registry.Revision;
         end
     end
@@ -590,7 +587,7 @@ classdef PreviewRenderer < handle
                 if isempty(group) || ~isKey(handles, group.Id), return, end
                 nativeGroup = handles(group.Id);
                 for id = group.Children
-                    states = document.getEffectivePropertyStates(obj.Registry, id);
+                    states = document.getEffectivePropertyStates(id);
                     for state = states
                         if state.Definition.Application.EffectPolicy == "buttonSelection" && state.Resolution.IsKnown && ...
                                 logical(state.Resolution.EffectiveValue) && isKey(handles, id)
@@ -603,7 +600,7 @@ classdef PreviewRenderer < handle
             if any(policies == "gridTracks")
                 for id = component.Children
                     if ~isKey(handles, id), continue, end
-                    states = document.getEffectivePropertyStates(obj.Registry, id);
+                    states = document.getEffectivePropertyStates(id);
                     child = document.getComponent(id);
                     for state = states
                         if state.Definition.Application.EffectPolicy == "layout" && ...
@@ -630,7 +627,7 @@ classdef PreviewRenderer < handle
                 child = document.getComponent(id);
                 pending = [pending child.Children]; %#ok<AGROW>
                 if ~isKey(handles, id), continue, end
-                states = document.getEffectivePropertyStates(obj.Registry, id);
+                states = document.getEffectivePropertyStates(id);
                 paths = string(arrayfun(@(state) state.Definition.Path, states));
                 index = find(paths == "Position", 1);
                 if isempty(index), continue, end
@@ -734,11 +731,11 @@ classdef PreviewRenderer < handle
             obj.Diagnostics = yamada.model.Diagnostic.empty;
             obj.CombinedConfiguration = yamada.model.DocumentModel.empty;
             obj.UsesCombinedConfiguration = any(arrayfun(@(component) ...
-                yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, obj.Registry) || ...
-                yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document, obj.Registry), document.Components));
+                yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document) || ...
+                yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document), document.Components));
             if obj.UsesCombinedConfiguration
                 root = document.getComponent(document.RootComponentId);
-                plan = yamada.source.PropertySourcePlan.combined(document, root, obj.Registry);
+                plan = yamada.source.PropertySourcePlan.combined(document, root);
                 obj.CombinedConfiguration = plan.Document;
                 obj.CombinedConfiguration.FilePath = document.FilePath;
             end
@@ -804,8 +801,8 @@ classdef PreviewRenderer < handle
                 if obj.UsesCombinedConfiguration && ~isempty(obj.CombinedConfiguration)
                     configurationDocument = obj.CombinedConfiguration;
                     configured = configurationDocument.getComponentByName(component.Name);
-                elseif ~obj.UsesCombinedConfiguration && yamada.source.PropertySourcePlan.needsPlan(document, component, obj.Registry)
-                    plan = yamada.source.PropertySourcePlan.plan(document, component, obj.Registry);
+                elseif ~obj.UsesCombinedConfiguration && yamada.source.PropertySourcePlan.needsPlan(document, component)
+                    plan = yamada.source.PropertySourcePlan.plan(document, component);
                     configured = plan.Component;
                     configurationDocument = plan.Document;
                     configurationDocument.FilePath = document.FilePath;
@@ -821,7 +818,7 @@ classdef PreviewRenderer < handle
                     for childId = component.Children
                         child = configurationDocument.getComponentByName(document.getComponent(childId).Name);
                         if isempty(child) || ~any(members == child.Factory), continue, end
-                        states = configurationDocument.getEffectivePropertyStates(obj.Registry, child.Id);
+                        states = configurationDocument.getEffectivePropertyStates(child.Id);
                         value = states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution;
                         if value.IsKnown && logical(value.EffectiveValue) && isKey(handles, childId)
                             selected = handles(childId);
@@ -856,7 +853,7 @@ classdef PreviewRenderer < handle
             grid = isa(parent, "matlab.ui.container.GridLayout");
             if grid
                 coordinates = yamada.model.GridLayoutStatePolicy.previewChildCoordinates( ...
-                    component, document, obj.Registry);
+                    component, document);
                 if ~isempty(coordinates{1}), label.Layout.Row = coordinates{1}; end
                 if ~isempty(coordinates{2}), label.Layout.Column = coordinates{2}; end
             else
@@ -883,7 +880,7 @@ classdef PreviewRenderer < handle
             % Isolate unsupported preview assignments as nonblocking diagnostics.
             definition = obj.Registry.get(component.Factory, component.CreationArguments);
             [entries, positionReason, gridReason] = yamada.model.PropertyApplicationPlanner.forPreview( ...
-                component, document, obj.Registry);
+                component, document);
             if strlength(positionReason) > 0
                 obj.Diagnostics(end + 1) = yamada.model.Diagnostic("preview-position-unknown", "warning", ...
                     "Preview position is uncertain for " + component.Name + ": " + positionReason, component.Id);
@@ -1019,7 +1016,7 @@ classdef PreviewRenderer < handle
                 parent
             end
             % Figure-only controls are filtered before this safe factory call.
-            factoryArguments = yamada.model.PropertyApplicationPlanner.forPreviewArguments(component, obj.Registry);
+            factoryArguments = yamada.model.PropertyApplicationPlanner.forPreviewArguments(component);
             preview = feval(char(component.Factory), parent, ...
                 factoryArguments{:});
         end

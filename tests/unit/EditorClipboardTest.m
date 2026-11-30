@@ -361,9 +361,8 @@ classdef (TestTags = {'ui', 'editorShell'}) EditorClipboardTest < matlab.uitest.
             [app, figure, panelId] = testCase.fixture();
             cleanup = onCleanup(@() delete(app));
             rootId = app.Document.RootComponentId;
-            registry = yamada.model.ComponentRegistry.current();
-            app.Document.applyCallbackAction(panelId, "SizeChangedFcn", "New", registry, ...
-                yamada.source.CallbackMethodTargets.defaultName(app.Document, panelId, "SizeChangedFcn", registry));
+            app.Document.applyCallbackAction(panelId, "SizeChangedFcn", "New", ...
+                yamada.source.CallbackMethodTargets.defaultName(app.Document, panelId, "SizeChangedFcn"));
             testCase.select(figure, panelId);
             if route == "context", testCase.select(figure, rootId); end
             selected = app.SelectedComponentId;

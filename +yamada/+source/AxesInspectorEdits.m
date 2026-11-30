@@ -3,7 +3,7 @@ classdef AxesInspectorEdits
     %   Each patch carries typed occurrence changes for indexed publication and history.
 
     methods (Static)
-        function [batch, requested, forward, inverse, paths] = plan(document, component, path, value, action, registry, effective)
+        function [batch, requested, forward, inverse, paths] = plan(document, component, path, value, action, effective)
             % plan Build a reversible patch against one exact source snapshot.
             %   effective(modePath) returns the effective value of a Mode and whether it is known.
             arguments (Input)
@@ -12,7 +12,6 @@ classdef AxesInspectorEdits
                 path (1,1) string
                 value
                 action (1,1) string {mustBeMember(action,["set","override","share"])}
-                registry (1,1) yamada.model.ComponentRegistry = ""
                 effective = []
             end
             arguments (Output)
@@ -25,17 +24,17 @@ classdef AxesInspectorEdits
 
             if path == "GeographicLimits" && component.Factory == "geoaxes" && action == "set"
                 [batch, requested, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.geographicLimits(document,component,value,registry);
+                    yamada.source.AxesInspectorEdits.geographicLimits(document,component,value);
                 return
             end
             if path == "AxisStyle" && any(component.Factory == ["axes","uiaxes"]) && action == "set"
                 [batch, requested, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.axisStyle(document,component,value,registry);
+                    yamada.source.AxesInspectorEdits.axisStyle(document,component,value);
                 return
             end
             if path == "AxisVis3d" && any(component.Factory == ["axes","uiaxes"]) && action == "set"
                 [batch, requested, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.axisVis3d(document,component,value,registry);
+                    yamada.source.AxesInspectorEdits.axisVis3d(document,component,value);
                 return
             end
             assert(any(yamada.model.AxesInspectorProperties.paths(component.Factory) == path), ...
@@ -75,7 +74,7 @@ classdef AxesInspectorEdits
                 % adds a call such as xtickformat that also selects automatic labels.
                 companion = struct([]);
                 if action == "set"
-                    companion = yamada.source.AxesInspectorEdits.automaticCompanion(component,path,requested,registry,effective);
+                    companion = yamada.source.AxesInspectorEdits.automaticCompanion(component,path,requested,effective);
                 end
                 % An explicit size that a later FontSize or label call returns to automatic has
                 % no effect, so a new value is written after every certain setting instead.
@@ -83,7 +82,7 @@ classdef AxesInspectorEdits
                     [~, ~, code] = effective(path);
                     if code == "automatic-text"
                         [edits, placement] = yamada.source.AxesInspectorEdits.insert( ...
-                            document,component,path,encoded,requested,yamada.model.PropertySetting.empty,registry, ...
+                            document,component,path,encoded,requested,yamada.model.PropertySetting.empty, ...
                             struct([]),true);
                         forward.Placements = placement;
                         batch = yamada.source.SourcePatchBatch(source,edits);
@@ -92,13 +91,13 @@ classdef AxesInspectorEdits
                 end
                 if ~isempty(companion)
                     [edits, placement] = yamada.source.AxesInspectorEdits.insert( ...
-                        document,component,path,encoded,requested,yamada.model.PropertySetting.empty,registry,companion);
+                        document,component,path,encoded,requested,yamada.model.PropertySetting.empty,companion);
                     forward.Placements = placement;
                     [modePaths, ~, owned] = yamada.catalog.AxesSettingFunctionCatalog.effects(companion,requested);
                     paths = [path modePaths(~owned)];
                 elseif isempty(original) || action == "override"
                     [edits, placement] = yamada.source.AxesInspectorEdits.insert( ...
-                        document,component,path,encoded,requested,original,registry);
+                        document,component,path,encoded,requested,original);
                     forward.Placements = placement;
                 else
                     assert(original.IsCertain && original.ValueKind == "literal" && ...
@@ -128,13 +127,12 @@ classdef AxesInspectorEdits
     end
 
     methods (Static, Access = private)
-        function [batch, requested, forward, inverse, paths] = geographicLimits(document,component,value,registry)
+        function [batch, requested, forward, inverse, paths] = geographicLimits(document,component,value)
             % geographicLimits Replace two arguments from one owned call as a single transaction.
             arguments (Input)
                 document (1,1) yamada.model.DocumentModel
                 component (1,1) yamada.model.ComponentRecord
                 value (2,2) double {mustBeReal,mustBeFinite}
-                registry (1,1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 batch (1,1) yamada.source.SourcePatchBatch
@@ -158,7 +156,7 @@ classdef AxesInspectorEdits
                 yamada.source.LiteralEncoder.encode(value(2,:))];
             if isempty(latitude) && isempty(longitude)
                 [edits, forward.Placements] = yamada.source.AxesInspectorEdits.insert( ...
-                    document,component,"GeographicLimits",strjoin(encoded,", "),value,yamada.model.PropertySetting.empty,registry);
+                    document,component,"GeographicLimits",strjoin(encoded,", "),value,yamada.model.PropertySetting.empty);
             else
                 assert(~isempty(latitude) && ~isempty(longitude) && ...
                     isequal(latitude(end).SourceSpan,longitude(end).SourceSpan), ...
@@ -180,7 +178,7 @@ classdef AxesInspectorEdits
             batch = yamada.source.SourcePatchBatch(document.CurrentText,edits);
         end
 
-        function [batch, requested, forward, inverse, paths] = axisStyle(document,component,value,registry)
+        function [batch, requested, forward, inverse, paths] = axisStyle(document,component,value)
             % axisStyle Select one aspect-ratio keyword of axis as a single reversible statement edit.
             %   The last style keyword is replaced in place, keeping its call's other
             %   keywords such as vis3d. Without one, the keyword is added before the
@@ -191,7 +189,6 @@ classdef AxesInspectorEdits
                 document (1,1) yamada.model.DocumentModel
                 component (1,1) yamada.model.ComponentRecord
                 value
-                registry (1,1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 batch (1,1) yamada.source.SourcePatchBatch
@@ -209,7 +206,7 @@ classdef AxesInspectorEdits
             settings = component.getSettings("AxisStyle");
             if isempty(settings)
                 [batch, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,requested,registry);
+                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,requested);
                 return
             end
 
@@ -223,20 +220,20 @@ classdef AxesInspectorEdits
                 keywords = requested;
                 if requested == "normal" && vis3d, keywords(end+1) = "vis3d"; end
                 [batch, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,keywords,registry);
+                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,keywords);
                 return
             end
-            [tokens, starts] = yamada.source.AxesInspectorEdits.axisCallKeywords(document,component,call,registry);
+            [tokens, starts] = yamada.source.AxesInspectorEdits.axisCallKeywords(document,component,call);
             if isempty(styles)
                 tokens = [requested tokens];
             else
                 tokens(starts == call.ValueSpan.StartOffset) = requested;
             end
             [batch, forward, inverse, paths] = ...
-                yamada.source.AxesInspectorEdits.rewriteAxisCall(document,component,call,tokens,registry);
+                yamada.source.AxesInspectorEdits.rewriteAxisCall(document,component,call,tokens);
         end
 
-        function [batch, requested, forward, inverse, paths] = axisVis3d(document,component,value,registry)
+        function [batch, requested, forward, inverse, paths] = axisVis3d(document,component,value)
             % axisVis3d Add or remove the vis3d keyword of the last axis call.
             %   Turning it on appends vis3d to the keywords of the last call, as in
             %   axis(app.UIAxes,"equal","vis3d"), or writes axis(app.UIAxes,"vis3d").
@@ -246,7 +243,6 @@ classdef AxesInspectorEdits
                 document (1,1) yamada.model.DocumentModel
                 component (1,1) yamada.model.ComponentRecord
                 value
-                registry (1,1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 batch (1,1) yamada.source.SourcePatchBatch
@@ -265,14 +261,14 @@ classdef AxesInspectorEdits
             assert(active ~= requested, "yamada:AxesInspectorEdits:AxisVis3d","The vis3d keyword is already in this state.");
             if requested && isempty(settings)
                 [batch, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,"vis3d",registry);
+                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,"vis3d");
                 return
             end
 
             % An inferred-target call is superseded by a new explicit call after it.
             if requested && settings(end).Syntax == "implicitCall"
                 [batch, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,"vis3d",registry);
+                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,"vis3d");
                 return
             end
             if ~requested && any([settings(indices).Syntax] == "implicitCall")
@@ -281,29 +277,29 @@ classdef AxesInspectorEdits
                 keywords = "normal";
                 if style ~= "normal", keywords(end+1) = style; end
                 [batch, forward, inverse, paths] = ...
-                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,keywords,registry);
+                    yamada.source.AxesInspectorEdits.insertAxisCall(document,component,keywords);
                 return
             end
 
             % Edit the keywords of one call; vis3d from several calls is left as source.
             if requested
                 call = settings(end);
-                tokens = yamada.source.AxesInspectorEdits.axisCallKeywords(document,component,call,registry);
+                tokens = yamada.source.AxesInspectorEdits.axisCallKeywords(document,component,call);
                 tokens(end+1) = "vis3d";
             else
                 calls = settings(indices);
                 call = calls(end);
                 assert(all(arrayfun(@(setting) isequal(setting.SourceSpan,call.SourceSpan),calls)), ...
                     "yamada:AxesInspectorEdits:Ownership","The vis3d keyword is set by several axis calls.");
-                [tokens, starts] = yamada.source.AxesInspectorEdits.axisCallKeywords(document,component,call,registry);
+                [tokens, starts] = yamada.source.AxesInspectorEdits.axisCallKeywords(document,component,call);
                 removed = arrayfun(@(setting) setting.ValueSpan.StartOffset,calls);
                 tokens = tokens(~ismember(starts,removed));
             end
             [batch, forward, inverse, paths] = ...
-                yamada.source.AxesInspectorEdits.rewriteAxisCall(document,component,call,tokens,registry);
+                yamada.source.AxesInspectorEdits.rewriteAxisCall(document,component,call,tokens);
         end
 
-        function [batch, forward, inverse, paths] = insertAxisCall(document,component,keywords,registry)
+        function [batch, forward, inverse, paths] = insertAxisCall(document,component,keywords)
             % insertAxisCall Write a new axis call with the given keywords after every certain setting.
             %   Several keywords, as in axis(app.UIAxes,"normal","vis3d"), have their
             %   effects rebuilt from the catalog forms of the whole keyword list.
@@ -311,7 +307,6 @@ classdef AxesInspectorEdits
                 document (1,1) yamada.model.DocumentModel
                 component (1,1) yamada.model.ComponentRecord
                 keywords (1,:) string {mustBeNonempty}
-                registry (1,1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 batch (1,1) yamada.source.SourcePatchBatch
@@ -322,20 +317,20 @@ classdef AxesInspectorEdits
 
             % Validate every keyword against the loaded release before writing.
             for keyword = keywords
-                yamada.source.AxesInspectorEdits.axisForm(component,keyword,registry);
+                yamada.source.AxesInspectorEdits.axisForm(component,keyword);
             end
-            form = yamada.source.AxesInspectorEdits.axisForm(component,keywords(1),registry);
+            form = yamada.source.AxesInspectorEdits.axisForm(component,keywords(1));
             forward = struct("Changes",struct("SettingId",{},"Value",{}), ...
                 "Placements",struct("Statement",{},"Setting",{},"Offset",{}),"RemovedIds",zeros(1,0));
             inverse = forward;
             encoded = strjoin(arrayfun(@(keyword) yamada.source.LiteralEncoder.encode(keyword),keywords),", ");
             [edits, forward.Placements] = yamada.source.AxesInspectorEdits.insert(document,component, ...
-                "AxisStyle",encoded,keywords(1),yamada.model.PropertySetting.empty,registry,form);
+                "AxisStyle",encoded,keywords(1),yamada.model.PropertySetting.empty,form);
 
             % Rebuild the effects of a keyword list from the inserted statement.
             if numel(keywords) > 1
                 placement = forward.Placements;
-                [~, ~, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(placement.Statement,registry);
+                [~, ~, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(placement.Statement);
                 [effectPaths, values, used, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
                     forms,component.Factory,tokens,false);
                 assert(~isempty(effectPaths),"yamada:AxesInspectorEdits:AxisStyle","This axis style is unavailable in the loaded release.");
@@ -355,13 +350,12 @@ classdef AxesInspectorEdits
             batch = yamada.source.SourcePatchBatch(document.CurrentText,edits);
         end
 
-        function [tokens, starts] = axisCallKeywords(document,component,call,registry)
+        function [tokens, starts] = axisCallKeywords(document,component,call)
             % axisCallKeywords Return the keywords of an explicit-target axis call and their offsets.
             arguments (Input)
                 document (1,1) yamada.model.DocumentModel
                 component (1,1) yamada.model.ComponentRecord
                 call (1,1) yamada.model.PropertySetting
-                registry (1,1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 tokens (1,:) string
@@ -372,7 +366,7 @@ classdef AxesInspectorEdits
             assert(call.IsCertain && call.Method == "functionCall" && ~isempty(call.ValueSpan), ...
                 "yamada:AxesInspectorEdits:Ownership","This axis call cannot be replaced safely.");
             statement = yamada.source.AxesInspectorEdits.callStatement(document,call);
-            [~, target, raw, spans] = yamada.source.PropertySettingSyntax.axesCall(statement,registry);
+            [~, target, raw, spans] = yamada.source.PropertySettingSyntax.axesCall(statement);
             receiver = "app." + document.sourceComponentName(component.Id);
             assert(target == document.sourceComponentName(component.Id) && ...
                 startsWith(statement.Text,regexpPattern("axis\s*\(\s*" + regexptranslate("escape",receiver) + "\s*,")), ...
@@ -387,7 +381,7 @@ classdef AxesInspectorEdits
             starts = [spans.StartOffset];
         end
 
-        function [batch, forward, inverse, paths] = rewriteAxisCall(document,component,call,tokens,registry)
+        function [batch, forward, inverse, paths] = rewriteAxisCall(document,component,call,tokens)
             % rewriteAxisCall Replace the keyword list of one axis call as a reversible statement edit.
             %   The call keeps its place, receiver and quote style; its implied effects
             %   are rebuilt from the catalog forms of the new keywords. A call left
@@ -397,7 +391,6 @@ classdef AxesInspectorEdits
                 component (1,1) yamada.model.ComponentRecord
                 call (1,1) yamada.model.PropertySetting
                 tokens (1,:) string
-                registry (1,1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 batch (1,1) yamada.source.SourcePatchBatch
@@ -411,7 +404,7 @@ classdef AxesInspectorEdits
             inverse = forward;
             source = document.CurrentText;
             statement = yamada.source.AxesInspectorEdits.callStatement(document,call);
-            [~, ~, raw, spans] = yamada.source.PropertySettingSyntax.axesCall(statement,registry);
+            [~, ~, raw, spans] = yamada.source.PropertySettingSyntax.axesCall(statement);
             old = component.Settings(arrayfun(@(setting) isequal(setting.SourceSpan,call.SourceSpan),component.Settings));
             forward.RemovedIds = [old.Id];
             anchor = call.SourceSpan.StartOffset - 1;
@@ -429,7 +422,7 @@ classdef AxesInspectorEdits
             % Encode the keywords in the quote style of the call's first keyword.
             encoded = strings(size(tokens));
             for index = 1:numel(tokens)
-                yamada.source.AxesInspectorEdits.axisForm(component,tokens(index),registry);
+                yamada.source.AxesInspectorEdits.axisForm(component,tokens(index));
                 if startsWith(raw(1),"'"), encoded(index) = yamada.source.LiteralEncoder.encode(char(tokens(index)));
                 else, encoded(index) = yamada.source.LiteralEncoder.encode(tokens(index)); end
             end
@@ -448,7 +441,7 @@ classdef AxesInspectorEdits
             newOffsets = [offsets(1:head-1), first + (0:strlength(text)-1), offsets(tail+1:end) + delta];
             sourceSpan = yamada.model.SourceSpan(call.SourceSpan.StartOffset,call.SourceSpan.EndOffset + delta);
             replaced = yamada.source.SourceStatement(newText,sourceSpan,newOffsets);
-            [~, ~, newTokens, newSpans, forms] = yamada.source.PropertySettingSyntax.axesCall(replaced,registry);
+            [~, ~, newTokens, newSpans, forms] = yamada.source.PropertySettingSyntax.axesCall(replaced);
             [effectPaths, values, used, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
                 forms,component.Factory,newTokens,false);
             assert(~isempty(effectPaths),"yamada:AxesInspectorEdits:AxisStyle","This axis style is unavailable in the loaded release.");
@@ -488,17 +481,16 @@ classdef AxesInspectorEdits
             statement = analysis.Statements(index);
         end
 
-        function form = axisForm(component,keyword,registry)
+        function form = axisForm(component,keyword)
             % axisForm Return the reviewed axis form of one keyword in the loaded release.
             arguments (Input)
                 component (1,1) yamada.model.ComponentRecord
                 keyword (1,1) string
-                registry (1,1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 form (1,1) struct
             end
-            form = yamada.catalog.AxesSettingFunctionCatalog.formById("axis." + keyword,registry);
+            form = yamada.catalog.AxesSettingFunctionCatalog.formById("axis." + keyword);
             assert(isscalar(form) && any(string(form.targetFactories) == component.Factory), ...
                 "yamada:AxesInspectorEdits:AxisStyle","This axis style is unavailable in the loaded release.");
         end
@@ -584,7 +576,7 @@ classdef AxesInspectorEdits
             result = value;
         end
 
-        function form = automaticCompanion(component,path,value,registry,effective)
+        function form = automaticCompanion(component,path,value,effective)
             % automaticCompanion Return the call that also selects a manual value's automatic Mode.
             %   The catalog companion form names the Mode it implies; the form is returned only
             %   while that Mode's effective value differs from it or is unknown.
@@ -592,16 +584,16 @@ classdef AxesInspectorEdits
                 component (1,1) yamada.model.ComponentRecord
                 path (1,1) string
                 value
-                registry (1,1) yamada.model.ComponentRegistry
                 effective = []
             end
             arguments (Output)
                 form struct
             end
 
+            registry = yamada.model.ComponentRegistry.current();
             form = struct([]);
             if strlength(registry.CatalogRoot) == 0, return, end
-            catalog = yamada.catalog.AxesSettingFunctionCatalog.formsWritingPath(component.Factory,path,registry);
+            catalog = yamada.catalog.AxesSettingFunctionCatalog.formsWritingPath(component.Factory,path);
             for item = catalog
                 candidate = item{1};
                 if ~isfield(candidate,"companionInsertion") || ~candidate.companionInsertion, continue, end
@@ -619,14 +611,14 @@ classdef AxesInspectorEdits
                         ~yamada.catalog.AxesSettingFunctionCatalog.sameLiteral(current,values{effect});
                 end
                 if selected
-                    form = yamada.catalog.AxesSettingFunctionCatalog.insertionForm(component.Factory,path,value,registry, ...
+                    form = yamada.catalog.AxesSettingFunctionCatalog.insertionForm(component.Factory,path,value, ...
                         struct("Path",num2cell(paths(~owned)),"Value",values(~owned)));
                     return
                 end
             end
         end
 
-        function [edit, placement] = insert(document,component,path,encoded,value,original,registry,companion,afterAll)
+        function [edit, placement] = insert(document,component,path,encoded,value,original,companion,afterAll)
             % insert Emit one setting beside a proven initialization statement.
             %   A companion form is written after every certain setting, which includes the
             %   manual values that it returns to automatic. afterAll writes an assignment
@@ -638,7 +630,6 @@ classdef AxesInspectorEdits
                 encoded (1,1) string
                 value
                 original yamada.model.PropertySetting
-                registry (1,1) yamada.model.ComponentRegistry
                 companion struct = struct([])
                 afterAll (1,1) logical = false
             end
@@ -666,12 +657,12 @@ classdef AxesInspectorEdits
             % A dependent setting follows its main path: an option joins the main call.
             form = companion;
             if isempty(form) && isempty(original) && path ~= "GeographicLimits" && ~afterAll
-                [main, groupForm] = yamada.catalog.AxesSettingFunctionCatalog.settingGroup(component.Factory,path,registry);
+                [main, groupForm] = yamada.catalog.AxesSettingFunctionCatalog.settingGroup(component.Factory,path);
                 mainSettings = yamada.model.PropertySetting.empty;
                 if ~isempty(main), mainSettings = component.getSettings(main); end
                 if ~isempty(mainSettings) && mainSettings(end).Method == "functionCall"
                     [edit, merged, callEnd] = yamada.source.AxesSettingPlacement.optionMerge( ...
-                        document,component,path,value,groupForm,registry);
+                        document,component,path,value,groupForm);
                     if ~isempty(edit)
                         placement = struct("Statement",yamada.source.SourceStatement.empty, ...
                             "Setting",merged,"Offset",callEnd);
@@ -680,7 +671,7 @@ classdef AxesInspectorEdits
                 end
                 % Without a main setting, a reviewed call form precedes an assignment unless a local method shadows it.
                 if isempty(mainSettings)
-                    form = yamada.source.AxesSettingPlacement.callForm(component.Factory,path,value,registry);
+                    form = yamada.source.AxesSettingPlacement.callForm(component.Factory,path,value);
                     if ~isempty(form) && any(string({analysis.Layout.Methods.Name}) == string(form.name))
                         form = struct([]);
                     end

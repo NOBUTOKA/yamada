@@ -124,10 +124,9 @@ if options.Profile && options.Samples > 0 && options.Additions > 0
     assert(app.Document.getComponent(target.Id).getProperty("Value").LiteralValue == options.Samples + 20);
 end
 % Verify emitted edits without timing the final audit as an interactive operation.
-registry = yamada.model.ComponentRegistry.current();
-[source, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(app.Document);
+[source, diagnostics] = yamada.source.RoundTripGenerator().generate(app.Document);
 assert(~any(string({diagnostics.Severity}) == "error"));
-parsed = yamada.source.AppSourceParser.parseText(source, registry);
+parsed = yamada.source.AppSourceParser.parseText(source);
 assert(numel(parsed.Components) == numel(app.Document.Components));
 for number = 1:options.ComponentCount
     name = "Field" + number;

@@ -17,7 +17,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
                 testCase.verifyEqual(sort(string({selected.Id})), sort(string({owner.Settings.Id})));
             end
             owner = document.getComponentByName("TopLeftLabel");
-            document.setProperty(owner.Id, "Text", "A longer value", registry);
+            document.setProperty(owner.Id, "Text", "A longer value");
             testCase.verifyEqual(values, before);
             current = owner.Settings;
             record = current(1).toStruct();
@@ -32,15 +32,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
             for name = ["TopLeftLabel", "CenterPanel"]
                 [document, registry] = fixture();
                 original = document.getComponentByName(name);
-                snapshot = document.copySubtree(original.Id, registry);
+                snapshot = document.copySubtree(original.Id);
                 frozen = snapshot.Records;
                 before = document.CurrentText;
                 entry = original.getProperty("BackgroundColor");
                 hadColor = ~isempty(entry); value = [];
                 if hadColor, value = entry.LiteralValue; end
-                pasted = document.pasteSubtree(snapshot, original.ParentId, registry);
+                pasted = document.pasteSubtree(snapshot, original.ParentId);
                 verifyIndexes(testCase, document, registry);
-                document.setProperty(pasted.Id, "BackgroundColor", [0.11 0.22 0.33], registry);
+                document.setProperty(pasted.Id, "BackgroundColor", [0.11 0.22 0.33]);
                 testCase.verifyEqual(snapshot.Records, frozen);
                 if hadColor
                     testCase.verifyEqual(original.getProperty("BackgroundColor").LiteralValue, value);
@@ -64,7 +64,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
             initial = document.CurrentText;
             owner = document.getComponentByName("TopLeftLabel");
             originalIds = string({owner.Settings.Id});
-            document.setProperty(owner.Id, "Text", "Longer text", registry);
+            document.setProperty(owner.Id, "Text", "Longer text");
             replaced = document.History{end};
             testCase.verifyEqual(replaced.Kind, "source-property");
             testCase.verifyFalse(isfield(replaced, "BeforeSettings"));
@@ -72,7 +72,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
             testCase.verifyFalse(isfield(replaced, "BeforeArguments"));
             testCase.verifyEmpty(replaced.SettingIdentities.Added);
             testCase.verifyEmpty(replaced.SettingIdentities.Removed);
-            document.setProperty(owner.Id, "Tooltip", "New setting", registry);
+            document.setProperty(owner.Id, "Tooltip", "New setting");
             inserted = document.History{end};
             testCase.verifyEqual(numel(inserted.SettingIdentities.Added), 1);
             testCase.verifyFalse(any(isfield(inserted.SettingIdentities.Added, ...
@@ -97,7 +97,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
                 "BottomRightButton", "FontSize", 23; "TopLeftLabel", "FontColor", [0.1 0.2 0.3]};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3}, registry);
+                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
                 verifyIndexes(testCase, document, registry);
             end
             for index = 1:4, document.undo(); verifyIndexes(testCase, document, registry); end
@@ -160,7 +160,7 @@ end
 registry = yamada.model.ComponentRegistry.current();
 root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, ...
-    "tests", "fixtures", "SmallPreviewFixtureApp.m"))), registry);
+    "tests", "fixtures", "SmallPreviewFixtureApp.m"))));
 end
 
 function verifyIndexes(testCase, document, registry)
@@ -171,7 +171,7 @@ arguments (Input)
     registry (1, 1) yamada.model.ComponentRegistry
 end
 [settings, owners] = document.settingsInSourceOrder();
-parsed = yamada.source.AppSourceParser.parseText(document.CurrentText, registry);
+parsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
 for owner = document.Components
     other = parsed.getComponentByName(owner.Name);
     testCase.verifyEqual(owner.SourceSpans, other.SourceSpans);
@@ -184,7 +184,7 @@ for owner = document.Components
         end
     end
 end
-testCase.verifyEqual(document.evaluationContext(registry).inputs(), yamada.model.EvaluationContext(document, registry).inputs());
+testCase.verifyEqual(document.evaluationContext().inputs(), yamada.model.EvaluationContext(document).inputs());
 end
 
 %{

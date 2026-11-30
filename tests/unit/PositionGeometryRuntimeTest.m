@@ -16,16 +16,16 @@ classdef (TestTags = {'model', 'catalog', 'preview', 'ui'}) PositionGeometryRunt
                 "function createComponents(app)"; "app.UIFigure = uifigure(Visible='off', AutoResizeChildren='off');"; ...
                 "app.Control = uigauge(app.UIFigure, 'linear');"; "app.Control.Orientation = 'horizontal';"; ...
                 "app.Control.Position = [10 20 100 70];"; "end"; "end"; "end"], newline);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Control");
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             for orientation = ["horizontal", "vertical"]
-                document.setProperty(component.Id, "Orientation", orientation, registry);
+                document.setProperty(component.Id, "Orientation", orientation);
                 for sizes = [100 70; 100 150; 50 150]'
                     requested = [10 20 sizes'];
-                    document.setProperty(component.Id, "Position", requested, registry);
+                    document.setProperty(component.Id, "Position", requested);
                     [handles, diagnostics] = renderer.render(document, figure);
                     testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     testCase.verifyEqual(handles(component.Id).Position, requested);

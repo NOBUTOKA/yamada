@@ -4,14 +4,13 @@ classdef SourceSettingRebinder
     %   other component models. Existing physical occurrences keep their identities.
 
     methods (Static)
-        function [settings, creationSequence, factoryArguments, sequences] = rebind(document, component, state, batch, registry)
+        function [settings, creationSequence, factoryArguments, sequences] = rebind(document, component, state, batch)
             % rebind Recover actual current setting order and preserve surviving occurrence identities.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
                 state (1, 1) yamada.model.CurrentSourceState
                 batch (1, 1) yamada.source.SourcePatchBatch
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 settings yamada.model.PropertySetting
@@ -19,6 +18,7 @@ classdef SourceSettingRebinder
                 factoryArguments cell
                 sequences (1, 1) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             assert(state.Text == batch.AfterText);
             analysis = state.Analysis;
             offsets = zeros(1, 0);
@@ -37,7 +37,7 @@ classdef SourceSettingRebinder
             assert(isscalar(index), "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership is not unique.");
             visits = find(trace.Order == index);
             assert(isscalar(visits), "yamada:SourceSettingRebinder:NeedsModelParse", "Factory execution is not unique.");
-            sequences = yamada.model.SourceSettingRebinder.executionSequences(document, state, batch, registry);
+            sequences = yamada.model.SourceSettingRebinder.executionSequences(document, state, batch);
             sequences.ProjectedInitialization = projectedTrace;
             creationSequence = sequences.Creation(visits);
             definition = registry.sourceDefinition(component);
@@ -99,7 +99,7 @@ classdef SourceSettingRebinder
                 if nnz(trace.Order == index) ~= 1 || ~trace.Certain(visit), continue, end
                 statement = analysis.Statements(index);
                 if ~contains(statement.Text, "app." + component.Name), continue, end
-                call = yamada.source.AxesSettingPlacement.recognizeCall(statement, registry, blocked);
+                call = yamada.source.AxesSettingPlacement.recognizeCall(statement, blocked);
                 if call.Target ~= component.Name || call.IsBlocked || call.IsSelection, continue, end
                 effects = yamada.source.AxesSettingPlacement.callEffects(call, component.Factory, false);
                 for effect = 1:numel(effects.Paths)
@@ -126,17 +126,17 @@ classdef SourceSettingRebinder
             end
         end
 
-        function result = executionSequences(document, state, batch, registry)
+        function result = executionSequences(document, state, batch)
             % executionSequences Count recognized execution events exactly as the full parser does.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
                 batch (1, 1) yamada.source.SourcePatchBatch
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             analysis = state.Analysis;
             result = analysis.executionIndex();
             if ~isempty(fieldnames(result)), return, end

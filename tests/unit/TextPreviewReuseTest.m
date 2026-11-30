@@ -10,14 +10,14 @@ classdef (TestTags = {'preview', 'ui'}) TextPreviewReuseTest < matlab.unittest.T
             registry = yamada.model.ComponentRegistry.current();
             for layout = ["absolute", "flat", "nested"]
                 [document, label] = TextPreviewReuseTest.fixture(registry, layout);
-                document.setProperty(label.Id, "Text", "Baseline", registry);
-                document.validatePropertyCommit(registry);
+                document.setProperty(label.Id, "Text", "Baseline");
+                document.validatePropertyCommit();
                 figure = yamada.ui.createEditorFigure(Visible="on", Position=[100 100 900 700]);
                 cleanup = onCleanup(@() delete(figure));
                 left = uipanel(figure, Position=[1 1 440 680]);
                 right = uipanel(figure, Position=[451 1 440 680]);
-                renderer = yamada.ui.PreviewRenderer(registry);
-                referenceRenderer = yamada.ui.PreviewRenderer(registry);
+                renderer = yamada.ui.PreviewRenderer();
+                referenceRenderer = yamada.ui.PreviewRenderer();
                 [handles, diagnostics] = renderer.render(document, left);
                 testCase.assertEmpty(diagnostics);
                 original = handles(label.Id);
@@ -27,8 +27,8 @@ classdef (TestTags = {'preview', 'ui'}) TextPreviewReuseTest < matlab.unittest.T
                 for index = 1:numel(values)
                     % The already validated owner is edited through the production model path.
                     document.setPropertyBatch(label.Id, ...
-                        yamada.model.PropertyTransaction.singleChange("Text", values{index}), registry);
-                    document.validatePropertyCommit(registry);
+                        yamada.model.PropertyTransaction.singleChange("Text", values{index}));
+                    document.validatePropertyCommit();
                     [applied, diagnostics, geometry] = renderer.synchronize(document, handles, ...
                         yamada.ui.RefreshRequest("properties", label.Id, "Text"));
                     testCase.verifyTrue(applied, layout);
@@ -64,25 +64,25 @@ classdef (TestTags = {'preview', 'ui'}) TextPreviewReuseTest < matlab.unittest.T
                 document (1, 1) yamada.model.DocumentModel
                 label (1, 1) yamada.model.ComponentRecord
             end
-            document = yamada.model.NewAppFactory.createEmpty("TextGeometryFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("TextGeometryFixture");
             parent = document.RootComponentId;
             if layout == "nested"
-                outer = document.insertComponent(registry, "uigridlayout", parent);
+                outer = document.insertComponent("uigridlayout", parent);
                 outer.setProperty("RowHeight", {"1x"});
                 outer.setProperty("ColumnWidth", {"1x"});
                 parent = outer.Id;
             end
             if layout ~= "absolute"
-                grid = document.insertComponent(registry, "uigridlayout", parent);
+                grid = document.insertComponent("uigridlayout", parent);
                 grid.setProperty("RowHeight", {"fit", "1x"});
                 grid.setProperty("ColumnWidth", {"1x"});
                 parent = grid.Id;
             end
-            label = document.insertComponent(registry, "uilabel", parent);
+            label = document.insertComponent("uilabel", parent);
             label.setProperty("Text", "Original");
             name = label.Name;
-            source = yamada.source.NewAppGenerator(registry).generate(document);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(document);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName(name);
         end
 

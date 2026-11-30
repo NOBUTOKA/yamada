@@ -12,23 +12,23 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
                 "app.Control = uislider(app.Left);", "app.Control.Value = 20;", "app.Control.Limits = [50 100];"]);
             before = component.settingSnapshot();
             history = document.HistoryIndex;
-            snapshot = document.copySubtree(component.Id, registry);
+            snapshot = document.copySubtree(component.Id);
             testCase.verifyEqual(snapshot.Records.Properties(string({snapshot.Records.Properties.Path}) == "Value").LiteralValue, 20);
             testCase.verifyEqual(component.settingSnapshot(), before);
             testCase.verifyEqual(document.HistoryIndex, history);
             testCase.verifyFalse(document.IsDirty);
-            pasted = document.pasteSubtree(snapshot, target.Id, registry);
+            pasted = document.pasteSubtree(snapshot, target.Id);
             testCase.verifyEqual(pasted.getProperty("Value").LiteralValue, 20);
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, registry, pasted.Id), 50);
+            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 50);
             testCase.verifyEqual(document.HistoryIndex, history + 1);
             ids = string({pasted.Settings.Id});
             testCase.verifyFalse(any(ismember(ids, string({component.Settings.Id}))));
             testCase.verifyTrue(all(string({pasted.Settings.Method}) == "assignment"));
             testCase.verifyTrue(all(arrayfun(@(setting) ~isempty(setting.SourceSpan), pasted.Settings)));
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             document.redo();
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, registry, pasted.Id), 50);
+            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 50);
         end
 
         % Guarantee: copied constructor arguments keep their spelling, order, and style-specific names.
@@ -38,12 +38,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             for creation = ["app.Control = uislider(app.Left, Value=150, Limits=[120 200]);", ...
                     "app.Control = uislider(app.Left, 'Value', 150, 'Limits', [120 200]);"]
                 [document, registry, component, target] = testCase.fixture(creation);
-                snapshot = document.copySubtree(component.Id, registry);
-                pasted = document.pasteSubtree(snapshot, target.Id, registry);
+                snapshot = document.copySubtree(component.Id);
+                pasted = document.pasteSubtree(snapshot, target.Id);
                 source = document.GeneratedText;
                 copiedCreation = replace(creation, ["app.Control", "app.Left"], ["app." + pasted.Name, "app.Right"]);
                 testCase.verifySubstring(source, copiedCreation);
-                reopened = yamada.source.AppSourceParser.parseText(source, registry);
+                reopened = yamada.source.AppSourceParser.parseText(source);
                 copied = reopened.getComponentByName(pasted.Name);
                 testCase.verifyNumElements(copied.getSettings("Value"), 1);
                 testCase.verifyEqual(copied.getSettings("Value").Method, "nameValue");
@@ -63,8 +63,8 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
                     ["app.Control = uibutton(app.Left);", "app.Control.ButtonPushedFcn = @(~, event) app.OnChanged(event);"]}
                 [document, registry, component, target] = testCase.fixture(body{1}, "matlab.ui.control.Button");
                 original = document.CurrentText;
-                snapshot = document.copySubtree(component.Id, registry);
-                pasted = document.pasteSubtree(snapshot, target.Id, registry);
+                snapshot = document.copySubtree(component.Id);
+                pasted = document.pasteSubtree(snapshot, target.Id);
                 for statement = replace(body{1}, ["app.Control", "app.Left"], ["app." + pasted.Name, "app.Right"])
                     testCase.verifySubstring(document.GeneratedText, statement);
                 end
@@ -79,11 +79,11 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], ItemsData=[10 20], Value=20);", ...
                 "app.Control.ItemsData = [100 200];"]);
-            snapshot = document.copySubtree(component.Id, registry);
-            pasted = document.pasteSubtree(snapshot, target.Id, registry);
+            snapshot = document.copySubtree(component.Id);
+            pasted = document.pasteSubtree(snapshot, target.Id);
             testCase.verifyEqual(component.getProperty("Value").LiteralValue, 20);
             testCase.verifyEqual(pasted.getProperty("Value").LiteralValue, 20);
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, registry, pasted.Id), 100);
+            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 100);
             testCase.verifyEqual(pasted.getProperty("ItemsData").LiteralValue, [100 200]);
             testCase.verifyEqual(pasted.CreationArguments, component.CreationArguments);
         end
@@ -92,9 +92,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             % numericStyleSurvivesArgumentProjection Retain positional style arguments while copying a rounded effective value.
             [document, registry, component, target] = testCase.fixture( ...
                 "app.Control = uieditfield(app.Left, 'numeric', Value=3.4, RoundFractionalValues='on');");
-            pasted = document.pasteSubtree(document.copySubtree(component.Id, registry), target.Id, registry);
+            pasted = document.pasteSubtree(document.copySubtree(component.Id), target.Id);
             testCase.verifyEqual(pasted.CreationArguments, component.CreationArguments);
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, registry, pasted.Id), 3);
+            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 3);
             testCase.verifySubstring(document.GeneratedText, "uieditfield(app.Right, 'numeric',");
         end
 
@@ -109,7 +109,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             supported = ismember([cases{:, 5}], available);
             for index = find(supported)
                 [document, registry, component, target] = testCase.fixture(cases{index, 1}, cases{index, 2});
-                pasted = document.pasteSubtree(document.copySubtree(component.Id, registry), target.Id, registry);
+                pasted = document.pasteSubtree(document.copySubtree(component.Id), target.Id);
                 testCase.verifyEqual(pasted.CreationArguments, component.CreationArguments);
                 testCase.verifyEqual(pasted.getProperty("Value").LiteralValue, cases{index, 4});
             end
@@ -123,13 +123,13 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uislider(app.Left);", "app.Control.Value = 20;", "app.Control.Limits = [50 100];"]);
             snapshot = yamada.model.SubtreeSnapshot(document, component.Id);
-            document.setProperty(component.Id, "Limits", [0 100], registry);
-            pasted = document.pasteSubtree(snapshot, target.Id, registry);
+            document.setProperty(component.Id, "Limits", [0 100]);
+            pasted = document.pasteSubtree(snapshot, target.Id);
             testCase.verifyEqual(pasted.getProperty("Limits").LiteralValue, [50 100]);
             testCase.verifyEqual(pasted.getProperty("Value").LiteralValue, 50);
-            other = yamada.source.AppSourceParser.parseText(document.OriginalText, registry);
+            other = yamada.source.AppSourceParser.parseText(document.OriginalText);
             otherTarget = other.getComponentByName("Right");
-            testCase.verifyError(@() other.pasteSubtree(snapshot, otherTarget.Id, registry), "yamada:DocumentModel:UnsafeSubtreeCopy");
+            testCase.verifyError(@() other.pasteSubtree(snapshot, otherTarget.Id), "yamada:DocumentModel:UnsafeSubtreeCopy");
             testCase.verifyEqual(other.HistoryIndex, 0);
         end
 
@@ -139,10 +139,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             [document, registry, component, target] = testCase.fixture( ...
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], ItemsData=[10 20]);");
             testCase.verifyEmpty(component.getSettings("Value"));
-            pasted = document.pasteSubtree(document.copySubtree(component.Id, registry), target.Id, registry);
+            pasted = document.pasteSubtree(document.copySubtree(component.Id), target.Id);
             testCase.verifyEmpty(component.getSettings("Value"));
             testCase.verifyEmpty(pasted.getSettings("Value"));
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, registry, pasted.Id), 10);
+            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 10);
         end
 
         function clipboardConfigurationStaysFrozenAfterLaterEdits(testCase)
@@ -151,16 +151,16 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uislider(app.Left);", "app.Control.Value = 20;", "app.Control.Limits = [50 100];"]);
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, component.Id, registry);
-            document.setProperty(component.Id, "Limits", [0 100], registry);
-            pasted = clipboard.paste(document, target.Id, registry);
+            clipboard.copy(document, component.Id);
+            document.setProperty(component.Id, "Limits", [0 100]);
+            pasted = clipboard.paste(document, target.Id);
             testCase.verifyEqual(pasted.getProperty("Limits").LiteralValue, [50 100]);
             testCase.verifyEqual(pasted.getProperty("Value").LiteralValue, 20);
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, registry, pasted.Id), 50);
+            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 50);
             pasted.getProperty("Value").setLiteral(75);
-            second = clipboard.paste(document, target.Id, registry);
+            second = clipboard.paste(document, target.Id);
             testCase.verifyEqual(second.getProperty("Value").LiteralValue, 20);
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, registry, second.Id), 50);
+            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, second.Id), 50);
         end
 
         function automaticTicksRetainModeWithoutInventingComputedValues(testCase)
@@ -169,11 +169,11 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uislider(app.Left);", "app.Control.MajorTicks = [0 25 100];", ...
                 "app.Control.MajorTicksMode = 'auto';"]);
-            snapshot = document.copySubtree(component.Id, registry);
-            pasted = document.pasteSubtree(snapshot, target.Id, registry);
+            snapshot = document.copySubtree(component.Id);
+            pasted = document.pasteSubtree(snapshot, target.Id);
             testCase.verifyEqual(pasted.getProperty("MajorTicks").LiteralValue, [0 25 100]);
             testCase.verifyEqual(pasted.getProperty("MajorTicksMode").LiteralValue, 'auto');
-            states = document.getEffectivePropertyStates(registry, pasted.Id);
+            states = document.getEffectivePropertyStates(pasted.Id);
             tick = states(arrayfun(@(state) state.Definition.Path == "MajorTicks", states)).Resolution;
             testCase.verifyFalse(tick.IsKnown);
             testCase.verifyEqual(tick.ReasonCode, "automatic");
@@ -186,7 +186,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
                 "app.Control = uieditfield(app.Left, 'numeric');", "app.Control.Limits = [0 1];", ...
                 "app.Control.Value = 0;", "app.Control.LowerLimitInclusive = 'off';"]);
             before = component.settingSnapshot();
-            testCase.verifyNotEmpty(document.copySubtree(component.Id, registry));
+            testCase.verifyNotEmpty(document.copySubtree(component.Id));
             testCase.verifyEqual(component.settingSnapshot(), before);
             testCase.verifyEqual(document.HistoryIndex, 0);
             testCase.verifyFalse(document.IsDirty);
@@ -194,17 +194,16 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
     end
 
     methods (Static, Access = private)
-        function value = effectiveValue(document, registry, id)
+        function value = effectiveValue(document, id)
             % effectiveValue Read the Value getter without changing explicit settings.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 id (1, 1) string
             end
             arguments (Output)
                 value
             end
-            states = document.getEffectivePropertyStates(registry, id);
+            states = document.getEffectivePropertyStates(id);
             state = states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution;
             value = state.EffectiveValue;
         end
@@ -233,7 +232,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 "app.Left = uipanel(app.UIFigure);", body, "app.Control.Position = [10 20 100 22];", ...
                 "app.Right = uipanel(app.UIFigure);", "end", "end", "end"], sprintf("\r\n"));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Control");
             target = document.getComponentByName("Right");
         end

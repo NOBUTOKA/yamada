@@ -14,24 +14,24 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             % freshSettingsDoNotRevalidateUnrelatedFields Compare scoped results with full validation after each insertion.
             registry = yamada.model.ComponentRegistry.current();
             [document, names] = makeFixture(registry, string(Layout));
-            baseline = document.validatePropertyCommit(registry);
+            baseline = document.validatePropertyCommit();
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(baseline));
             paths = ["Value", "Tooltip", "FontSize"];
             values = {2, "New hint", 17};
             for index = 1:3
                 component = document.getComponentByName(names(index));
                 testCase.assertEmpty(component.getProperty(paths(index)));
-                document.setProperty(component.Id, paths(index), values{index}, registry);
-                actual = document.validatePropertyCommit(registry);
-                expected = yamada.validation.ModelValidator.validate(document, registry);
+                document.setProperty(component.Id, paths(index), values{index});
+                actual = document.validatePropertyCommit();
+                expected = yamada.validation.ModelValidator.validate(document);
                 testCase.verifyEqual(actual, expected);
                 testCase.verifyEqual(document.HistoryIndex, index);
                 % No caller-owned diagnostic refresh can replace the retained proof.
                 document.Diagnostics = yamada.model.Diagnostic("presentation", "warning", "Presentation only.");
-                testCase.verifyEqual(document.validatePropertyCommit(registry), expected);
+                testCase.verifyEqual(document.validatePropertyCommit(), expected);
             end
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             for index = 1:3
                 testCase.verifyEqual(parsed.getComponentByName(names(index)).getProperty(paths(index)).LiteralValue, values{index});
             end
@@ -42,9 +42,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             for kind = ["entry", "metadata", "history"]
                 registry = yamada.model.ComponentRegistry.current();
                 [document, names] = makeFixture(registry, "nested");
-                document.validatePropertyCommit(registry);
+                document.validatePropertyCommit();
                 target = document.getComponentByName(names(1));
-                document.setProperty(target.Id, "Tooltip", "Pending", registry);
+                document.setProperty(target.Id, "Tooltip", "Pending");
                 switch kind
                     case "entry"
                         document.getComponentByName(names(end)).setProperty("Value", 3);
@@ -53,8 +53,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
                     case "history"
                         document.undo();
                 end
-                actual = document.validatePropertyCommit(registry);
-                testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document, registry));
+                actual = document.validatePropertyCommit();
+                testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document));
             end
         end
 
@@ -62,11 +62,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             % preparedCommitsCanChainFullProofs Reuse complete pre-commit proofs across distinct edits without a post-check.
             registry = yamada.model.ComponentRegistry.current();
             [document, names] = makeFixture(registry, "nested");
-            document.validatePropertyCommit(registry);
-            document.setProperty(document.getComponentByName(names(1)).Id, "Tooltip", "First", registry);
-            document.setProperty(document.getComponentByName(names(2)).Id, "Tooltip", "Second", registry);
-            actual = document.validatePropertyCommit(registry);
-            testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document, registry));
+            document.validatePropertyCommit();
+            document.setProperty(document.getComponentByName(names(1)).Id, "Tooltip", "First");
+            document.setProperty(document.getComponentByName(names(2)).Id, "Tooltip", "Second");
+            actual = document.validatePropertyCommit();
+            testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document));
         end
     end
 end
@@ -82,27 +82,27 @@ arguments (Output)
     names (1, :) string
     depth (1, 1) double
 end
-document = yamada.model.NewAppFactory.createEmpty("ScopedValidationFixture", registry);
+document = yamada.model.NewAppFactory.createEmpty("ScopedValidationFixture");
 parent = document.RootComponentId;
 depth = double(layout ~= "absolute");
 if layout == "nested", depth = 4; end
 for index = 1:depth
-    grid = document.insertComponent(registry, "uigridlayout", parent);
+    grid = document.insertComponent("uigridlayout", parent);
     grid.setProperty("RowHeight", repmat({"1x"}, 1, 12));
     grid.setProperty("ColumnWidth", {"1x"});
     parent = grid.Id;
 end
 names = strings(1, 0);
 for index = 1:12
-    component = document.insertComponent(registry, "uieditfield", parent, {"numeric"});
+    component = document.insertComponent("uieditfield", parent, {"numeric"});
     if depth > 0
         component.setProperty("Layout.Row", index);
         component.setProperty("Layout.Column", 1);
     end
     names(end + 1) = component.Name; %#ok<AGROW>
 end
-source = yamada.source.NewAppGenerator(registry).generate(document);
-document = yamada.source.AppSourceParser.parseText(source, registry);
+source = yamada.source.NewAppGenerator().generate(document);
+document = yamada.source.AppSourceParser.parseText(source);
 end
 
 %{

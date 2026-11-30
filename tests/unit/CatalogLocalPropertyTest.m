@@ -16,7 +16,7 @@ classdef (TestTags = {'ui', 'model', 'generation', 'exhaustive'}) CatalogLocalPr
             total = 0; exercisedVariants = 0;
             for variant = reshape(variants, 1, [])
                 definition = registry.getById(variant);
-                document = yamada.model.NewAppFactory.createEmpty("CatalogLocalFixture", registry);
+                document = yamada.model.NewAppFactory.createEmpty("CatalogLocalFixture");
                 if definition.IsRoot
                     component = document.getComponent(document.RootComponentId);
                 else
@@ -24,7 +24,7 @@ classdef (TestTags = {'ui', 'model', 'generation', 'exhaustive'}) CatalogLocalPr
                     component = fixtureComponent(document, definition, parentId, "Subject");
                 end
                 figure = uifigure(Visible="off"); cleanup = onCleanup(@() delete(figure));
-                renderer = yamada.ui.PreviewRenderer(registry); handles = renderer.render(document, figure);
+                renderer = yamada.ui.PreviewRenderer(); handles = renderer.render(document, figure);
                 native = [];
                 if definition.IsRoot, native = figure;
                 elseif isKey(handles, component.Id), native = handles(component.Id); end
@@ -48,23 +48,23 @@ classdef (TestTags = {'ui', 'model', 'generation', 'exhaustive'}) CatalogLocalPr
                     component.setProperty(property.Path, seed);
                     paths(end + 1) = property.Path; values{end + 1} = replacement; %#ok<AGROW>
                 end
-                [source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
+                [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
                 testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics), variant + ": " + strjoin(string({diagnostics.Message}), "; ") + "; Paths=" + strjoin(paths, ","));
                 testCase.assertGreaterThan(strlength(source), 0, variant);
-                parsed = yamada.source.AppSourceParser.parseText(source, registry);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 subject = parsed.getComponentByName(component.Name);
-                earlier = yamada.source.PropertySourcePlan.combined(parsed, subject, registry);
+                earlier = yamada.source.PropertySourcePlan.combined(parsed, subject);
                 before = parsed.OriginalText;
                 count = 0;
                 for index = 1:numel(paths)
                     entry = subject.getProperty(paths(index));
                     if isempty(entry) || ~entry.IsEditable || isempty(entry.SourceSpan), continue, end
-                    parsed.setProperty(subject.Id, paths(index), values{index}, registry);
-                    parsed.validatePropertyCommit(registry);
+                    parsed.setProperty(subject.Id, paths(index), values{index});
+                    parsed.validatePropertyCommit();
                     count = count + 1;
                 end
-                emitted = yamada.source.RoundTripGenerator(registry).generate(parsed);
-                reference = yamada.source.AppSourceParser.parseText(emitted, registry);
+                emitted = yamada.source.RoundTripGenerator().generate(parsed);
+                reference = yamada.source.AppSourceParser.parseText(emitted);
                 referenceSubject = reference.getComponentByName(component.Name);
                 for index = 1:numel(paths)
                     actual = subject.getProperty(paths(index));

@@ -94,9 +94,8 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyTrue(app.Document.getComponentByName("AccentColorPicker").isReleaseUnavailable());
 
             % The saved source restores the native component identity in the newer catalog.
-            newer = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
-                fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2026b"));
-            reloaded = yamada.source.AppSourceParser.parseFile(target, newer);
+            useCatalogRelease(testCase, "R2026b");
+            reloaded = yamada.source.AppSourceParser.parseFile(target);
             testCase.verifyFalse(reloaded.getComponentByName("AccentColorPicker").isReleaseUnavailable());
             testCase.verifyEqual(reloaded.getComponentByName("SaveButton").getProperty("Text").LiteralValue, "Save preferences");
             clear cleanup
@@ -787,10 +786,9 @@ arguments (Output)
     target (1, 1) string
     source (1, 1) string
 end
-registry = yamada.model.ComponentRegistry.current();
-document = yamada.model.NewAppFactory.createEmpty("ReloadFixture", registry);
-document.insertComponent(registry, "uibutton", document.RootComponentId);
-source = yamada.source.RoundTripGenerator(registry).generate(document);
+document = yamada.model.NewAppFactory.createEmpty("ReloadFixture");
+document.insertComponent("uibutton", document.RootComponentId);
+source = yamada.source.RoundTripGenerator().generate(document);
 target = string(tempname) + ".m";
 yamada.source.SourceWriter.write(target, source, "CRLF");
 end

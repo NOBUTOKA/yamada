@@ -127,22 +127,22 @@ classdef EditorSourceProjection
             end
         end
 
-        function execution = execution(before, after, batch, components, registry)
+        function execution = execution(before, after, batch, components)
             % execution Reuse established call expansions and count only changed owned source events.
             arguments (Input)
                 before (1, 1) yamada.source.SourceAnalysis
                 after (1, 1) yamada.source.SourceAnalysis
                 batch (1, 1) yamada.source.SourcePatchBatch
                 components yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 execution (1, 1) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             previous = before.executionIndex(); trace = previous.Trace;
             mapping = yamada.source.EditorSourceProjection.statementMap(before, after, batch);
             assert(~isempty(trace.Order), "yamada:EditorSourceProjection:MissingTrace", "Editor publication requires a loaded initialization trace.");
-            calls = yamada.source.EditorSourceProjection.addedCalls(after, mapping, components, registry);
+            calls = yamada.source.EditorSourceProjection.addedCalls(after, mapping, components);
             projected = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, 1, numel(trace.Order), true, calls);
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(trace.Diagnostics, batch);
             current = struct("Order", projected.Order, "Certain", projected.Certain, ...
@@ -212,7 +212,7 @@ classdef EditorSourceProjection
         end
     end
     methods (Static)
-        function calls = addedCalls(after, mapping, components, registry)
+        function calls = addedCalls(after, mapping, components)
             % addedCalls Recognize new statements that are reviewed axes calls on an explicit component target.
             %   The parser's shared recognition decides the effects. A name that a class
             %   method also uses is a method call, so it is rejected at this boundary too,
@@ -222,7 +222,6 @@ classdef EditorSourceProjection
                 after (1, 1) yamada.source.SourceAnalysis
                 mapping (1, :) double
                 components yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 calls (1, 1) struct
@@ -232,7 +231,7 @@ classdef EditorSourceProjection
             blocked = string({after.Layout.Methods.Name});
             names = string({components.Name});
             for statement = setdiff(1:count, mapping(mapping > 0))
-                call = yamada.source.AxesSettingPlacement.recognizeCall(after.Statements(statement), registry, blocked);
+                call = yamada.source.AxesSettingPlacement.recognizeCall(after.Statements(statement), blocked);
                 if strlength(call.Target) == 0 || call.IsBlocked || call.IsSelection, continue, end
                 target = components(names == call.Target);
                 if ~isscalar(target), continue, end

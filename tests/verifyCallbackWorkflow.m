@@ -115,7 +115,7 @@ assert(contains(app.Document.GeneratedText, "yamadaReloadedBody"));
 % Preserve selection through unrelated external changes and block newly shared handlers.
 close(popup);
 selectComponent(window, app.Document.getComponentByName(leftName).Id);
-states = yamada.source.CallbackSourceAnalyzer.analyze(app.Document, app.Document.RootComponentId, registry);
+states = yamada.source.CallbackSourceAnalyzer.analyze(app.Document, app.Document.RootComponentId);
 handler = states([states.Name] == "SizeChangedFcn").HandlerName;
 saved = app.Document.GeneratedText;
 saved = replace(saved, 'app.UIFigure.Visible = "on";', ...
@@ -126,7 +126,7 @@ yamada.source.SourceWriter.write(path, saved, "CRLF");
 reload = findall(window, "Tag", "yamada-reload-source");
 reload.MenuSelectedFcn(reload, []);
 assert(app.Document.getComponent(app.SelectedComponentId).Name == leftName);
-states = yamada.source.CallbackSourceAnalyzer.analyze(app.Document, app.Document.RootComponentId, registry);
+states = yamada.source.CallbackSourceAnalyzer.analyze(app.Document, app.Document.RootComponentId);
 assert(states([states.Name] == "SizeChangedFcn").State == "unsupported");
 assert(contains(app.Document.OriginalText, "yamadaReloadedBody"));
 
@@ -141,8 +141,8 @@ assert(~app.Document.canUndo());
 
 % Removing the selected component externally and repeated reloads must leave no stale target.
 selectComponent(window, app.Document.getComponentByName("ExternallyRenamedButton").Id);
-replacement = yamada.model.NewAppFactory.createEmpty("MixedCallbackFixture", registry);
-saved = yamada.source.RoundTripGenerator(registry).generate(replacement);
+replacement = yamada.model.NewAppFactory.createEmpty("MixedCallbackFixture");
+saved = yamada.source.RoundTripGenerator().generate(replacement);
 yamada.source.SourceWriter.write(path, saved, "CRLF");
 for repetition = 1:3
     reload.MenuSelectedFcn(reload, []);
@@ -247,24 +247,24 @@ arguments (Output)
     leftName (1, 1) string
     rightName (1, 1) string
 end
-document = yamada.model.NewAppFactory.createEmpty("MixedCallbackFixture", registry);
-panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
-grid = document.insertComponent(registry, "uigridlayout", panel.Id);
-left = document.insertComponent(registry, "uibutton", grid.Id);
-right = document.insertComponent(registry, "uibutton", grid.Id);
-drop = document.insertComponent(registry, "uidropdown", grid.Id);
-document.insertComponent(registry, "uitable", grid.Id);
-document.insertComponent(registry, "uitextarea", grid.Id);
-document.applyCallbackAction(left.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, left.Id, "ButtonPushedFcn", registry));
-states = yamada.source.CallbackSourceAnalyzer.analyze(document, left.Id, registry);
+document = yamada.model.NewAppFactory.createEmpty("MixedCallbackFixture");
+panel = document.insertComponent("uipanel", document.RootComponentId);
+grid = document.insertComponent("uigridlayout", panel.Id);
+left = document.insertComponent("uibutton", grid.Id);
+right = document.insertComponent("uibutton", grid.Id);
+drop = document.insertComponent("uidropdown", grid.Id);
+document.insertComponent("uitable", grid.Id);
+document.insertComponent("uitextarea", grid.Id);
+document.applyCallbackAction(left.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, left.Id, "ButtonPushedFcn"));
+states = yamada.source.CallbackSourceAnalyzer.analyze(document, left.Id);
 leftHandler = states([states.Name] == "ButtonPushedFcn").HandlerName;
-document.applyCallbackAction(right.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, right.Id, "ButtonPushedFcn", registry));
-states = yamada.source.CallbackSourceAnalyzer.analyze(document, right.Id, registry);
+document.applyCallbackAction(right.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, right.Id, "ButtonPushedFcn"));
+states = yamada.source.CallbackSourceAnalyzer.analyze(document, right.Id);
 rightHandler = states([states.Name] == "ButtonPushedFcn").HandlerName;
-document.applyCallbackAction(drop.Id, "ValueChangedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, drop.Id, "ValueChangedFcn", registry));
-states = yamada.source.CallbackSourceAnalyzer.analyze(document, drop.Id, registry);
+document.applyCallbackAction(drop.Id, "ValueChangedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, drop.Id, "ValueChangedFcn"));
+states = yamada.source.CallbackSourceAnalyzer.analyze(document, drop.Id);
 dropHandler = states([states.Name] == "ValueChangedFcn").HandlerName;
-source = yamada.source.RoundTripGenerator(registry).generate(document);
+source = yamada.source.RoundTripGenerator().generate(document);
 source = replace(source, "% Add callback behavior here.", ...
     "assignin('base','yamadaCallbackWorkflowSentinel',true);");
 source = replace(source, "@app." + rightHandler, "@app." + leftHandler);

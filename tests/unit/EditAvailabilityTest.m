@@ -9,13 +9,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             % Failure mode: menu refreshes generate candidate source or alter history and clipboard.
             [document, registry, left, right, leaf] = EditAvailabilityTest.fixture(true);
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, leaf.Id, registry);
+            clipboard.copy(document, leaf.Id);
             before = document.GeneratedText;
             history = document.HistoryIndex;
-            copied = clipboard.availability("Copy", document, leaf.Id, registry);
-            cut = clipboard.availability("Cut", document, leaf.Id, registry);
-            pasted = clipboard.availability("Paste", document, right.Id, registry);
-            deleted = yamada.model.DocumentEditAvailability.deletion(document, leaf.Id, registry);
+            copied = clipboard.availability("Copy", document, leaf.Id);
+            cut = clipboard.availability("Cut", document, leaf.Id);
+            pasted = clipboard.availability("Paste", document, right.Id);
+            deleted = yamada.model.DocumentEditAvailability.deletion(document, leaf.Id);
             testCase.verifyTrue(copied.Enabled);
             testCase.verifyTrue(cut.Enabled);
             testCase.verifyTrue(pasted.Enabled);
@@ -32,10 +32,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             % readOnlyStateOnlyRestrictsMoving Allow copying and deletion of indexed read-only components.
             [document, registry, left, right, leaf] = EditAvailabilityTest.fixture(false);
             clipboard = yamada.model.ComponentClipboard();
-            testCase.verifyTrue(clipboard.availability("Copy", document, left.Id, registry).Enabled);
+            testCase.verifyTrue(clipboard.availability("Copy", document, left.Id).Enabled);
             leaf.IsEditable = false;
-            testCase.verifyTrue(clipboard.availability("Copy", document, left.Id, registry).Enabled);
-            testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, left.Id, registry).Enabled);
+            testCase.verifyTrue(clipboard.availability("Copy", document, left.Id).Enabled);
+            testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, left.Id).Enabled);
             testCase.verifyFalse(EditAvailabilityTest.movable(document, left.Id, right.Id, registry));
             leaf.IsEditable = true;
             testCase.verifyFalse(EditAvailabilityTest.movable(document, left.Id, leaf.Id, registry));
@@ -48,11 +48,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             clipboard = yamada.model.ComponentClipboard();
             for id = [document.RootComponentId "missing"]
                 for action = ["Copy" "Cut" "Paste"]
-                    state = clipboard.availability(action, document, id, registry);
+                    state = clipboard.availability(action, document, id);
                     testCase.verifyFalse(state.Enabled);
                     testCase.verifyNotEmpty(state.Reason);
                 end
-                state = yamada.model.DocumentEditAvailability.deletion(document, id, registry);
+                state = yamada.model.DocumentEditAvailability.deletion(document, id);
                 testCase.verifyFalse(state.Enabled);
                 testCase.verifyNotEmpty(state.Reason);
             end
@@ -63,16 +63,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
         function fullGridIsRejectedAtPaste(testCase)
             % fullGridIsRejectedAtPaste Keep the command available and check available cells at execution.
             [document, registry, ~, right, leaf] = EditAvailabilityTest.fixture(false);
-            grid = document.insertComponent(registry, "uigridlayout", right.Id);
+            grid = document.insertComponent("uigridlayout", right.Id);
             grid.setProperty("RowHeight", {"1x"});
             grid.setProperty("ColumnWidth", {"1x"});
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, leaf.Id, registry);
-            testCase.verifyTrue(clipboard.availability("Paste", document, grid.Id, registry).Enabled);
-            inserted = clipboard.paste(document, grid.Id, registry);
-            testCase.verifyTrue(clipboard.availability("Paste", document, grid.Id, registry).Enabled);
-            document.removeSubtree(inserted.Id, registry);
-            testCase.verifyTrue(clipboard.availability("Paste", document, grid.Id, registry).Enabled);
+            clipboard.copy(document, leaf.Id);
+            testCase.verifyTrue(clipboard.availability("Paste", document, grid.Id).Enabled);
+            inserted = clipboard.paste(document, grid.Id);
+            testCase.verifyTrue(clipboard.availability("Paste", document, grid.Id).Enabled);
+            document.removeSubtree(inserted.Id);
+            testCase.verifyTrue(clipboard.availability("Paste", document, grid.Id).Enabled);
         end
 
         function tabGroupsAcceptOnlyTabs(testCase)
@@ -86,24 +86,24 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             end
 
             % Reject direct placement and resolve paste through the usual ancestor fallback.
-            group = document.insertComponent(registry, "uitabgroup", right.Id);
+            group = document.insertComponent("uitabgroup", right.Id);
             history = document.HistoryIndex;
-            testCase.verifyError(@() document.insertComponent(registry, "uilabel", group.Id), ...
+            testCase.verifyError(@() document.insertComponent("uilabel", group.Id), ...
                 "yamada:DocumentModel:InvalidInsertionParent");
-            testCase.verifyError(@() document.reparentSubtree(leaf.Id, group.Id, registry), ...
+            testCase.verifyError(@() document.reparentSubtree(leaf.Id, group.Id), ...
                 "yamada:DocumentModel:UnsafeSubtreeEdit");
             testCase.verifyEqual(document.HistoryIndex, history);
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, leaf.Id, registry);
-            pasted = clipboard.paste(document, group.Id, registry);
+            clipboard.copy(document, leaf.Id);
+            pasted = clipboard.paste(document, group.Id);
             testCase.verifyEqual(pasted.ParentId, right.Id);
 
             % Allow placing tabs in a group and controls inside a tab.
-            tab = document.insertComponent(registry, "uitab", group.Id);
+            tab = document.insertComponent("uitab", group.Id);
             testCase.verifyEqual(tab.ParentId, group.Id);
-            pasted = clipboard.paste(document, tab.Id, registry);
+            pasted = clipboard.paste(document, tab.Id);
             testCase.verifyEqual(pasted.ParentId, tab.Id);
-            document.reparentSubtree(leaf.Id, tab.Id, registry);
+            document.reparentSubtree(leaf.Id, tab.Id);
             testCase.verifyEqual(leaf.ParentId, tab.Id);
         end
 
@@ -111,7 +111,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             % generatedSelectedTabReferencesConstrainLaterEdits Keep editor-generated internal links valid.
             % Guarantee and failure mode: shared with fullGridIsRejectedAtPaste.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("GeneratedReferenceFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("GeneratedReferenceFixture");
             right = yamada.model.ComponentRecord("right", "Right", "uipanel", "matlab.ui.container.Panel", "generated");
             right.setProperty("Position", [10 10 300 200]);
             document.addComponent(right, document.RootComponentId);
@@ -127,17 +127,17 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             second.setProperty("Position", [10 10 200 150]);
             document.addComponent(second, right.Id);
             testCase.verifyFalse(EditAvailabilityTest.movable(document, tab.Id, second.Id, registry));
-            testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, tab.Id, registry).Enabled);
-            testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, group.Id, registry).Enabled);
-            testCase.verifyError(@() document.reparentSubtree(tab.Id, second.Id, registry), "yamada:DocumentModel:UnsafeSubtreeEdit");
+            testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, tab.Id).Enabled);
+            testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, group.Id).Enabled);
+            testCase.verifyError(@() document.reparentSubtree(tab.Id, second.Id), "yamada:DocumentModel:UnsafeSubtreeEdit");
         end
 
         function measuredGeometryParticipatesInReparentConditions(testCase)
             % measuredGeometryParticipatesInReparentConditions Require measured bounds when moving a grid child to an absolute parent.
             % Guarantee and failure mode: shared with readOnlyStateOnlyRestrictsMoving.
             [document, registry, ~, right, leaf] = EditAvailabilityTest.fixture(false);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            document.reparentSubtree(leaf.Id, grid.Id, registry);
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            document.reparentSubtree(leaf.Id, grid.Id);
             testCase.verifyFalse(EditAvailabilityTest.movable(document, leaf.Id, right.Id, registry));
             testCase.verifyTrue(EditAvailabilityTest.movable(document, leaf.Id, right.Id, registry, [10 20 90 25]));
             testCase.verifyFalse(EditAvailabilityTest.movable(document, leaf.Id, right.Id, registry));
@@ -148,11 +148,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             [original, registry, ~, ~, leaf] = EditAvailabilityTest.fixture(true);
             source = replace(original.OriginalText, "app." + leaf.Name + " = uilabel(app.Panel);", ...
                 "app." + leaf.Name + " = uilabel(app.Panel, 'UnknownSetting', 17);");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             leaf = document.getComponentByName(leaf.Name);
-            before = yamada.model.DocumentEditAvailability.copying(document, leaf.Id, registry);
+            before = yamada.model.DocumentEditAvailability.copying(document, leaf.Id);
             document.Diagnostics = yamada.model.Diagnostic.empty;
-            state = yamada.model.DocumentEditAvailability.copying(document, leaf.Id, registry);
+            state = yamada.model.DocumentEditAvailability.copying(document, leaf.Id);
             testCase.verifyTrue(state.Enabled);
             testCase.verifyEqual(state, before);
         end
@@ -164,15 +164,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             before = document.OriginalText;
             history = document.HistoryIndex;
             testCase.assertTrue(EditAvailabilityTest.movable(document, leaf.Id, right.Id, registry));
-            document.reparentSubtree(leaf.Id, right.Id, registry);
+            document.reparentSubtree(leaf.Id, right.Id);
             testCase.verifyEqual(document.HistoryIndex, history + 1);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), before);
-            testCase.assertTrue(yamada.model.DocumentEditAvailability.deletion(document, leaf.Id, registry).Enabled);
-            document.removeSubtree(leaf.Id, registry);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), before);
+            testCase.assertTrue(yamada.model.DocumentEditAvailability.deletion(document, leaf.Id).Enabled);
+            document.removeSubtree(leaf.Id);
             testCase.verifyEmpty(document.getComponent(leaf.Id));
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), before);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), before);
         end
     end
 
@@ -189,9 +189,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             arguments (Output)
                 result (1, 1) logical
             end
-            candidate = document.structuralCandidate(registry);
+            candidate = document.structuralCandidate();
             try
-                candidate.reparentSubtree(id, parentId, registry, measured);
+                candidate.reparentSubtree(id, parentId, measured);
                 result = true;
             catch
                 result = false;
@@ -211,13 +211,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
                 leaf (1, 1) yamada.model.ComponentRecord
             end
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("AvailabilityFixture", registry);
-            left = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            right = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            leaf = document.insertComponent(registry, "uilabel", left.Id);
+            document = yamada.model.NewAppFactory.createEmpty("AvailabilityFixture");
+            left = document.insertComponent("uipanel", document.RootComponentId);
+            right = document.insertComponent("uipanel", document.RootComponentId);
+            leaf = document.insertComponent("uilabel", left.Id);
             if ~parsed, return, end
-            source = yamada.source.NewAppGenerator(registry).generate(document);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(document);
+            document = yamada.source.AppSourceParser.parseText(source);
             left = document.getComponentByName(left.Name);
             right = document.getComponentByName(right.Name);
             leaf = document.getComponentByName(leaf.Name);

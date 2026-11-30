@@ -13,13 +13,13 @@ classdef (TestTags = {'preview', 'ui'}) NumericPreviewReuseTest < matlab.unittes
                 cleanup = onCleanup(@() delete(figure));
                 left = uipanel(figure, Position=[1 1 520 600]);
                 right = uipanel(figure, Position=[550 1 520 600]);
-                renderer = yamada.ui.PreviewRenderer(registry);
+                renderer = yamada.ui.PreviewRenderer();
                 [handles, diagnostics] = renderer.render(document, left);
                 testCase.assertEmpty(diagnostics);
                 original = handles(first.Id);
                 for value = [3 -2 1e6]
-                    document.setProperty(first.Id, "Value", value, registry);
-                    document.validatePropertyCommit(registry);
+                    document.setProperty(first.Id, "Value", value);
+                    document.validatePropertyCommit();
                     [applied, diagnostics, geometry] = renderer.synchronize(document, handles, ...
                         yamada.ui.RefreshRequest("properties", first.Id, "Value"));
                     testCase.verifyTrue(applied, layout);
@@ -28,7 +28,7 @@ classdef (TestTags = {'preview', 'ui'}) NumericPreviewReuseTest < matlab.unittes
                     original = handles(first.Id);
                     testCase.verifyEqual(original.Value, value);
                 end
-                reference = yamada.ui.PreviewRenderer(registry).render(document, right);
+                reference = yamada.ui.PreviewRenderer().render(document, right);
                 % A fixed pause can end before the Grid Layout resize throttle relayouts the reference.
                 drawnow;
                 yamada.ui.waitForPreviewLayout(figure, right);
@@ -49,15 +49,15 @@ classdef (TestTags = {'preview', 'ui'}) NumericPreviewReuseTest < matlab.unittes
                 [document, registry, first] = numericPreviewFixture("absolute");
                 figure = uifigure(Visible="off");
                 cleanup = onCleanup(@() delete(figure));
-                renderer = yamada.ui.PreviewRenderer(registry);
+                renderer = yamada.ui.PreviewRenderer();
                 handles = renderer.render(document, figure);
                 if kind == "limits"
                     first.setProperty("Limits", [-10 10]);
                 elseif kind == "format"
                     first.setProperty("ValueDisplayFormat", "%.4f");
                 else
-                    panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
-                    document.reparentSubtree(first.Id, panel.Id, registry, [], [], [10 10 100 22]);
+                    panel = document.insertComponent("uipanel", document.RootComponentId);
+                    document.reparentSubtree(first.Id, panel.Id, [], [], [10 10 100 22]);
                 end
                 first.setProperty("Value", 4);
                 applied = renderer.synchronize(document, handles, yamada.ui.RefreshRequest("properties", first.Id, "Value"));
@@ -75,17 +75,17 @@ classdef (TestTags = {'preview', 'ui'}) NumericPreviewReuseTest < matlab.unittes
                 if kind == "empty"
                     source = replace(document.CurrentText, "app.First.Value = 1;", ...
                         "app.First.AllowEmpty = ""on"";" + newline + "app.First.Value = 1;");
-                    document = yamada.source.AppSourceParser.parseText(source, registry);
+                    document = yamada.source.AppSourceParser.parseText(source);
                 end
                 first = document.getComponentByName("First");
                 figure = uifigure(Visible="off");
                 cleanup = onCleanup(@() delete(figure));
-                renderer = yamada.ui.PreviewRenderer(registry);
+                renderer = yamada.ui.PreviewRenderer();
                 handles = renderer.render(document, figure);
                 if kind == "empty"
-                    document.setProperty(first.Id, "Value", [], registry);
+                    document.setProperty(first.Id, "Value", []);
                 else
-                    document.setProperty(first.Id, "Value", 4, registry);
+                    document.setProperty(first.Id, "Value", 4);
                     delete(handles(first.Id));
                 end
                 applied = renderer.synchronize(document, handles, yamada.ui.RefreshRequest("properties", first.Id, "Value"));
@@ -132,7 +132,7 @@ if layout ~= "absolute", body = [body, "app.First.Layout.Row = 1;", "app.Second.
 source = strjoin(["classdef NumericPreviewFixture < handle", "properties", declarations, ...
     "end", "methods", "function app = NumericPreviewFixture", "createComponents(app);", "end", ...
     "function createComponents(app)", body, "end", "end", "end"], sprintf("\r\n"));
-document = yamada.source.AppSourceParser.parseText(source, registry);
+document = yamada.source.AppSourceParser.parseText(source);
 first = document.getComponentByName("First");
 end
 
