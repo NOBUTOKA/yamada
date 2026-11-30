@@ -2003,12 +2003,14 @@ classdef yamada < handle
             required = ["componentId", "parentId", "modelRevision", "targetCell", "targetPosition"];
             if ~isstruct(data) || ~all(isfield(data, required)) || ...
                     ~isnumeric(data.modelRevision) || ~isscalar(data.modelRevision) || ...
-                    data.modelRevision ~= app.ReparentRevision || ...
-                    ~isequal(string(data.componentId), app.SelectedComponentId) || ...
                     ~isnumeric(data.targetCell) || ~isnumeric(data.targetPosition)
                 return
             end
+            % A drop moves the dragged component it names while the model is unchanged since the drag began.
             id = string(data.componentId);
+            if ~isscalar(id) || strlength(id) == 0, return, end
+            stamp = yamada.ui.EventStamp(yamada.model.DocumentModel.empty, id, double(data.modelRevision));
+            if ~stamp.isCurrent(app.Document, app.ReparentRevision), return, end
             parentId = string(data.parentId);
             if ~isscalar(parentId), return, end
             app.InteractionComponentId = "";
@@ -2040,10 +2042,10 @@ classdef yamada < handle
                 return
             end
             action = string(data.action);
+            stamp = yamada.ui.EventStamp.fromOverlay(data, false);
             if ~any(action == ["set-track", "insert-track", "delete-track", ...
                     "select-child", "move-child", "resize-span"]) || ...
-                    ~isnumeric(data.revision) || ...
-                    ~isscalar(data.revision) || double(data.revision) ~= app.InteractionOverlayRevision
+                    ~isscalar(stamp) || ~stamp.isCurrent(app.Document, app.InteractionOverlayRevision)
                 return
             end
             gridId = string(data.activeGridId);
@@ -2054,11 +2056,18 @@ classdef yamada < handle
                 return
             end
             if any(action == ["move-child", "resize-span"])
-                % Parent placement is permitted only for the selected active nested grid.
-                selected = app.Document.getComponent(app.SelectedComponentId);
-                if gridId ~= app.ActiveGridId && (isempty(selected) || ...
-                        selected.Factory ~= "uigridlayout" || ...
-                        selected.Id ~= app.ActiveGridId || selected.ParentId ~= gridId)
+                % The placement targets the child the gesture was issued for, which must also be the selected child.
+                if ~isfield(data, "childId"), return, end
+                childId = string(data.childId);
+                if ~isscalar(childId) || strlength(childId) == 0, return, end
+                target = yamada.ui.EventStamp(yamada.model.DocumentModel.empty, childId, stamp.Revision);
+                if ~target.isCurrent(app.Document, app.InteractionOverlayRevision), return, end
+                % Only the selected child shows placement handles, so a gesture never moves another child.
+                if childId ~= app.SelectedComponentId, return, end
+                % Parent placement is permitted only for the active nested grid itself.
+                child = app.Document.getComponent(childId);
+                if gridId ~= app.ActiveGridId && (child.Factory ~= "uigridlayout" || ...
+                        child.Id ~= app.ActiveGridId || child.ParentId ~= gridId)
                     return
                 end
                 app.gridChildActionEvent(action, gridId, data);
@@ -2170,7 +2179,7 @@ classdef yamada < handle
             end
             values = [valueFields{:}];
             childId = string(data.childId);
-            if childId ~= app.SelectedComponentId || numel(values) ~= 4 || ...
+            if numel(values) ~= 4 || ...
                     any(~isfinite(double(values))) || ...
                     any(double(values) ~= floor(double(values)))
                 return

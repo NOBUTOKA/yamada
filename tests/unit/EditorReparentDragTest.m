@@ -8,7 +8,7 @@ classdef (TestTags = {'ui', 'editorShell', 'gridOverlay'}) EditorReparentDragTes
 
     methods (Test)
         % Guarantee: a drop commits the exact requested placement as one undo step.
-        % Failure mode: the drop picks another cell, keeps obsolete grid placement, or needs several Undo steps.
+        % Failure mode: the drop picks another cell, keeps obsolete grid placement, needs several Undo steps, or moves the selection instead of the dragged component.
         function absoluteToGridAndBetweenGrids(testCase)
             % absoluteToGridAndBetweenGrids Commit exact destination cells with one history step each.
             [app, figure, button, left, grid] = testCase.fixture();
@@ -19,8 +19,11 @@ classdef (TestTags = {'ui', 'editorShell', 'gridOverlay'}) EditorReparentDragTes
             testCase.verifyTrue(target.enabled);
             testCase.verifyTrue(target.grid.geometryAvailable);
             history = app.Document.HistoryIndex;
+            % The drop names its dragged component, which need not be the selection when it arrives.
+            testCase.select(figure, left.Id);
             testCase.drop(figure, button.Id, grid.Id, [2 2], []);
             testCase.verifyEqual(button.ParentId, grid.Id);
+            testCase.verifyNotEqual(left.ParentId, grid.Id);
             testCase.verifyEqual(button.getProperty("Layout.Row").LiteralValue, 2);
             testCase.verifyEqual(button.getProperty("Layout.Column").LiteralValue, 2);
             testCase.verifyEqual(app.Document.HistoryIndex, history + 1);
