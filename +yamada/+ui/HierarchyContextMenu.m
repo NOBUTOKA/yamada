@@ -13,8 +13,7 @@ classdef HierarchyContextMenu < handle
         EditCommandFcn function_handle
         AvailabilityFcn function_handle
         EditItems matlab.ui.container.Menu = matlab.ui.container.Menu.empty
-        TargetId string = ""
-        TargetDocument yamada.model.DocumentModel = yamada.model.DocumentModel.empty
+        Target yamada.ui.EventStamp = yamada.ui.EventStamp.empty
     end
 
     methods
@@ -63,7 +62,7 @@ classdef HierarchyContextMenu < handle
                 position (1, 2) double {mustBeFinite}
             end
             obj.prepare(id);
-            if strlength(obj.TargetId) > 0
+            if isscalar(obj.Target)
                 open(obj.Menu, position(1), position(2));
             end
         end
@@ -73,8 +72,7 @@ classdef HierarchyContextMenu < handle
             arguments (Input)
                 obj (1, 1) yamada.ui.HierarchyContextMenu
             end
-            obj.TargetId = "";
-            obj.TargetDocument = yamada.model.DocumentModel.empty;
+            obj.Target = yamada.ui.EventStamp.empty;
             if ~isempty(obj.CallbackItem) && isvalid(obj.CallbackItem)
                 obj.CallbackItem.Enable = "off";
             end
@@ -129,12 +127,12 @@ classdef HierarchyContextMenu < handle
             if ~component.isReleaseUnavailable()
                 callbacks = obj.Registry.getEffectiveCallbacks(component.Factory, parentFactory, component.CreationArguments);
             end
-            obj.TargetId = component.Id;
-            obj.TargetDocument = document;
+            % The menu holds its own target, so later selection changes cannot redirect it.
+            obj.Target = yamada.ui.EventStamp(document, component.Id, []);
             if ~isempty(callbacks), obj.CallbackItem.Enable = "on"; end
             actions = ["Copy", "Cut", "Paste", "Delete", "Add Colorbar"];
             for index = 1:numel(actions)
-                state = obj.AvailabilityFcn(actions(index), obj.TargetId);
+                state = obj.AvailabilityFcn(actions(index), component.Id);
                 obj.EditItems(index).Enable = state.Enabled;
                 if actions(index) == "Add Colorbar"
                     obj.EditItems(index).Visible = any(component.Factory == yamada.model.ColorbarDefinition.Targets);
@@ -149,14 +147,10 @@ classdef HierarchyContextMenu < handle
                 obj (1, 1) yamada.ui.HierarchyContextMenu
                 action (1, 1) string
             end
-            document = obj.DocumentFcn();
-            if isempty(document) || isempty(obj.TargetDocument) || document ~= obj.TargetDocument || ...
-                    isempty(document.getComponent(obj.TargetId))
-                obj.reset();
-                return
-            end
-            state = obj.AvailabilityFcn(action, obj.TargetId);
-            if state.Enabled, obj.EditCommandFcn(action, obj.TargetId); end
+            if ~obj.isTargetCurrent(), obj.reset(); return, end
+            id = obj.Target.ComponentId;
+            state = obj.AvailabilityFcn(action, id);
+            if state.Enabled, obj.EditCommandFcn(action, id); end
         end
 
         function invoke(obj)
@@ -164,14 +158,20 @@ classdef HierarchyContextMenu < handle
             arguments (Input)
                 obj (1, 1) yamada.ui.HierarchyContextMenu
             end
-            document = obj.DocumentFcn();
-            if isempty(document) || isempty(obj.TargetDocument) || ...
-                    document ~= obj.TargetDocument || strlength(obj.TargetId) == 0 || ...
-                    isempty(document.getComponent(obj.TargetId))
-                obj.reset();
-                return
+            if ~obj.isTargetCurrent(), obj.reset(); return, end
+            obj.CommandFcn(obj.Target.ComponentId);
+        end
+
+        function tf = isTargetCurrent(obj)
+            % isTargetCurrent Confirm the captured target still belongs to the displayed document.
+            arguments (Input)
+                obj (1, 1) yamada.ui.HierarchyContextMenu
             end
-            obj.CommandFcn(obj.TargetId);
+            arguments (Output)
+                tf (1, 1) logical
+            end
+            document = obj.DocumentFcn();
+            tf = isscalar(obj.Target) && ~isempty(document) && obj.Target.isCurrent(document, []);
         end
     end
 end

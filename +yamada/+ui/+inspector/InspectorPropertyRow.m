@@ -73,10 +73,10 @@ classdef InspectorPropertyRow < handle
                 "Tag", "yamada-inspector-property-label");
             if obj.IsComposite
                 obj.Editor = yamada.ui.inspector.PropertyEditorFactory.createComposite( ...
-                    grid, definition, @(changes) obj.commitBatch(changes));
+                    grid, definition, @(changes) obj.commitBatch(obj.ComponentId, changes));
             else
                 obj.Editor = yamada.ui.inspector.PropertyEditorFactory.create(grid, definition, ...
-                    @(value) obj.commit(value), @(changes) obj.commitBatch(changes));
+                    @(value) obj.commit(obj.ComponentId, value), @(changes) obj.commitBatch(obj.ComponentId, changes));
             end
             obj.Editor.Layout.Column = 2;
             if ~obj.IsComposite && definition.Editor == "geographicLimits"
@@ -126,7 +126,8 @@ classdef InspectorPropertyRow < handle
             end
             obj.ComponentId = componentId;
             obj.BindingGeneration = obj.BindingGeneration + 1;
-            generation = obj.BindingGeneration;
+            % Each queued callback carries the component and generation it was bound for.
+            generation = yamada.ui.EventStamp(yamada.model.DocumentModel.empty, componentId, obj.BindingGeneration);
             definition = obj.Definition;
             if obj.IsComposite, definition = obj.Row; end
             yamada.ui.inspector.PropertyEditorFactory.bind(obj.Editor, definition, ...
@@ -155,12 +156,12 @@ classdef InspectorPropertyRow < handle
             % invokeBound Suppress a queued native event from an obsolete component binding.
             arguments (Input)
                 obj (1, 1) yamada.ui.inspector.InspectorPropertyRow
-                generation (1, 1) uint64
+                generation (1, 1) yamada.ui.EventStamp
                 callback (1, 1) function_handle
                 source
                 event
             end
-            if generation == obj.BindingGeneration && isvalid(obj.Editor)
+            if obj.isBound(generation)
                 callback(source, event);
             end
         end
@@ -169,11 +170,11 @@ classdef InspectorPropertyRow < handle
             % commitBound Ignore an input event captured before the row changed targets.
             arguments (Input)
                 obj (1, 1) yamada.ui.inspector.InspectorPropertyRow
-                generation (1, 1) uint64
+                generation (1, 1) yamada.ui.EventStamp
                 value
             end
-            if generation == obj.BindingGeneration && isvalid(obj.Editor)
-                obj.commit(value);
+            if obj.isBound(generation)
+                obj.commit(generation.ComponentId, value);
             end
         end
 
@@ -181,16 +182,28 @@ classdef InspectorPropertyRow < handle
             % commitBatchBound Reject a dialog belonging to an obsolete row binding.
             arguments (Input)
                 obj (1, 1) yamada.ui.inspector.InspectorPropertyRow
-                generation (1, 1) uint64
+                generation (1, 1) yamada.ui.EventStamp
                 changes (1, :) struct
             end
             arguments (Output)
                 message (1, 1) string
             end
             message = "Selection changed before the edit could be applied.";
-            if generation == obj.BindingGeneration && isvalid(obj.Editor)
-                message = obj.commitBatch(changes);
+            if obj.isBound(generation)
+                message = obj.commitBatch(generation.ComponentId, changes);
             end
+        end
+
+        function tf = isBound(obj, generation)
+            % isBound Accept only events stamped by the row's current binding.
+            arguments (Input)
+                obj (1, 1) yamada.ui.inspector.InspectorPropertyRow
+                generation (1, 1) yamada.ui.EventStamp
+            end
+            arguments (Output)
+                tf (1, 1) logical
+            end
+            tf = generation.isCurrent(yamada.model.DocumentModel.empty, obj.BindingGeneration) && isvalid(obj.Editor);
         end
 
     end
@@ -320,23 +333,25 @@ classdef InspectorPropertyRow < handle
     end
 
     methods (Access = private)
-        function commit(obj, value)
-            % commit Forward edited text through the row-owned current binding.
+        function commit(obj, componentId, value)
+            % commit Forward edited text for the component the event was stamped with.
             arguments (Input)
                 obj (1, 1) yamada.ui.inspector.InspectorPropertyRow
+                componentId (1, 1) string
                 value
             end
             obj.prepareCommit();
-            message = obj.CommitFcn(obj.ComponentId, obj.Path, value);
+            message = obj.CommitFcn(componentId, obj.Path, value);
             if strlength(message) > 0
                 obj.showError(message);
             end
         end
 
-        function message = commitBatch(obj, changes)
-            % commitBatch Submit one dialog-owned staged property batch through the row binding.
+        function message = commitBatch(obj, componentId, changes)
+            % commitBatch Submit one dialog-owned staged property batch for the stamped component.
             arguments (Input)
                 obj (1, 1) yamada.ui.inspector.InspectorPropertyRow
+                componentId (1, 1) string
                 changes (1, :) struct
             end
             arguments (Output)
@@ -344,7 +359,7 @@ classdef InspectorPropertyRow < handle
             end
 
             obj.prepareCommit();
-            message = obj.BatchCommitFcn(obj.ComponentId, changes);
+            message = obj.BatchCommitFcn(componentId, changes);
         end
 
         function prepareCommit(obj)

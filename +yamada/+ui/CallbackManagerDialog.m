@@ -89,7 +89,9 @@ classdef CallbackManagerDialog < handle
             end
             if ~obj.isOpen(), return, end
             if ~obj.ValidFcn(), delete(obj); return, end
-            states = obj.StateFcn(); revision = obj.RevisionFcn();
+            states = obj.StateFcn();
+            % Each row choice carries the callback revision it was listed under.
+            revision = yamada.ui.EventStamp(yamada.model.DocumentModel.empty, "", obj.RevisionFcn());
             % Reserve message space only while an action has something to report.
             messageHeight = 52 * double(strlength(obj.Message.Text) > 0);
             previousHeight = obj.MainGrid.RowHeight{2};
@@ -152,10 +154,10 @@ classdef CallbackManagerDialog < handle
                 obj (1, 1) yamada.ui.CallbackManagerDialog
                 name (1, 1) string
                 selection (1, 1) string
-                revision
+                revision (1, 1) yamada.ui.EventStamp
             end
             if ~obj.ValidFcn(), delete(obj); return, end
-            if ~isequaln(revision, obj.RevisionFcn()), obj.refresh(); return, end
+            if ~revision.isCurrent(yamada.model.DocumentModel.empty, obj.RevisionFcn()), obj.refresh(); return, end
 
             % A failed command reports an error without optimistically changing button states.
             try
@@ -171,7 +173,7 @@ classdef CallbackManagerDialog < handle
                     handler = selection;
                 end
                 if ~obj.ValidFcn(), delete(obj); return, end
-                if ~isequaln(revision, obj.RevisionFcn()), obj.refresh(); return, end
+                if ~revision.isCurrent(yamada.model.DocumentModel.empty, obj.RevisionFcn()), obj.refresh(); return, end
                 message = obj.ActionFcn(name, action, handler);
             catch exception
                 message = string(exception.message);

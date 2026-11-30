@@ -1906,33 +1906,35 @@ classdef yamada < handle
                 app.reparentDropEvent(event.HTMLEventData);
                 return
             end
+            % Preview requests act on the target and revision stamped when they were issued.
             if eventName == "Accelerator"
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["key", "revision"])) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision) && ...
-                        any(string(data.key) == ["N", "O", "S"])
+                stamp = yamada.ui.EventStamp.fromOverlay(data, false);
+                if isscalar(stamp) && stamp.isCurrent(app.Document, app.InteractionOverlayRevision) && ...
+                        isfield(data, "key") && any(string(data.key) == ["N", "O", "S"])
                     app.invokeAccelerator(string(data.key));
                 end
                 return
             end
             if eventName == "ContextMenu"
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision", "x", "y"])) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision) && ...
-                        ~isempty(app.HierarchyContextMenu) && ...
+                stamp = yamada.ui.EventStamp.fromOverlay(data, true);
+                if isscalar(stamp) && stamp.isCurrent(app.Document, app.InteractionOverlayRevision) && ...
+                        all(isfield(data, ["x", "y"])) && ~isempty(app.HierarchyContextMenu) && ...
                         isnumeric(data.x) && isscalar(data.x) && isfinite(data.x) && ...
                         isnumeric(data.y) && isscalar(data.y) && isfinite(data.y)
                     bounds = getpixelposition(app.InteractionOverlay, true);
-                    app.HierarchyContextMenu.openForComponent(string(data.componentId), ...
+                    app.HierarchyContextMenu.openForComponent(stamp.ComponentId, ...
                         bounds(1:2) + [double(data.x), double(data.y)]);
                 end
                 return
             end
             if eventName == "Shortcut"
+                % Undo, Redo, and Reload are document-wide; the revision alone decides currency.
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision", "action"])) && ...
-                        isequal(string(data.componentId), app.SelectedComponentId) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision)
+                stamp = yamada.ui.EventStamp.fromOverlay(data, false);
+                if isscalar(stamp) && stamp.isCurrent(app.Document, app.InteractionOverlayRevision) && ...
+                        isfield(data, "action")
                     switch string(data.action)
                         case "Undo", app.invokeAccelerator("Z");
                         case "Redo", app.invokeAccelerator("R");
@@ -1941,25 +1943,18 @@ classdef yamada < handle
                 end
                 return
             end
-            if eventName == "Clipboard"
+            if any(eventName == ["Clipboard", "DeleteSelection"])
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision", "action"])) && ...
-                        isequal(string(data.componentId), app.SelectedComponentId) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision) && ...
-                        any(string(data.action) == ["Copy", "Cut", "Paste"])
-                    actions = ["Copy", "Cut", "Paste"];
-                    keys = ["C", "X", "V"];
-                    app.invokeAccelerator(keys(actions == string(data.action)));
+                stamp = yamada.ui.EventStamp.fromOverlay(data, true);
+                if ~isscalar(stamp) || ~stamp.isCurrent(app.Document, app.InteractionOverlayRevision), return, end
+                action = "Delete";
+                if eventName == "Clipboard"
+                    if ~isfield(data, "action"), return, end
+                    action = string(data.action);
+                    if ~isscalar(action) || ~any(action == ["Copy", "Cut", "Paste"]), return, end
                 end
-                return
-            end
-            if eventName == "DeleteSelection"
-                data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision"])) && ...
-                        isequal(string(data.componentId), app.SelectedComponentId) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision)
-                    app.deleteComponentButtonPushed();
-                end
+                % The shared command revalidates availability for the stamped component.
+                app.clipboardCommand(action, stamp.ComponentId);
                 return
             end
             if eventName == "GridAction"
