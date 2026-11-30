@@ -141,7 +141,7 @@ classdef yamada < handle
             app.GridLayoutOverlayDataBuilder = yamada.ui.GridLayoutOverlayDataBuilder();
             try
                 app.createComponents();
-                app.ParseProgress = yamada.source.SourceParseProgress(app.Registry, app.UIFigure);
+                app.ParseProgress = yamada.source.SourceParseProgress(app.UIFigure);
                 addlistener(app.UIFigure, "ObjectBeingDestroyed", @app.figureDeleted);
                 app.createMenus();
                 app.newDocument("UntitledApp");
@@ -459,7 +459,9 @@ classdef yamada < handle
             end
 
             % Parse before prompting about replacement so a failure retains this document.
+            shown = app.ParseProgress.show("Loading", "Loading source...");
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath, app.Registry);
+            clear shown
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Open failed; the current document is unchanged.");
                 return
@@ -493,6 +495,8 @@ classdef yamada < handle
             app.closeCallbackDialog();
             app.clearInspector();
             app.Document = document;
+            % Parses that the displayed document's commands run show this editor's notification.
+            app.ParseProgress.follow(document.ParseNotice);
             app.SavedSourceText = document.OriginalText;
             app.DismissedExternalSourceText = string.empty;
             if ~isempty(document.Components)
@@ -4428,7 +4432,10 @@ classdef yamada < handle
 
             % Reparse exact output before I/O, keeping saved and editable source epochs separate.
             try
+                % Saving validates the exact output by reparsing it, which is not a load.
+                shown = app.ParseProgress.show("Saving", "Validating source..."); %#ok<NASGU>
                 checkpoint = yamada.model.SavedSourceCheckpoint(app.Document, source, filePath, app.Registry);
+                clear shown
                 source = checkpoint.SourceText;
             catch exception
                 app.setStatus("Save is blocked: " + string(exception.message));
@@ -4569,7 +4576,9 @@ classdef yamada < handle
 
                 % Detect concurrent file changes across parsing without executing source.
                 before = app.Lifecycle.readSourceBytes(targetPath);
+                shown = app.ParseProgress.show("Loading", "Loading source...");
                 [document, diagnostics] = yamada.source.AppSourceParser.parseFile(targetPath, app.Registry);
+                clear shown
                 after = app.Lifecycle.readSourceBytes(targetPath);
                 if ~isequal(before, after) || document.OriginalText ~= app.reloadText(before)
                     app.setStatus("Reload failed; the file changed while it was being read. Retry.");

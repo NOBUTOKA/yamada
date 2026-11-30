@@ -370,7 +370,7 @@ A constructor try/catch that only deletes the owner and rethrows the caught exce
 
 **Explanation**
 
-`AppSourceParser.parseText` is the shared whole-source parse entry. A registry-bound `SourceParseProgress` registration associates whole-source parsing with the visible editor figure and opens one indeterminate `uiprogressdlg` with `Loading source...`.
+`AppSourceParser.parseText` is the shared whole-source parse entry and creates no UI. Each editor owns one `SourceParseProgress` for its figure, which opens one indeterminate `uiprogressdlg` while the editor is visible. The editor shows it itself around the parses it starts directly: `Loading source...` for Open and Reload, and `Validating source...` for the Save checkpoint. Parses that a document runs for its own commands go through `DocumentModel.parseSource`, which announces them on the document's `SourceParseNotice`; candidates and shadow copies share their origin's notice, and the editor follows the notice of its displayed document, so a parse reaches only the editor that displays the document. Nothing looks up an editor from the registry or the parse arguments.
 
 ### Reload and external source changes
 

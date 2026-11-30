@@ -1,47 +1,90 @@
 classdef SourceParseProgress < handle
-    % SourceParseProgress Associate whole-source parsing with its editor window.
-    %   Registrations are owned and released by editor instances. Standalone
-    %   model/parser callers create no UI. The parser owns dialog creation.
+    % SourceParseProgress Show whole-source parsing in one editor window.
+    %   Each editor owns one instance for its figure. The editor shows the
+    %   notification itself around the parses it starts directly (Open, Reload,
+    %   and the Save checkpoint), and follows its displayed document's
+    %   yamada.model.SourceParseNotice for the parses that document's commands
+    %   run. The parser and the model create no UI and never look up an editor.
+    %
+    %   Example:
+    %       progress = yamada.source.SourceParseProgress(figure);
+    %       progress.follow(document.ParseNotice);
+    %       shown = progress.show("Loading", "Loading source..."); %#ok<NASGU>
 
     properties (SetAccess = private)
-        % Parent - Editor figure that owns the current parsing notification.
+        % Parent - Editor figure that owns the notification.
         Parent matlab.ui.Figure
-        % Dialog - Active whole-source parsing dialog, empty outside parsing.
+        % Dialog - Active parsing notification, empty while none is open.
         Dialog matlab.ui.dialog.ProgressDialog = matlab.ui.dialog.ProgressDialog.empty
     end
+
     properties (Access = private)
-        Registry yamada.model.ComponentRegistry
+        Listeners event.listener = event.listener.empty
+        NoticeCleanup onCleanup = onCleanup.empty
     end
+
     events
-        % Started - A whole-source parse has opened its visible notification.
+        % Started - A parsing notification opened.
         Started
-        % Finished - The notification has closed after success or failure.
+        % Finished - The notification closed after success or failure.
         Finished
     end
+
     methods
-        function obj = SourceParseProgress(registry, parent)
-            % SourceParseProgress Register the editor parent for one capability registry.
+        function obj = SourceParseProgress(parent)
+            % SourceParseProgress Create the notification owner for one editor figure.
             arguments (Input)
-                registry (1, 1) yamada.model.ComponentRegistry
                 parent (1, 1) matlab.ui.Figure
             end
-            obj.Registry = registry; obj.Parent = parent;
-            yamada.source.SourceParseProgress.registrations("add", obj);
+            arguments (Output)
+                obj (1, 1) yamada.source.SourceParseProgress
+            end
+            obj.Parent = parent;
         end
 
         function delete(obj)
-            % delete Release the notification and registration without closing the editor.
+            % delete Release listeners and close any open notification without closing the editor.
+            delete(obj.Listeners);
             obj.finish(obj.Dialog);
-            yamada.source.SourceParseProgress.registrations("remove", obj);
+        end
+
+        function cleanup = show(obj, title, message)
+            % show Open a notification now and close it when the returned cleanup is released.
+            %   Nothing opens while the editor is hidden or another notification is open.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceParseProgress
+                title (1, 1) string
+                message (1, 1) string
+            end
+            arguments (Output)
+                cleanup (1, 1) onCleanup
+            end
+            dialog = obj.open(title, message);
+            cleanup = onCleanup(@() obj.finish(dialog));
+        end
+
+        function follow(obj, notice)
+            % follow Show "Loading source..." for the parses announced by one document's notice.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceParseProgress
+                notice yamada.model.SourceParseNotice {mustBeScalarOrEmpty}
+            end
+            % Following a new document stops following the previous one.
+            delete(obj.Listeners);
+            obj.Listeners = event.listener.empty;
+            obj.NoticeCleanup = onCleanup.empty;
+            if isempty(notice), return, end
+            obj.Listeners = [addlistener(notice, "Started", @(~, ~) obj.noticeStarted()), ...
+                addlistener(notice, "Finished", @(~, ~) obj.noticeFinished())];
         end
 
         function finish(obj, dialog)
-            % finish Close only the matching parser-owned notification, including error cleanup.
+            % finish Close only the matching notification, including error cleanup.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceParseProgress
                 dialog matlab.ui.dialog.ProgressDialog
             end
-            if isempty(dialog), return, end
+            if isempty(dialog) || ~isvalid(obj), return, end
             if ~isempty(obj.Dialog) && isequal(obj.Dialog, dialog)
                 obj.Dialog = matlab.ui.dialog.ProgressDialog.empty;
                 if isvalid(dialog), close(dialog); end
@@ -49,49 +92,42 @@ classdef SourceParseProgress < handle
             end
         end
     end
-    methods (Access = ?yamada.source.AppSourceParser)
-        function start(obj, dialog)
-            % start Publish the central parser notification before yielding to native rendering.
+
+    methods (Access = private)
+        function dialog = open(obj, title, message)
+            % open Create the modal notification when the editor can show one.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceParseProgress
-                dialog (1, 1) matlab.ui.dialog.ProgressDialog
-            end
-            obj.Dialog = dialog; notify(obj, "Started");
-        end
-    end
-    methods (Static)
-        function registration = find(registry)
-            % find Resolve only the editor whose registry is used by this parse.
-            arguments (Input)
-                registry (1, 1) yamada.model.ComponentRegistry
+                title (1, 1) string
+                message (1, 1) string
             end
             arguments (Output)
-                registration yamada.source.SourceParseProgress
+                dialog matlab.ui.dialog.ProgressDialog
             end
-            registration = yamada.source.SourceParseProgress.empty;
-            for item = yamada.source.SourceParseProgress.registrations("read")
-                if isvalid(item) && isvalid(item.Parent) && isvalid(item.Registry) && item.Registry == registry
-                    registration = item; return
-                end
-            end
+            dialog = matlab.ui.dialog.ProgressDialog.empty;
+            if ~isvalid(obj.Parent) || obj.Parent.Visible ~= "on" || ~isempty(obj.Dialog), return, end
+            dialog = uiprogressdlg(obj.Parent, "Title", title, "Message", message, ...
+                "Indeterminate", "on", "Cancelable", "off");
+            obj.Dialog = dialog;
+            notify(obj, "Started");
+            % Let the dialog render before the synchronous parse blocks the event queue.
+            drawnow nocallbacks
         end
-    end
-    methods (Static, Access = private)
-        function list = registrations(action, registration)
-            % registrations Keep editor-owned registrations separate from model and source state.
+
+        function noticeStarted(obj)
+            % noticeStarted Open the loading notification for a document command's parse.
             arguments (Input)
-                action (1, 1) string
-                registration yamada.source.SourceParseProgress = yamada.source.SourceParseProgress.empty
+                obj (1, 1) yamada.source.SourceParseProgress
             end
-            arguments (Output)
-                list yamada.source.SourceParseProgress
+            obj.NoticeCleanup = obj.show("Loading", "Loading source...");
+        end
+
+        function noticeFinished(obj)
+            % noticeFinished Close the notification opened for the announced parse.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceParseProgress
             end
-            persistent entries
-            if isempty(entries), entries = yamada.source.SourceParseProgress.empty; end
-            entries = entries(isvalid(entries));
-            if action == "add", entries(end + 1) = registration;
-            elseif action == "remove", entries(entries == registration) = []; end
-            list = entries;
+            obj.NoticeCleanup = onCleanup.empty;
         end
     end
 end

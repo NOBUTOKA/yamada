@@ -1,59 +1,82 @@
 classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest.TestCase
-    % SourceParseProgressTest Verify parser notifications and editor ownership.
-    %   Loading notifications close on all exits and
-    %   appear only in the editor registered for the parser's registry.
+    % SourceParseProgressTest Verify editor-owned parsing notifications.
+    %   Notifications close on every exit, and a document's parses reach only the
+    %   editor that follows that document.
+
     properties (Access = private)
-        StartedCount double = 0
+        Counts double = [0 0]
     end
+
     methods (Test)
-        % Guarantee: every parse closes its progress notification, including on diagnostics and errors, and registrations stay per editor.
-        % Failure mode: an exception path leaves a modal notification open or one editor's registration is reused by another.
-        function centralParserShowsAndClosesNotification(testCase)
-            % centralParserShowsAndClosesNotification Cover valid and diagnostic-producing source loads.
-            registry = yamada.model.ComponentRegistry.createDefault();
+        % Guarantee: a notification the editor shows closes on success and on errors, and never opens in a hidden editor.
+        % Failure mode: an exception leaves a modal notification open over the editor, or a hidden programmatic editor opens one.
+        function shownNotificationClosesOnEveryExit(testCase)
+            % shownNotificationClosesOnEveryExit Release the notification through its cleanup.
             parent = uifigure("Visible", "on", "Position", [100 100 320 200]); cleanup = onCleanup(@() delete(parent));
-            display = yamada.source.SourceParseProgress(registry, parent);
-            registrationCleanup = onCleanup(@() delete(display));
-            listener = addlistener(display, "Started", @(~, ~) testCase.capture(display.Dialog)); %#ok<NASGU>
-            root = fileparts(fileparts(mfilename("fullpath")));
-            source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            yamada.source.AppSourceParser.parseText(source, registry);
+            display = yamada.source.SourceParseProgress(parent);
+            displayCleanup = onCleanup(@() delete(display));
+            shown = display.show("Saving", "Validating source...");
+            testCase.verifyNotEmpty(display.Dialog);
+            testCase.verifyEqual(string(display.Dialog.Message), "Validating source...");
+            clear shown
             testCase.verifyEmpty(display.Dialog);
-            [~, diagnostics] = yamada.source.AppSourceParser.parseText("invalid source", registry);
-            testCase.verifyNotEmpty(diagnostics); testCase.verifyEmpty(display.Dialog);
-            testCase.verifyEqual(testCase.StartedCount, 2);
+            testCase.verifyError(@() SourceParseProgressTest.failWhileShown(display), "SourceParseProgressTest:Expected");
+            testCase.verifyEmpty(display.Dialog);
+            parent.Visible = "off";
+            shown = display.show("Loading", "Loading source..."); %#ok<NASGU>
+            testCase.verifyEmpty(display.Dialog);
         end
 
-        function exceptionClosesNotificationAndRegistrationsAreIndependent(testCase)
-            % exceptionClosesNotificationAndRegistrationsAreIndependent Release dialogs on errors without selecting another editor.
-            first = yamada.model.ComponentRegistry.createDefault(); second = yamada.model.ComponentRegistry.createDefault();
-            parent = uifigure("Visible", "on", "Position", [100 100 320 200]); cleanup = onCleanup(@() delete(parent));
-            display = yamada.source.SourceParseProgress(first, parent);
-            registrationCleanup = onCleanup(@() delete(display));
-            testCase.verifyEmpty(yamada.source.SourceParseProgress.find(second));
-            listener = addlistener(display, "Started", @(~, ~) delete(first)); %#ok<NASGU>
+        % Guarantee: parses run by a document's commands notify only the editor that follows that document, and close afterwards.
+        % Failure mode: one editor's parse opens a notification in another editor, or the notification stays open after the command.
+        function documentParsesReachOnlyTheFollowingEditor(testCase)
+            % documentParsesReachOnlyTheFollowingEditor Rename on save reparses one document under two editors.
+            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            thrown = false;
-            try
-                yamada.source.AppSourceParser.parseText(source, first);
-            catch
-                thrown = true;
-            end
-            testCase.verifyTrue(thrown); testCase.verifyEmpty(display.Dialog);
-            delete(display);
-            testCase.verifyEmpty(yamada.source.SourceParseProgress.find(second));
+            first = yamada.source.AppSourceParser.parseText(source, registry);
+            second = yamada.source.AppSourceParser.parseText(source, registry);
+            parents = [uifigure("Visible", "on", "Position", [100 100 320 200]), ...
+                uifigure("Visible", "on", "Position", [450 100 320 200])];
+            cleanup = onCleanup(@() delete(parents));
+            displays = [yamada.source.SourceParseProgress(parents(1)), yamada.source.SourceParseProgress(parents(2))];
+            displayCleanup = onCleanup(@() delete(displays));
+            displays(1).follow(first.ParseNotice);
+            displays(2).follow(second.ParseNotice);
+            listeners = [addlistener(displays(1), "Started", @(~, ~) testCase.capture(displays(1), 1)), ...
+                addlistener(displays(2), "Started", @(~, ~) testCase.capture(displays(2), 2))]; %#ok<NASGU>
+
+            % Saving under a new class name makes the document reparse its rebased source.
+            renamed = yamada.source.AppClassIdentityRewriter.rewrite(first.CurrentText, "RenamedProgressApp");
+            checkpoint = yamada.model.SavedSourceCheckpoint(first, renamed, "RenamedProgressApp.m", registry);
+            first.confirmSavedSource(checkpoint, registry);
+            testCase.verifyGreaterThan(testCase.Counts(1), 0);
+            testCase.verifyEqual(testCase.Counts(2), 0);
+            testCase.verifyEmpty(displays(1).Dialog);
         end
     end
+
     methods (Access = private)
-        function capture(obj, dialog)
-            % capture Count notifications while the synchronous parser is active.
+        function capture(testCase, display, index)
+            % capture Count notifications while the synchronous parse is active.
             arguments (Input)
-                obj (1, 1) SourceParseProgressTest
-                dialog (1, 1) matlab.ui.dialog.ProgressDialog
+                testCase (1, 1) SourceParseProgressTest
+                display (1, 1) yamada.source.SourceParseProgress
+                index (1, 1) double
             end
-            obj.assertTrue(isvalid(dialog));
-            obj.StartedCount = obj.StartedCount + 1;
+            testCase.assertTrue(isvalid(display.Dialog));
+            testCase.Counts(index) = testCase.Counts(index) + 1;
+        end
+    end
+
+    methods (Static, Access = private)
+        function failWhileShown(display)
+            % failWhileShown Raise an error while a notification is shown.
+            arguments (Input)
+                display (1, 1) yamada.source.SourceParseProgress
+            end
+            shown = display.show("Loading", "Loading source..."); %#ok<NASGU>
+            error("SourceParseProgressTest:Expected", "Expected failure while the notification is shown.");
         end
     end
 end

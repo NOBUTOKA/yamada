@@ -58,6 +58,8 @@ classdef DocumentModel < handle
         IsDirty logical = true
         % SavedSource - Independent parsed positions in the last successfully written source.
         SavedSource yamada.model.SavedSourceCheckpoint = yamada.model.SavedSourceCheckpoint.empty
+        % ParseNotice - Announces the whole-source parses that this document and its candidates run.
+        ParseNotice yamada.model.SourceParseNotice = yamada.model.SourceParseNotice.empty
     end
 
     properties (Access = private)
@@ -671,6 +673,7 @@ classdef DocumentModel < handle
             copy.CallbackEdits = obj.CallbackEdits; copy.PendingEdits = obj.PendingEdits;
             copy.SourceAnalysisData = obj.SourceAnalysisData; copy.CurrentSource = obj.CurrentSource;
             copy.SourceRegistry = obj.SourceRegistry; copy.ShadowReplay = true;
+            copy.ParseNotice = obj.ParseNotice;
         end
 
         function finishShadow(obj, copy, replay, registry)
@@ -1076,6 +1079,8 @@ classdef DocumentModel < handle
 
             % Keep the structure revision and identity map private to this document.
             if isempty(obj.StructureClock), obj.StructureClock = yamada.model.InputChangeClock(); end
+            % Each document starts its own parse notice; candidates later share their origin's.
+            obj.ParseNotice = yamada.model.SourceParseNotice();
             obj.ClassName = className;
         end
 
@@ -2160,6 +2165,7 @@ classdef DocumentModel < handle
             candidate.SourceAnalysisData = obj.SourceAnalysisData;
             candidate.CurrentSource = obj.CurrentSource;
             candidate.SourceRegistry = obj.SourceRegistry;
+            candidate.ParseNotice = obj.ParseNotice;
             candidate.PlanBaseline = obj.PlanBaseline;
             catalog = registry; if isempty(catalog), catalog = obj.SourceRegistry; end
             if isempty(candidate.PlanBaseline) || ~isempty(catalog) && obj.hasCurrentValidation(catalog)
@@ -2536,7 +2542,7 @@ classdef DocumentModel < handle
             [candidate, state] = base.prepareComponentPublication(candidate, batch, newNames, registry, "", obj);
             if ~sourceBacked
                 if catalog ~= registry
-                    [verification, diagnostics] = yamada.source.AppSourceParser.parseText(state.Text, catalog, obj.FilePath);
+                    [verification, diagnostics] = obj.parseSource(state.Text, catalog, obj.FilePath);
                     if yamada.validation.ModelValidator.hasErrors(diagnostics)
                         error("yamada:DocumentModel:UnsafeSubtreeEdit", "The pasted source could not be verified with its catalog.");
                     end
@@ -3042,7 +3048,7 @@ classdef DocumentModel < handle
                     ~parsed.hasCurrentValidation(registry) || ~parsed.currentModelIsBound()
                 assert(~requirePrepared, "yamada:DocumentModel:InvalidPreparedSource", ...
                     "An indexed structural publication requires its existing complete model proof.");
-                [parsed, diagnostics] = yamada.source.AppSourceParser.parseText(state.Text, registry);
+                [parsed, diagnostics] = obj.parseSource(state.Text, registry);
             else
                 diagnostics = parsed.Validation.Diagnostics;
             end
@@ -3362,6 +3368,23 @@ classdef DocumentModel < handle
                 "yamada:DocumentModel:InvalidPreparedSource", "The emitted component block must retain its accepted input checks.");
         end
 
+        function [parsed, diagnostics] = parseSource(obj, text, registry, filePath)
+            % parseSource Parse whole source for this document's command and announce it on the shared notice.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                text (1, 1) string
+                registry (1, 1) yamada.model.ComponentRegistry
+                filePath (1, 1) string = ""
+            end
+            arguments (Output)
+                parsed (1, 1) yamada.model.DocumentModel
+                diagnostics yamada.model.Diagnostic
+            end
+            % Finished follows success and errors alike, because the cleanup owns it.
+            notice = obj.ParseNotice.announce(); %#ok<NASGU>
+            [parsed, diagnostics] = yamada.source.AppSourceParser.parseText(text, registry, filePath);
+        end
+
         function verifyAxesCallOwnership(obj, source, registry)
             % verifyAxesCallOwnership Reject structural patches that would retarget implicit axes calls.
             arguments (Input)
@@ -3370,7 +3393,7 @@ classdef DocumentModel < handle
                 registry (1, 1) yamada.model.ComponentRegistry
             end
 
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            parsed = obj.parseSource(source, registry);
             for component = obj.Components
                 rebound = parsed.getComponentByName(component.Name);
                 before = component.Settings(string({component.Settings.Method}) == "functionCall");

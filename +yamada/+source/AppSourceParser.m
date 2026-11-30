@@ -84,16 +84,6 @@ classdef AppSourceParser
             % Fast commands declare any whole-document work they reach.
             yamada.validation.FastPathScope.check("parseText");
 
-            % Every whole-source parse uses one central, exception-safe UI notification.
-            display = yamada.source.SourceParseProgress.find(registry);
-            if ~isempty(display) && display.Parent.Visible == "on" && isempty(display.Dialog)
-                dialog = uiprogressdlg(display.Parent, "Title", "Loading", ...
-                    "Message", "Loading source...", "Indeterminate", "on", "Cancelable", "off");
-                progressCleanup = onCleanup(@() display.finish(dialog));
-                display.start(dialog);
-                drawnow nocallbacks
-            end
-
             % Split source lexically before applying limited structural recognition.
             source = join(reshape(source, 1, []), "");
             statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
