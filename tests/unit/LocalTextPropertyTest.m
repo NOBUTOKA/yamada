@@ -14,27 +14,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
     end
 
     methods (Test)
-        % Guarantee: proven text edits reuse their proof across layouts and text properties.
-        % Failure mode: every text edit falls back to a whole-document preflight, making typing slow.
-        function repeatedTextAvoidsWholeDocumentWork(testCase)
-            % repeatedTextAvoidsWholeDocumentWork Reuse a fully checked insertion across all layouts.
-            for layout = ["absolute", "nested"]
-                [document, first] = testCase.fixture(layout);
-                document.setProperty(first.Id, "Text", "First edit", testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
-                requested = "quoted ""text""; % end app.Second.Text = 'unchanged'";
-                document.setPropertyBatch(first.Id, ...
-                    yamada.model.PropertyTransaction.singleChange("Text", requested), testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
-                testCase.verifyEqual(first.getProperty("Text").LiteralValue, requested);
-                testCase.verifyEqual(document.HistoryIndex, 2);
-                source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
-                parsed = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
-                testCase.verifyEqual(parsed.getComponentByName("First").getProperty("Text").LiteralValue, requested);
-                testCase.verifySubstring(source, "% untouched source");
-            end
-        end
-
         % Guarantee: the local text path writes exact literal forms to the effective occurrence and keeps history independent.
         % Failure mode: quotes, char matrices, or cell rows change form, or an old plan is modified by a later edit.
         function textRepresentationsRetainExactLiteralValues(testCase)

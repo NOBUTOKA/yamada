@@ -17,6 +17,8 @@ classdef ModelValidator
                 diagnostics yamada.model.Diagnostic
                 validatedIds (1, :) string
             end
+            % Fast commands declare any whole-document work they reach.
+            yamada.validation.FastPathScope.check("validate");
 
             % Validate the class identity before traversing component records.
             evaluationScope = document.evaluationContext(registry).readScope(); %#ok<NASGU>
