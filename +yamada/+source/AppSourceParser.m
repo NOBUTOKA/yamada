@@ -81,6 +81,8 @@ classdef AppSourceParser
                 document (1, 1) yamada.model.DocumentModel
                 diagnostics yamada.model.Diagnostic
             end
+            % Fast commands declare any whole-document work they reach.
+            yamada.validation.FastPathScope.check("parseText");
 
             % Every whole-source parse uses one central, exception-safe UI notification.
             display = yamada.source.SourceParseProgress.find(registry);

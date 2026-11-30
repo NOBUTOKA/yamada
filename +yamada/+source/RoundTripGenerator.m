@@ -32,6 +32,8 @@ classdef RoundTripGenerator
                 diagnostics yamada.model.Diagnostic
                 edits struct
             end
+            % Fast commands declare any whole-document work they reach.
+            yamada.validation.FastPathScope.check("generate");
 
             edits = struct("Start", {}, "End", {}, "Text", {});
             % New documents keep the canonical generator as their source owner.

@@ -257,6 +257,8 @@ It runs automatically in these runs, which restore the previous setting when the
 
 When a change can affect fast-path edits and you check it with another profile, set `YAMADA_SHADOW` to `1` first. Only `runYamadaTests` reads this variable; `runtests` on a single file ignores it. Shadow verification makes a full run about 1.4 times as long.
 
+Shadow verification also rejects whole-document work inside a fast command with `FullPathInFastCommand`. If such work is legitimate, declare it with `yamada.validation.FastPathScope.allowFallback` and a reason added to `FastPathScope.Reasons`; do not widen the scope otherwise. See [Verification Boundaries](doc/ARCHITECTURE.md#verification-boundaries).
+
 ```matlab
 setenv("YAMADA_SHADOW", "1");
 areaResults = runYamadaTests("area", "inspector");

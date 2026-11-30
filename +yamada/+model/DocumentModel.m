@@ -683,6 +683,8 @@ classdef DocumentModel < handle
             end
             if isempty(copy), return, end
             if isempty(registry), registry = obj.SourceRegistry; end
+            % The full-path replay on the copy is the comparison itself.
+            fallback = yamada.validation.FastPathScope.allowFallback("shadow-verification"); %#ok<NASGU>
             yamada.validation.ShadowVerification.verify(obj, copy, replay, registry);
         end
 
@@ -1520,6 +1522,8 @@ classdef DocumentModel < handle
                 obj.Diagnostics = diagnostics;
                 return
             end
+            % Without a current proof, the complete check is a declared fast-command fallback.
+            fallback = yamada.validation.FastPathScope.allowFallback("unproven-baseline"); %#ok<NASGU>
             diagnostics = yamada.validation.ModelValidator.validate(obj, registry);
             obj.Validation = yamada.model.ValidationReuse(obj, obj.evaluationContext(registry), diagnostics);
         end
@@ -1866,6 +1870,8 @@ classdef DocumentModel < handle
                 obj.SourcePublication = true; cleanup = onCleanup(@() obj.endSourcePublication());
                 obj.recordHistory(edit); return
             end
+            % A rename rewrites identifiers locally; whole-document work needs a declared fallback.
+            scope = yamada.validation.FastPathScope.enter("rename"); %#ok<NASGU>
             % Validate the complete current source before changing authoritative state.
             component = obj.getComponent(componentId);
             if isempty(component) || ~component.IsEditable
@@ -2095,6 +2101,8 @@ classdef DocumentModel < handle
             % Apply only owned callback patches; value and hierarchy validation remains valid.
             previousContext = obj.evaluationContext(registry);
             callbackOnly = obj.currentModelIsBound();
+            % A bound callback edit patches only its own binding and method.
+            if callbackOnly, scope = yamada.validation.FastPathScope.enter("callback"); end %#ok<NASGU>
             obj.CallbackEdits = after;
             try
                 if callbackOnly
@@ -2641,7 +2649,10 @@ classdef DocumentModel < handle
             else
                 previousDiagnostics = obj.Diagnostics;
                 previousText = obj.GeneratedText;
+                % A new document generates its first source once, even inside a fast command.
+                fallback = yamada.validation.FastPathScope.allowFallback("initial-source");
                 [text, diagnostics] = yamada.source.NewAppGenerator(registry).generate(obj);
+                clear fallback
                 obj.Diagnostics = previousDiagnostics;
                 obj.GeneratedText = previousText;
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
@@ -2762,6 +2773,8 @@ classdef DocumentModel < handle
             end
             result = false;
             if obj.ShadowReplay, return, end
+            % Whole-document work below needs a declared fallback.
+            scope = yamada.validation.FastPathScope.enter("property"); %#ok<NASGU>
             if isempty(registry), registry = obj.SourceRegistry; end
             if isempty(registry), return, end
             obj.ensureCurrentSource(registry);
@@ -2847,6 +2860,8 @@ classdef DocumentModel < handle
             end
             result = false;
             if obj.ShadowReplay, return, end
+            % Whole-document work below needs a declared fallback.
+            scope = yamada.validation.FastPathScope.enter("property-batch"); %#ok<NASGU>
             if isempty(registry), registry = obj.SourceRegistry; end
             if isempty(registry), return, end
             obj.ensureCurrentSource(registry);
@@ -3985,6 +4000,8 @@ classdef DocumentModel < handle
             arguments (Output)
                 parsed (1, 1) yamada.model.DocumentModel
             end
+            % Fast commands declare any whole-document work they reach.
+            yamada.validation.FastPathScope.check("preflight");
 
             % Use independent records and avoid recording candidate-only user history.
             for change = changes
