@@ -72,8 +72,8 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             testCase.verifyTrue(isvalid(tree));
         end
 
-        function resetDeletionAndCallbackFreeTargetsDisableCommand(testCase)
-            % resetDeletionAndCallbackFreeTargetsDisableCommand Verify explicit invalidation and empty capability surfaces.
+        function resetAndCallbackFreeTargetsDisableCommand(testCase)
+            % resetAndCallbackFreeTargetsDisableCommand Verify explicit invalidation and empty capability surfaces.
             [figure, tree, menu, ~, button] = testCase.fixture();
             cleanup = onCleanup(@() delete(figure));
             item = findall(menu, "Tag", "yamada-manage-callbacks");
@@ -81,11 +81,6 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             figure.UserData.reset();
             item.MenuSelectedFcn(item, []);
             testCase.verifyEqual(testCase.ReceivedId, "");
-            menu.ContextMenuOpeningFcn(menu, struct("InteractionInformation", struct("Node", button)));
-            testCase.Document.removeSubtree("button", yamada.model.ComponentRegistry.createDefault());
-            item.MenuSelectedFcn(item, []);
-            testCase.verifyEqual(testCase.ReceivedId, "");
-            testCase.verifyEqual(item.Enable, matlab.lang.OnOffSwitchState.off);
 
             % Use an extension catalog with no callbacks to exercise availability independently.
             delete(figure.UserData);

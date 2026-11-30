@@ -213,19 +213,6 @@ classdef EditorShellInteractionTest < matlab.unittest.TestCase
             figure.WindowKeyPressFcn(figure, key);
             testCase.verifyNotEmpty(app.Document.getComponent(selectedId));
 
-            % Preview requests carry selection identity and revision, excluding stale input.
-            overlay = findall(figure, "Type", "uihtml", "Tag", "yamada-interaction-overlay");
-            revision = overlay.Data.gridEditor.revision;
-            request = struct("componentId", selectedId, "revision", revision - 1);
-            overlay.HTMLEventReceivedFcn(overlay, struct( ...
-                "HTMLEventName", "DeleteSelection", "HTMLEventData", request));
-            testCase.verifyNotEmpty(app.Document.getComponent(selectedId));
-            request.revision = revision;
-            overlay.HTMLEventReceivedFcn(overlay, struct( ...
-                "HTMLEventName", "DeleteSelection", "HTMLEventData", request));
-            testCase.verifyEmpty(app.Document.getComponent(selectedId));
-            testCase.verifyEqual(app.Document.HistoryIndex, historyIndex + 1);
-
             % A fresh hierarchy click continues to enable its Delete shortcut.
             palette.DoubleClickedFcn(palette, ...
                 struct("InteractionInformation", struct("Row", buttonRow)));

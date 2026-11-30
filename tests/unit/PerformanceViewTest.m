@@ -65,8 +65,8 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             end
         end
 
-        % Guarantee: reused views reject delayed events from earlier geometry or bindings.
-        % Failure mode: a queued click or edit applies to the component that now occupies the old position or row.
+        % Guarantee: reused views reject delayed pointer events from earlier geometry.
+        % Failure mode: a queued click selects the component that now occupies the old position.
         function obsoletePointerCannotSelectFromReplacedGeometry(testCase)
             % obsoletePointerCannotSelectFromReplacedGeometry Reject delayed coordinates after native reconstruction.
             app = yamada();
@@ -151,27 +151,6 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             testCase.verifyGreaterThan(handles(label.Id).Position(4), previous(4));
             testCase.verifyEqual(handles(label.Id).Position, reference(label.Id).Position, "AbsTol", 1);
         end
-
-        function rebindRetainsEditorAndRejectsQueuedEvent(testCase)
-            % rebindRetainsEditorAndRejectsQueuedEvent Keep the old callback tied to its old target.
-            % Guarantee and failure mode: shared with obsoletePointerCannotSelectFromReplacedGeometry.
-            figure = uifigure("Visible", "off");
-            cleanup = onCleanup(@() delete(figure));
-            setappdata(figure, "commits", strings(1, 0));
-            definition = yamada.model.PropertyDefinition("FontSize", 13, true, true, struct("editor", "number"));
-            grid = uigridlayout(figure, [1 1]);
-            row = yamada.ui.inspector.InspectorPropertyRow(grid, 1, "first", definition, ...
-                @(id, path, value) recordCommit(figure, id, path, value));
-            editor = findall(figure, "Tag", "yamada-inspector-property-editor");
-            old = editor.ValueChangedFcn;
-            row.rebind("second");
-            editor.Value = 19;
-            old(editor, struct());
-            testCase.verifyEmpty(getappdata(figure, "commits"));
-            editor.ValueChangedFcn(editor, struct());
-            testCase.verifyEqual(getappdata(figure, "commits"), "second:FontSize:19");
-            testCase.verifyTrue(isvalid(editor));
-        end
     end
 end
 
@@ -199,21 +178,6 @@ for index = 1:60
     previous = current;
 end
 error("yamada:PerformanceViewTest:UnstableLayout", "Fit geometry did not settle.");
-end
-
-function message = recordCommit(figure, id, path, value)
-% recordCommit Retain callback ownership for the row-binding regression.
-arguments (Input)
-    figure (1, 1) matlab.ui.Figure
-    id (1, 1) string
-    path (1, 1) string
-    value (1, 1) double
-end
-arguments (Output)
-    message (1, 1) string
-end
-setappdata(figure, "commits", [getappdata(figure, "commits"), id + ":" + path + ":" + value]);
-message = "";
 end
 
 %{

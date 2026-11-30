@@ -166,7 +166,7 @@ classdef (TestTags = {'ui', 'editorShell'}) EditorClipboardTest < matlab.uitest.
         end
 
         % Guarantee: each command runs once on its explicit target and current revision.
-        % Failure mode: native and overlay key handlers both run, deleting two subtrees, or a stale event pastes twice.
+        % Failure mode: native and overlay key handlers both run, deleting two subtrees, a stale event pastes twice, or a Preview request acts on the selection instead of the component it names.
         function nativeDeleteAfterAddAndPreviewClickDoesNotNeedCurrentObject(testCase)
             % nativeDeleteAfterAddAndPreviewClickDoesNotNeedCurrentObject Match actual palette and empty uihtml hit state.
             [app, figure, panelId] = testCase.fixture();
@@ -294,11 +294,24 @@ classdef (TestTags = {'ui', 'editorShell'}) EditorClipboardTest < matlab.uitest.
             data.action = "Paste";
             overlay.HTMLEventReceivedFcn(overlay, struct("HTMLEventName", "Clipboard", "HTMLEventData", data));
             testCase.verifyEqual(app.Document.HistoryIndex, history);
-            data.componentId = app.SelectedComponentId;
+            % A current Paste naming an unselected container pastes into that container, not the selection.
+            labelId = app.Document.getComponent(panelId).Children(1);
+            testCase.assertNotEqual(app.SelectedComponentId, panelId);
             data.revision = overlay.Data.gridEditor.revision;
             overlay.HTMLEventReceivedFcn(overlay, struct("HTMLEventName", "Clipboard", "HTMLEventData", data));
             testCase.verifyEqual(app.Document.HistoryIndex, history + 1);
-            testCase.verifyEqual(numel(app.Document.getComponent(app.SelectedComponentId).Children), 1);
+            pasted = app.Document.getComponent(app.SelectedComponentId);
+            testCase.verifyEqual(pasted.ParentId, panelId);
+            testCase.verifyEqual(numel(pasted.Children), 1);
+
+            % A current Delete naming an unselected component acts on that component only.
+            selectedId = app.SelectedComponentId;
+            overlay = findall(figure, "Tag", "yamada-interaction-overlay");
+            request = struct("componentId", labelId, "revision", overlay.Data.gridEditor.revision);
+            overlay.HTMLEventReceivedFcn(overlay, struct("HTMLEventName", "DeleteSelection", "HTMLEventData", request));
+            testCase.verifyEmpty(app.Document.getComponent(labelId));
+            testCase.verifyNotEmpty(app.Document.getComponent(selectedId));
+            testCase.verifyEqual(app.Document.HistoryIndex, history + 2);
         end
     end
 

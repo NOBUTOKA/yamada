@@ -142,11 +142,18 @@ classdef EditorGridActionTest < matlab.unittest.TestCase
             labelRow = find(string(palette.Data(:, 1)) == "Label", 1);
             palette.DoubleClickedFcn(palette, ...
                 struct("InteractionInformation", struct("Row", gridRow)));
-            % Occupy both destinations before rendering the moving child's overlay.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            occupied = app.Document.insertComponent(registry, "uilabel", app.SelectedComponentId);
+            % Occupy both destinations with a rendered sibling before rendering the moving child's overlay.
+            gridId = app.SelectedComponentId;
+            palette.DoubleClickedFcn(palette, ...
+                struct("InteractionInformation", struct("Row", labelRow)));
+            occupied = app.Document.getComponent(app.SelectedComponentId);
             app.Document.setProperty(occupied.Id, "Layout.Row", [1 2]);
             app.Document.setProperty(occupied.Id, "Layout.Column", 2);
+            tree = findall(figure, "Type", "uitree");
+            nodes = findall(tree, "Type", "uitreenode");
+            node = nodes(arrayfun(@(value) string(value.NodeData) == gridId, nodes));
+            tree.SelectedNodes = node;
+            tree.SelectionChangedFcn(tree, struct("SelectedNodes", node));
             palette.DoubleClickedFcn(palette, ...
                 struct("InteractionInformation", struct("Row", labelRow)));
             app.Document.setProperty(app.SelectedComponentId, "Layout.Row", 1);
@@ -186,6 +193,14 @@ classdef EditorGridActionTest < matlab.unittest.TestCase
                 "HTMLEventData", struct("action", "move-child", ...
                 "revision", refreshed.revision - 1, "activeGridId", refreshed.activeGridId, ...
                 "childId", app.SelectedComponentId, "rowStart", 2, "rowEnd", 3, ...
+                "columnStart", 1, "columnEnd", 1)));
+            testCase.verifyEqual(app.Document.HistoryIndex, historyIndex + 2);
+            % A current gesture naming the unselected overlapping child moves nothing.
+            overlays.HTMLEventReceivedFcn(overlays, struct( ...
+                "HTMLEventName", "GridAction", ...
+                "HTMLEventData", struct("action", "move-child", ...
+                "revision", refreshed.revision, "activeGridId", refreshed.activeGridId, ...
+                "childId", occupied.Id, "rowStart", 1, "rowEnd", 1, ...
                 "columnStart", 1, "columnEnd", 1)));
             testCase.verifyEqual(app.Document.HistoryIndex, historyIndex + 2);
             testCase.verifyEqual(occupied.getProperty("Layout.Row").LiteralValue, [1 2]);

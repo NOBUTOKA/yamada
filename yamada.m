@@ -1906,33 +1906,35 @@ classdef yamada < handle
                 app.reparentDropEvent(event.HTMLEventData);
                 return
             end
+            % Preview requests act on the target and revision stamped when they were issued.
             if eventName == "Accelerator"
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["key", "revision"])) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision) && ...
-                        any(string(data.key) == ["N", "O", "S"])
+                stamp = yamada.ui.EventStamp.fromOverlay(data, false);
+                if isscalar(stamp) && stamp.isCurrent(app.Document, app.InteractionOverlayRevision) && ...
+                        isfield(data, "key") && any(string(data.key) == ["N", "O", "S"])
                     app.invokeAccelerator(string(data.key));
                 end
                 return
             end
             if eventName == "ContextMenu"
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision", "x", "y"])) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision) && ...
-                        ~isempty(app.HierarchyContextMenu) && ...
+                stamp = yamada.ui.EventStamp.fromOverlay(data, true);
+                if isscalar(stamp) && stamp.isCurrent(app.Document, app.InteractionOverlayRevision) && ...
+                        all(isfield(data, ["x", "y"])) && ~isempty(app.HierarchyContextMenu) && ...
                         isnumeric(data.x) && isscalar(data.x) && isfinite(data.x) && ...
                         isnumeric(data.y) && isscalar(data.y) && isfinite(data.y)
                     bounds = getpixelposition(app.InteractionOverlay, true);
-                    app.HierarchyContextMenu.openForComponent(string(data.componentId), ...
+                    app.HierarchyContextMenu.openForComponent(stamp.ComponentId, ...
                         bounds(1:2) + [double(data.x), double(data.y)]);
                 end
                 return
             end
             if eventName == "Shortcut"
+                % Undo, Redo, and Reload are document-wide; the revision alone decides currency.
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision", "action"])) && ...
-                        isequal(string(data.componentId), app.SelectedComponentId) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision)
+                stamp = yamada.ui.EventStamp.fromOverlay(data, false);
+                if isscalar(stamp) && stamp.isCurrent(app.Document, app.InteractionOverlayRevision) && ...
+                        isfield(data, "action")
                     switch string(data.action)
                         case "Undo", app.invokeAccelerator("Z");
                         case "Redo", app.invokeAccelerator("R");
@@ -1941,25 +1943,18 @@ classdef yamada < handle
                 end
                 return
             end
-            if eventName == "Clipboard"
+            if any(eventName == ["Clipboard", "DeleteSelection"])
                 data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision", "action"])) && ...
-                        isequal(string(data.componentId), app.SelectedComponentId) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision) && ...
-                        any(string(data.action) == ["Copy", "Cut", "Paste"])
-                    actions = ["Copy", "Cut", "Paste"];
-                    keys = ["C", "X", "V"];
-                    app.invokeAccelerator(keys(actions == string(data.action)));
+                stamp = yamada.ui.EventStamp.fromOverlay(data, true);
+                if ~isscalar(stamp) || ~stamp.isCurrent(app.Document, app.InteractionOverlayRevision), return, end
+                action = "Delete";
+                if eventName == "Clipboard"
+                    if ~isfield(data, "action"), return, end
+                    action = string(data.action);
+                    if ~isscalar(action) || ~any(action == ["Copy", "Cut", "Paste"]), return, end
                 end
-                return
-            end
-            if eventName == "DeleteSelection"
-                data = event.HTMLEventData;
-                if isstruct(data) && all(isfield(data, ["componentId", "revision"])) && ...
-                        isequal(string(data.componentId), app.SelectedComponentId) && ...
-                        isequal(data.revision, app.InteractionOverlayRevision)
-                    app.deleteComponentButtonPushed();
-                end
+                % The shared command revalidates availability for the stamped component.
+                app.clipboardCommand(action, stamp.ComponentId);
                 return
             end
             if eventName == "GridAction"
@@ -2008,12 +2003,14 @@ classdef yamada < handle
             required = ["componentId", "parentId", "modelRevision", "targetCell", "targetPosition"];
             if ~isstruct(data) || ~all(isfield(data, required)) || ...
                     ~isnumeric(data.modelRevision) || ~isscalar(data.modelRevision) || ...
-                    data.modelRevision ~= app.ReparentRevision || ...
-                    ~isequal(string(data.componentId), app.SelectedComponentId) || ...
                     ~isnumeric(data.targetCell) || ~isnumeric(data.targetPosition)
                 return
             end
+            % A drop moves the dragged component it names while the model is unchanged since the drag began.
             id = string(data.componentId);
+            if ~isscalar(id) || strlength(id) == 0, return, end
+            stamp = yamada.ui.EventStamp(yamada.model.DocumentModel.empty, id, double(data.modelRevision));
+            if ~stamp.isCurrent(app.Document, app.ReparentRevision), return, end
             parentId = string(data.parentId);
             if ~isscalar(parentId), return, end
             app.InteractionComponentId = "";
@@ -2045,10 +2042,10 @@ classdef yamada < handle
                 return
             end
             action = string(data.action);
+            stamp = yamada.ui.EventStamp.fromOverlay(data, false);
             if ~any(action == ["set-track", "insert-track", "delete-track", ...
                     "select-child", "move-child", "resize-span"]) || ...
-                    ~isnumeric(data.revision) || ...
-                    ~isscalar(data.revision) || double(data.revision) ~= app.InteractionOverlayRevision
+                    ~isscalar(stamp) || ~stamp.isCurrent(app.Document, app.InteractionOverlayRevision)
                 return
             end
             gridId = string(data.activeGridId);
@@ -2059,11 +2056,18 @@ classdef yamada < handle
                 return
             end
             if any(action == ["move-child", "resize-span"])
-                % Parent placement is permitted only for the selected active nested grid.
-                selected = app.Document.getComponent(app.SelectedComponentId);
-                if gridId ~= app.ActiveGridId && (isempty(selected) || ...
-                        selected.Factory ~= "uigridlayout" || ...
-                        selected.Id ~= app.ActiveGridId || selected.ParentId ~= gridId)
+                % The placement targets the child the gesture was issued for, which must also be the selected child.
+                if ~isfield(data, "childId"), return, end
+                childId = string(data.childId);
+                if ~isscalar(childId) || strlength(childId) == 0, return, end
+                target = yamada.ui.EventStamp(yamada.model.DocumentModel.empty, childId, stamp.Revision);
+                if ~target.isCurrent(app.Document, app.InteractionOverlayRevision), return, end
+                % Only the selected child shows placement handles, so a gesture never moves another child.
+                if childId ~= app.SelectedComponentId, return, end
+                % Parent placement is permitted only for the active nested grid itself.
+                child = app.Document.getComponent(childId);
+                if gridId ~= app.ActiveGridId && (child.Factory ~= "uigridlayout" || ...
+                        child.Id ~= app.ActiveGridId || child.ParentId ~= gridId)
                     return
                 end
                 app.gridChildActionEvent(action, gridId, data);
@@ -2175,7 +2179,7 @@ classdef yamada < handle
             end
             values = [valueFields{:}];
             childId = string(data.childId);
-            if childId ~= app.SelectedComponentId || numel(values) ~= 4 || ...
+            if numel(values) ~= 4 || ...
                     any(~isfinite(double(values))) || ...
                     any(double(values) ~= floor(double(values)))
                 return
