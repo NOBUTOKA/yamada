@@ -77,14 +77,10 @@ classdef SubtreePlacementPlanner
                 error("yamada:SubtreePlacementPlanner:RootOperation", "The document root cannot be moved or pasted.");
             end
             movingSourceOnly = isfield(root.Metadata, "UnavailableRelease") && any(excludedIds == root.Id);
-            placementCatalog = registry;
-            if ~isempty(snapshot.CopyConfiguration) || ~isempty(snapshot.SourceFragments)
-                placementCatalog = yamada.model.SubtreeCopyPlanner.sourceCatalog(snapshot, registry);
-                if ~isempty(snapshot.CopyConfiguration) && isfield(root.Metadata, "UnavailableRelease")
-                    root.Properties = snapshot.CopyConfiguration(1).Properties;
-                end
-            end
             sourcePaste = ~isempty(snapshot.SourceFragments);
+            % Available components resolve in the running catalog; an unavailable
+            % component resolves only its own definition in its recorded release.
+            rootCatalog = registry;
             placementRecords = snapshot.Records;
             if sourcePaste, placementRecords = root; end
             for record = placementRecords
@@ -94,12 +90,13 @@ classdef SubtreePlacementPlanner
                     continue
                 end
                 if record.Id == root.Id && movingSourceOnly
-                    [definition, placementCatalog] = registry.sourceDefinition(document.getComponent(root.Id));
-                elseif ~sourcePaste && ~record.IsEditable && ~(placementCatalog ~= registry && isfield(record.Metadata, "UnavailableRelease"))
+                    [definition, catalog] = registry.sourceDefinition(document.getComponent(root.Id));
+                elseif ~sourcePaste && ~record.IsEditable
                     error("yamada:SubtreePlacementPlanner:ReadOnly", "The subtree contains a read-only component.");
                 else
-                    definition = placementCatalog.get(record.Factory, record.CreationArguments);
+                    [definition, catalog] = registry.sourceDefinition(record);
                 end
+                if record.Id == root.Id, rootCatalog = catalog; end
                 if ~sourcePaste && (definition.IsProgrammaticOnly || definition.Category == "FigureTools")
                     error("yamada:SubtreePlacementPlanner:UnsupportedFactory", "This construction family is not supported for subtree placement.");
                 end
@@ -113,7 +110,7 @@ classdef SubtreePlacementPlanner
                     error("yamada:SubtreePlacementPlanner:InvalidParent", "The destination does not accept this construction style.");
                 end
             end
-            definitions = placementCatalog.getEffectiveProperties(root.Factory, parent.Factory, root.CreationArguments);
+            definitions = rootCatalog.getEffectiveProperties(root.Factory, parent.Factory, root.CreationArguments);
             if movingSourceOnly
                 % Only certain literal geometry may be changed by a structural operation.
                 source = document.getComponent(root.Id);

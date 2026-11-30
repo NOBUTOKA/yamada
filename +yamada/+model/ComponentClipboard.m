@@ -109,8 +109,7 @@ classdef ComponentClipboard < handle
             parentId = "";
             if ~obj.hasContents(), return, end
             root = obj.Snapshot.Records(1);
-            catalog = yamada.model.SubtreeCopyPlanner.sourceCatalog(obj.Snapshot, registry);
-            definition = catalog.get(root.Factory, root.CreationArguments);
+            definition = registry.sourceDefinition(root);
             candidate = document.getComponent(targetId);
             visited = strings(1, 0);
             while ~isempty(candidate)

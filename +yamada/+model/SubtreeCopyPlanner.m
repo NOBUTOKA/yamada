@@ -8,24 +8,6 @@ classdef SubtreeCopyPlanner
     %   and the original document retain their bindings and method bodies.
 
     methods (Static)
-        function catalog = sourceCatalog(snapshot, registry)
-            % sourceCatalog Select the bundled catalog required by the frozen subtree.
-            arguments (Input)
-                snapshot (1, 1) yamada.model.SubtreeSnapshot
-                registry (1, 1) yamada.model.ComponentRegistry
-            end
-            arguments (Output)
-                catalog (1, 1) yamada.model.ComponentRegistry
-            end
-
-            catalog = registry;
-            records = snapshot.Records;
-            index = find(arrayfun(@(record) isfield(record.Metadata, "UnavailableRelease"), records), 1);
-            if ~isempty(index)
-                catalog = registry.structuralCatalog(records(index).Metadata.SourceCatalogRelease);
-            end
-        end
-
         function paths = callbackPaths(document, componentId, registry)
             % callbackPaths Identify omitted bindings from the effective catalog, never from name suffixes.
             arguments (Input)

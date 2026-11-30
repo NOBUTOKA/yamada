@@ -406,11 +406,11 @@ A runtime catalog can use the bundled surface catalog to identify a source varia
 
 **Conditions to preserve**
 
-- Pasting an unavailable component uses the bundled source catalog for destination compatibility and source binding. The live model and Preview retain the runtime catalog. Cut replaces the clipboard after the source-owned deletion succeeds.
+- Pasting resolves each component in the catalog of its own release. An unavailable component uses its recorded release catalog only for its own definition, which decides destination compatibility and source binding. Available components in the same subtree, the destination, generation, and the live model and Preview use the running catalog. Cut replaces the clipboard after the source-owned deletion succeeds.
 
 **Explanation**
 
-Copying a subtree with an unavailable component reads the same owned source spans and preserves its source-catalog identity.
+Copying a subtree with an unavailable component reads the same owned source spans and preserves its source-catalog identity. Such a copy is always source-backed, because an unavailable component exists only in parsed source; the value-generated paste path rejects it.
 
 #### Source release inference
 

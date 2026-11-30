@@ -2440,8 +2440,13 @@ classdef DocumentModel < handle
             if isempty(configuration) && ~sourceBacked
                 configuration = yamada.model.SubtreeCopyPlanner.prepare(obj, snapshot, registry);
             end
-            if ~sourceBacked, snapshot = snapshot.withCopyConfiguration(configuration); end
-            catalog = yamada.model.SubtreeCopyPlanner.sourceCatalog(snapshot, registry);
+            if ~sourceBacked
+                % Unavailable components exist only in parsed source, so their copies stay source-backed.
+                if any(arrayfun(@(record) isfield(record.Metadata, "UnavailableRelease"), snapshot.Records))
+                    error("yamada:DocumentModel:UnsafeSubtreeCopy", "A component unavailable in this release can be copied only with its source.");
+                end
+                snapshot = snapshot.withCopyConfiguration(configuration);
+            end
             plan = yamada.model.SubtreePlacementPlanner.prepare(base, snapshot, parentId, registry, ...
                 strings(1, 0), measuredPosition, offset);
             candidate = base.structuralCandidate();
@@ -2517,7 +2522,7 @@ classdef DocumentModel < handle
                         continue
                     end
                     if property.ValueKind ~= "literal" || ...
-                            catalog.isReadOnlyProperty(record.Factory, property.Path, record.CreationArguments)
+                            registry.isReadOnlyProperty(record.Factory, property.Path, record.CreationArguments)
                         error("yamada:DocumentModel:UnsafeSubtreeCopy", "Paste requires a validated literal snapshot.");
                     end
                     fresh.setProperty(property.Path, property.LiteralValue);
@@ -2537,19 +2542,11 @@ classdef DocumentModel < handle
             if sourceBacked
                 fragments = yamada.source.SubtreeSourceEdits.insertion(snapshot, candidate, newNames, parentId, plan.Changes);
             end
-            edits = yamada.source.RoundTripGenerator(catalog).componentInsertionEdits(candidate, inserted, fragments);
+            edits = yamada.source.RoundTripGenerator(registry).componentInsertionEdits(candidate, inserted, fragments);
             batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
             [candidate, state] = base.prepareComponentPublication(candidate, batch, newNames, registry, "", obj);
             if ~sourceBacked
-                if catalog ~= registry
-                    [verification, diagnostics] = obj.parseSource(state.Text, catalog, obj.FilePath);
-                    if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                        error("yamada:DocumentModel:UnsafeSubtreeEdit", "The pasted source could not be verified with its catalog.");
-                    end
-                else
-                    verification = candidate;
-                end
-                yamada.model.SubtreeCopyPlanner.verify(verification, configuration, inserted, plan.Changes, catalog);
+                yamada.model.SubtreeCopyPlanner.verify(candidate, configuration, inserted, plan.Changes, registry);
             end
             frozen = yamada.model.SubtreeSnapshot(candidate, component.Id);
             inserted = frozen.materialize(); component = inserted(1);

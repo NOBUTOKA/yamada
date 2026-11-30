@@ -24,6 +24,42 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             testCase.verifyEqual(leaf.ParentId, left.Id);
         end
 
+        % Guarantee: on an older release, a copied container holding a newer component pastes with the newer source intact, its available children stay editable with the running catalog, and Save and reopen keep both.
+        % Failure mode: the paste evaluates available components with the newer catalog, rejects the mixed subtree, or loses or changes the newer component's source.
+        function mixedReleaseCopyEditsWithRunningCatalog(testCase)
+            % mixedReleaseCopyEditsWithRunningCatalog Copy, paste, edit, save, and reopen a mixed-release container.
+
+            % Write the app with a newer catalog, then open it as R2023a, which has no Color Picker.
+            newer = yamada.catalog.ComponentCatalogLoader.loadReference("R2026b");
+            original = yamada.model.NewAppFactory.createEmpty("MixedReleaseApp", newer);
+            panel = original.insertComponent(newer, "uipanel", original.RootComponentId);
+            original.insertComponent(newer, "uicolorpicker", panel.Id);
+            original.insertComponent(newer, "uibutton", panel.Id);
+            source = yamada.source.NewAppGenerator(newer).generate(original);
+            registry = useCatalogRelease(testCase, "R2023a");
+            testCase.assertFalse(registry.contains("uicolorpicker"), "R2023a must lack the newer component.");
+            document = yamada.source.AppSourceParser.parseText(source, registry);
+            panel = document.getComponentByName(panel.Name);
+
+            % Copy the container and paste it beside the original.
+            clipboard = yamada.model.ComponentClipboard();
+            clipboard.copy(document, panel.Id, registry);
+            pasted = clipboard.paste(document, document.RootComponentId, registry);
+            children = arrayfun(@(id) document.getComponent(id), pasted.Children);
+            picker = children(string({children.Factory}) == "uicolorpicker");
+            button = children(string({children.Factory}) == "uibutton");
+            testCase.verifyTrue(picker.isReleaseUnavailable());
+
+            % Edit the available child with the running catalog, then save and reopen.
+            document.setProperty(button.Id, "Text", "Apply", registry);
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            testCase.verifyEqual(reopened.getComponentByName(button.Name).getProperty("Text").LiteralValue, "Apply");
+            reopenedPicker = reopened.getComponentByName(picker.Name);
+            testCase.verifyTrue(reopenedPicker.isReleaseUnavailable());
+            testCase.verifyEqual(reopenedPicker.ParentId, reopened.getComponentByName(pasted.Name).Id);
+            testCase.verifyEqual(numel(regexp(document.GeneratedText, "uicolorpicker\(", "match")), 2);
+        end
+
         function detachedChildSurvivesDeletionOfOriginalParent(testCase)
             % detachedChildSurvivesDeletionOfOriginalParent Ignore only the rewritten constructor parent reference.
             [document, registry, left, right, leaf] = SubtreeWorkflowTest.fixture();

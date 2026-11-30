@@ -170,7 +170,7 @@ classdef ComponentRegistry < handle
         end
     end
 
-    methods (Access = ?yamada.model.SubtreeCopyPlanner)
+    methods (Access = private)
         function catalog = structuralCatalog(~, release)
             % structuralCatalog Return the packaged catalog of a release for source-only structural checks.
             arguments (Input)
@@ -187,9 +187,12 @@ classdef ComponentRegistry < handle
     methods
         function [definition, catalog] = sourceDefinition(obj, component)
             % sourceDefinition Resolve a component's concrete source variant for structural analysis.
+            %   A component available in the running release resolves in this catalog.
+            %   An unavailable component resolves its own definition in the catalog of
+            %   its recorded release. The component may be a record or a snapshot record.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentRegistry
-                component (1, 1) yamada.model.ComponentRecord
+                component (1, 1) {mustBeA(component, ["yamada.model.ComponentRecord", "struct"])}
             end
             arguments (Output)
                 definition (1, 1) yamada.model.ComponentDefinition
@@ -198,7 +201,7 @@ classdef ComponentRegistry < handle
 
             % A protected descendant can still have a definition in the runtime projection.
             catalog = obj;
-            if ~component.isReleaseUnavailable()
+            if ~isfield(component.Metadata, "UnavailableRelease")
                 definition = obj.get(component.Factory, component.CreationArguments);
                 return
             end
