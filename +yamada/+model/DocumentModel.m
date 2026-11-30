@@ -64,7 +64,8 @@ classdef DocumentModel < handle
 
     properties (Access = private)
         CurrentSource yamada.model.CurrentSourceState = yamada.model.CurrentSourceState.empty
-        SourceRegistry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
+        % Source edits are tracked once the document has parsed or emitted its canonical source.
+        SourceTracking logical = false
         SourcePublication logical = false
         SourceInputRevision uint64 = uint64(0)
         HasPublishedInputStamp logical = false
@@ -615,7 +616,7 @@ classdef DocumentModel < handle
             for field = fields, values.(field) = obj.(field); end
             snapshot = struct("ClassName", obj.ClassName, ...
                 "Components", yamada.model.SubtreeSnapshot(obj, obj.RootComponentId), ...
-                "Values", values, "Analysis", obj.SourceAnalysisData, "CurrentSource", obj.CurrentSource, "Registry", obj.SourceRegistry);
+                "Values", values, "Analysis", obj.SourceAnalysisData, "CurrentSource", obj.CurrentSource, "SourceTracking", obj.SourceTracking);
         end
     end
 
@@ -636,7 +637,7 @@ classdef DocumentModel < handle
             % SourceAnalysis is a source-only index already shared by structuralCandidate.
             document.SourceAnalysisData = snapshot.Analysis;
             document.CurrentSource = snapshot.CurrentSource;
-            document.SourceRegistry = snapshot.Registry;
+            document.SourceTracking = snapshot.SourceTracking;
         end
     end
 
@@ -649,11 +650,9 @@ classdef DocumentModel < handle
             arguments (Output)
                 copy yamada.model.DocumentModel
             end
-            registry = yamada.model.ComponentRegistry.current();
             copy = yamada.model.DocumentModel.empty;
             if obj.ShadowReplay || ~yamada.validation.ShadowVerification.isEnabled(), return, end
-            if isempty(registry), registry = obj.SourceRegistry; end
-            if isempty(registry) || isempty(obj.CurrentSource), return, end
+            if isempty(obj.CurrentSource), return, end
 
             % Copy records and inputs only; no evaluation or validation state is inherited.
             snapshot = yamada.model.SubtreeSnapshot(obj, obj.RootComponentId);
@@ -665,7 +664,7 @@ classdef DocumentModel < handle
             end
             copy.CallbackEdits = obj.CallbackEdits; copy.PendingEdits = obj.PendingEdits;
             copy.SourceAnalysisData = obj.SourceAnalysisData; copy.CurrentSource = obj.CurrentSource;
-            copy.SourceRegistry = obj.SourceRegistry; copy.ShadowReplay = true;
+            copy.SourceTracking = obj.SourceTracking; copy.ShadowReplay = true;
             copy.ParseNotice = obj.ParseNotice;
         end
 
@@ -676,9 +675,7 @@ classdef DocumentModel < handle
                 copy yamada.model.DocumentModel
                 replay (1, 1) function_handle
             end
-            registry = yamada.model.ComponentRegistry.current();
             if isempty(copy), return, end
-            if isempty(registry), registry = obj.SourceRegistry; end
             % The full-path replay on the copy is the comparison itself.
             fallback = yamada.validation.FastPathScope.allowFallback("shadow-verification"); %#ok<NASGU>
             yamada.validation.ShadowVerification.verify(obj, copy, replay);
@@ -763,8 +760,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 analysis (1, 1) yamada.source.SourceAnalysis
             end
-            registry = yamada.model.ComponentRegistry.current();
-            obj.SourceRegistry = registry;
+            obj.SourceTracking = true;
             assert(analysis.matches(obj.CurrentText), "yamada:DocumentModel:SourceAnalysisMismatch", ...
                 "Derived analysis must match the current source text.");
             obj.SourceAnalysisData = analysis;
@@ -1189,8 +1185,7 @@ classdef DocumentModel < handle
                 value
                 action (1,1) string
             end
-            registry = yamada.model.ComponentRegistry.current();
-            if isempty(obj.CurrentSource) || isempty(obj.SourceRegistry) || obj.SourceRegistry ~= registry
+            if isempty(obj.CurrentSource) || ~obj.SourceTracking
                 obj.ensureCurrentSource();
             end
             [~, revision, tracked] = obj.inputStamp();
@@ -1229,8 +1224,6 @@ classdef DocumentModel < handle
                 entry (1, 1) yamada.model.PropertyEntry
             end
 
-            registry = yamada.model.ComponentRegistry.current();
-            if isempty(registry), registry = obj.SourceRegistry; end
             % Validate the component before capturing the reversible old value.
             component = obj.getComponent(componentId);
             if isempty(component)
@@ -1253,10 +1246,8 @@ classdef DocumentModel < handle
                 end
                 oldValue = oldEntry.LiteralValue;
                 if isequaln(oldValue, value)
-                    if ~isempty(registry)
-                        states = obj.getEffectivePropertyStates(componentId);
-                        obj.assertRequestedStates(states, yamada.model.PropertyTransaction.singleChange(path, value));
-                    end
+                    states = obj.getEffectivePropertyStates(componentId);
+                    obj.assertRequestedStates(states, yamada.model.PropertyTransaction.singleChange(path, value));
                     entry = oldEntry;
                     return
                 end
@@ -1268,10 +1259,8 @@ classdef DocumentModel < handle
                 entry = component.getProperty(path);
                 return
             end
-            if ~isempty(registry)
-                obj.preflightPropertyChanges(componentId, ...
-                    yamada.model.PropertyTransaction.singleChange(path, value));
-            end
+            obj.preflightPropertyChanges(componentId, ...
+                yamada.model.PropertyTransaction.singleChange(path, value));
             entry = component.setProperty(path, value);
             obj.recordHistory(struct("Kind", "property", "ComponentId", componentId, ...
                 "Path", path, "HadOldValue", hadOldValue, "OldValue", {oldValue}, ...
@@ -1289,8 +1278,6 @@ classdef DocumentModel < handle
                 entries yamada.model.PropertyEntry
             end
 
-            registry = yamada.model.ComponentRegistry.current();
-            if isempty(registry), registry = obj.SourceRegistry; end
             % Preflight every target before changing any component property.
             component = obj.getComponent(componentId);
             if isempty(component)
@@ -1358,13 +1345,11 @@ classdef DocumentModel < handle
             end
             % A call-implied value that needs the wider proof becomes an ordinary pending value;
             % its call stays in source, and Undo restores the implied entry itself.
-            if ~isempty(registry)
-                if ~isempty(changes)
-                    obj.preflightPropertyChanges(componentId, requested);
-                else
-                    states = obj.getEffectivePropertyStates(componentId);
-                    obj.assertRequestedStates(states, requested);
-                end
+            if ~isempty(changes)
+                obj.preflightPropertyChanges(componentId, requested);
+            else
+                states = obj.getEffectivePropertyStates(componentId);
+                obj.assertRequestedStates(states, requested);
             end
 
             % Record each change before applying it, so a failure part-way through any change
@@ -1533,7 +1518,6 @@ classdef DocumentModel < handle
                 entries yamada.model.PropertyEntry
             end
 
-            registry = yamada.model.ComponentRegistry.current();
             obj.ensureCurrentSource();
             % Preflight every grid-owned and direct-child target before mutation.
             grid = obj.getComponent(gridId);
@@ -1592,7 +1576,6 @@ classdef DocumentModel < handle
             % Check the combined emitted initialization before changing parsed records.
             if any(arrayfun(@(id) yamada.model.SourceOwnership.hasSource(obj.getComponent(id)), componentIds)) && ...
                     strlength(obj.CurrentText) > 0
-                if isempty(registry), registry = yamada.model.ComponentRegistry.current(); end
                 candidate = obj.structuralCandidate();
                 for change = changes
                     target = candidate.getComponent(string(change.ComponentId));
@@ -2137,7 +2120,6 @@ classdef DocumentModel < handle
                 candidate (1, 1) yamada.model.DocumentModel
             end
 
-            registry = yamada.model.ComponentRegistry.current();
             snapshot = yamada.model.SubtreeSnapshot(obj, obj.RootComponentId);
             candidate = yamada.model.DocumentModel(obj.ClassName);
             candidate.Components = snapshot.materialize();
@@ -2150,7 +2132,7 @@ classdef DocumentModel < handle
             candidate.PendingEdits = obj.PendingEdits;
             candidate.SourceAnalysisData = obj.SourceAnalysisData;
             candidate.CurrentSource = obj.CurrentSource;
-            candidate.SourceRegistry = obj.SourceRegistry;
+            candidate.SourceTracking = obj.SourceTracking;
             candidate.ParseNotice = obj.ParseNotice;
             candidate.PlanBaseline = obj.PlanBaseline;
             if isempty(candidate.PlanBaseline) || obj.hasCurrentValidation()
@@ -2161,7 +2143,7 @@ classdef DocumentModel < handle
                 end
             end
             % Resolver entries are independent values; mutation invalidates their normal scopes.
-            if ~isempty(registry) && ~isempty(obj.Evaluation)
+            if ~isempty(obj.Evaluation)
                 previous = obj.evaluationContext();
                 current = candidate.evaluationContext();
                 current.inheritStates(previous);
@@ -2621,10 +2603,7 @@ classdef DocumentModel < handle
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
-            registry = yamada.model.ComponentRegistry.current();
-            if isempty(registry), registry = obj.SourceRegistry; end
-            if isempty(registry), return, end
-            obj.SourceRegistry = registry;
+            obj.SourceTracking = true;
             if ~isempty(obj.CurrentSource)
                 obj.discardUnownedReadOnlyInputs();
                 return
@@ -2660,7 +2639,7 @@ classdef DocumentModel < handle
             state = yamada.model.CurrentSourceState(text);
             analysis = state.Analysis;
             candidate = obj.structuralCandidate();
-            candidate.SourceRegistry = registry;
+            candidate.SourceTracking = true;
             candidate.publishCurrentSource(state);
             statements = analysis.Statements;
             texts = string({statements.Text});
@@ -2755,13 +2734,10 @@ classdef DocumentModel < handle
             arguments (Output)
                 result (1, 1) logical
             end
-            registry = yamada.model.ComponentRegistry.current();
             result = false;
             if obj.ShadowReplay, return, end
             % Whole-document work below needs a declared fallback.
             scope = yamada.validation.FastPathScope.enter("property"); %#ok<NASGU>
-            if isempty(registry), registry = obj.SourceRegistry; end
-            if isempty(registry), return, end
             obj.ensureCurrentSource();
             if ~obj.currentModelIsBound(), return, end
             component = obj.getComponent(id);
@@ -2842,13 +2818,10 @@ classdef DocumentModel < handle
             arguments (Output)
                 result (1, 1) logical
             end
-            registry = yamada.model.ComponentRegistry.current();
             result = false;
             if obj.ShadowReplay, return, end
             % Whole-document work below needs a declared fallback.
             scope = yamada.validation.FastPathScope.enter("property-batch"); %#ok<NASGU>
-            if isempty(registry), registry = obj.SourceRegistry; end
-            if isempty(registry), return, end
             obj.ensureCurrentSource();
             if ~obj.currentModelIsBound(), return, end
             before = obj.CurrentSource;
@@ -2915,7 +2888,7 @@ classdef DocumentModel < handle
                 changes (1, :) struct
             end
             if ~ready, return, end
-            registry = obj.SourceRegistry; context = obj.evaluationContext();
+            registry = yamada.model.ComponentRegistry.current(); context = obj.evaluationContext();
             ids = unique(string({changes.ComponentId}), "stable");
             if isscalar(ids)
                 component = obj.getComponent(ids); parent = obj.getComponent(component.ParentId); parentFactory = "";
@@ -3553,7 +3526,6 @@ classdef DocumentModel < handle
                 name (1, 1) string
                 stateId (1, 1) string = ""
             end
-            registry = obj.SourceRegistry;
             previous = obj.evaluationContext(); ready = obj.hasCurrentValidation();
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(obj.Diagnostics, batch);
             execution = analysis.executionIndex();
@@ -3711,7 +3683,6 @@ classdef DocumentModel < handle
                 state (1,1) yamada.model.CurrentSourceState
                 delta (1,1) struct
             end
-            registry = obj.SourceRegistry;
             previous = obj.evaluationContext();
             [token, tracked] = previous.revisionToken();
             if ~tracked, token = struct(); end
@@ -4167,7 +4138,7 @@ classdef DocumentModel < handle
                 parsedCandidate yamada.model.DocumentModel = yamada.model.DocumentModel.empty
                 preparedEdits struct = struct([])
             end
-            if ~obj.SourcePublication && ~isempty(obj.SourceRegistry)
+            if ~obj.SourcePublication && obj.SourceTracking
                 obj.ensureCurrentSource();
                 before = obj.CurrentSource;
                 try
@@ -4379,7 +4350,6 @@ classdef DocumentModel < handle
             end
 
             registry = yamada.model.ComponentRegistry.current();
-            if isempty(registry), return, end
             parent = obj.getComponent(component.ParentId);
             parentFactory = "";
             if ~isempty(parent), parentFactory = parent.Factory; end
@@ -4412,7 +4382,6 @@ classdef DocumentModel < handle
             end
 
             registry = yamada.model.ComponentRegistry.current();
-            if isempty(registry), return, end
             parent = obj.getComponent(component.ParentId);
             parentFactory = "";
             if ~isempty(parent), parentFactory = parent.Factory; end

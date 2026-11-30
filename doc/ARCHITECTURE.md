@@ -267,6 +267,8 @@ The shell resolves the command target and availability, while Hierarchy and the 
 
 [`ComponentRegistry`](../+yamada/+model/ComponentRegistry.m) is the runtime query boundary. `ComponentRegistry.current()` returns the current catalog, which [`ComponentCatalogLoader`](../+yamada/+catalog/ComponentCatalogLoader.m) sets when `load` reads a packaged release catalog.
 
+Code that needs catalog data reads `ComponentRegistry.current()` itself instead of receiving a registry argument, so a new catalog-dependent check never adds a parameter to its callers. Documents, evaluation contexts, and generators do not choose a catalog. Each component resolves in the catalog of its own release: available components, their parent-context rules, and effective properties use the current catalog, and only an unavailable component's own definition comes from its recorded release through `sourceDefinition`. Open still reads the bundled surface catalog to recognize source variants and infer the source release range. Evaluation and Preview caches record the catalog identity and revision they used, so they are not reused after the current catalog changes, as when a test makes an older release current.
+
 The schema-version 2 manifest references:
 
 - concrete component variants;
@@ -322,7 +324,7 @@ The review applicator can retain passed, release-specific `setterAccess` evidenc
 - The loader reuses the remembered validated state only when the full catalog-root fingerprint is unchanged; otherwise it validates from source again. Any edit, added file or unreadable file therefore forces full validation, and a failed load is never remembered.
 - Loads of unchanged files return one shared registry. Only the loader constructs, changes, or deletes a registry, so no consumer can change or destroy a registry that others hold.
 - `load(release)` validates a release catalog and makes it the current catalog that `current()` returns without reading files; `current()` loads the running release on first use. `loadReference(reference)` reads a catalog for reference without changing the current catalog: a release name is validated by fingerprint only on its first load in a session, because per-component queries reach it repeatedly, and a folder path is validated on every call.
-- A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared with every consumer. Call-form lookups take the registry, so they follow its lifetime and need no cache of their own.
+- A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared with every consumer. Call-form lookups read the current catalog's forms, so they follow its lifetime and need no cache of their own.
 
 **Explanation**
 

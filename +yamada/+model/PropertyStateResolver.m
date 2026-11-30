@@ -17,9 +17,8 @@ classdef PropertyStateResolver
                 states yamada.model.PropertyState
                 diagnostics yamada.model.Diagnostic
             end
-            registry = yamada.model.ComponentRegistry.current();
             context = yamada.model.EvaluationContext.empty;
-            if ~isempty(document) && ~isempty(registry)
+            if ~isempty(document)
                 owned = document.getComponent(component.Id);
                 if ~isempty(owned) && owned == component
                     context = document.evaluationContext();
@@ -54,7 +53,6 @@ classdef PropertyStateResolver
             end
 
             % Defaults are audited seeds, never new PropertyEntry objects.
-            registry = yamada.model.ComponentRegistry.current();
             states = yamada.model.PropertyState.empty;
             diagnostics = yamada.model.Diagnostic.empty;
             for definition = reshape(definitions, 1, [])
@@ -89,14 +87,14 @@ classdef PropertyStateResolver
 
             % Source additions use the same actual placement as generation and Preview.
             combined = false;
-            if ~isempty(document) && ~isempty(registry)
+            if ~isempty(document)
                 combined = (yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document) || ...
                     yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document) || ...
                     yamada.model.AncestorGeometryPolicy.requiresCombinedPlan(component, document)) && ...
                     ~(isfield(document.Metadata, "ResolvingCombinedPropertySource") && ...
                     document.Metadata.ResolvingCombinedPropertySource);
             end
-            if ~isempty(document) && ~isempty(registry) && ...
+            if ~isempty(document) && ...
                     (combined || yamada.source.PropertySourcePlan.needsPlan(document, component))
                 try
                     context = document.evaluationContext();
@@ -171,7 +169,7 @@ classdef PropertyStateResolver
                         states, definitions, setting.Path, value, known, setting.Id, setting.Method == "nameValue");
                     % A call such as xlabel(ax, "X") returns catalogued explicit values to automatic;
                     % its own FontSize option follows as a later occurrence of the same call.
-                    if setting.Method == "functionCall" && ~isempty(registry) && ~isempty(setting.ValueSpan)
+                    if setting.Method == "functionCall" && ~isempty(setting.ValueSpan)
                         for target = yamada.catalog.AxesSettingFunctionCatalog.automaticPaths( ...
                                 component.Factory, setting.Path)
                             states = setUnknown(states, target, setting.Id, ...
@@ -206,7 +204,7 @@ classdef PropertyStateResolver
                         entry.Path + ": " + message, component.Id); %#ok<AGROW>
                 end
             end
-            if ~isempty(document) && ~isempty(registry)
+            if ~isempty(document)
                 states = yamada.model.GridLayoutStatePolicy.resolve(states, component, document);
                 [states, selectionDiagnostics] = yamada.model.ButtonSelectionPolicy.resolve(states, component, document);
                 diagnostics = [diagnostics selectionDiagnostics];
@@ -461,7 +459,7 @@ classdef PropertyStateResolver
             end
             registry = yamada.model.ComponentRegistry.current();
             names = strings(1, 0);
-            if yamada.model.SourceOwnership.hasSource(component) || isempty(registry), return, end
+            if yamada.model.SourceOwnership.hasSource(component), return, end
             definition = registry.get(component.Factory, component.CreationArguments);
             first = yamada.model.PropertyApplicationPlanner.nameValueStart(definition, component.CreationArguments);
             for index = first:2:numel(component.CreationArguments) - 1
