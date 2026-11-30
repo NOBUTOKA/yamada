@@ -52,8 +52,8 @@ classdef (TestTags = {'inspector', 'ui'}) PositionEditorTest < matlab.unittest.T
 
         function rowRebindingRejectsStaleNumericEvents(testCase)
             % rowRebindingRejectsStaleNumericEvents Do not send a queued field change to a newly selected component.
-            % Guarantee: a queued field event never applies to a newly selected component.
-            % Failure mode: a late ValueChanged event writes the previous selection's value to the new component.
+            % Guarantee: a rebound Inspector row keeps its editor controls and sends a queued field event to no component.
+            % Failure mode: a late ValueChanged event writes the previous selection's value to the new component, or rebinding rebuilds the editor.
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
             grid = uigridlayout(figure, [1 1]);
@@ -72,6 +72,7 @@ classdef (TestTags = {'inspector', 'ui'}) PositionEditorTest < matlab.unittest.T
             field.ValueChangedFcn(field, struct());
             testCase.verifyEqual(getappdata(figure, "Id"), "new");
             testCase.verifyEqual(getappdata(figure, "Value"), [30 20 100 30]);
+            testCase.verifyTrue(isvalid(control) && isvalid(field));
         end
     end
 
