@@ -61,7 +61,7 @@ arguments (Output)
     registry (1, 1) yamada.model.ComponentRegistry
     source (1, 1) yamada.model.ComponentRecord
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 document = yamada.model.NewAppFactory.createEmpty("EligibilityCarryFixture", registry);
 left = document.insertComponent(registry, "uipanel", document.RootComponentId);
 right = document.insertComponent(registry, "uipanel", document.RootComponentId);

@@ -11,7 +11,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             source = testCase.returnFixture(["if app.UIFigure.Visible == ""on""", "configure(app);", ...
                 "end", "finalize(app);"], ["app.Options.Value = ""Second"";", "return;", ...
                 "app.Options.Value = ""Third"";"]);
-            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.createDefault());
+            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.current());
             component = document.getComponentByName("Options");
             testCase.verifyNumElements(component.getSettings("Value"), 2);
             testCase.verifyFalse(component.getProperty("Value").IsEditable);
@@ -22,7 +22,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             % helperReturnStopsItsTailButNotItsCaller Keep the enclosing constructor's later calls reachable.
             source = testCase.returnFixture(["configure(app);", "finalize(app);"], ...
                 ["app.Options.Value = ""Second"";", "return;", "app.Options.Value = ""Third"";"]);
-            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.createDefault());
+            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.current());
             component = document.getComponentByName("Options");
             testCase.verifyEqual(component.getProperty("Value").LiteralValue, "Second");
             testCase.verifyEqual(component.getProperty("Tooltip").LiteralValue, "Final");
@@ -33,7 +33,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             % constructorReturnDoesNotVisitLaterHelpers Do not own settings in unreachable initializer calls.
             source = testCase.returnFixture(["return;", "configure(app);", "finalize(app);"], ...
                 "app.Options.Value = ""Second"";");
-            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.createDefault());
+            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.current());
             component = document.getComponentByName("Options");
             testCase.verifyEqual(component.getProperty("Value").LiteralValue, "First");
             testCase.verifyEmpty(component.getProperty("Tooltip"));
@@ -44,7 +44,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             % guardedReturnMakesOnlyTheCurrentMethodTailUncertain Preserve conditional ownership without contaminating caller certainty.
             source = testCase.returnFixture(["configure(app);", "finalize(app);"], ...
                 ["if app.UIFigure.Visible == ""on""", "return;", "end", "app.Options.Value = ""Second"";"]);
-            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.createDefault());
+            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.current());
             component = document.getComponentByName("Options");
             testCase.verifyFalse(component.getProperty("Value").IsEditable);
             testCase.verifyTrue(component.getProperty("Tooltip").IsEditable);
@@ -55,7 +55,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
         % Failure mode: a literal written in a callback replaces the initial value and its span, so edits rewrite callback code.
         function callbackExpressionsDoNotLockInitialValues(testCase)
             % callbackExpressionsDoNotLockInitialValues Ignore runtime writes in either method order and nested functions.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for placement = ["before", "after", "nested"]
                 [source, callback] = InitializationScopeTest.fixture(placement, false);
                 [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
@@ -85,7 +85,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
 
         function callbackLiteralsDoNotReplaceInitialValuesOrSpans(testCase)
             % callbackLiteralsDoNotReplaceInitialValuesOrSpans Keep later literal runtime values out of the model.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, callback] = InitializationScopeTest.fixture("after", true);
             document = yamada.source.AppSourceParser.parseText(source, registry);
             options = document.getComponentByName("Options");
@@ -99,7 +99,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
 
         function initializationExpressionsRemainReadOnly(testCase)
             % initializationExpressionsRemainReadOnly Preserve unsafe initialization even when a callback writes literals.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, ~] = InitializationScopeTest.fixture("after", true);
             source = replace(source, 'app.Options.Value = "First";', 'app.Options.Value = initialValue(app);');
             [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
@@ -113,7 +113,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
 
         function constructorInitializationRemainsSupported(testCase)
             % constructorInitializationRemainsSupported Preserve direct constructor values while excluding callbacks.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, ~] = InitializationScopeTest.fixture("after", false);
             source = replace(source, "function createComponents(app)", "function app = ScopeApp");
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -127,7 +127,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
         % Failure mode: an unreachable createComponents is treated as initialization, or a renamed helper is missed.
         function followsRenamedHelpersInCallOrderAndPreservesCallbacks(testCase)
             % followsRenamedHelpersInCallOrderAndPreservesCallbacks Trace multiple levels independently of file order.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, callback] = InitializationScopeTest.fixture("after", false);
             source = replace(source, "createComponents", "buildWidgets");
             helpers = strjoin(["        function app = ScopeApp"; ...
@@ -152,7 +152,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
 
         function unreachableConventionalNameIsNotAnInitializer(testCase)
             % unreachableConventionalNameIsNotAnInitializer Do not privilege the createComponents spelling.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, ~] = InitializationScopeTest.fixture("after", false);
             source = replace(source, "createComponents", "buildWidgets");
             helpers = strjoin(["        function app = ScopeApp"; "            buildWidgets(app);"; ...
@@ -168,7 +168,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
 
         function calledCallbacksAndHelpersAreInitialization(testCase)
             % calledCallbacksAndHelpersAreInitialization Include ordinary same-class function and method calls.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for call = ["changed(app, []);", "app.changed([]);"]
                 [source, ~] = InitializationScopeTest.fixture("after", false);
                 helpers = strjoin(["        function app = ScopeApp"; ...
@@ -185,7 +185,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
         % Failure mode: recursion hangs the parser, or registering a callback is treated as executing it.
         function repeatedCallsAndRecursionAreBounded(testCase)
             % repeatedCallsAndRecursionAreBounded Preserve repeated visits and diagnose cycles without executing code.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, ~] = InitializationScopeTest.fixture("after", false);
             helpers = strjoin(["        function app = ScopeApp"; ...
                 "            createComponents(app);"; "            second(app);"; ...
@@ -202,7 +202,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
 
         function dynamicCallsAreDiagnosedButDeferredBodiesAreNot(testCase)
             % dynamicCallsAreDiagnosedButDeferredBodiesAreNot Report unresolved execution without treating registration as execution.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, ~] = InitializationScopeTest.fixture("after", false);
             helpers = strjoin(["        function app = ScopeApp"; ...
                 "            createComponents(app);"; ...
@@ -218,7 +218,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
         function directCallsMayReceiveHandlesWithoutInvokingThem(testCase)
             % directCallsMayReceiveHandlesWithoutInvokingThem Execute the outer initializer, not its callback argument.
             % Guarantee and failure mode: shared with followsRenamedHelpersInCallOrderAndPreservesCallbacks.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [source, ~] = InitializationScopeTest.fixture("after", false);
             source = replace(source, "function createComponents(app)", "function buildWidgets(app, varargin)");
             helpers = strjoin(["        function app = ScopeApp"; ...

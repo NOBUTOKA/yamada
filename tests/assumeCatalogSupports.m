@@ -13,7 +13,7 @@ arguments (Input)
 end
 
 % Read the same packaged catalog the code under test uses.
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 release = yamada.catalog.ComponentCatalogLoader.defaultRelease();
 testCase.assumeTrue(any(registry.listVariantIds() == variantId), ...
     "The " + release + " catalog has no " + variantId + " variant.");

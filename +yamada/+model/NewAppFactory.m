@@ -20,7 +20,7 @@ classdef NewAppFactory
 
             % Use the standard registry unless the caller provides an extension.
             if isempty(registry)
-                registry = yamada.model.ComponentRegistry.createDefault();
+                registry = yamada.model.ComponentRegistry.current();
             end
 
             % Create the shared document and registry-backed root record.

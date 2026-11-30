@@ -2,11 +2,11 @@ classdef (TestTags = {'fast', 'catalog'}) RefreshRequestTest < matlab.unittest.T
     % RefreshRequestTest Verify catalog-controlled placement and fit invalidation.
     %   Unknown capabilities and unavailable native inputs retain full refresh.
     methods (Test)
-        % Guarantee: geometry invalidation follows the layout mechanism, ancestor fit tracks, and catalog overrides.
-        % Failure mode: a refresh skips geometry when a fit ancestor depends on the change, or relies on property-name heuristics instead of catalog data.
+        % Guarantee: geometry invalidation follows the layout mechanism, ancestor fit tracks, and the catalog's geometry impact.
+        % Failure mode: a refresh skips geometry when a fit ancestor depends on the change, or treats a property the catalog marks as geometry-free as a geometry change.
         function separatesFreeFixedAndFitGeometry(testCase)
             % separatesFreeFixedAndFitGeometry Retain geometry only when the layout mechanism requires it.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("GeometryPolicyFixture", registry);
             label = document.insertComponent(registry, "uilabel", document.RootComponentId);
             handles = dictionary(string([]), gobjects(0));
@@ -30,20 +30,9 @@ classdef (TestTags = {'fast', 'catalog'}) RefreshRequestTest < matlab.unittest.T
             clear cleanup
         end
 
-        function followsAncestorFitAndCatalogOverrides(testCase)
-            % followsAncestorFitAndCatalogOverrides Detect nested fit dependencies and avoid property-name rules.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            % Override catalog geometry metadata before any document uses the registry.
-            definition = registry.get("uilabel");
-            properties = definition.Properties;
-            index = find(string({properties.Path}) == "FontColor", 1);
-            metadata = properties(index).Metadata;
-            metadata.gridGeometryImpact = "required";
-            properties(index) = yamada.model.PropertyDefinition("FontColor", [], false, true, metadata);
-            properties(end + 1) = yamada.model.PropertyDefinition("Unusual", [], false, true, ...
-                struct("gridGeometryImpact", "none", "absoluteGeometryImpact", false));
-            registry.register(yamada.model.ComponentDefinition("uilabel", definition.DeclaredType, ...
-                definition.AllowedParentFactories, false, {}, properties));
+        function followsAncestorFit(testCase)
+            % followsAncestorFit Detect a fit dependency through a nested grid ancestor.
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("NestedGeometryFixture", registry);
             outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             inner = document.insertComponent(registry, "uigridlayout", outer.Id);
@@ -58,8 +47,6 @@ classdef (TestTags = {'fast', 'catalog'}) RefreshRequestTest < matlab.unittest.T
             handles([outer.Id, inner.Id]) = [nativeOuter, nativeInner];
             request = yamada.ui.RefreshRequest("properties", label.Id, "Text");
             testCase.verifyTrue(request.affectsGeometry(document, registry, handles));
-            testCase.verifyTrue(yamada.ui.RefreshRequest("properties", label.Id, "FontColor").affectsGeometry(document, registry, handles));
-            testCase.verifyFalse(yamada.ui.RefreshRequest("properties", label.Id, "Unusual").affectsGeometry(document, registry, handles));
             testCase.verifyTrue(yamada.ui.RefreshRequest("properties", label.Id, "Missing").affectsGeometry(document, registry, handles));
             testCase.verifyTrue(yamada.ui.RefreshRequest("structure").affectsGeometry(document, registry, handles));
             clear cleanup

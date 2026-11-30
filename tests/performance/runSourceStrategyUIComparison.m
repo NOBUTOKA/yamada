@@ -16,7 +16,7 @@ cd(variants.(mode).root);
 fixtures = jsondecode(fileread(fullfile(base, "fixtures.json")));
 operations = jsondecode(fileread(fullfile(base, "operations.json")));
 source = string(fileread(fixtures.(layout).path));
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 engine = SourceStrategyExperiment(source, mode, registry);
 service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", ...
     @() deal(true, string(fixtures.(layout).path)), "ConfirmUnsavedChangesFcn", @() "Discard"));

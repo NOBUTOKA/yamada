@@ -16,7 +16,7 @@ operations=all.(matlab.lang.makeValidName(fixtureName));
 if size(operations,2)==1 && iscell(operations{1})
     rows=cellfun(@(row) reshape(row,1,[]),operations,UniformOutput=false); operations=vertcat(rows{:});
 end
-registry=yamada.model.ComponentRegistry.createDefault();
+registry=yamada.model.ComponentRegistry.current();
 service=yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn",@() deal(true,fixture),"ConfirmUnsavedChangesFcn",@() "Discard"));
 clock=tic; app=yamada(service); startup=toc(clock); cleanup=onCleanup(@() delete(app));
 figure=findall(0,"Tag","yamada-editor"); setappdata(figure,"yamadaPerformanceMeasurement",true);

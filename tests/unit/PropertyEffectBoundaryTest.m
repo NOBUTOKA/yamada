@@ -36,7 +36,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function unreviewedDateOptionsSupportEditCopyAndHistory(testCase)
             % unreviewedDateOptionsSupportEditCopyAndHistory Exercise both date options through document preflight.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture(["app.Date = uidatepicker(app.UIFigure);"; ...
                 "app.Date.Position = [10 20 150 22];"]);
             source = replace(source, "Label matlab.ui.control.Label", ...
@@ -106,7 +106,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         % Failure mode: an unknown call blocks all editing, or its effects are assumed to be modeled.
         function unresolvedInitializerPreservesSourceAndPermitsOwnedEdits(testCase)
             % unresolvedInitializerPreservesSourceAndPermitsOwnedEdits Leave unknown-call effects to the source author.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture("externalSetup(app);");
             document = yamada.source.AppSourceParser.parseText(source, registry);
             label = document.getComponentByName("Label");
@@ -123,7 +123,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function componentHandleCallIsPreservedWithoutBlockingEdits(testCase)
             % componentHandleCallIsPreservedWithoutBlockingEdits Do not execute or infer effects of external consumers.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture("externalSetup(app.Label);"), registry);
             label = document.getComponentByName("Label");
             document.setProperty(label.Id, "Text", "changed", registry);
@@ -134,7 +134,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         % Failure mode: the model claims known values after a callback, external code, a throwing call, or conditional creation that could change them.
         function constructionCallbackKeepsEarlierComponentsUnknown(testCase)
             % constructionCallbackKeepsEarlierComponentsUnknown Preserve source and refuse unproven callback effects.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture("");
             source = replace(source, "uilabel(app.UIFigure)", "uilabel(app.UIFigure, CreateFcn=@(~,~) externalSetup(app))");
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -147,7 +147,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function unrecognizedSetterCannotDisappearFromProof(testCase)
             % unrecognizedSetterCannotDisappearFromProof Refuse edits when an uncataloged setter is present.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture("app.Label.FutureProperty = 1;");
             document = yamada.source.AppSourceParser.parseText(source, registry);
             label = document.getComponentByName("Label");
@@ -159,7 +159,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function toggleToolStateDoesNotProveOtherComponentValues(testCase)
             % toggleToolStateDoesNotProveOtherComponentValues Treat programmatic callback execution as document-wide.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture(["app.Tools = uitoolbar(app.UIFigure);"; ...
                 "app.Tool = uitoggletool(app.Tools, OnCallback=@(~,~) externalSetup(app));"; ...
                 "app.Tool.State = 'on';"]);
@@ -174,7 +174,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function externalHtmlEffectsDoNotProveOtherComponentValues(testCase)
             % externalHtmlEffectsDoNotProveOtherComponentValues Preserve external sources without running their code.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture("app.HTML = uihtml(app.UIFigure, HTMLSource='owned.html');");
             document = yamada.source.AppSourceParser.parseText(source, registry);
             label = document.getComponentByName("Label");
@@ -188,7 +188,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         function unknownStatementsAndPropertyExpressionsHaveSeparateContracts(testCase)
             % unknownStatementsAndPropertyExpressionsHaveSeparateContracts Keep expression-backed setter limits explicit.
             % Guarantee and failure mode: shared with unresolvedInitializerPreservesSourceAndPermitsOwnedEdits.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for tail = ["app.Extra = externalSetup(app.Label);", ...
                     "app.Label.Text = externalText(app.UIFigure);"]
                 document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture(tail), registry);
@@ -209,7 +209,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         function throwingConstructorCallsAreNotHiddenByLaterLiterals(testCase)
             % throwingConstructorCallsAreNotHiddenByLaterLiterals Preserve source while refusing unverified execution atomically.
             % Guarantee and failure mode: shared with constructionCallbackKeepsEarlierComponentsUnknown.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = replace(PropertyEffectBoundaryTest.fixture(""), "app.Label = uilabel(app.UIFigure);", ...
                 "app.Label = uilabel(app.UIFigure, Text=error('must not execute'));");
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -225,7 +225,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function hierarchyWritesInvalidateDestinationStateAndRejectEdits(testCase)
             % hierarchyWritesInvalidateDestinationStateAndRejectEdits Bound Parent and Children effects across modeled ownership.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             prefix = ["app.Left = uibuttongroup(app.UIFigure);"; "app.Right = uibuttongroup(app.UIFigure);"; ...
                 "app.Moved = uiradiobutton(app.Left);"; "app.Other = uiradiobutton(app.Right);"];
             for tail = { [prefix; "app.Moved.Parent = app.Right;"; "app.Moved.Value = true;"]; ...
@@ -249,7 +249,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function conditionalCreationDoesNotProveDefaultOrLaterValues(testCase)
             % conditionalCreationDoesNotProveDefaultOrLaterValues Keep uncertain object existence explicit.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture("");
             source = replace(source, "app.Label = uilabel(app.UIFigure);", ...
                 "if unknownFlag" + newline + "app.Label = uilabel(app.UIFigure);" + newline + "end");
@@ -267,7 +267,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         function unknownCallsWithoutAppArgumentsAreUserOwned(testCase)
             % unknownCallsWithoutAppArgumentsAreUserOwned Preserve calls without claiming their effects are modeled.
             % Guarantee and failure mode: shared with unresolvedInitializerPreservesSourceAndPermitsOwnedEdits.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for tail = ["externalSetup();", "app.Label.Text = externalText();", "drawnow;"]
                 document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture(tail), registry);
                 label = document.getComponentByName("Label");
@@ -285,7 +285,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         function ancestorResizeInvalidatesOnlyGeometry(testCase)
             % ancestorResizeInvalidatesOnlyGeometry Do not equate a stored child input with reflowed layout.
             % Guarantee and failure mode: shared with unsupportedSetterInvalidatesOnlyDeclaredAffectedPaths.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture(["app.Label.Position = [10 20 100 30];"; ...
                 "app.UIFigure.Position = [50 50 800 600];"]);
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -309,7 +309,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             % deferredCallbackRegistrationIsNotAnExecutionBarrier Keep anonymous callback bodies unexecuted.
             % Guarantee: registering a callback is not treated as executing it.
             % Failure mode: every callback registration makes later values unknown.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = PropertyEffectBoundaryTest.fixture("callback = @(~,~) externalSetup(app);");
             document = yamada.source.AppSourceParser.parseText(source, registry);
             label = document.getComponentByName("Label");

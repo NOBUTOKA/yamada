@@ -11,7 +11,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % retainsReleaseWarningWhenEditingRangeSlider Keep newer Step settings out of runtime diagnostics.
 
             % Load a recognized range slider with settings unavailable until R2024a.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                 fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023b"));
             source = join(["classdef ReleaseExample < handle", "properties", "Figure", "Slider", "end", ...
                 "methods", "function app = ReleaseExample", "app.Figure = uifigure();", ...
@@ -42,7 +42,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % preservesUnavailableEnumWithoutReplayingIt Keep unsupported enum literals in both source forms.
 
             % An older UIFigure must keep the docked spelling and preview without it.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                 fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
             constructors = ["app.Figure = uifigure(WindowStyle='docked');", ...
                 "app.Figure = uifigure();" + newline + "app.Figure.WindowStyle = 'docked';"];
@@ -74,7 +74,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % editsSupportedSettingAlongsideUnavailableProperty Preserve explicit newer settings during local edits.
 
             % Exercise both source locations with the older runtime capability surface.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                 fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
             constructors = ["app.Table = uitable(app.Figure, DisplaySelection=false);", ...
                 "app.Table = uitable(app.Figure);" + newline + "app.Table.DisplaySelection = false;"];
@@ -112,7 +112,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "app.Table.Extent = app.Table.Extent;", ...
                 "end", "end", "end"], newline);
             for release = ["R2023a", "R2023b", "R2024b", "R2025a"]
-                registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+                registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                     fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), release));
                 [~, diagnostics] = yamada.source.AppSourceParser.parseText( ...
                     source, registry, "", strings(1, 0), release);
@@ -133,7 +133,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % detectsUnavailableFactoryAndStyle Diagnose recognized variants outside the runtime catalog.
 
             % Compare preserved fixture variants without automatic release selection.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                 fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
             fixtureRoot = fileparts(AppSourceParserTest.fixturePath("SimpleCalculatorApp.m"));
             folders = [fullfile(fixtureRoot, "R2023a"), fullfile(fixtureRoot, "R2023b"), fixtureRoot];
@@ -217,7 +217,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
 
             % Read the preserved fixture without adding it to the MATLAB path.
             fixturePath = AppSourceParserTest.fixturePath("SimpleCalculatorApp.m");
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile( ...
                 fixturePath, registry);
 
@@ -245,7 +245,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
 
             % Parse values from the same fixture through the shared document model.
             fixturePath = AppSourceParserTest.fixturePath("SimpleCalculatorApp.m");
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
             label = document.getComponentByName("LeftValueLabel");
             dropDown = document.getComponentByName("OperatorDropDown");
@@ -276,7 +276,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
         % Failure mode: every callback binding warns, or an uncertain expression is silently accepted.
         function recognizedCallbackBindingsDoNotProduceExpressionWarnings(testCase)
             % recognizedCallbackBindingsDoNotProduceExpressionWarnings Distinguish known registrations from data expressions.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             evalin("base", "clear yamadaCallbackDiagnosticSentinel");
             expressions = ["@app.Pressed", "@(~, event) app.Pressed(event)", ...
                 "@(~,~) app.Pressed()", "@(source,event) app.Pressed(source,event)"];
@@ -304,7 +304,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
 
         function unsupportedOrUncertainCallbackExpressionsKeepWarnings(testCase)
             % unsupportedOrUncertainCallbackExpressionsKeepWarnings Retain diagnostics outside proven callback syntax.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             expressions = ["@(source,event) disp(event)", "@(~,event) app.Pressed(event.Value)", ...
                 "@(~,event) app.Pressed(captured)"];
             for expression = expressions
@@ -349,7 +349,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
 
             % Recover the root and its literal constructor values without evaluation.
@@ -385,7 +385,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
 
             % Retain both conditional occurrences without claiming a definite final value.
@@ -424,7 +424,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
 
             % Confirm source callbacks do not prevent the renderable control model.
@@ -447,7 +447,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             fixtureNames = ["ControlGalleryApp.m", "NavigationDataApp.m", ...
                 "AxesExplorerApp.m", "FigureToolsApp.m"];
             expectedComponentCounts = [16 19 5 9];
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
 
             % Verify class identity and lossless structural recovery per fixture.
             for index = 1:numel(fixtureNames)
@@ -480,7 +480,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", ...
                 "    end", ...
                 "end"], newline);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
 
             % Keep supported literals while retaining the callback as opaque source.
@@ -501,7 +501,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % Use the production source as a regression fixture without executing it.
             projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             sourcePath = string(fullfile(projectRoot, "yamada.m"));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile(sourcePath, registry);
 
             % Recover the class and report only the root diagnostic as an error.
@@ -538,7 +538,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "        end", newline, ...
                 "    end", newline, ...
                 "end", newline];
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
 
             % Successful recovery proves the source was inspected rather than run.
@@ -555,7 +555,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             % parseFileRejectsMissingPathsAndDirectories Validate file inputs early.
 
             % Supply a nonexistent path and a directory instead of a source file.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             missingPath = string(tempname) + ".m";
             inputPaths = [missingPath string(tempdir)];
 
@@ -580,7 +580,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 uint8(255)];
             fixturePath = AppSourceParserTest.writeTemporaryBytes(sourceBytes);
             cleanup = onCleanup(@() deleteIfPresent(fixturePath));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
 
             % Report an error without constructing editable component records.
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile( ...
@@ -603,7 +603,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             fixturePath = AppSourceParserTest.writeTemporaryBytes( ...
                 unicode2native(source, "UTF-8"));
             cleanup = onCleanup(@() deleteIfPresent(fixturePath));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
 
             % Do not normalize an opened LF source to the new-document default.
             document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);

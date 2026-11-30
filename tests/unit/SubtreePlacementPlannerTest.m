@@ -141,7 +141,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
                 right (1, 1) yamada.model.ComponentRecord
                 leaf (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("PlacementApp", registry);
             left = document.insertComponent(registry, "uipanel", document.RootComponentId);
             right = document.insertComponent(registry, "uipanel", document.RootComponentId);

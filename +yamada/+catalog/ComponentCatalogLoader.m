@@ -5,40 +5,62 @@ classdef ComponentCatalogLoader
     %   complete ComponentRegistry. A malformed catalog never returns a partial
     %   registry and never invokes catalog-provided executable code.
     %
-    %   Successful loads are remembered in process memory per catalog root. A
-    %   later load reuses that validated state only when every file under the
-    %   root and its release index are byte-identical, and always returns an
-    %   independent registry.
+    %   Successful loads are remembered in process memory per catalog root and
+    %   shared: a later load returns the same frozen registry while every file
+    %   under the root and its release index are byte-identical. load(release)
+    %   also makes the result the current catalog that current() returns;
+    %   loadReference reads a catalog without changing the current one.
 
     methods (Static)
-        function registry = load(catalogRoot)
-            % load Validate one catalog root and return its complete runtime registry.
+        function registry = load(release)
+            % load Validate one release catalog and make it the current catalog.
+            %   Call load when yamada starts and when a test runs as an older release.
+            %   Unchanged files return the same frozen registry; changed files are read
+            %   again, and current() returns the result from then on.
             arguments (Input)
-                catalogRoot (1, 1) string = yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()
+                release (1, 1) string = yamada.catalog.ComponentCatalogLoader.defaultRelease()
             end
             arguments (Output)
                 registry (1, 1) yamada.model.ComponentRegistry
             end
-
-            % Reuse validated state only for byte-identical catalog contents.
-            fingerprint = yamada.catalog.ComponentCatalogLoader.fingerprint(catalogRoot);
-            if strlength(fingerprint) > 0
-                validated = yamada.catalog.ComponentCatalogLoader.validatedCache( ...
-                    "get", catalogRoot, fingerprint);
-                if ~isempty(validated)
-                    registry = validated.duplicate();
-                    return
-                end
+            if ~yamada.catalog.ComponentCatalogLoader.isReleaseName(release)
+                error("yamada:ComponentCatalogLoader:InvalidRelease", ...
+                    "load expects a release name such as R2026b, not ""%s"".", release);
             end
+            registry = yamada.catalog.ComponentCatalogLoader.validatedLoad(fullfile( ...
+                yamada.catalog.ComponentCatalogLoader.catalogsFolder(), release));
+            % The running catalog also carries the code-defined axes attachment.
+            registry.attachAxesDefinition();
+            yamada.catalog.ComponentCatalogLoader.currentStore("set", registry);
+        end
 
-            % Validate from source, then retain a private copy that callers cannot mutate.
-            registry = yamada.catalog.ComponentCatalogLoader.loadUncached(catalogRoot);
-            yamada.catalog.ComponentCatalogLoader.loadSourceAvailability(registry, catalogRoot);
-            registry.loadAxesSettingCatalog();
-            if strlength(fingerprint) > 0
-                yamada.catalog.ComponentCatalogLoader.validatedCache( ...
-                    "set", catalogRoot, fingerprint, registry.duplicate());
+        function registry = loadReference(reference)
+            % loadReference Read a catalog for reference without changing the current catalog.
+            %   A release name reads the packaged catalog of that release, which per-component
+            %   queries reach repeatedly, so it is validated by fingerprint only the first time
+            %   in a session. A folder path is validated by fingerprint on every call.
+            arguments (Input)
+                reference (1, 1) string
             end
+            arguments (Output)
+                registry (1, 1) yamada.model.ComponentRegistry
+            end
+            root = reference;
+            if yamada.catalog.ComponentCatalogLoader.isReleaseName(reference)
+                root = fullfile(yamada.catalog.ComponentCatalogLoader.catalogsFolder(), reference);
+                registry = yamada.catalog.ComponentCatalogLoader.validatedCache("peek", root, "");
+                if ~isempty(registry), return, end
+            end
+            registry = yamada.catalog.ComponentCatalogLoader.validatedLoad(root);
+        end
+
+        function registry = current()
+            % current Return the current catalog, loading the running release on first use.
+            arguments (Output)
+                registry (1, 1) yamada.model.ComponentRegistry
+            end
+            registry = yamada.catalog.ComponentCatalogLoader.currentStore("get");
+            if isempty(registry), registry = yamada.catalog.ComponentCatalogLoader.load(); end
         end
 
         function root = defaultCatalogRoot()
@@ -87,6 +109,51 @@ classdef ComponentCatalogLoader
     end
 
     methods (Static, Access = private)
+        function registry = validatedLoad(catalogRoot)
+            % validatedLoad Return the shared frozen registry for unchanged files, or validate them again.
+            arguments (Input)
+                catalogRoot (1, 1) string
+            end
+            arguments (Output)
+                registry (1, 1) yamada.model.ComponentRegistry
+            end
+
+            % Reuse validated state only for byte-identical catalog contents.
+            fingerprint = yamada.catalog.ComponentCatalogLoader.fingerprint(catalogRoot);
+            if strlength(fingerprint) > 0
+                validated = yamada.catalog.ComponentCatalogLoader.validatedCache( ...
+                    "get", catalogRoot, fingerprint);
+                if ~isempty(validated)
+                    registry = validated;
+                    return
+                end
+            end
+
+            % Validate from source, then share the frozen result with later loads.
+            registry = yamada.catalog.ComponentCatalogLoader.loadUncached(catalogRoot);
+            yamada.catalog.ComponentCatalogLoader.loadSourceAvailability(registry, catalogRoot);
+            registry.loadAxesSettingCatalog();
+            if strlength(fingerprint) > 0
+                yamada.catalog.ComponentCatalogLoader.validatedCache( ...
+                    "set", catalogRoot, fingerprint, registry);
+            end
+        end
+
+        function registry = currentStore(action, registry)
+            % currentStore Hold the current catalog that only load writes and current reads.
+            arguments (Input)
+                action (1, 1) string {mustBeMember(action, ["get", "set"])}
+                registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
+            end
+            arguments (Output)
+                registry yamada.model.ComponentRegistry
+            end
+            persistent stored
+            if isempty(stored), stored = yamada.model.ComponentRegistry.empty; end
+            if action == "set", stored = registry; end
+            registry = stored;
+        end
+
         function loadSourceAvailability(registry, root)
             % loadSourceAvailability Read the sibling release index for parsed settings.
             arguments (Input)
@@ -272,7 +339,7 @@ classdef ComponentCatalogLoader
         function registry = validatedCache(action, catalogRoot, fingerprint, registry)
             % validatedCache Get or store one validated registry per catalog root.
             arguments (Input)
-                action (1, 1) string {mustBeMember(action, ["get", "set"])}
+                action (1, 1) string {mustBeMember(action, ["get", "peek", "set"])}
                 catalogRoot (1, 1) string
                 fingerprint (1, 1) string
                 registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
@@ -287,11 +354,12 @@ classdef ComponentCatalogLoader
                 entries = dictionary(string([]), struct("Fingerprint", {}, "Registry", {}));
             end
             key = catalogRoot;
-            if action == "get"
+            if any(action == ["get", "peek"])
+                % A peek trusts an earlier validation in this session without reading files.
                 registry = yamada.model.ComponentRegistry.empty;
                 if isKey(entries, key)
                     entry = entries(key);
-                    if entry.Fingerprint == fingerprint, registry = entry.Registry; end
+                    if action == "peek" || entry.Fingerprint == fingerprint, registry = entry.Registry; end
                 end
                 return
             end

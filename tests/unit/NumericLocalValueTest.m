@@ -9,7 +9,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
     methods (TestClassSetup)
         function loadRegistry(testCase)
             % loadRegistry Load the same catalog used by full property preflight.
-            testCase.Registry = yamada.model.ComponentRegistry.createDefault();
+            testCase.Registry = yamada.model.ComponentRegistry.current();
         end
     end
 

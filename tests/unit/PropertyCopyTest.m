@@ -105,7 +105,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
                 "app.Control = uiknob(app.Left, 'discrete', Items={'A','B'}, Value='B');", "matlab.ui.control.DiscreteKnob", 'discrete', 'B', "uiknob-discrete"; ...
                 "app.Control = uislider(app.Left, 'range', Value=[10 20], Limits=[5 25]);", "matlab.ui.control.RangeSlider", 'range', [10 20], "uislider-range"};
             % Styles missing from the running release's catalog are reported after the others run.
-            available = yamada.model.ComponentRegistry.createDefault().listVariantIds();
+            available = yamada.model.ComponentRegistry.current().listVariantIds();
             supported = ismember([cases{:, 5}], available);
             for index = find(supported)
                 [document, registry, component, target] = testCase.fixture(cases{index, 1}, cases{index, 2});
@@ -221,7 +221,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
                 component (1, 1) yamada.model.ComponentRecord
                 target (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             if strlength(declaredType) == 0
                 declaredType = "matlab.ui.control.Slider";
                 if any(contains(body, "uidropdown")), declaredType = "matlab.ui.control.DropDown"; end

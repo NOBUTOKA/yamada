@@ -59,7 +59,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 "app.Control = uiaxes(app.UIFigure);", "xscale(app.Control, 'log');"]);
             catalogs = fileparts(registry.CatalogRoot);
             for release = ["R2023a","R2023b"]
-                projected = yamada.catalog.ComponentCatalogLoader.load(fullfile(catalogs,release));
+                projected = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile(catalogs,release));
                 document = yamada.source.AppSourceParser.parseText(fixtureDocument.OriginalText,projected);
                 control = document.getComponentByName("Control");
                 settings = control.getSettings("XScale");
@@ -681,7 +681,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             expected = struct("Release", {"R2023a", "R2023b", "R2026b"}, ...
                 "Visible", {strings(1,0), strings(1,0), "off"}, "XGrid", {strings(1,0), strings(1,0), "on"});
             for item = expected
-                projected = yamada.catalog.ComponentCatalogLoader.load(fullfile(catalogs, item.Release));
+                projected = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile(catalogs, item.Release));
                 document = yamada.source.AppSourceParser.parseText(fixtureDocument.OriginalText, projected);
                 control = document.getComponentByName("Control");
                 % Values are kept as written and read as native on/off states.
@@ -717,7 +717,7 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 registry (1, 1) yamada.model.ComponentRegistry
                 control (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             definition = registry.get(factory);
             source = strjoin(["classdef AxisModeFixture < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Control " + definition.DeclaredType, "end", "methods", ...

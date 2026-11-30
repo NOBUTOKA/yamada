@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
         % Failure mode: the first callback command on a New document regenerates the whole document, and an empty Items value is rewritten as a different empty form.
         function generatesNewAndEditedEmptyItems(testCase)
             % generatesNewAndEditedEmptyItems Encode empty list contents for new and parsed documents.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("EmptyItemsApp", registry);
             list = document.insertComponent(registry, "uilistbox", document.RootComponentId);
             list.setProperty("Items", {});
@@ -26,7 +26,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
 
         function unchangedEmptyItemsSurviveCallbackNewDisconnectAndUndo(testCase)
             % unchangedEmptyItemsSurviveCallbackNewDisconnectAndUndo Preserve unrelated empty cells during callback preflight.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("EmptyItemsApp", registry);
             document.insertComponent(registry, "uibutton", document.RootComponentId);
             document.insertComponent(registry, "uibutton", document.RootComponentId);
@@ -67,7 +67,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
         % Failure mode: Disconnect removes method or unrelated text, or an inserted binding or method is not recognized as owned after reopening.
         function newCallbacksRoundTripAndDisconnectKeepsMethod(testCase)
             % newCallbacksRoundTripAndDisconnectKeepsMethod Keep generated bindings and bodies consistent after reopening.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("CallbackApp", registry);
             button = document.insertComponent(registry, "uibutton", document.RootComponentId);
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
@@ -92,7 +92,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
 
         function openedCallbacksPreserveUnrelatedTextAndCombineInsertions(testCase)
             % openedCallbacksPreserveUnrelatedTextAndCombineInsertions Remove owned bindings and preserve surrounding source.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             path = fullfile(fileparts(fileparts(mfilename("fullpath"))), "fixtures", "SimpleCalculatorApp.m");
             document = yamada.source.AppSourceParser.parseFile(path, registry);
             original = document.OriginalText;
@@ -116,7 +116,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
 
         function generatedComponentsInOpenedAppsReceiveCallbacks(testCase)
             % generatedComponentsInOpenedAppsReceiveCallbacks Insert bindings beside newly generated initialization.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             path = fullfile(fileparts(fileparts(mfilename("fullpath"))), "fixtures", "SimpleCalculatorApp.m");
             document = yamada.source.AppSourceParser.parseFile(path, registry);
             button = document.insertComponent(registry, "uibutton", document.RootComponentId);
@@ -130,7 +130,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
 
         function anonymousForwardersPreserveSourceAndSupportDisconnectUndo(testCase)
             % anonymousForwardersPreserveSourceAndSupportDisconnectUndo Keep wrapper syntax and inert handler bodies intact.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             generator = yamada.source.RoundTripGenerator(registry);
             evalin("base", "clear yamadaForwardedCallbackSentinel");
             for mode = ["event", "none", "both"]
@@ -211,7 +211,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
             % failedGenerationRollsBackEveryTemporaryModelChange Reject an invalid sibling value without recording history.
             % Guarantee: failed callback generation leaves no temporary model change or history.
             % Failure mode: an invalid sibling value aborts generation after partial mutation.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("CallbackApp", registry);
             root = document.getComponent(document.RootComponentId);
             entry = root.setProperty("Name", []);

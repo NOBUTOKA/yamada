@@ -49,7 +49,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) LocalSourceProje
 
         function rebinderUsesPriorTraceForOwnedLiteralReplacement(testCase)
             % rebinderUsesPriorTraceForOwnedLiteralReplacement Certify that the integrated path avoids global call analysis.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             source = string(fileread(fullfile(root, "tests", "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -74,7 +74,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) LocalSourceProje
         function publishedRangesAndHistoryMatchIndependentParsing(testCase)
             % publishedRangesAndHistoryMatchIndependentParsing Check all owners after distinct insertions, replacements and history.
             % Guarantee and failure mode: shared with batchedRangesMatchScalarReference.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, ...
                 "tests", "fixtures", "SmallPreviewFixtureApp.m"))), registry);

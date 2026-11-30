@@ -31,7 +31,7 @@ classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest
         % Failure mode: one editor's parse opens a notification in another editor, or the notification stays open after the command.
         function documentParsesReachOnlyTheFollowingEditor(testCase)
             % documentParsesReachOnlyTheFollowingEditor Rename on save reparses one document under two editors.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             first = yamada.source.AppSourceParser.parseText(source, registry);

@@ -245,7 +245,7 @@ classdef EditorShellInteractionTest < matlab.unittest.TestCase
                 "uigauge-semicircular", "Semicircular Gauge"; "uiknob-discrete", "Discrete Knob"; ...
                 "uislider-range", "Range Slider"; "uiswitch-rocker", "Rocker Switch"; ...
                 "uiswitch-toggle", "Toggle Switch"; "uitree-checkbox", "Check Box Tree"];
-            available = ismember(styles(:, 1), yamada.model.ComponentRegistry.createDefault().listVariantIds());
+            available = ismember(styles(:, 1), yamada.model.ComponentRegistry.current().listVariantIds());
             testCase.verifyTrue(all(ismember(styles(available, 2), names)));
             testCase.verifyFalse(any(ismember(styles(~available, 2), names)));
             row = find(names == "State Button", 1);

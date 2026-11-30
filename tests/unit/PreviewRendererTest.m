@@ -23,7 +23,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
     methods (Test)
         function showsRequestedGeographicRegion(testCase)
             % showsRequestedGeographicRegion Apply one paired geolimits call to a Safe Preview.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef GeographicLimitsFixture < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Map matlab.graphics.axis.GeographicAxes", ...
                 "end", "methods", "function app = GeographicLimitsFixture", ...
@@ -50,7 +50,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % preservesNewerControlsAsLabelsInOlderPreview Check source-owned grid and absolute placement.
 
             % Render all three fixture surfaces against the oldest runtime catalog.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                 fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
             fixtureFolder = fullfile(fileparts(fileparts(mfilename("fullpath"))), "fixtures");
             figure = uifigure("Visible", "off");
@@ -110,7 +110,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
         % Failure mode: Preview scales the canvas, or writes Position values that native controls warn about and change.
         function actualSizeFixturesKeepCanvasAndEdgeControlsUnscaled(testCase)
             % actualSizeFixturesKeepCanvasAndEdgeControlsUnscaled Cover fit and overflow.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             testPath = mfilename("fullpath");
             fixtureFolder = fullfile(fileparts(fileparts(fileparts(testPath))), ...
                 "tests", "fixtures");
@@ -155,7 +155,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % Guarantee and failure mode: shared with safePreviewMatchesTrustedFixtureProperties.
 
             % Render the source-derived models without executing any of these fixtures.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             testPath = mfilename("fullpath");
             fixtureFolder = fullfile(fileparts(fileparts(fileparts(testPath))), ...
                 "tests", "fixtures");
@@ -228,7 +228,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
         function constrainedControlsRenderWithoutPositionWarnings(testCase)
             % constrainedControlsRenderWithoutPositionWarnings Verify safe Position writes.
             % Guarantee and failure mode: shared with actualSizeFixturesKeepCanvasAndEdgeControlsUnscaled.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("ConstraintApp", registry);
             document.insertComponent(registry, "uislider", document.RootComponentId);
             document.insertComponent(registry, "uiswitch", document.RootComponentId);
@@ -248,7 +248,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % styleSpecificSwitchesUseNaturalPreviewSize Keep vertical switch variants compact.
 
             % Render both vertical variants through the catalog-backed insertion path.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("SwitchPreviewApp", registry);
             rocker = registry.getById("uiswitch-rocker");
             toggle = registry.getById("uiswitch-toggle");
@@ -275,7 +275,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % itemSelectionDependenciesRenderBeforeValue Render mapped and multiselect values.
             % Guarantee and failure mode: shared with safePreviewMatchesTrustedFixtureProperties.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("ItemSelectionApp", registry);
             dropDown = document.insertComponent(registry, "uidropdown", document.RootComponentId);
             listBox = document.insertComponent(registry, "uilistbox", document.RootComponentId);
@@ -304,7 +304,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
         function imageSourceRendersFromOpenedAppFolder(testCase)
             % imageSourceRendersFromOpenedAppFolder Resolve a relative image beside the app source.
             % Guarantee and failure mode: shared with preservesNewerControlsAsLabelsInOlderPreview.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("ImagePreviewApp", registry);
             imageComponent = document.insertComponent(registry, "uiimage", ...
                 document.RootComponentId);
@@ -336,7 +336,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             end
 
             % Render only the parsed model into an editor-owned hidden surface.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
             previewFigure = uifigure("Visible", "off");
             previewPanel = uipanel(previewFigure);

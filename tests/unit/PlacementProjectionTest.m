@@ -94,7 +94,7 @@ arguments (Output)
     destinations (1, :) yamada.model.ComponentRecord
     outsider (1, 1) yamada.model.ComponentRecord
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 document = yamada.model.NewAppFactory.createEmpty("PlacementProjectionFixture", registry);
 outsider = document.insertComponent(registry, "uipanel", document.RootComponentId);
 source = document.insertComponent(registry, "uibutton", outsider.Id);

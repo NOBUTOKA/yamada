@@ -119,7 +119,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
                 registry (1, 1) yamada.model.ComponentRegistry
                 panel (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("SubtreeApp", registry);
             panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
             nested = document.insertComponent(registry, "uipanel", panel.Id);

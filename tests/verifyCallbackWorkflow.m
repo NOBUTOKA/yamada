@@ -13,7 +13,7 @@ end
 evalin("base", "clear yamadaCallbackWorkflowSentinel");
 
 % Build a nested fixture with shared handlers, an anonymous binding, and ordinary controls.
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 [source, leftName, rightName] = mixedFixture(registry);
 path = string(tempname) + ".m";
 fileCleanup = onCleanup(@() delete(path));

@@ -184,7 +184,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
         % Failure mode: Paste into another document is refused, resolves an external reference through an identity of the first document, drops a binding, or blocks editing with an error for a missing target.
         function pasteIntoAnotherDocumentKeepsExternalReferences(testCase)
             % pasteIntoAnotherDocumentKeepsExternalReferences Paste a source-backed subtree across documents.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef SourceApp < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Menu matlab.ui.container.ContextMenu", ...
                 "Panel matlab.ui.container.Panel", "Button matlab.ui.control.Button", "end", ...
@@ -293,7 +293,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
                 right (1, 1) yamada.model.ComponentRecord
                 leaf (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("ClipboardApp", registry);
             left = document.insertComponent(registry, "uipanel", document.RootComponentId);
             leaf = document.insertComponent(registry, "uilabel", left.Id);

@@ -10,7 +10,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PropertyStateRes
     methods (TestClassSetup)
         function loadRegistry(testCase)
             % loadRegistry Load the release catalog once for this read-only fixture class.
-            testCase.Registry = yamada.model.ComponentRegistry.createDefault();
+            testCase.Registry = yamada.model.ComponentRegistry.current();
         end
     end
 

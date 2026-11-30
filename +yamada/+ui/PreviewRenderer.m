@@ -324,7 +324,7 @@ classdef PreviewRenderer < handle
             % PreviewRenderer Create a renderer backed by one component registry.
             arguments (Input)
                 registry (1, 1) yamada.model.ComponentRegistry = ...
-                    yamada.model.ComponentRegistry.createDefault()
+                    yamada.model.ComponentRegistry.current()
             end
             arguments (Output)
                 obj (1, 1) yamada.ui.PreviewRenderer

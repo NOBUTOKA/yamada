@@ -7,7 +7,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
         % Failure mode: a published state keeps a pointer to a replaced setting, so later edits modify the wrong span or show outdated values.
         function structuralAndCallbackEditsRetainIndependentBindings(testCase)
             % structuralAndCallbackEditsRetainIndependentBindings Follow each source transition with a distinct ordinary setting edit.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for operation = ["insert", "rename", "callback-add", "callback-delete", "grid", "reparent", "delete", "paste", "position"]
                 document = fixture(registry); label = document.getComponentByName("TopLeftLabel");
                 grid = document.getComponentByName("CenterGrid"); child = document.getComponentByName("CenterLabel");
@@ -38,7 +38,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
 
         function literalAndGridHistoryRetainCurrentSemanticStates(testCase)
             % literalAndGridHistoryRetainCurrentSemanticStates Keep implicit placement and source identities through both history directions.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for operation = ["existing", "new", "position", "grid"]
                 document = fixture(registry); label = document.getComponentByName("TopLeftLabel");
                 before = document.CurrentText;
@@ -62,7 +62,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
 
         function saveAndSaveAsDoNotChangeLiveValueOwnership(testCase)
             % saveAndSaveAsDoNotChangeLiveValueOwnership Keep independently saved output and later edits bound to current records.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for rename = [false true]
                 document = fixture(registry); added = document.insertComponent(registry, "uilabel", document.RootComponentId);
                 document.setProperty(added.Id, "Text", "Added value before saving", registry); document.validatePropertyCommit(registry);
@@ -78,7 +78,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
 
         function changedLiveInputsCannotReuseStaleValues(testCase)
             % changedLiveInputsCannotReuseStaleValues Keep independently parsed semantics after external low-level changes.
-            registry = yamada.model.ComponentRegistry.createDefault(); document = fixture(registry);
+            registry = yamada.model.ComponentRegistry.current(); document = fixture(registry);
             label = document.getComponentByName("TopLeftLabel");
             document.setProperty(label.Id, "Text", "First replacement", registry); document.validatePropertyCommit(registry);
             document.undo(); document.validatePropertyCommit(registry); verifyStateBindings(testCase, document, registry);

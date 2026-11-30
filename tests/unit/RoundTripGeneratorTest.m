@@ -6,7 +6,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
         % Failure mode: insertion by file order puts a child before its parent's helper, or writes a read-only Position.
         function newChildFollowsParentCreationAcrossHelpers(testCase)
             % newChildFollowsParentCreationAcrossHelpers Use execution visits when helper file order differs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef AnchorApp < handle"; "properties"; ...
                 "UIFigure matlab.ui.Figure"; "EarlyPanel matlab.ui.container.Panel"; ...
                 "LatePanel matlab.ui.container.Panel"; "end"; "methods"; ...
@@ -76,7 +76,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
             % insertedGridOmitsReadOnlyPosition Avoid read-only assignments when extending parsed apps.
 
             [document, generator] = RoundTripGeneratorTest.parsedFixture();
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             testCase.verifyEmpty(grid.getProperty("Position"));
             grid.setProperty("Position", [1 1 300 200]);
@@ -107,7 +107,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
                 "            app.GridLayout.OuterPosition = [1 1 640 480];" + newline + ...
                 "            app.UIFigure.Number = 1;" + newline + ...
                 "            app.GridLayout.CustomUnknownProperty = 123;");
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(original, registry);
             grid = document.getComponentByName("GridLayout");
             testCase.assertNotEmpty(grid.getProperty("Position"));
@@ -129,7 +129,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
 
         function openedEditFieldCallbacksSurviveGenerationAndEdits(testCase)
             % openedEditFieldCallbacksSurviveGenerationAndEdits Preserve text and numeric registrations until explicit deletion.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             generator = yamada.source.RoundTripGenerator(registry);
             for style = ["text", "numeric"]
                 type = "matlab.ui.control.EditField";
@@ -177,7 +177,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
         function checkboxTreePreservesWritableGeometrySettings(testCase)
             % checkboxTreePreservesWritableGeometrySettings Keep owned public geometry writes and edit the existing Position token.
             % Guarantee and failure mode: shared with propertyEditChangesOnlyOwnedAssignment.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             bodies = {["app.Tree = uitree(app.UIFigure, 'checkbox');", ...
                 "app.Tree.InnerPosition = [10 20 150 200];", "app.Tree.Position = [30 40 160 210];"], ...
                 "app.Tree = uitree(app.UIFigure, 'checkbox', InnerPosition=[10 20 150 200], Position=[30 40 160 210]);", ...
@@ -255,7 +255,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
             testPath = mfilename("fullpath");
             fixturePath = string(fullfile(fileparts(fileparts(testPath)), ...
                 "fixtures", "SimpleCalculatorApp.m"));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
             generator = yamada.source.RoundTripGenerator(registry);
         end

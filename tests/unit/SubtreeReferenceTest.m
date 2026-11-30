@@ -107,7 +107,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
                 button (1, 1) yamada.model.ComponentRecord
                 menu (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             original = yamada.model.NewAppFactory.createEmpty("ReferenceApp", registry);
             group = yamada.model.ComponentRecord("group", "Group", "uitabgroup", "matlab.ui.container.TabGroup", "generated");
             group.setProperty("Position", [10 10 300 200]);

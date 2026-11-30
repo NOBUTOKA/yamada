@@ -5,7 +5,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
         % Failure mode: a reused proof turns implicit grid values explicit, trusts a partial parse, or skips revalidation after a layout change or external write.
         function implicitGridValuesSurviveDistinctPreparedChanges(testCase)
             % implicitGridValuesSurviveDistinctPreparedChanges Preserve absent source settings without repeating grid resolution.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(sourceFixture(), registry);
             second = document.getComponentByName("Second");
             testCase.verifyEmpty(second.getProperty("Layout.Row"));
@@ -26,7 +26,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
 
         function partialParsingNeverProvidesAFullLoadProof(testCase)
             % partialParsingNeverProvidesAFullLoadProof Require established validation for components outside a limited parse.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(sourceFixture(), registry, "", "Second");
             owner = document.getComponentByName("Second");
             document.setProperty(owner.Id, "Tooltip", "limited", registry);
@@ -36,7 +36,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
 
         function layoutChangesAndExternalWritesRetainValidation(testCase)
             % layoutChangesAndExternalWritesRetainValidation Recompute affected configuration and reject stale baseline proofs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(sourceFixture(), registry);
             grid = document.getComponentByName("Grid");
             document.setProperty(grid.Id, "RowHeight", {100, 120, 140}, registry);

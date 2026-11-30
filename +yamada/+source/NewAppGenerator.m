@@ -24,7 +24,7 @@ classdef NewAppGenerator
 
             % Use initial definitions unless the caller supplies extensions.
             if isempty(registry)
-                registry = yamada.model.ComponentRegistry.createDefault();
+                registry = yamada.model.ComponentRegistry.current();
             end
             obj.Registry = registry;
         end

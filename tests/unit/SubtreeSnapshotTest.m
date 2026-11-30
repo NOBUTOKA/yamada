@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'model'}) SubtreeSnapshotTest < matlab.unittest.Te
             % Guarantee: snapshots list parents before children in sibling order.
             % Failure mode: records follow collection order, so Paste recreates children before their parents.
             [document, panel, nested, leaf] = SubtreeSnapshotTest.fixture();
-            sibling = document.insertComponent(yamada.model.ComponentRegistry.createDefault(), ...
+            sibling = document.insertComponent(yamada.model.ComponentRegistry.current(), ...
                 "uilabel", panel.Id);
             snapshot = yamada.model.SubtreeSnapshot(document, panel.Id);
             testCase.verifyEqual(string({snapshot.Records.Id}), [panel.Id nested.Id leaf.Id sibling.Id]);
@@ -69,7 +69,7 @@ classdef (TestTags = {'fast', 'model'}) SubtreeSnapshotTest < matlab.unittest.Te
                 leaf (1, 1) yamada.model.ComponentRecord
             end
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("SnapshotApp", registry);
             panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
             nested = document.insertComponent(registry, "uipanel", panel.Id);

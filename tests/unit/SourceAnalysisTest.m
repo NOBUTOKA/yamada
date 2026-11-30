@@ -52,7 +52,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
 
         function numericStatementLookupsMatchIndependentSearch(testCase)
             % numericStatementLookupsMatchIndependentSearch Preserve start-only and complete-range ownership matching.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(analysisSource(), registry);
             for analysis = [yamada.source.SourceAnalysis(analysisSource()), document.sourceAnalysis()]
                 statements = analysis.Statements;
@@ -129,7 +129,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
         % Failure mode: a cache lets one candidate mutate another, survives a source change, or upgrades an opaque value to editable.
         function candidatesShareDerivedInputButNotComponentValues(testCase)
             % candidatesShareDerivedInputButNotComponentValues Keep shared analysis independent of mutable records.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(analysisSource(), registry);
             context = document.evaluationContext(registry);
             analysis = document.sourceAnalysis();
@@ -143,7 +143,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
 
         function sourceChangesReplaceOnlyTheChangedDocumentAnalysis(testCase)
             % sourceChangesReplaceOnlyTheChangedDocumentAnalysis Reject a stale source while preserving the original.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = analysisSource();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             candidate = document.structuralCandidate();
@@ -160,7 +160,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
 
         function opaqueValuesRemainUnknownAndReadOnly(testCase)
             % opaqueValuesRemainUnknownAndReadOnly Never execute or upgrade opaque source through a shared cache.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = replace(analysisSource(), "app.Label.FontSize = 12;", ...
                 "app.Label.FontSize = externalValue();");
             document = yamada.source.AppSourceParser.parseText(source, registry);

@@ -95,7 +95,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
                 right (1, 1) yamada.model.ComponentRecord
                 leaf (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             original = yamada.model.NewAppFactory.createEmpty("WorkflowApp", registry);
             left = original.insertComponent(registry, "uipanel", original.RootComponentId);
             leaf = original.insertComponent(registry, "uilabel", left.Id);

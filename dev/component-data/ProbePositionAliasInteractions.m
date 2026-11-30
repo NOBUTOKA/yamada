@@ -12,7 +12,7 @@ end
 % Keep every native object within one hidden test-owned figure.
 figure = uifigure("Visible", "off");
 cleanup = onCleanup(@() delete(figure));
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 ids = ["uibutton-push", "uibutton-state", "uitogglebutton", "uicheckbox", ...
     "uicolorpicker", "uihtml", "uihyperlink", "uiimage", "uilabel", "uilamp", ...
     "uiradiobutton", "uitextarea", "uitree", "uitree-checkbox"];

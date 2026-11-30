@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'ui'}) EventStampTest < matlab.unittest.TestCase
         % Failure mode: a delayed request from an older revision, a replaced document, or for a removed component edits whatever is current instead.
         function staleOrForeignRequestsAreNotCurrent(testCase)
             % staleOrForeignRequestsAreNotCurrent Reject each way a stamp can become obsolete.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("EventStampFixture", registry);
             button = document.insertComponent(registry, "uibutton", document.RootComponentId);
             stamp = yamada.ui.EventStamp(document, button.Id, 3);

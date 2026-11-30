@@ -7,7 +7,7 @@ classdef (TestTags = {'fast', 'model'}) CallbackModelTest < matlab.unittest.Test
         % Failure mode: a request for a missing component or callback or a repeated handler name is applied, or a rejected request still changes history.
         function rejectsRepeatedAndInvalidRequestsWithoutChangingState(testCase)
             % rejectsRepeatedAndInvalidRequestsWithoutChangingState Reject stale and unknown action targets before mutation.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("CallbackApp", registry);
             button = document.insertComponent(registry, "uibutton", document.RootComponentId);
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
@@ -28,7 +28,7 @@ classdef (TestTags = {'fast', 'model'}) CallbackModelTest < matlab.unittest.Test
             % generatedNamesAvoidSourceAndPendingCollisions Generate distinct valid names for multiple callback additions.
             % Guarantee: default handler names offered for New are valid and unique against source members and the class name.
             % Failure mode: a default name equals the class name or an existing handler, so accepting the prompt generates invalid source.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("UIFigureSizeChanged", registry);
             root = document.RootComponentId;
             document.applyCallbackAction(root, "SizeChangedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, root, "SizeChangedFcn", registry));

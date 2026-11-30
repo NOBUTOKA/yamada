@@ -81,7 +81,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
                 button (1, 1) yamada.model.ComponentRecord
                 registry (1, 1) yamada.model.ComponentRegistry
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("FastPathScopeFixture", registry);
             absolute = document.insertComponent(registry, "uilabel", document.RootComponentId);
             absolute.setProperty("Position", [10 10 80 22]);

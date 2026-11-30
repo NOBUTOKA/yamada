@@ -198,7 +198,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             % alignsNestedFitTracksInAnOffsetParentCell Avoid adding nested grid coordinates twice.
             % Guarantee and failure mode: shared with publishesFixedTrackBoundsAndImmediateChildren.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("NestedFitGridApp", registry);
             outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             document.setProperty(outer.Id, "RowHeight", {180, "1x"});
@@ -278,7 +278,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
 
         function reconstructsAmbiguousFitSpans(testCase)
             % reconstructsAmbiguousFitSpans Preserve measured spans and publish usable inferred rows.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             for name = ["DisjointSpans", "OverlapCross"]
                 path = fullfile(root, "fixtures", "fit-spans", name + ".m");
@@ -333,7 +333,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
         function publishesSpanningChildAgainstMeasuredTrackBounds(testCase)
             % publishesSpanningChildAgainstMeasuredTrackBounds Preserve an explicit span without size inference.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("SpanningGridOverlayApp", registry);
             grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             document.setProperty(grid.Id, "RowHeight", {40, "1x"});
@@ -371,7 +371,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
 
             testPath = mfilename("fullpath");
             projectRoot = fileparts(fileparts(fileparts(testPath)));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseFile(fullfile(projectRoot, ...
                 "tests", "fixtures", "SimpleCalculatorApp.m"), registry);
             grid = document.getComponentByName("GridLayout");
@@ -402,7 +402,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
         function reconstructsParsedControlGalleryFitTracks(testCase)
             % reconstructsParsedControlGalleryFitTracks Include decorated control bounds in fit rows.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseFile(yamadaFixturePath("ControlGalleryApp.m"), registry);
             grid = document.getComponentByName("FormGrid");
             selected = document.getComponentByName("DueDatePicker");
@@ -442,7 +442,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             % Guarantee: empty fit tracks, alone or adjacent, stay addressable at zero size and in the correct position.
             % Failure mode: adjacent collapsed tracks get overlapping or shifted bounds, so the overlay addresses the wrong track.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("AdjacentCollapsedFitGridApp", registry);
             grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             document.setProperty(grid.Id, "RowHeight", {"fit", "fit", "1x"});
@@ -501,7 +501,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
                 registry (1, 1) yamada.model.ComponentRegistry
             end
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("GridOverlayApp", registry);
             grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             document.setProperty(grid.Id, "RowHeight", rowHeight);

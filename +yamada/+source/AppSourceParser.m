@@ -6,7 +6,7 @@ classdef AppSourceParser
     %   source-backed and are reported rather than evaluated or discarded.
     %
     %   Example:
-    %       registry = yamada.model.ComponentRegistry.createDefault();
+    %       registry = yamada.model.ComponentRegistry.current();
     %       document = yamada.source.AppSourceParser.parseFile( ...
     %           "ExampleApp.m", registry);
 
@@ -131,7 +131,7 @@ classdef AppSourceParser
                 creation = yamada.source.AppSourceParser.creationMatch(statements(index).Text);
                 if isempty(creation), continue, end
                 if sourceRegistry == registry && any(unavailableFactories == creation.Factory)
-                    sourceRegistry = yamada.catalog.ComponentCatalogLoader.load( ...
+                    sourceRegistry = yamada.catalog.ComponentCatalogLoader.loadReference( ...
                         fullfile(catalogFolder, string(availability.surfaceRelease)));
                 end
                 if registry.contains(creation.Factory) || sourceRegistry.contains(creation.Factory)

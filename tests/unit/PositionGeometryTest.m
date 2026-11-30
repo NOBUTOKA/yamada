@@ -36,7 +36,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'parser'}) PositionGeometry
             % editingCopyAndSavePreservePositionHistory Keep original source ownership and one undo unit.
             % Guarantee: editing Position keeps source ownership, comments, and one undo step through Copy and Save.
             % Failure mode: an edit appends a duplicate setting, drops the user comment, or splits history.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for id = ["uiswitch-rocker", "uiswitch-slider", "uiswitch-toggle", "uigauge-semicircular", "uigauge-linear"]
                 definition = registry.getById(id);
                 source = PositionGeometryTest.source(definition);

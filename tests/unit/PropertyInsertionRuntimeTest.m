@@ -8,7 +8,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
         % Failure mode: source that looks correct as text fails in MATLAB, or a native setter adjusts values the model did not predict.
         function generatedOwnedClassesExecuteAllSixStyleCases(testCase)
             % generatedOwnedClassesExecuteAllSixStyleCases Check three existing styles with constructor and assignment additions.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             folder = string(tempname());
             mkdir(folder);
             originalPath = path;
@@ -47,7 +47,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
 
         function relocatedOwnedClassesMatchNativeStateAndPreview(testCase)
             % relocatedOwnedClassesMatchNativeStateAndPreview Execute all source styles and constructor layout removal.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             folder = string(tempname());
             mkdir(folder);
             originalPath = path;
@@ -109,7 +109,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
 
         function copiedOwnedClassesRetainNativeEffectiveValues(testCase)
             % copiedOwnedClassesRetainNativeEffectiveValues Compare copied bounded, item, rounded, and automatic states with native originals.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             folder = string(tempname());
             mkdir(folder);
             originalPath = path;
@@ -184,7 +184,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
 
         function multilineConstructorInsertionCompilesAndPreviewMatches(testCase)
             % multilineConstructorInsertionCompilesAndPreviewMatches Verify source token trivia against actual MATLAB syntax.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             className = "OwnedInsertion" + erase(string(java.util.UUID.randomUUID()), "-");
             body = ["app.Control = uidropdown(app.UIFigure, ... % factory", ...
                 "    'Items', {'A','B'}, ... % labels", "    'ItemsData', [10 20] ... % data", "    );"];

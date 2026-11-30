@@ -53,7 +53,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             % savesAndReloadsNewerGalleryOnOlderMatlab Exercise source-owned placeholders through the editor.
 
             % Use the shared newer fixture explicitly and keep the original class filename.
-            runtime = yamada.model.ComponentRegistry.createDefault();
+            runtime = yamada.model.ComponentRegistry.current();
             testCase.assumeFalse(runtime.contains("uicolorpicker"));
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             fixture = fullfile(fileparts(fileparts(mfilename("fullpath"))), "fixtures", "ControlGalleryApp.m");
@@ -94,7 +94,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyTrue(app.Document.getComponentByName("AccentColorPicker").isReleaseUnavailable());
 
             % The saved source restores the native component identity in the newer catalog.
-            newer = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+            newer = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                 fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2026b"));
             reloaded = yamada.source.AppSourceParser.parseFile(target, newer);
             testCase.verifyFalse(reloaded.getComponentByName("AccentColorPicker").isReleaseUnavailable());
@@ -787,7 +787,7 @@ arguments (Output)
     target (1, 1) string
     source (1, 1) string
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 document = yamada.model.NewAppFactory.createEmpty("ReloadFixture", registry);
 document.insertComponent(registry, "uibutton", document.RootComponentId);
 source = yamada.source.RoundTripGenerator(registry).generate(document);

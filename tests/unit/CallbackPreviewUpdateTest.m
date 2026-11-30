@@ -85,7 +85,7 @@ classdef (TestTags = {'ui', 'preview', 'callback'}) CallbackPreviewUpdateTest < 
             % callbackAcknowledgementCannotMaskVisualChanges Carry callback input versions without hiding property edits.
             % Guarantee: acknowledging callback-only changes never hides a pending property change.
             % Failure mode: the renderer treats a combined callback and Text edit as callback-only and leaves Preview stale.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(callbackFixture("absolute"), registry);
             figure = uifigure(Visible="off"); cleanup = onCleanup(@() delete(figure));
             renderer = yamada.ui.PreviewRenderer(registry); handles = renderer.render(document, figure);

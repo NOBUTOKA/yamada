@@ -1603,7 +1603,7 @@ classdef DocumentModel < handle
             % Check the combined emitted initialization before changing parsed records.
             if any(arrayfun(@(id) yamada.model.SourceOwnership.hasSource(obj.getComponent(id)), componentIds)) && ...
                     strlength(obj.CurrentText) > 0
-                if isempty(registry), registry = yamada.model.ComponentRegistry.createDefault(); end
+                if isempty(registry), registry = yamada.model.ComponentRegistry.current(); end
                 candidate = obj.structuralCandidate();
                 for change = changes
                     target = candidate.getComponent(string(change.ComponentId));
@@ -1856,7 +1856,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
                 newName (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.createDefault()
+                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.current()
             end
 
             obj.ensureCurrentSource(registry);
@@ -2194,7 +2194,7 @@ classdef DocumentModel < handle
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.createDefault()
+                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.current()
             end
 
             obj.ensureCurrentSource(registry);
@@ -2246,7 +2246,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
                 parentId (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.createDefault()
+                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.current()
                 measuredPosition double {mustBeFinite} = []
                 targetCell double {mustBeFinite} = []
                 targetPosition double {mustBeFinite} = []
@@ -2364,7 +2364,7 @@ classdef DocumentModel < handle
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.createDefault()
+                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.current()
             end
             arguments (Output)
                 snapshot (1, 1) yamada.model.SubtreeSnapshot
@@ -2425,7 +2425,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 snapshot (1, 1) yamada.model.SubtreeSnapshot
                 parentId (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.createDefault()
+                registry (1, 1) yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.current()
                 measuredPosition double {mustBeFinite} = []
                 offset (1, 2) double {mustBeFinite} = [10 10]
                 preserveNames (1, 1) logical = false

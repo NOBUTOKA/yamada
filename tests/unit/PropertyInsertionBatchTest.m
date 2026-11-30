@@ -9,7 +9,7 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
     methods (TestClassSetup)
         function loadRegistry(testCase)
             % loadRegistry Load the release catalog used by placement and state checks.
-            testCase.Registry = yamada.model.ComponentRegistry.createDefault();
+            testCase.Registry = yamada.model.ComponentRegistry.current();
         end
     end
 
@@ -403,7 +403,7 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             yamada.source.PropertyInsertionPlanner.plan(document, first, testCase.Registry);
             [~, found] = document.evaluationContext(testCase.Registry).lookup("complete-insertion-source");
             testCase.verifyTrue(found);
-            replacement = yamada.model.ComponentRegistry.createDefault();
+            replacement = yamada.catalog.ComponentCatalogLoader.loadReference("R2023a");
             [~, found] = document.evaluationContext(replacement).lookup("complete-insertion-source");
             testCase.verifyFalse(found);
             second.setProperty("Value", 5);

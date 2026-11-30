@@ -10,7 +10,7 @@ classdef (TestTags = {'inspector', 'ui'}) PositionEditorTest < matlab.unittest.T
             figure = uifigure("Visible", "off", "Position", [100 100 270 160]);
             cleanup = onCleanup(@() delete(figure));
             grid = uigridlayout(figure, [1 1]);
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uiswitch-rocker").getProperty("Position");
+            definition = yamada.model.ComponentRegistry.current().getById("uiswitch-rocker").getProperty("Position");
             control = yamada.ui.inspector.PropertyEditorFactory.create(grid, definition, @(value) capture(figure, value));
             related = struct("Paths", "Orientation", "Values", {{"vertical"}}, "KnownValues", true);
             yamada.ui.inspector.PropertyEditorFactory.synchronize(control, "", true, [10 20 20 45], related);
@@ -33,7 +33,7 @@ classdef (TestTags = {'inspector', 'ui'}) PositionEditorTest < matlab.unittest.T
             % fixedDimensionsFollowOrientation Keep a fixed side readable without disabling the other fields.
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uislider-slider").getProperty("Position");
+            definition = yamada.model.ComponentRegistry.current().getById("uislider-slider").getProperty("Position");
             control = yamada.ui.inspector.PropertyEditorFactory.create(figure, definition, @(value) capture(figure, value));
             for orientation = ["horizontal", "vertical"]
                 related = struct("Paths", "Orientation", "Values", {{orientation}}, "KnownValues", true);
@@ -57,7 +57,7 @@ classdef (TestTags = {'inspector', 'ui'}) PositionEditorTest < matlab.unittest.T
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
             grid = uigridlayout(figure, [1 1]);
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uilabel").getProperty("Position");
+            definition = yamada.model.ComponentRegistry.current().getById("uilabel").getProperty("Position");
             row = yamada.ui.inspector.InspectorPropertyRow(grid, 1, "old", definition, ...
                 @(id, ~, value) captureMessage(figure, id, value));
             row.synchronize("", true, [1 2 100 30]);

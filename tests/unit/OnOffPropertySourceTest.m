@@ -9,7 +9,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) OnOffPropertySou
         % Failure mode: Multiselect = 1 is read as off so a multiple selection is rejected, an enumeration member is kept as unrecognized source, an edit turns Enable = 0 into "on" text or writes a number as a logical, or a new setting is written as true.
         function onOffValuesKeepTheirSourceForm(testCase)
             % onOffValuesKeepTheirSourceForm Read native on/off forms and edit them in place.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(testCase.source(registry), registry);
             list = document.getComponentByName("List");
             button = document.getComponentByName("Button");

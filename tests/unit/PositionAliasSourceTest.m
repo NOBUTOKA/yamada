@@ -278,7 +278,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 control (1, 1) yamada.model.ComponentRecord
                 target (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             definition = registry.getById(id);
             gridDeclaration = strings(1, 0);
             gridCreation = strings(1, 0);

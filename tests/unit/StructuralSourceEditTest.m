@@ -14,7 +14,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             % editsSubtreeWithUnavailableChild Keep a newer child through structural and clipboard edits.
 
             % Keep both the move and the child settings in one owned initializer.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(fullfile( ...
                 fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
             source = join(["classdef ReleaseExample < handle", "properties", ...
                 "Figure matlab.ui.Figure", "Origin matlab.ui.container.Panel", ...
@@ -278,7 +278,7 @@ arguments (Output)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 root = fileparts(fileparts(mfilename("fullpath")));
 document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m"))), registry);
 end

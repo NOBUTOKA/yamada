@@ -7,7 +7,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
         % Failure mode: a native diff misses a variant's property or masks an unrelated write.
         function immediateValuesUpdateAndRejectUnrelatedChanges(testCase)
             % immediateValuesUpdateAndRejectUnrelatedChanges Apply source additions and replacements through native diffs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -62,7 +62,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
     methods (Test, TestTags = {'exhaustive'})
         function appliesIndependentPropertiesAcrossAllCatalogVariants(testCase)
             % appliesIndependentPropertiesAcrossAllCatalogVariants Match independently rendered values across every eligible variant.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             variants = registry.listVariantIds();
             changes = 0;
             for variant = reshape(variants, 1, [])
@@ -126,7 +126,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
         % Failure mode: applying Limits and Value one at a time passes through an invalid native state and errors or clamps.
         function movesDisjointRangesAndItemsAsResolvedBatches(testCase)
             % movesDisjointRangesAndItemsAsResolvedBatches Preserve final values through otherwise invalid intermediate states.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for kind = ["numeric", "slider", "dropdown", "text"]
                 document = yamada.model.NewAppFactory.createEmpty("CoupledPreviewFixture", registry);
                 if kind == "slider"
@@ -175,7 +175,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
         function keepsHeterogeneousBatchOwnershipExact(testCase)
             % keepsHeterogeneousBatchOwnershipExact Synchronize different paths without masking unrelated writes.
             % Guarantee and failure mode: shared with immediateValuesUpdateAndRejectUnrelatedChanges.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("BatchPreviewFixture", registry);
             first = fixtureComponent(document, registry.get("uilabel"), document.RootComponentId, "First");
             second = fixtureComponent(document, registry.get("uilabel"), document.RootComponentId, "Second");
@@ -196,22 +196,25 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
         function reconstructsUncertainScopesToAcceptedValues(testCase)
             % reconstructsUncertainScopesToAcceptedValues Preserve accepted values and sibling ordering through reconstruction.
             % Guarantee and failure mode: shared with movesDisjointRangesAndItemsAsResolvedBatches.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            definition = registry.get("uilabel"); properties = definition.Properties;
-            index = find(string({properties.Path}) == "FontSize", 1);
-            metadata = properties(index).Metadata; metadata.application.effectStatus = "unknown";
-            properties(index) = yamada.model.PropertyDefinition("FontSize", [], false, true, metadata);
-            registry.register(yamada.model.ComponentDefinition("uilabel", definition.DeclaredType, ...
-                definition.AllowedParentFactories, false, {}, properties));
+            registry = yamada.model.ComponentRegistry.current();
+            % The packaged catalog has no confirmed effect for this editable property, which
+            % selects the uncertain-scope reconstruction. If a catalog update confirms its
+            % effect, choose another editable property whose effectStatus is "unknown".
+            properties = registry.getEffectiveProperties("uipanel", "uifigure");
+            property = properties(string({properties.Path}) == "BorderWidth");
+            testCase.assertNotEmpty(property, "The fixture property is no longer in the catalog.");
+            testCase.assertTrue(property.IsEditable && isfield(property.Metadata, "application") && ...
+                property.Metadata.application.effectStatus == "unknown", ...
+                "uipanel.BorderWidth no longer has an unknown effect; choose another editable unknown property.");
             document = yamada.model.NewAppFactory.createEmpty("LocalRepairFixture", registry);
-            label = fixtureComponent(document, registry.get("uilabel"), document.RootComponentId, "Subject");
+            panel = fixtureComponent(document, registry.get("uipanel"), document.RootComponentId, "Subject");
             sibling = fixtureComponent(document, registry.get("uibutton"), document.RootComponentId, "Sibling");
             figure = uifigure(Visible="off"); cleanup = onCleanup(@() delete(figure));
             renderer = yamada.ui.PreviewRenderer(registry); handles = renderer.render(document, figure);
-            label.setProperty("FontSize", 24);
-            [handles, diagnostics] = synchronizePreview(renderer, document, handles, figure, yamada.ui.RefreshRequest("properties", label.Id, "FontSize"));
+            panel.setProperty("BorderWidth", 3);
+            [handles, diagnostics] = synchronizePreview(renderer, document, handles, figure, yamada.ui.RefreshRequest("properties", panel.Id, "BorderWidth"));
             testCase.verifyEmpty(diagnostics);
-            testCase.verifyEqual(handles(label.Id).FontSize, 24);
+            testCase.verifyEqual(handles(panel.Id).BorderWidth, 3);
             currentSibling = handles(sibling.Id);
             testCase.verifyEqual(currentSibling.Parent.Children(1), currentSibling);
             clear cleanup
@@ -221,7 +224,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
         % Failure mode: old native content stays, or child geometry compounds earlier native resizing.
         function adaptsAssetsAndClearsExistingNativeContent(testCase)
             % adaptsAssetsAndClearsExistingNativeContent Share catalog adaptation between full and incremental rendering.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             temporary = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             imwrite(uint8(ones(8, 8, 3) * 120), fullfile(temporary.Folder, "first.png"));
             imwrite(uint8(ones(4, 16, 3) * 200), fullfile(temporary.Folder, "second.png"));
@@ -247,7 +250,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
 
         function restoresChildGeometryAfterParentReflow(testCase)
             % restoresChildGeometryAfterParentReflow Match fresh construction rather than compound prior native resizing.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("ContainerReflowFixture", registry);
             panel = fixtureComponent(document, registry.get("uipanel"), document.RootComponentId, "Panel");
             panel.setProperty("Position", [10 10 300 200]); panel.setProperty("AutoResizeChildren", "on");
@@ -269,7 +272,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
 
         function updatesGridPlacementSelectionAndRootSurface(testCase)
             % updatesGridPlacementSelectionAndRootSurface Preserve grid placement, group selection, and root dimensions through coupled edits.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("LayoutPreviewFixture", registry);
             root = document.getComponent(document.RootComponentId);
             grid = fixtureComponent(document, registry.get("uigridlayout"), root.Id, "Grid");

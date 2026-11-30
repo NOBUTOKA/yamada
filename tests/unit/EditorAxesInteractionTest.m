@@ -175,7 +175,7 @@ classdef EditorAxesInteractionTest < matlab.uitest.TestCase
             testCase.verifyLessThanOrEqual(max(abs(ax.Colormap(:)-expectedMap(:))),1e-12, ...
                 strjoin(string({app.Document.Diagnostics.Message}),newline));
             text = app.Document.CurrentText;
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             reopened = yamada.source.AppSourceParser.parseText(text,registry);
             restoredBar = reopened.getComponentByName(bar.Name);
             testCase.assertNotEmpty(restoredBar);

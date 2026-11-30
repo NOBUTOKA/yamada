@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
         % Failure mode: a cached result from changed source or another owner enables an unsafe edit.
         function queriesKeepParsedOwnersIndependent(testCase)
             % queriesKeepParsedOwnersIndependent Resolve callbacks across distinct owners and repeated queries.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = CallbackSourceAnalyzerTest.fixture("", "");
             source = replace(source, "Button matlab.ui.control.Button", ...
                 "Button matlab.ui.control.Button" + newline + "Other matlab.ui.control.Button");
@@ -55,7 +55,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             copy = document.structuralCandidate();
             document.OriginalText = replace(source, "app.Button = uibutton(app.UIFigure);", ...
                 "app.Button = uibutton(app.UIFigure);" + newline + "app.Button.ButtonPushedFcn = @app.Pressed;");
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             button = document.getComponentByName("Button");
             states = yamada.source.CallbackSourceAnalyzer.analyze(document, button.Id, registry);
             testCase.verifyEqual(states(string({states.Name}) == "ButtonPushedFcn").State, "editable");
@@ -156,7 +156,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
 
         function handlerNamesMayContainCallbackPropertyNames(testCase)
             % handlerNamesMayContainCallbackPropertyNames Match callback identifiers without confusing handler suffixes.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for name = ["ButtonPushedFcn", "CellEditCallback"]
                 handler = "SampleTable" + name;
                 source = CallbackSourceAnalyzerTest.fixture( ...
@@ -228,7 +228,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
         function generatedInsertionRechecksChangedParsedAnchors(testCase)
             % generatedInsertionRechecksChangedParsedAnchors Share source analysis without sharing mutable eligibility.
             % Guarantee and failure mode: shared with queriesKeepParsedOwnersIndependent.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText( ...
                 CallbackSourceAnalyzerTest.fixture("", ""), registry);
             generated = yamada.model.ComponentRecord("new-button", "NewButton", "uibutton", ...
@@ -266,7 +266,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
         function newComponentCallbacksAreAbsentAndMissingHandlersAreUnsupported(testCase)
             % newComponentCallbacksAreAbsentAndMissingHandlersAreUnsupported Cover generated and unresolved records.
             % Guarantee and failure mode: shared with recognizesOwnedMethodIncludingNestedBlocks.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.DocumentModel("NewCallbackApp");
             component = yamada.model.ComponentRecord("button", "Button", "uibutton", ...
                 "matlab.ui.control.Button", "generated");
@@ -310,7 +310,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
                 state (1, 1) yamada.model.CallbackState
                 document (1, 1) yamada.model.DocumentModel
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             component = document.getComponentByName("Button");
             states = yamada.source.CallbackSourceAnalyzer.analyze(document, component.Id, registry);

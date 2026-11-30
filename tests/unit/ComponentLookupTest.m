@@ -13,7 +13,7 @@ classdef (TestTags = {'fast', 'model'}) ComponentLookupTest < matlab.unittest.Te
                 records(end + 1) = ComponentLookupTest.record("id" + index, "Label" + index); %#ok<AGROW>
             end
             for record = records, document.addComponent(record); end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             context = document.evaluationContext(registry);
             before = context.inputs();
             for repeat = 1:2
@@ -43,7 +43,7 @@ classdef (TestTags = {'fast', 'model'}) ComponentLookupTest < matlab.unittest.Te
 
         function structuralHistoryReturnsTheCurrentCollection(testCase)
             % structuralHistoryReturnsTheCurrentCollection Follow insertion, removal, Undo, and Redo.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("HistoryLookupFixture", registry);
             root = document.getComponent(document.RootComponentId);
             label = document.insertComponent(registry, "uilabel", root.Id);

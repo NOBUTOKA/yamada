@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
         % Failure mode: an edit collapses repeated assignments, rewrites the constructor syntax, or drops an earlier opaque setting.
         function repeatedNumericEditsRetainEverySourceOccurrence(testCase)
             % repeatedNumericEditsRetainEverySourceOccurrence Replace only the final owned value in either syntax.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for assignments = [false true]
                 statements = "app.StatusLabel = uilabel(app.UIFigure, FontSize=17); % constructor";
                 target = "FontSize=17";
@@ -47,7 +47,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
                 "app.StatusLabel = uilabel(app.UIFigure, Text=""First"");", ...
                 "app.StatusLabel.Text = ""Second"";", ...
                 "app.StatusLabel.Text = ""Third"";"]);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             component = document.getComponentByName("StatusLabel");
             document.removeSubtree(component.Id, registry);
@@ -67,7 +67,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
                 "app.StatusLabel.Tooltip = ""Hint"";", ...
                 "app.StatusLabel.Text = ""Second"";", ...
                 "app.StatusLabel.Text = ""Third"";"]);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             component = document.getComponentByName("StatusLabel");
             settings = component.getSettings("Text");
@@ -86,7 +86,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
         function constructorEditPreservesBothSyntaxSpellingsAndComments(testCase)
             % constructorEditPreservesBothSyntaxSpellingsAndComments Replace only the original argument value.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for argument = ["Text=""First""", """Text"", ""First"""]
                 source = testCase.fixture([ ...
                     "app.StatusLabel = uilabel(app.UIFigure, ... % keep constructor comment", ...
@@ -116,7 +116,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
             source = testCase.fixture([ ...
                 "app.StatusLabel = uilabel(app.UIFigure, Text=""Initial"" + ""Text"");", ...
                 "app.StatusLabel.Text = ""Ready"";"]);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             component = document.getComponentByName("StatusLabel");
             settings = component.getSettings("Text");
@@ -137,7 +137,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
                 "app.StatusLabel = uilabel(app.UIFigure);", ...
                 "app.StatusLabel.Position = [10 ... % keep inner comment", ...
                 "    20 100 30];"]);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
         end
@@ -150,7 +150,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
             source = testCase.fixture([ ...
                 "app.StatusLabel = uilabel(app.UIFigure, Text=""First"");", ...
                 "app.StatusLabel.Text = ""Second"";"]);
-            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.createDefault());
+            document = yamada.source.AppSourceParser.parseText(source, yamada.model.ComponentRegistry.current());
             component = document.getComponentByName("StatusLabel");
             document.setProperty(component.Id, "Text", "Requested");
             snapshot = yamada.model.SubtreeSnapshot(document, component.Id);

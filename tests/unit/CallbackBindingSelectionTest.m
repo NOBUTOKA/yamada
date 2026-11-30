@@ -7,7 +7,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
         % Failure mode: the first callback on a New document rewrites root values, a replacement edits another binding that shares the handler, or Undo needs several steps.
         function firstCallbackCreationPreservesRootAndHistory(testCase)
             % firstCallbackCreationPreservesRootAndHistory Preserve root values, identity and clean Undo on the first callback creation.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("FirstCallbackFixture", registry);
             root = document.getComponent(document.RootComponentId);
             document.applyCallbackAction(root.Id, "SizeChangedFcn", "New", registry, "RootSized");
@@ -98,7 +98,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
 
         function detachedBuilderComponentsBindBeforeFirstCallback(testCase)
             % detachedBuilderComponentsBindBeforeFirstCallback Retain nested records and distinct constructor and assignment occurrence identities.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("DetachedCallbackFixture", registry);
             definition = registry.get("uipanel");
             panel = yamada.model.ComponentRecord("panel", "Panel", definition.Factory, definition.DeclaredType, "generated");
@@ -178,7 +178,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
                 registry (1, 1) yamada.model.ComponentRegistry
                 button (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("CallbackSelectionFixture", registry);
             button = document.insertComponent(registry, "uibutton", document.RootComponentId);
             source = document.CurrentText;

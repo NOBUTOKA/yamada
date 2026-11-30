@@ -260,7 +260,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 registry (1, 1) yamada.model.ComponentRegistry
             end
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("RenameApp", registry);
             button = document.insertComponent(registry, "uibutton", document.RootComponentId);
         end

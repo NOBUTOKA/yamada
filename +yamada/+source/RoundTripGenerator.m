@@ -15,7 +15,7 @@ classdef RoundTripGenerator
             % RoundTripGenerator Create a source-preserving generator.
             arguments (Input)
                 registry (1, 1) yamada.model.ComponentRegistry = ...
-                    yamada.model.ComponentRegistry.createDefault()
+                    yamada.model.ComponentRegistry.current()
             end
 
             obj.Registry = registry;

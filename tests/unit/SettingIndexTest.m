@@ -157,7 +157,7 @@ arguments (Output)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, ...
     "tests", "fixtures", "SmallPreviewFixtureApp.m"))), registry);

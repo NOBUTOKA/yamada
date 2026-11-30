@@ -15,7 +15,7 @@ classdef (TestTags = {'fast', 'catalog'}) CatalogCouplingTest < matlab.unittest.
             entries = entries([entries.isdir]);
             testCase.assertNotEmpty(entries);
             for entry = reshape(entries, 1, [])
-                registry = yamada.catalog.ComponentCatalogLoader.load(string(fullfile(entry.folder, entry.name)));
+                registry = yamada.catalog.ComponentCatalogLoader.loadReference(string(fullfile(entry.folder, entry.name)));
                 for id = registry.listVariantIds()
                     definition = registry.getById(id);
                     if ~definition.ChildStateCoupling, continue, end

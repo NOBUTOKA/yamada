@@ -9,7 +9,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
     methods (TestClassSetup)
         function loadRegistry(testCase)
             % loadRegistry Use the production catalog for both full and local preflight.
-            testCase.Registry = yamada.model.ComponentRegistry.createDefault();
+            testCase.Registry = yamada.model.ComponentRegistry.current();
         end
     end
 
@@ -69,7 +69,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
             % changedInputsReturnToFullPreflight Reuse validated owner changes but discard stale metadata, catalog, or source proofs.
             for kind = ["other-owner", "metadata", "source"]
                 [document, first] = testCase.fixture("flat");
-                registry = yamada.model.ComponentRegistry.createDefault();
+                registry = yamada.model.ComponentRegistry.current();
                 document.setProperty(first.Id, "Text", "Warm", registry);
                 document.validatePropertyCommit(registry);
                 switch kind

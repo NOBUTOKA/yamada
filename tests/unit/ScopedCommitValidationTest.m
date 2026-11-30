@@ -12,7 +12,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
         % Failure mode: a scoped check misses an affected field, or a pending scope is reused after another document write.
         function freshSettingsDoNotRevalidateUnrelatedFields(testCase, Layout)
             % freshSettingsDoNotRevalidateUnrelatedFields Compare scoped results with full validation after each insertion.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, names] = makeFixture(registry, string(Layout));
             baseline = document.validatePropertyCommit(registry);
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(baseline));
@@ -40,7 +40,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
         function pendingScopesRejectChangedInputs(testCase)
             % pendingScopesRejectChangedInputs Never reuse a pending scope after another document or catalog write.
             for kind = ["entry", "metadata", "history"]
-                registry = yamada.model.ComponentRegistry.createDefault();
+                registry = yamada.model.ComponentRegistry.current();
                 [document, names] = makeFixture(registry, "nested");
                 document.validatePropertyCommit(registry);
                 target = document.getComponentByName(names(1));
@@ -60,7 +60,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
 
         function preparedCommitsCanChainFullProofs(testCase)
             % preparedCommitsCanChainFullProofs Reuse complete pre-commit proofs across distinct edits without a post-check.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, names] = makeFixture(registry, "nested");
             document.validatePropertyCommit(registry);
             document.setProperty(document.getComponentByName(names(1)).Id, "Tooltip", "First", registry);

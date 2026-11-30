@@ -7,7 +7,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) OwnerLocalProper
         % Failure mode: a local fast path misses an implicit setter effect, such as rounding or a width follower, leaving stale Inspector state.
         function coupledEditsAndHistoryRetainAllEffectiveStates(testCase)
             % coupledEditsAndHistoryRetainAllEffectiveStates Match full initialization semantics for every local policy family.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for scenario = policyScenarios()
                 document = policyDocument(scenario, registry); owner = document.getComponentByName("Subject");
                 before = document.CurrentText;
@@ -24,7 +24,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) OwnerLocalProper
 
         function changedFollowersRemainCurrentDuringDistinctEdits(testCase)
             % changedFollowersRemainCurrentDuringDistinctEdits Keep implicit numeric rounding and width followers across later independent edits.
-            registry = yamada.model.ComponentRegistry.createDefault(); scenarios = policyScenarios();
+            registry = yamada.model.ComponentRegistry.current(); scenarios = policyScenarios();
             for scenario = scenarios(ismember(string({scenarios.Name}), ["numeric", "width", "items", "color"]))
                 document = policyDocument(scenario, registry); owner = document.getComponentByName("Subject");
                 document.setPropertyBatch(owner.Id, scenario.Changes, registry); document.validatePropertyCommit(registry);

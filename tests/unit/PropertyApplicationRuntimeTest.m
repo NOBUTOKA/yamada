@@ -39,7 +39,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             output = string(tempname) + ".json";
             fileCleanup = onCleanup(@() delete(output));
             results = ProbePositionAliasInteractions(output);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             % Each reviewed variant in the running catalog contributes its three position aliases.
             observed = unique(string({results.Id}));
             testCase.assertNotEmpty(observed);
@@ -415,7 +415,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             end
             figure = uifigure("Visible", "off");
             testCase.addTeardown(@() delete(figure));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
         end
     end
 

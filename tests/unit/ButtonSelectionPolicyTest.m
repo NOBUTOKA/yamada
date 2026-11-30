@@ -144,7 +144,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
         function generatedLegacyConstructorValueParticipates(testCase)
             % generatedLegacyConstructorValueParticipates Replay raw constructor pairs before final assignments.
             % Guarantee and failure mode: shared with firstCreatedChildIsSelectedWithoutExplicitValue.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("LegacySelection", registry);
             group = document.insertComponent(registry, "uibuttongroup", document.RootComponentId);
             document.insertComponent(registry, "uiradiobutton", group.Id);
@@ -182,7 +182,7 @@ arguments (Output)
     registry (1, 1) yamada.model.ComponentRegistry
     source (1, 1) string
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 source = strjoin(["classdef SelectionApp < handle"; "properties"; ...
     "UIFigure matlab.ui.Figure"; "Group matlab.ui.container.ButtonGroup"; ...
     "First matlab.ui.control.RadioButton"; "Second matlab.ui.control.RadioButton"; "end"; ...

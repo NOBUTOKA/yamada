@@ -110,7 +110,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
         function generatedSelectedTabReferencesConstrainLaterEdits(testCase)
             % generatedSelectedTabReferencesConstrainLaterEdits Keep editor-generated internal links valid.
             % Guarantee and failure mode: shared with fullGridIsRejectedAtPaste.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("GeneratedReferenceFixture", registry);
             right = yamada.model.ComponentRecord("right", "Right", "uipanel", "matlab.ui.container.Panel", "generated");
             right.setProperty("Position", [10 10 300 200]);
@@ -210,7 +210,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
                 right (1, 1) yamada.model.ComponentRecord
                 leaf (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("AvailabilityFixture", registry);
             left = document.insertComponent(registry, "uipanel", document.RootComponentId);
             right = document.insertComponent(registry, "uipanel", document.RootComponentId);

@@ -84,7 +84,7 @@ classdef (TestTags = {'ui', 'preview', 'rename'}) RenamePreviewUpdateTest < matl
             % Guarantee: the rename-only fast path is refused when any visual, structural, or source input also changed.
             % Failure mode: a combined edit is acknowledged as a rename and Preview stays stale.
             for change = ["property", "structure", "source"]
-                registry = yamada.model.ComponentRegistry.createDefault();
+                registry = yamada.model.ComponentRegistry.current();
                 document = yamada.source.AppSourceParser.parseText(renameFixture("absolute"), registry);
                 figure = uifigure(Visible="off"); cleanup = onCleanup(@() delete(figure));
                 renderer = yamada.ui.PreviewRenderer(registry); renderer.render(document, figure);

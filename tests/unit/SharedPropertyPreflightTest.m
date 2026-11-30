@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
     methods (TestClassSetup)
         function loadRegistry(testCase)
             % loadRegistry Use the production catalog for every local proof.
-            testCase.Registry = yamada.model.ComponentRegistry.createDefault();
+            testCase.Registry = yamada.model.ComponentRegistry.current();
         end
     end
     methods (Test)

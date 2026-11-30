@@ -127,7 +127,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function liveLocationsAndBindingsKeepTheirHandles(testCase)
             % liveLocationsAndBindingsKeepTheirHandles Match an independent parser while retaining live identities.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -166,7 +166,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function equalLengthValueChangesStillUpdateLiveBindings(testCase)
             % equalLengthValueChangesStillUpdateLiveBindings Preserve semantic changes when all source offsets stay equal.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -188,7 +188,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function liveValueChangesRejectPreparedLocationUpdates(testCase)
             % liveValueChangesRejectPreparedLocationUpdates Preserve edits made after source-location preparation.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -203,7 +203,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function componentRebindingMatchesActualInsertedOrder(testCase)
             % componentRebindingMatchesActualInsertedOrder Rebind only the owner while preserving existing setting IDs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -238,7 +238,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
         % Failure mode: a detached candidate is treated as published source and enables recursive snapshots.
         function literalCandidatePublishesInsertedAndExistingValues(testCase)
             % literalCandidatePublishesInsertedAndExistingValues Prepare exact current syntax before changing live handles.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -263,7 +263,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function documentPublishesCurrentTextAndExactHistory(testCase)
             % documentPublishesCurrentTextAndExactHistory Exercise distinct insertions and replacements without deferred source.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             original = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(original, registry);
@@ -293,7 +293,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function detachedCandidatesNeverMasqueradeAsPublishedSource(testCase)
             % detachedCandidatesNeverMasqueradeAsPublishedSource Prevent zero input revisions from enabling recursive source-plan snapshots.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);

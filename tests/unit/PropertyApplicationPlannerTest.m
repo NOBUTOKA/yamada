@@ -49,7 +49,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
         % Failure mode: Value is assigned outside default Limits and MATLAB errors, or gauge values are wrongly clamped like slider values.
         function generatedNumericControlsEstablishRangeBeforeValue(testCase)
             % generatedNumericControlsEstablishRangeBeforeValue Use the promoted policy in canonical output.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("OrderedNumericApp", registry);
             slider = document.insertComponent(registry, "uislider", document.RootComponentId);
             slider.setProperty("Value", 75);
@@ -67,7 +67,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
 
         function generationAcceptsDocumentedOffScaleGaugeValues(testCase)
             % generationAcceptsDocumentedOffScaleGaugeValues Avoid applying slider restrictions to a gauge.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("OffScaleGaugeApp", registry);
             gauge = document.insertComponent(registry, "uigauge", document.RootComponentId, {"circular"});
             gauge.setProperty("Value", 150);
@@ -90,7 +90,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
                 "app.Slider = uislider(app.UIFigure);", "app.Slider.Value = 20;", ...
                 "app.Slider.Limits = [0 50];", "end", "end", "methods (Access=public)", ...
                 "function app = ParsedPolicyApp", "createComponents(app);", "end", "end", "end"], ending);
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             generated = yamada.source.RoundTripGenerator(registry).generate(document);
             testCase.verifyEqual(generated, source);

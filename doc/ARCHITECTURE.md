@@ -265,7 +265,7 @@ The shell resolves the command target and availability, while Hierarchy and the 
 
 **Explanation**
 
-[`ComponentRegistry`](../+yamada/+model/ComponentRegistry.m) is the runtime query boundary. `createDefault` loads a packaged catalog through [`ComponentCatalogLoader`](../+yamada/+catalog/ComponentCatalogLoader.m).
+[`ComponentRegistry`](../+yamada/+model/ComponentRegistry.m) is the runtime query boundary. `ComponentRegistry.current()` returns the current catalog, which [`ComponentCatalogLoader`](../+yamada/+catalog/ComponentCatalogLoader.m) sets when `load` reads a packaged release catalog.
 
 The schema-version 2 manifest references:
 
@@ -313,19 +313,20 @@ The review applicator can retain passed, release-specific `setterAccess` evidenc
 
 **Explanation**
 
-`ComponentCatalogLoader`, called by `ComponentRegistry.createDefault`, selects the packaged release projection before validating its manifest and related artifacts.
+`ComponentCatalogLoader.load`, called when yamada starts and on first use of `ComponentRegistry.current()`, selects the packaged release projection before validating its manifest and related artifacts.
 
 ### Catalog load reuse
 
 **Conditions to preserve**
 
 - The loader reuses the remembered validated state only when the full catalog-root fingerprint is unchanged; otherwise it validates from source again. Any edit, added file or unreadable file therefore forces full validation, and a failed load is never remembered.
-- Every call returns a new, independent registry, so registration or other mutation by one caller never reaches the cache or another caller.
-- A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared by its duplicates. Call-form lookups take the registry, so they follow its lifetime and need no cache of their own.
+- Loads of unchanged files return one shared registry. Only the loader constructs, changes, or deletes a registry, so no consumer can change or destroy a registry that others hold.
+- `load(release)` validates a release catalog and makes it the current catalog that `current()` returns without reading files; `current()` loads the running release on first use. `loadReference(reference)` reads a catalog for reference without changing the current catalog: a release name is validated by fingerprint only on its first load in a session, because per-component queries reach it repeatedly, and a folder path is validated on every call.
+- A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared with every consumer. Call-form lookups take the registry, so they follow its lifetime and need no cache of their own.
 
 **Explanation**
 
-The loader remembers successful loads in process memory, one entry per catalog root. Before each load it computes a SHA-256 fingerprint over the full path and bytes of every file under the root. Nothing is written to disk, and the cache is lost when MATLAB clears the loader class.
+The loader remembers successful loads in process memory, one entry per catalog root. Before each load it computes a SHA-256 fingerprint over the full path and bytes of every file under the root. Nothing is written to disk, and the cache and the current catalog are lost when MATLAB clears the loader class. Because `current()` and release-name references skip the fingerprint after their first load, a catalog edited during a MATLAB session takes effect after `clear classes` or a restart; a newly started editor validates the running release again, which can also change the catalog that an editor already open in the same session reads.
 
 ## New and Open Workflows
 

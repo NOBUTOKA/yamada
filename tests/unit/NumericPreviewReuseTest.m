@@ -106,7 +106,7 @@ arguments (Output)
     registry (1, 1) yamada.model.ComponentRegistry
     first (1, 1) yamada.model.ComponentRecord
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 declarations = ["UIFigure matlab.ui.Figure", "First matlab.ui.control.NumericEditField", ...
     "Second matlab.ui.control.Label"];
 body = ["app.UIFigure = uifigure(Visible='off');", "app.UIFigure.Position = [100 100 480 500];"];

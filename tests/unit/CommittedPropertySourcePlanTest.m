@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         % Failure mode: each commit reparses the whole source, or reuse freezes command or placement data that should change.
         function independentFontEditsRetainConditionResults(testCase)
             % independentFontEditsRetainConditionResults Reuse conditions without freezing command data.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, ~, children] = CommittedPropertySourcePlanTest.gridFixture(registry, 2);
             label = children(1);
             document.setProperty(label.Id, "FontSize", 23, registry);
@@ -38,7 +38,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
 
         function localCommitReusesOnlyProvenModelValidation(testCase)
             % localCommitReusesOnlyProvenModelValidation Avoid duplicate checks while retaining full save verification.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for inGrid = [false true]
                 for batch = [false true]
                     [document, label] = CommittedPropertySourcePlanTest.fixture(registry, inGrid);
@@ -75,7 +75,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         function commitValidationRejectsStaleProofs(testCase)
             % commitValidationRejectsStaleProofs Revalidate semantic, history, and unpreflighted changes.
             for kind = ["metadata", "entry", "history", "unproven", "structure"]
-                registry = yamada.model.ComponentRegistry.createDefault();
+                registry = yamada.model.ComponentRegistry.current();
                 [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
                 document.setProperty(label.Id, "FontSize", 23, registry);
                 document.validatePropertyCommit(registry);
@@ -99,7 +99,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         function repeatedNumericEditsAvoidWholeSourcePreflight(testCase)
             % repeatedNumericEditsAvoidWholeSourcePreflight Reuse proven placement for saved and unsaved settings.
             % Guarantee and failure mode: shared with independentFontEditsRetainConditionResults.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for inGrid = [false true]
                 for sourceBacked = [false true]
                     for batch = [false true]
@@ -153,7 +153,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         function localNumericEditsRejectInvalidValuesAtomically(testCase)
             % localNumericEditsRejectInvalidValuesAtomically Keep range failures outside the live model and history.
             % Guarantee and failure mode: shared with commitValidationRejectsStaleProofs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
             document.setProperty(label.Id, "FontSize", 23, registry);
             source = yamada.source.RoundTripGenerator(registry).generate(document);
@@ -171,7 +171,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             % siblingLayoutReadsMatchIndependentSource Compare sibling layout values and setting identities with independent source.
             % Guarantee: sibling layout reads match independent source.
             % Failure mode: shared plans return a sibling's stale layout values or setting identities.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for count = 3
                 [document, grid, children] = CommittedPropertySourcePlanTest.gridFixture(registry, count);
                 document.setPropertyBatch(children(1).Id, ...
@@ -213,7 +213,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         function gridValuesInvalidateAcrossWritesAndHistory(testCase)
             % gridValuesInvalidateAcrossWritesAndHistory Keep cached tracks and coordinates tied to current input.
             % Guarantee and failure mode: shared with commitValidationRejectsStaleProofs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, grid, children] = CommittedPropertySourcePlanTest.gridFixture(registry, 2);
             document.setPropertyBatch(children(1).Id, ...
                 yamada.model.PropertyTransaction.singleChange("FontSize", 23), registry);
@@ -251,7 +251,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         function committedEditsDoNotReparseForStateConsumers(testCase)
             % committedEditsDoNotReparseForStateConsumers Reuse complete source for single and batch edits.
             % Guarantee and failure mode: shared with independentFontEditsRetainConditionResults.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for inGrid = [false true]
                 for batch = [false true]
                     [document, label] = CommittedPropertySourcePlanTest.fixture(registry, inGrid);
@@ -281,7 +281,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         function committedPlansRemainIndependentAndInvalidateOnWrites(testCase)
             % committedPlansRemainIndependentAndInvalidateOnWrites Never borrow stale values or caller mutations.
             % Guarantee and failure mode: shared with commitValidationRejectsStaleProofs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
             document.setPropertyBatch(label.Id, ...
                 yamada.model.PropertyTransaction.singleChange("FontSize", 23), registry);

@@ -13,7 +13,7 @@ classdef (TestTags = {'model', 'preview', 'ui'}) PropertyStateRuntimeTest < matl
             cleanup = onCleanup(@() path(originalPath));
             addpath(fullfile(projectRoot, "dev", "component-data"));
             observations = ProbeApplicationInteractions();
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             unresolved = ["numeric-exclude-lower", "numeric-exclude-upper", "numeric-limit-while-exclusive"];
             for observation = observations
                 definition = registry.get(observation.Factory, observation.CreationArguments);
@@ -69,7 +69,7 @@ classdef (TestTags = {'model', 'preview', 'ui'}) PropertyStateRuntimeTest < matl
 
         function auditedDefaultSeedsMatchOwnedNativeControls(testCase)
             % auditedDefaultSeedsMatchOwnedNativeControls Verify every promoted seed without using it to construct controls.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
             for id = registry.listVariantIds()

@@ -9,7 +9,7 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             fixture = string(fullfile(folder.Folder, "TextInputFixture.m"));
             forms = ["'Initial'", yamada.source.LiteralEncoder.encode("Initial")];
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for index = 1:numel(forms)
                 source = strjoin(["classdef TextInputFixture < handle", "properties", ...
                     "UIFigure matlab.ui.Figure", "Label matlab.ui.control.Label", "end", "methods", ...
@@ -122,7 +122,7 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             % fitGridGrowthMatchesIndependentFullRender Let native fit tracks settle after an incremental setter.
             % Guarantee: an incremental setter in a fit grid settles to the same layout as a full render.
             % Failure mode: the fast path reads geometry before native fit tracks settle.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("FitFixture", registry);
             grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             grid.setProperty("RowHeight", {"fit", "1x"});

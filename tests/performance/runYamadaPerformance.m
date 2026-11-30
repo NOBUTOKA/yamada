@@ -33,7 +33,7 @@ addpath(projectRoot);
 if ~isfolder(options.OutputFolder), mkdir(options.OutputFolder); end
 progress = fullfile(options.OutputFolder, "progress.jsonl");
 publishProgress(progress, "start", "fixture");
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 fixture = makeFixture(projectRoot, registry, options);
 service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, fixture), ...
     "ConfirmUnsavedChangesFcn", @() "Discard"));

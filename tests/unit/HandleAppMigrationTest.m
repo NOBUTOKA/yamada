@@ -8,7 +8,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
         % Failure mode: unsupported class shapes are accepted, or edits break the shutdown fallback or callback convention.
         function cleanupRethrowPreservesCertainInitialization(testCase)
             % cleanupRethrowPreservesCertainInitialization Trace the successful constructor path only when proven.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             original = yamada.model.NewAppFactory.createEmpty("GuardedApp", registry);
             source = yamada.source.NewAppGenerator(registry).generate(original);
             [document, diagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
@@ -25,7 +25,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
 
         function rejectsOtherBasesAndMissingOrMultipleFigures(testCase)
             % rejectsOtherBasesAndMissingOrMultipleFigures Enforce the supported class and root count.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for base = ["matlab.apps.AppBase", "OtherBase"]
                 text = "classdef UnsupportedApp < " + base + newline + "end";
                 [~, diagnostics] = yamada.source.AppSourceParser.parseText(text, registry);
@@ -49,7 +49,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
 
         function defaultCloseCanBeEditedDeletedAndUndone(testCase)
             % defaultCloseCanBeEditedDeletedAndUndone Preserve the shutdown fallback across source edits.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             original = yamada.model.NewAppFactory.createEmpty("CloseApp", registry);
             generator = yamada.source.RoundTripGenerator(registry);
             source = generator.generate(original);
@@ -241,7 +241,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
                 document (1, 1) yamada.model.DocumentModel
                 registry (1, 1) yamada.model.ComponentRegistry
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             name = "HandleApp" + erase(string(java.util.UUID.randomUUID()), "-");
             document = yamada.model.NewAppFactory.createEmpty(name, registry);
             document.getComponent(document.RootComponentId).setProperty("Visible", "off");

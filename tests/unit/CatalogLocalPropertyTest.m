@@ -11,7 +11,7 @@ classdef (TestTags = {'ui', 'model', 'generation', 'exhaustive'}) CatalogLocalPr
             % provesIndependentLiteralsAcrossAllVariants Exercise every eligible source-owned independent contract.
             % Guarantee: generic local literal edits match a full parse for every eligible catalog contract.
             % Failure mode: a catalog variant marks a property independent although editing it changes other state.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             variants = string(Variant);
             total = 0; exercisedVariants = 0;
             for variant = reshape(variants, 1, [])
@@ -95,7 +95,7 @@ function values = catalogVariants()
 arguments (Output)
     values cell
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 values = cellstr(registry.listVariantIds());
 end
 

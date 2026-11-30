@@ -5,7 +5,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
         % Failure mode: a projection keeps a stale source range, treats "" and '' or single and double as equal, or invalidates caches on a no-op.
         function distinctChangesAndHistoryMatchFullCapture(testCase)
             % distinctChangesAndHistoryMatchFullCapture Preserve all values and source ranges across replacements and insertions.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             source = string(fileread(fullfile(root, "tests", "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -58,7 +58,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
 
         function identicalSourceSettingsDoNotInvalidateInputs(testCase)
             % identicalSourceSettingsDoNotInvalidateInputs Retain the input revision when a current binding is reapplied.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, ...
                 "tests", "fixtures", "SmallPreviewFixtureApp.m"))), registry);
@@ -76,7 +76,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
         % Failure mode: equal revision numbers from another document or after a direct mutation let a stale token skip revalidation.
         function foreignDocumentTokensNeverCertifyTransitions(testCase)
             % foreignDocumentTokensNeverCertifyTransitions Require exact clock ownership even for identical revision numbers.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             source = string(fileread(fullfile(root, "tests", "fixtures", "SmallPreviewFixtureApp.m")));
             first = yamada.source.AppSourceParser.parseText(source, registry);
@@ -94,7 +94,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
 
         function directChangesRejectThePreviousTransitionToken(testCase)
             % directChangesRejectThePreviousTransitionToken Keep management-free input mutations on exact comparison.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, ...
                 "tests", "fixtures", "SmallPreviewFixtureApp.m"))), registry);

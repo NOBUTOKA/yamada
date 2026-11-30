@@ -7,7 +7,7 @@ classdef (TestTags = {'inspector', 'ui'}) DefaultValueProviderTest < matlab.unit
         function resolvesGridDefaultsWithoutMutation(testCase)
             % resolvesGridDefaultsWithoutMutation Probe one Grid child without document mutation.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("DefaultsApp", registry);
             grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             label = document.insertComponent(registry, "uilabel", grid.Id);
@@ -28,7 +28,7 @@ classdef (TestTags = {'inspector', 'ui'}) DefaultValueProviderTest < matlab.unit
         function resolvesKnownAndUnknownDefaults(testCase)
             % resolvesKnownAndUnknownDefaults Report known and unavailable properties consistently.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("DefaultsApp", registry);
             listBox = document.insertComponent(registry, "uilistbox", document.RootComponentId);
             provider = yamada.ui.inspector.DefaultValueProvider(registry);

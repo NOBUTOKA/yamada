@@ -57,7 +57,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
 
         function sharedUncertaintyTracksMembershipAndOrder(testCase)
             % sharedUncertaintyTracksMembershipAndOrder Keep separate grids and moved members tied to current records.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("GridMembershipFixture", registry);
             firstGrid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
             first = document.insertComponent(registry, "uibutton", firstGrid.Id);
@@ -176,7 +176,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
 
         function generatedConstructorTracksSurviveOtherGeneratedSettings(testCase)
             % generatedConstructorTracksSurviveOtherGeneratedSettings Retain legacy named inputs when unrelated setters exist.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("GeneratedGridFixture", registry);
             grid = yamada.model.ComponentRecord("generated-grid", "Grid", "uigridlayout", ...
                 "matlab.ui.container.GridLayout", "generated");
@@ -556,7 +556,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 registry (1, 1) yamada.model.ComponentRegistry
                 grid (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef GridStateFixture < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Grid matlab.ui.container.GridLayout", ...
                 "First matlab.ui.control.Button", "Second matlab.ui.control.Button", "Third matlab.ui.control.Button", ...

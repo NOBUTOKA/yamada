@@ -12,7 +12,7 @@ end
 root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 addpath(root);
 if ~isfolder(options.OutputFolder), mkdir(options.OutputFolder); end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 document = yamada.source.AppSourceParser.parseFile(options.FixturePath, registry);
 grid = document.getComponentByName(options.GridName);
 assert(~isempty(grid) && grid.Factory == "uigridlayout");

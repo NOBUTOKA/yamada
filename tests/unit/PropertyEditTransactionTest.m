@@ -86,7 +86,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
         function rootOnlyDocumentsCanPreflightCanvasResize(testCase)
             % rootOnlyDocumentsCanPreflightCanvasResize Handle empty child collections independent of orientation.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("CanvasEdit", registry);
             document.setProperty(document.RootComponentId, "Position", [100 80 640 500], registry);
             testCase.verifyEqual(document.getComponent(document.RootComponentId).getProperty("Position").LiteralValue, ...
@@ -97,7 +97,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
         function tableColumnWidthsUseTheirOwnSchema(testCase)
             % tableColumnWidthsUseTheirOwnSchema Distinguish table widths from grid track settings.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("TableWidths", registry);
             component = document.insertComponent(registry, "uitable", document.RootComponentId);
             document.setProperty(component.Id, "Data", reshape(1:6, 2, 3));
@@ -198,7 +198,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
                 "function app = StateEditApp", "createComponents(app);", "end", ...
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 initialization, "end", "end", "end"], sprintf("\r\n"));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             component = document.getComponentByName("Slider");
         end
@@ -220,7 +220,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
                 "            app.Label = uilabel(app.UIFigure, Text=""First"");", ...
                 "            app.Label.Position = [10 20 100 30];", ...
                 "        end", "    end", "end"], sprintf("\r\n"));
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(source, registry);
             component = document.getComponentByName("Label");
         end

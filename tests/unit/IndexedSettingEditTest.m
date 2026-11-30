@@ -29,7 +29,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
         % Failure mode: offsets drift after a structural change or one owner of a multi-owner edit is applied when another is rejected.
         function distinctEditsAndHistoryMatchIndependentParsing(testCase)
             % distinctEditsAndHistoryMatchIndependentParsing Preserve comments, literal code and all derived positions.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source, registry);
@@ -49,7 +49,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
 
         function editsAfterStructuralChangesMatchIndependentParsing(testCase)
             % editsAfterStructuralChangesMatchIndependentParsing Preserve source indexes when new components precede distinct edits.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("IndexedAfterInsert", registry);
             first = document.insertComponent(registry, "uilabel", document.RootComponentId);
             second = document.insertComponent(registry, "uibutton", document.RootComponentId);
@@ -65,7 +65,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
 
         function multiOwnerGridEditsPreserveTextPositionsAndIdentities(testCase)
             % multiOwnerGridEditsPreserveTextPositionsAndIdentities Replay mixed constructor, assignment and new child settings atomically.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = gridSource(); document = yamada.source.AppSourceParser.parseText(source, registry);
             grid = document.getComponentByName("Grid"); first = document.getComponentByName("First");
             second = document.getComponentByName("Second");
@@ -105,7 +105,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
 
         function rejectedMultiOwnerGridEditRetainsEveryOwner(testCase)
             % rejectedMultiOwnerGridEditRetainsEveryOwner Keep source, settings and history unchanged when any requested value cannot survive.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = gridSource(); document = yamada.source.AppSourceParser.parseText(source, registry);
             grid = document.getComponentByName("Grid"); second = document.getComponentByName("Second");
             original = [grid.Settings second.Settings];
@@ -122,7 +122,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
         function historyBranchNeverReusesAnIssuedOccurrence(testCase)
             % historyBranchNeverReusesAnIssuedOccurrence Keep old identities distinct after an insertion is undone.
             % Guarantee and failure mode: shared with canonicalAddressesAreStableAcrossRemovalAndRestore.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("IntegerBranch", registry);
             label = document.insertComponent(registry, "uilabel", document.RootComponentId);
             document.setProperty(label.Id, "Tooltip", "First branch", registry);

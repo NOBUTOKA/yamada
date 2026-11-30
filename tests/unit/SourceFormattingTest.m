@@ -7,7 +7,7 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
         % Failure mode: insertions use fixed spaces in a tab-indented file, scatter settings away from their owner, or reformat partial statements.
         function addedComponentsInheritSpacesAndTabs(testCase)
             % addedComponentsInheritSpacesAndTabs Preserve local indentation and newline conventions.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for ending = [string(newline), string(sprintf("\r\n"))]
                 for indent = ["            ", string(char(9))]
                     original = SourceFormattingTest.fixture(ending, indent);
@@ -29,7 +29,7 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
         % Failure mode: deletion leaves empty lines behind, or removes neighboring comments, inline code, or restricted setter lines.
         function removedSubtreeDoesNotLeaveVacatedLines(testCase)
             % removedSubtreeDoesNotLeaveVacatedLines Remove full owned lines and retain neighboring blocks.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             ending = string(sprintf("\r\n"));
             original = SourceFormattingTest.fixture(ending, "            ");
             original = erase(original, " % keep this comment");
@@ -48,7 +48,7 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
 
         function readOnlyPropertyDoesNotTriggerDeletionCleanup(testCase)
             % readOnlyPropertyDoesNotTriggerDeletionCleanup Preserve restricted setter lines and their whitespace.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             ending = string(newline);
             original = SourceFormattingTest.fixture(ending, "            ");
             extra = "            app.UIFigure.Number = 1;" + ending;
@@ -62,7 +62,7 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
         function newPropertiesFollowTheOwnersExistingSettings(testCase)
             % newPropertiesFollowTheOwnersExistingSettings Keep edits in their component block through history and reopen.
             % Guarantee and failure mode: shared with addedComponentsInheritSpacesAndTabs.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             ending = string(sprintf("\r\n"));
             original = SourceFormattingTest.fixture(ending, "            ");
             document = yamada.source.AppSourceParser.parseText(original, registry);
@@ -111,7 +111,7 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
 
         function multipleInsertedComponentsKeepTheirOwnSettingsTogether(testCase)
             % multipleInsertedComponentsKeepTheirOwnSettingsTogether Separate generated groups and preserve deletion history.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             ending = string(sprintf("\r\n"));
             document = yamada.source.AppSourceParser.parseText(SourceFormattingTest.fixture(ending, "            "), registry);
             first = document.insertComponent(registry, "uilabel", document.RootComponentId);

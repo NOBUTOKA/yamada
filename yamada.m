@@ -134,7 +134,7 @@ classdef yamada < handle
             % Keep capability definitions shared by New, Open, preview, and validation.
             app.Lifecycle = lifecycle;
             app.EditorVisibility = options.Visible;
-            app.Registry = yamada.model.ComponentRegistry.createDefault();
+            app.Registry = yamada.catalog.ComponentCatalogLoader.load();
             app.Clipboard = yamada.model.ComponentClipboard();
             app.DefaultValueProvider = yamada.ui.inspector.DefaultValueProvider(app.Registry);
             app.PreviewRenderer = yamada.ui.PreviewRenderer(app.Registry);
