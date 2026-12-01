@@ -60,6 +60,12 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifySubstring(statements.Text, "@app.Callback");
             testCase.verifySubstring(statements.Text, "@app.Callback");
             testCase.verifyFalse(contains(statements.Text, "..."));
+
+            % Text after an ellipsis is ignored as MATLAB does, and the code before it continues.
+            source = "app.Value = 1 + ... first term" + newline + "    2;";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual(numel(statements), 1);
+            testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
         end
 
         % Guarantee: only allowlisted literal forms are parsed as values; everything else stays opaque.
