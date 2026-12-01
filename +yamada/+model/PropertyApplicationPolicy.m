@@ -15,8 +15,12 @@ classdef PropertyApplicationPolicy
         EffectPolicy string = "none"
         % EffectStatus - Unknown, independent, modeled, or explicitly unsupported setter semantics.
         EffectStatus string = "unknown"
-        % AffectedPaths - States invalidated by unsupported or uncertain writes; empty means all.
+        % AffectedPaths - Targets whose state a write of this property can change.
         AffectedPaths string = strings(1, 0)
+        % OrderedPaths - Affected targets that new initialization applies after this property.
+        OrderedPaths string = strings(1, 0)
+        % AffectsAll - Whether an unreviewed write invalidates every state of the owner.
+        AffectsAll logical = false
         % EffectReason - Audited explanation of an unresolved setter boundary.
         EffectReason string = "Setter effects have not been reviewed."
         % DefaultLiteral - Audited inert MATLAB literal used to seed state resolution.
@@ -79,18 +83,14 @@ classdef PropertyApplicationPolicy
                 obj.EffectStatus = obj.identifier(data.effectStatus, ...
                     ["unknown", "independent", "modeled", "unsupported"], context + ".effectStatus");
             end
+            % Relations name affected targets; "all" marks an unreviewed whole-surface boundary.
             if isfield(data, "affectedPaths")
-                raw = data.affectedPaths;
-                if ~(isstring(raw) || (iscell(raw) && all(cellfun(@(item) ...
-                        (ischar(item) && isrow(item)) || (isstring(item) && isscalar(item)), raw), "all")) || (isnumeric(raw) && isempty(raw)))
-                    obj.fail(context + ".affectedPaths", "Expected property paths as a string array.");
-                end
-                paths = reshape(string(raw), 1, []);
-                if any(ismissing(paths)) || numel(unique(paths)) ~= numel(paths) || ...
-                        any(cellfun(@isempty, regexp(cellstr(paths), '^[A-Za-z]\w*(\.[A-Za-z]\w*)*$', 'once')))
-                    obj.fail(context + ".affectedPaths", "Expected unique valid property paths.");
-                end
-                obj.AffectedPaths = paths;
+                [obj.AffectedPaths, obj.OrderedPaths, obj.AffectsAll] = ...
+                    obj.relations(data.affectedPaths, context + ".affectedPaths");
+            end
+            % Legacy catalogs left an unreviewed boundary implicit as an empty list.
+            if isempty(obj.AffectedPaths) && any(obj.EffectStatus == ["unknown", "unsupported"])
+                obj.AffectsAll = true;
             end
             if isfield(data, "effectReason")
                 if ~((ischar(data.effectReason) && isrow(data.effectReason)) || ...
@@ -117,7 +117,68 @@ classdef PropertyApplicationPolicy
         end
     end
 
+    methods
+        function data = relationData(obj, excluded)
+            % relationData Encode the relations as catalog metadata, omitting excluded targets.
+            arguments (Input)
+                obj (1, 1) yamada.model.PropertyApplicationPolicy
+                excluded string = strings(1, 0)
+            end
+            arguments (Output)
+                data
+            end
+
+            if obj.AffectsAll && isempty(obj.AffectedPaths)
+                data = 'all';
+                return
+            end
+            kept = obj.AffectedPaths(~ismember(obj.AffectedPaths, excluded));
+            data = cell(1, numel(kept));
+            for index = 1:numel(kept)
+                data{index} = struct("path", char(kept(index)), "applyAfter", any(obj.OrderedPaths == kept(index)));
+            end
+        end
+    end
+
     methods (Static)
+        function edges = prerequisites(definitions)
+            % prerequisites Return direct ordering edges, where edges(S, T) applies T after S.
+            %   Relations flagged applyAfter on the writer and legacy applyAfter lists on the
+            %   follower both contribute; targets outside the surface add no edges.
+            arguments (Input)
+                definitions yamada.model.PropertyDefinition
+            end
+            arguments (Output)
+                edges logical
+            end
+
+            paths = string({definitions.Path});
+            count = numel(paths);
+            edges = false(count);
+            for index = 1:count
+                policy = definitions(index).Application;
+                edges(index, ismember(paths, policy.OrderedPaths)) = true;
+                edges(ismember(paths, policy.ApplyAfter), index) = true;
+            end
+            edges(1:count + 1:end) = false;
+        end
+
+        function reaches = prerequisiteClosure(definitions)
+            % prerequisiteClosure Return transitive ordering edges after validating the graph.
+            arguments (Input)
+                definitions yamada.model.PropertyDefinition
+            end
+            arguments (Output)
+                reaches logical
+            end
+
+            yamada.model.PropertyApplicationPolicy.orderDefinitions(definitions);
+            reaches = yamada.model.PropertyApplicationPolicy.prerequisites(definitions);
+            for index = 1:size(reaches, 1)
+                reaches = reaches | (reaches(:, index) & reaches(index, :));
+            end
+        end
+
         function order = orderDefinitions(definitions, context, suppressedPaths)
             % orderDefinitions Validate dependencies and return a stable topological order.
             arguments (Input)
@@ -135,27 +196,23 @@ classdef PropertyApplicationPolicy
             if numel(unique(paths)) ~= count
                 yamada.model.PropertyApplicationPolicy.fail(context, "Property paths must be unique.");
             end
-            edges = false(count);
             for index = 1:count
-                affected = definitions(index).Application.AffectedPaths;
-                if any(~ismember(affected, [paths reshape(suppressedPaths, 1, [])]))
+                policy = definitions(index).Application;
+                if any(~ismember(policy.AffectedPaths, [paths reshape(suppressedPaths, 1, [])]))
                     yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
                         "Unknown affected property path outside the declared parent suppression.");
                 end
-                dependencies = definitions(index).Application.ApplyAfter;
-                for dependency = dependencies
-                    target = find(paths == dependency, 1);
-                    if isempty(target)
-                        yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
-                            "Unknown application dependency " + dependency + ".");
-                    end
-                    if target == index
-                        yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
-                            "Application dependencies must not reference themselves.");
-                    end
-                    edges(target, index) = true;
+                if any(policy.OrderedPaths == paths(index)) || any(policy.ApplyAfter == paths(index))
+                    yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
+                        "Application dependencies must not reference themselves.");
+                end
+                missing = policy.ApplyAfter(~ismember(policy.ApplyAfter, paths));
+                if ~isempty(missing)
+                    yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
+                        "Unknown application dependency " + missing(1) + ".");
                 end
             end
+            edges = yamada.model.PropertyApplicationPolicy.prerequisites(definitions);
 
             % Prefer the earliest original property whenever multiple nodes are ready.
             order = zeros(1, count);
@@ -174,6 +231,68 @@ classdef PropertyApplicationPolicy
     end
 
     methods (Static, Access = private)
+        function [paths, ordered, all] = relations(raw, context)
+            % relations Parse affected-path relations and their ordering flags.
+            arguments (Input)
+                raw
+                context (1, 1) string
+            end
+            arguments (Output)
+                paths (1, :) string
+                ordered (1, :) string
+                all (1, 1) logical
+            end
+
+            paths = strings(1, 0);
+            ordered = strings(1, 0);
+            all = false;
+            if (ischar(raw) && isrow(raw)) || (isstring(raw) && isscalar(raw))
+                if string(raw) ~= "all"
+                    yamada.model.PropertyApplicationPolicy.fail(context, "Expected ""all"" or an array of relations.");
+                end
+                all = true;
+                return
+            end
+            % JSON decoding yields a struct array for uniform objects and a cell array otherwise.
+            if isstruct(raw)
+                items = num2cell(raw);
+            elseif iscell(raw)
+                items = raw;
+            elseif isnumeric(raw) && isempty(raw)
+                items = {};
+            elseif isstring(raw)
+                items = cellstr(raw);
+            else
+                yamada.model.PropertyApplicationPolicy.fail(context, "Expected an array of relations.");
+            end
+            for index = 1:numel(items)
+                item = items{index};
+                flag = false;
+                if isstruct(item) && isscalar(item)
+                    unknown = setdiff(string(fieldnames(item)), ["path", "applyAfter"]);
+                    if ~isfield(item, "path") || ~isempty(unknown)
+                        yamada.model.PropertyApplicationPolicy.fail(context, "A relation needs a path and may only add applyAfter.");
+                    end
+                    if isfield(item, "applyAfter")
+                        flag = item.applyAfter;
+                        if ~(islogical(flag) && isscalar(flag))
+                            yamada.model.PropertyApplicationPolicy.fail(context + ".applyAfter", "Expected true or false.");
+                        end
+                    end
+                    item = item.path;
+                end
+                if ~((ischar(item) && isrow(item)) || (isstring(item) && isscalar(item))) || ismissing(string(item)) || ...
+                        isempty(regexp(char(item), '^[A-Za-z]\w*(\.[A-Za-z]\w*)*$', 'once'))
+                    yamada.model.PropertyApplicationPolicy.fail(context, "Expected valid property paths.");
+                end
+                paths(end + 1) = string(item); %#ok<AGROW>
+                if flag, ordered(end + 1) = string(item); end %#ok<AGROW>
+            end
+            if numel(unique(paths)) ~= numel(paths)
+                yamada.model.PropertyApplicationPolicy.fail(context, "Expected unique property paths.");
+            end
+        end
+
         function value = identifier(raw, allowed, context)
             % identifier Check one symbolic token without coercing numeric values.
             arguments (Input)

@@ -330,7 +330,7 @@ classdef PropertyStateResolver
                     uncertain = policy.EffectStatus == "unknown" && ...
                         any(arrayfun(@(item) item.ValueKind ~= "literal" || ~item.IsCertain, settings));
                     if (policy.EffectStatus ~= "unsupported" && ~uncertain) || ...
-                            (~isempty(policy.AffectedPaths) && ~any(ismember([property.Path policy.AffectedPaths], paths)))
+                            (~policy.AffectsAll && ~any(ismember([property.Path policy.AffectedPaths], paths)))
                         continue
                     end
                     if ~isempty(settings)
@@ -494,7 +494,7 @@ classdef PropertyStateResolver
                 sequence = 0;
                 if ~isempty(settings), id = settings(end).Id; sequence = max([settings.Sequence]); end
                 affected = policy.AffectedPaths;
-                if isempty(affected), affected = paths; end
+                if policy.AffectsAll, affected = paths; end
                 for index = find(ismember(paths, [definition.Path affected]))
                     % A later confirmed independent write can restore its own stored input.
                     restores = component.Settings(string({component.Settings.Id}) == states(index).EffectKey & ...
@@ -532,7 +532,7 @@ classdef PropertyStateResolver
             policy = definitions(index).Application;
             if policy.EffectStatus == "unsupported" || (policy.EffectStatus == "unknown" && ~known)
                 affected = policy.AffectedPaths;
-                if isempty(affected), affected = paths; end
+                if policy.AffectsAll, affected = paths; end
                 affected = unique([path affected]);
                 for target = affected
                     states = setUnknown(states, target, id, policy.EffectReason, "unreviewed-effect");
@@ -595,9 +595,11 @@ classdef PropertyStateResolver
 
             % Setting the axes FontSize returns every axes text size to automatic, as native
             % R2023a through R2026b observations confirm, even after an explicit text size.
-            % The definition declares those sizes as its affected paths.
+            % The definition declares those sizes among its affected paths; text sizes are the
+            % object-qualified FontSize targets, unlike the axes FontSizeMode.
             if path == "FontSize"
-                for target = policy.AffectedPaths(ismember(policy.AffectedPaths, paths))
+                sizes = policy.AffectedPaths(endsWith(policy.AffectedPaths, ".FontSize"));
+                for target = sizes(ismember(sizes, paths))
                     states = setUnknown(states, target, id, ...
                         "Setting the axes FontSize returns this size to automatic.", "automatic-text");
                 end

@@ -477,14 +477,15 @@ classdef GridLayoutStatePolicy
                 parentFactory = "";
                 if ~isempty(parent), parentFactory = parent.Factory; end
                 definitions = registry.getEffectiveProperties(member.Factory, parentFactory, member.CreationArguments);
+                paths = string({definitions.Path});
+                ordered = yamada.model.PropertyApplicationPolicy.prerequisites(definitions);
                 independent = true;
                 for entry = entries
                     definition = definitions(string({definitions.Path}) == entry.Path);
                     if numel(definition) ~= 1 || ~entry.IsEditable || ~definition.IsEditable || ...
                             definition.Application.EffectStatus ~= "independent" || ...
                             definition.Application.EffectPolicy ~= "none" || ...
-                            ~isempty(definition.Application.ApplyAfter) || ...
-                            any(arrayfun(@(other) any(other.Application.ApplyAfter == entry.Path), definitions))
+                            any(ordered(:, paths == entry.Path)) || any(ordered(paths == entry.Path, :))
                         independent = false;
                         break
                     end

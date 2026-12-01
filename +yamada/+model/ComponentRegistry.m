@@ -436,7 +436,7 @@ classdef ComponentRegistry < handle
                 property = properties(propertyIndex);
                 if ~any(ismember(property.Application.AffectedPaths, suppressedPaths)), continue, end
                 metadata = property.Metadata;
-                metadata.application.affectedPaths = cellstr(setdiff(property.Application.AffectedPaths, suppressedPaths, 'stable'));
+                metadata.application.affectedPaths = property.Application.relationData(suppressedPaths);
                 properties(propertyIndex) = yamada.model.PropertyDefinition(property.Path, ...
                     property.DefaultValue, property.HasDefault, property.IsEditable, metadata);
             end
