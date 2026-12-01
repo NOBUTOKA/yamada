@@ -161,11 +161,13 @@
         "affectedPaths": [
           {
             "path": "MajorTicks",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "deriveIfAutomatic"
           },
           {
             "path": "MinorTicks",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "deriveIfAutomatic"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -234,7 +236,8 @@
         "affectedPaths": [
           {
             "path": "Position",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "reorient"
           }
         ],
         "effectReason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
@@ -431,11 +434,13 @@
         "affectedPaths": [
           {
             "path": "MajorTickLabels",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "deriveIfAutomatic"
           },
           {
             "path": "MajorTicksMode",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "setManualMode"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -564,7 +569,8 @@
         "affectedPaths": [
           {
             "path": "MajorTickLabelsMode",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "setManualMode"
           },
           {
             "path": "MajorTicksMode",
@@ -693,7 +699,8 @@
         "affectedPaths": [
           {
             "path": "MinorTicksMode",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "setManualMode"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1314,9 +1321,18 @@
         "defaultLiteral": "[100 100 120 65]",
         "effectStatus": "modeled",
         "affectedPaths": [
-          "InnerPosition",
-          "OuterPosition",
-          "Position"
+          {
+            "path": "InnerPosition",
+            "effect": "syncGeometry"
+          },
+          {
+            "path": "OuterPosition",
+            "effect": "syncGeometry"
+          },
+          {
+            "path": "Position",
+            "effect": "syncGeometry"
+          }
         ],
         "effectReason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
       },

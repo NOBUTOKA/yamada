@@ -178,11 +178,13 @@
         "affectedPaths": [
           {
             "path": "ItemsData",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "constrain"
           },
           {
             "path": "Value",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "constrain"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -253,7 +255,8 @@
         "affectedPaths": [
           {
             "path": "Value",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "constrain"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -379,7 +382,8 @@
         "affectedPaths": [
           {
             "path": "Position",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "reorient"
           }
         ],
         "effectReason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
@@ -932,9 +936,18 @@
         "defaultLiteral": "[100 100 20 45]",
         "effectStatus": "modeled",
         "affectedPaths": [
-          "InnerPosition",
-          "OuterPosition",
-          "Position"
+          {
+            "path": "InnerPosition",
+            "effect": "syncGeometry"
+          },
+          {
+            "path": "OuterPosition",
+            "effect": "syncGeometry"
+          },
+          {
+            "path": "Position",
+            "effect": "syncGeometry"
+          }
         ],
         "effectReason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
       },

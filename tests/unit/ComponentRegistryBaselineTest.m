@@ -59,6 +59,7 @@ classdef (TestTags = {'catalog'}) ComponentRegistryBaselineTest < matlab.unittes
                     end
                     testCase.verifyEqual(actual.Application.OrderedPaths, policy.OrderedPaths);
                     testCase.verifyEqual(actual.Application.AffectsAll, policy.AffectsAll);
+                    testCase.verifyEqual(actual.Application.Effects, policy.Effects);
                     testCase.verifyEqual(actual.Application.EffectPolicy, policy.EffectPolicy);
                     testCase.verifyEqual(actual.Application.EffectStatus, policy.EffectStatus);
                     testCase.verifyEqual(actual.Application.AffectedPaths, policy.AffectedPaths);

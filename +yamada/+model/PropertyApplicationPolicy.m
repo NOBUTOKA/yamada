@@ -7,6 +7,12 @@ classdef PropertyApplicationPolicy
     %       policy = yamada.model.PropertyApplicationPolicy( ...
     %           struct("affectedPaths", {{struct("path", "Value", "applyAfter", true)}}));
 
+    properties (Constant)
+        % EffectKinds - What a write does to an affected path; the default is invalidate.
+        EffectKinds string = ["invalidate", "setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
+            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "syncGeometry", "reference"]
+    end
+
     properties (SetAccess = private)
         % EffectPolicy - Allowlisted policy for resolving implicit setter effects.
         EffectPolicy string = "none"
@@ -16,6 +22,8 @@ classdef PropertyApplicationPolicy
         AffectedPaths string = strings(1, 0)
         % OrderedPaths - Affected targets that new initialization applies after this property.
         OrderedPaths string = strings(1, 0)
+        % Effects - Effect kind of each affected path, in AffectedPaths order.
+        Effects string = strings(1, 0)
         % AffectsAll - Whether an unreviewed write invalidates every state of the owner.
         AffectsAll logical = false
         % EffectReason - Audited explanation of an unresolved setter boundary.
@@ -61,7 +69,7 @@ classdef PropertyApplicationPolicy
             end
             % Relations name affected targets; "all" marks an unreviewed whole-surface boundary.
             if isfield(data, "affectedPaths")
-                [obj.AffectedPaths, obj.OrderedPaths, obj.AffectsAll] = ...
+                [obj.AffectedPaths, obj.OrderedPaths, obj.AffectsAll, obj.Effects] = ...
                     obj.relations(data.affectedPaths, context + ".affectedPaths");
             elseif any(obj.EffectStatus == ["unknown", "unsupported"])
                 % An unreviewed write without a declared range conservatively affects every state.
@@ -110,8 +118,22 @@ classdef PropertyApplicationPolicy
             kept = obj.AffectedPaths(~ismember(obj.AffectedPaths, excluded));
             data = cell(1, numel(kept));
             for index = 1:numel(kept)
-                data{index} = struct("path", char(kept(index)), "applyAfter", any(obj.OrderedPaths == kept(index)));
+                data{index} = struct("path", char(kept(index)), "applyAfter", any(obj.OrderedPaths == kept(index)), ...
+                    "effect", char(obj.Effects(obj.AffectedPaths == kept(index))));
             end
+        end
+
+        function targets = effectTargets(obj, effect)
+            % effectTargets Return the affected paths that a write changes by one effect kind.
+            arguments (Input)
+                obj (1, 1) yamada.model.PropertyApplicationPolicy
+                effect (1, 1) string
+            end
+            arguments (Output)
+                targets (1, :) string
+            end
+
+            targets = obj.AffectedPaths(obj.Effects == effect);
         end
     end
 
@@ -200,8 +222,8 @@ classdef PropertyApplicationPolicy
     end
 
     methods (Static, Access = private)
-        function [paths, ordered, all] = relations(raw, context)
-            % relations Parse affected-path relations and their ordering flags.
+        function [paths, ordered, all, effects] = relations(raw, context)
+            % relations Parse affected-path relations, their ordering flags, and effect kinds.
             arguments (Input)
                 raw
                 context (1, 1) string
@@ -210,10 +232,12 @@ classdef PropertyApplicationPolicy
                 paths (1, :) string
                 ordered (1, :) string
                 all (1, 1) logical
+                effects (1, :) string
             end
 
             paths = strings(1, 0);
             ordered = strings(1, 0);
+            effects = strings(1, 0);
             all = false;
             if (ischar(raw) && isrow(raw)) || (isstring(raw) && isscalar(raw))
                 if string(raw) ~= "all"
@@ -237,10 +261,15 @@ classdef PropertyApplicationPolicy
             for index = 1:numel(items)
                 item = items{index};
                 flag = false;
+                effect = "invalidate";
                 if isstruct(item) && isscalar(item)
-                    unknown = setdiff(string(fieldnames(item)), ["path", "applyAfter"]);
+                    unknown = setdiff(string(fieldnames(item)), ["path", "applyAfter", "effect"]);
                     if ~isfield(item, "path") || ~isempty(unknown)
-                        yamada.model.PropertyApplicationPolicy.fail(context, "A relation needs a path and may only add applyAfter.");
+                        yamada.model.PropertyApplicationPolicy.fail(context, "A relation needs a path and may only add applyAfter and effect.");
+                    end
+                    if isfield(item, "effect")
+                        effect = yamada.model.PropertyApplicationPolicy.identifier(item.effect, ...
+                            yamada.model.PropertyApplicationPolicy.EffectKinds, context + ".effect");
                     end
                     if isfield(item, "applyAfter")
                         flag = item.applyAfter;
@@ -256,6 +285,7 @@ classdef PropertyApplicationPolicy
                 end
                 paths(end + 1) = string(item); %#ok<AGROW>
                 if flag, ordered(end + 1) = string(item); end %#ok<AGROW>
+                effects(end + 1) = effect; %#ok<AGROW>
             end
             if numel(unique(paths)) ~= numel(paths)
                 yamada.model.PropertyApplicationPolicy.fail(context, "Expected unique property paths.");

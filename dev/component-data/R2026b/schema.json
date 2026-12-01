@@ -622,6 +622,20 @@
                       },
                       "applyAfter": {
                         "type": "boolean"
+                      },
+                      "effect": {
+                        "enum": [
+                          "invalidate",
+                          "setManualMode",
+                          "setAutomaticValue",
+                          "constrain",
+                          "convertUnits",
+                          "reorient",
+                          "deriveIfAutomatic",
+                          "copyIfAutomatic",
+                          "syncGeometry",
+                          "reference"
+                        ]
                       }
                     }
                   }

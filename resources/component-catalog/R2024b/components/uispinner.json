@@ -108,11 +108,13 @@
               "affectedPaths": [
                 {
                   "path": "RoundFractionalValues",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -186,7 +188,8 @@
               "affectedPaths": [
                 {
                   "path": "Value",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -261,7 +264,8 @@
               "affectedPaths": [
                 {
                   "path": "Value",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -375,11 +379,13 @@
               "affectedPaths": [
                 {
                   "path": "RoundFractionalValues",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -420,11 +426,13 @@
               "affectedPaths": [
                 {
                   "path": "RoundFractionalValues",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."

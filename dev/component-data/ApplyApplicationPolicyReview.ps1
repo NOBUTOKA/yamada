@@ -206,7 +206,7 @@ foreach ($id in $documents.Keys) {
         # A property applied after another one counts as reviewed, as do effect adapters and seeds.
         $followers = @($documents[$id].properties | ForEach-Object {
             if ($_.application.affectedPaths -isnot [string]) {
-                @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.applyAfter } | ForEach-Object path)
+                @($_.application.affectedPaths | Where-Object { Test-OrderedRelation $_ } | ForEach-Object path)
             }
         })
         $count = @($documents[$id].properties | Where-Object {

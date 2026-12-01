@@ -593,16 +593,12 @@ classdef PropertyStateResolver
                 [states, message] = yamada.model.PropertyStateResolver.text(states, path, id);
             end
 
-            % Setting the axes FontSize returns every axes text size to automatic, as native
-            % R2023a through R2026b observations confirm, even after an explicit text size.
-            % The definition declares those sizes among its affected paths; text sizes are the
-            % object-qualified FontSize targets, unlike the axes FontSizeMode.
-            if path == "FontSize"
-                sizes = policy.AffectedPaths(endsWith(policy.AffectedPaths, ".FontSize"));
-                for target = sizes(ismember(sizes, paths))
-                    states = setUnknown(states, target, id, ...
-                        "Setting the axes FontSize returns this size to automatic.", "automatic-text");
-                end
+            % A write that returns its targets to automatic leaves them runtime-derived, such as
+            % the axes FontSize, which resets every axes text size even after an explicit size.
+            automatic = policy.effectTargets("setAutomaticValue");
+            for target = automatic(ismember(automatic, paths))
+                states = setUnknown(states, target, id, ...
+                    "Setting " + path + " returns this value to automatic.", "automatic-text");
             end
 
             % Width followers hold manual values or derive them through known auto modes.

@@ -45,7 +45,7 @@ try {
     $value = $dropdown.properties | Where-Object path -CEQ 'Value'
     $writers = @($dropdown.properties | Where-Object {
         $_.application.affectedPaths -isnot [string] -and
-        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.applyAfter -and $_.path -ceq 'Value' }).Count -gt 0
+        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $null -ne $_.PSObject.Properties['applyAfter'] -and $_.applyAfter -and $_.path -ceq 'Value' }).Count -gt 0
     } | ForEach-Object path | Sort-Object)
     Assert-Condition (($writers -join ',') -ceq 'Editable,Items,ItemsData') 'Dropdown domain prerequisites were lost.'
     Assert-Condition ($null -eq $value.application.PSObject.Properties['nameValue']) 'Removed constructor support flag was restored.'
@@ -58,7 +58,7 @@ try {
     $ticks = $axes.properties | Where-Object path -CEQ 'XTick'
     $mode = $axes.properties | Where-Object path -CEQ 'XTickMode'
     Assert-Condition ($ticks.application.effectPolicy -ceq 'valueMode') 'Audited axes mode effects were lost.'
-    Assert-Condition (@($ticks.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.applyAfter -and $_.path -ceq 'XTickMode' }).Count -eq 1) 'A final axes mode must follow its value.'
+    Assert-Condition (@($ticks.application.affectedPaths | Where-Object { $_ -isnot [string] -and $null -ne $_.PSObject.Properties['applyAfter'] -and $_.applyAfter -and $_.path -ceq 'XTickMode' }).Count -eq 1) 'A final axes mode must follow its value.'
     Assert-Condition ($mode.application.defaultLiteral -ceq "'auto'") 'The documented automatic mode seed was lost.'
     $width = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidth'
     $widthMode = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidthMode'
@@ -66,7 +66,7 @@ try {
     Assert-Condition ($width.application.effectPolicy -ceq 'axisWidth') 'Width follower semantics were lost.'
     $widthWriters = @($axes.properties | Where-Object {
         $_.application.affectedPaths -isnot [string] -and
-        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.applyAfter -and $_.path -ceq 'MinorGridLineWidthMode' }).Count -gt 0
+        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $null -ne $_.PSObject.Properties['applyAfter'] -and $_.applyAfter -and $_.path -ceq 'MinorGridLineWidthMode' }).Count -gt 0
     } | ForEach-Object path | Sort-Object)
     Assert-Condition (($widthWriters -join ',') -ceq 'GridLineWidthMode,MinorGridLineWidth') 'Final width mode ordering was lost.'
     Assert-Condition ($width.application.defaultLiteral -ceq '0.5') 'The audited width seed was lost.'

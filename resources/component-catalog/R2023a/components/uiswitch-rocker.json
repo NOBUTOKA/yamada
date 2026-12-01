@@ -39,7 +39,7 @@
       "entries": [
         {
           "path": "Value",
-          "groupId": "exact.switch.a693db6d81f2",
+          "groupId": "exact.switch.4cc19b63c566",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Value",
@@ -47,7 +47,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 1,
-            "groupId": "exact.switch.a693db6d81f2",
+            "groupId": "exact.switch.4cc19b63c566",
             "editor": "itemSelection",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -73,7 +73,7 @@
         },
         {
           "path": "Items",
-          "groupId": "exact.switch.a693db6d81f2",
+          "groupId": "exact.switch.4cc19b63c566",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Items",
@@ -81,7 +81,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 2,
-            "groupId": "exact.switch.a693db6d81f2",
+            "groupId": "exact.switch.4cc19b63c566",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -107,11 +107,13 @@
               "affectedPaths": [
                 {
                   "path": "ItemsData",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -120,7 +122,7 @@
         },
         {
           "path": "ItemsData",
-          "groupId": "exact.switch.a693db6d81f2",
+          "groupId": "exact.switch.4cc19b63c566",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ItemsData",
@@ -128,7 +130,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 3,
-            "groupId": "exact.switch.a693db6d81f2",
+            "groupId": "exact.switch.4cc19b63c566",
             "editor": "structuredData",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -155,7 +157,8 @@
               "affectedPaths": [
                 {
                   "path": "Value",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "constrain"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -164,7 +167,7 @@
         },
         {
           "path": "Orientation",
-          "groupId": "exact.switch.a693db6d81f2",
+          "groupId": "exact.switch.4cc19b63c566",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Orientation",
@@ -172,7 +175,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 4,
-            "groupId": "exact.switch.a693db6d81f2",
+            "groupId": "exact.switch.4cc19b63c566",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -199,7 +202,8 @@
               "affectedPaths": [
                 {
                   "path": "Position",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "reorient"
                 }
               ],
               "effectReason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
@@ -577,9 +581,18 @@
               "defaultLiteral": "[100 100 20 45]",
               "effectStatus": "modeled",
               "affectedPaths": [
-                "InnerPosition",
-                "OuterPosition",
-                "Position"
+                {
+                  "path": "InnerPosition",
+                  "effect": "syncGeometry"
+                },
+                {
+                  "path": "OuterPosition",
+                  "effect": "syncGeometry"
+                },
+                {
+                  "path": "Position",
+                  "effect": "syncGeometry"
+                }
               ],
               "effectReason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
             }

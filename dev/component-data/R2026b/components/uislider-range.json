@@ -179,15 +179,18 @@
         "affectedPaths": [
           {
             "path": "MajorTicks",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "deriveIfAutomatic"
           },
           {
             "path": "MinorTicks",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "deriveIfAutomatic"
           },
           {
             "path": "Value",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "constrain"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -432,11 +435,13 @@
         "affectedPaths": [
           {
             "path": "MajorTickLabels",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "deriveIfAutomatic"
           },
           {
             "path": "MajorTicksMode",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "setManualMode"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -565,7 +570,8 @@
         "affectedPaths": [
           {
             "path": "MajorTickLabelsMode",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "setManualMode"
           },
           {
             "path": "MajorTicksMode",
@@ -694,7 +700,8 @@
         "affectedPaths": [
           {
             "path": "MinorTicksMode",
-            "applyAfter": true
+            "applyAfter": true,
+            "effect": "setManualMode"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."

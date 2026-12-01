@@ -203,7 +203,7 @@ classdef AxesInspectorProperties
                 metadata = font.Metadata;
                 relations = font.Application.relationData(sizes);
                 for target = sizes
-                    relations{end+1} = struct("path",char(target),"applyAfter",true); %#ok<AGROW>
+                    relations{end+1} = struct("path",char(target),"applyAfter",true,"effect","setAutomaticValue"); %#ok<AGROW>
                 end
                 metadata.application.affectedPaths = relations;
                 definitionsOut(fontIndex) = yamada.model.PropertyDefinition(font.Path, ...

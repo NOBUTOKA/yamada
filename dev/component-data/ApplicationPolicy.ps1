@@ -10,6 +10,10 @@ Shared by grouping and promotion so initialization rules participate in
 capability identity without conflating them with validation or display order.
 #>
 
+# What a write does to an affected path; MATLAB's PropertyApplicationPolicy.EffectKinds must match.
+$script:EffectKinds = @('invalidate', 'setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits',
+    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'syncGeometry', 'reference')
+
 function ConvertTo-ApplicationPolicy {
     param([object]$Policy, [string]$Context = 'application')
 
@@ -59,23 +63,34 @@ function ConvertTo-ApplicationPolicy {
             foreach ($item in $Policy.affectedPaths) {
                 $path = $item
                 $ordered = $false
+                $effect = 'invalidate'
                 if ($item -is [Collections.IDictionary]) { $item = [pscustomobject]$item }
                 if ($item -isnot [string] -and $item -is [pscustomobject]) {
                     foreach ($field in @($item.PSObject.Properties | ForEach-Object Name)) {
-                        if ($field -cnotin @('path', 'applyAfter')) { throw "$Context.affectedPaths has unknown field '$field'." }
+                        if ($field -cnotin @('path', 'applyAfter', 'effect')) { throw "$Context.affectedPaths has unknown field '$field'." }
                     }
                     $path = $item.path
                     if ($null -ne $item.PSObject.Properties['applyAfter']) {
                         if ($item.applyAfter -isnot [bool]) { throw "$Context.affectedPaths.applyAfter must be a boolean." }
                         $ordered = $item.applyAfter
                     }
+                    if ($null -ne $item.PSObject.Properties['effect']) {
+                        $effect = $item.effect
+                        if ($effect -isnot [string] -or $effect -cnotin $script:EffectKinds) {
+                            throw "$Context.affectedPaths.effect has an unknown effect kind."
+                        }
+                    }
                 }
                 if ($path -isnot [string] -or $path -cnotmatch '^[A-Za-z]\w*(\.[A-Za-z]\w*)*$' -or $paths -ccontains $path) {
                     throw "$Context.affectedPaths must contain unique property paths."
                 }
                 $paths += $path
-                if ($ordered) {
-                    $relations += [pscustomobject][ordered]@{ path = $path; applyAfter = $true }
+                # The plain path form means an unordered relation with the default invalidate effect.
+                if ($ordered -or $effect -cne 'invalidate') {
+                    $relation = [ordered]@{ path = $path }
+                    if ($ordered) { $relation.applyAfter = $true }
+                    if ($effect -cne 'invalidate') { $relation.effect = $effect }
+                    $relations += [pscustomobject]$relation
                 } else {
                     $relations += $path
                 }
@@ -97,6 +112,13 @@ function ConvertTo-ApplicationPolicy {
     return $result
 }
 
+function Test-OrderedRelation {
+    param([object]$Relation)
+
+    # Plain paths and objects without the flag are unordered relations.
+    return $Relation -isnot [string] -and $null -ne $Relation.PSObject.Properties['applyAfter'] -and [bool]$Relation.applyAfter
+}
+
 function Get-ApplicationRelationPaths {
     param([object]$Policy, [switch]$Ordered)
 
@@ -104,7 +126,7 @@ function Get-ApplicationRelationPaths {
     $paths = foreach ($item in $Policy.affectedPaths) {
         if ($item -is [string]) {
             if (-not $Ordered) { $item }
-        } elseif (-not $Ordered -or $item.applyAfter) {
+        } elseif (-not $Ordered -or (Test-OrderedRelation $item)) {
             $item.path
         }
     }

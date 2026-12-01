@@ -67,6 +67,11 @@ Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ nameValue
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectPolicy = 'execute' }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ applyAfter = @('Items') }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = 'some' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; effect = 'arbitrary' }) }) }
+$labeled = ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @(
+    [pscustomobject]@{ path = 'Value'; effect = 'constrain' }, [pscustomobject]@{ path = 'Text'; effect = 'invalidate' }) })
+Assert-Condition ($labeled.affectedPaths[0] -ceq 'Text' -and $labeled.affectedPaths[1].effect -ceq 'constrain' -and
+    $null -eq $labeled.affectedPaths[1].PSObject.Properties['applyAfter']) 'Effect kinds were not normalized.'
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Items', [pscustomobject]@{ path = 'Items' }) }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; order = 1 }) }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; applyAfter = 'yes' }) }) }

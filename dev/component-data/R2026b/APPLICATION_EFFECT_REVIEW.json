@@ -25,7 +25,8 @@
           "affectedPaths": [
             {
               "path": "FontSizeMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -72,7 +73,8 @@
           "affectedPaths": [
             {
               "path": "FontSize",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -89,11 +91,13 @@
           "affectedPaths": [
             {
               "path": "XTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "XTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -104,11 +108,13 @@
           "affectedPaths": [
             {
               "path": "YTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "YTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -119,11 +125,13 @@
           "affectedPaths": [
             {
               "path": "ZTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "ZTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -152,7 +160,8 @@
           "affectedPaths": [
             {
               "path": "XTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -163,7 +172,8 @@
           "affectedPaths": [
             {
               "path": "YTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -174,7 +184,8 @@
           "affectedPaths": [
             {
               "path": "ZTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -209,7 +220,8 @@
           "affectedPaths": [
             {
               "path": "XTickLabelRotationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -220,7 +232,8 @@
           "affectedPaths": [
             {
               "path": "YTickLabelRotationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -231,7 +244,8 @@
           "affectedPaths": [
             {
               "path": "ZTickLabelRotationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -278,7 +292,8 @@
           "affectedPaths": [
             {
               "path": "TickDirMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -301,11 +316,13 @@
           "affectedPaths": [
             {
               "path": "XLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "XTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -316,11 +333,13 @@
           "affectedPaths": [
             {
               "path": "YLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "YTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -331,11 +350,13 @@
           "affectedPaths": [
             {
               "path": "ZLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "ZTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -362,7 +383,10 @@
           "path": "XLimitMethod",
           "status": "modeled",
           "affectedPaths": [
-            "XLim"
+            {
+              "path": "XLim",
+              "effect": "deriveIfAutomatic"
+            }
           ],
           "reason": "The setter retains this stored choice and changes no other stored value. It shapes only the automatic XLim, which remains runtime-derived, and has no effect while XLimMode is manual. Native R2023a and R2026b observations confirm both."
         },
@@ -370,7 +394,10 @@
           "path": "YLimitMethod",
           "status": "modeled",
           "affectedPaths": [
-            "YLim"
+            {
+              "path": "YLim",
+              "effect": "deriveIfAutomatic"
+            }
           ],
           "reason": "The setter retains this stored choice and changes no other stored value. It shapes only the automatic YLim, which remains runtime-derived, and has no effect while YLimMode is manual. Native R2023a and R2026b observations confirm both."
         },
@@ -378,7 +405,10 @@
           "path": "ZLimitMethod",
           "status": "modeled",
           "affectedPaths": [
-            "ZLim"
+            {
+              "path": "ZLim",
+              "effect": "deriveIfAutomatic"
+            }
           ],
           "reason": "The setter retains this stored choice and changes no other stored value. It shapes only the automatic ZLim, which remains runtime-derived, and has no effect while ZLimMode is manual. Native R2023a and R2026b observations confirm both."
         },
@@ -418,7 +448,8 @@
           "affectedPaths": [
             {
               "path": "XColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -429,7 +460,8 @@
           "affectedPaths": [
             {
               "path": "YColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -440,7 +472,8 @@
           "affectedPaths": [
             {
               "path": "ZColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -535,11 +568,13 @@
           "affectedPaths": [
             {
               "path": "GridLineWidthMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MinorGridLineWidth",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "copyIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -550,7 +585,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridLineWidthMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "copyIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -561,7 +597,8 @@
           "affectedPaths": [
             {
               "path": "GridColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -578,7 +615,8 @@
           "affectedPaths": [
             {
               "path": "GridAlphaMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -619,7 +657,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridLineWidthMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -636,7 +675,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -653,7 +693,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridAlphaMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -772,7 +813,8 @@
           "affectedPaths": [
             {
               "path": "CLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -801,7 +843,8 @@
           "affectedPaths": [
             {
               "path": "ALimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -824,7 +867,8 @@
           "affectedPaths": [
             {
               "path": "GridLineWidth",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "copyIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -903,7 +947,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -914,7 +959,8 @@
           "affectedPaths": [
             {
               "path": "DataAspectRatioMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator. A manual ratio fixes its own value; automatic values stay runtime-derived. Manual limits keep their values, and an overridden plot box ratio is marked in the Inspector."
@@ -931,7 +977,8 @@
           "affectedPaths": [
             {
               "path": "PlotBoxAspectRatioMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator. A manual ratio fixes its own value; automatic values stay runtime-derived. Manual limits keep their values, and an overridden plot box ratio is marked in the Inspector."
@@ -1230,7 +1277,8 @@
           "affectedPaths": [
             {
               "path": "ToolbarLocationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1403,7 +1451,8 @@
           "affectedPaths": [
             {
               "path": "MapCenterMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1420,7 +1469,8 @@
           "affectedPaths": [
             {
               "path": "ZoomLevelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1449,7 +1499,8 @@
           "affectedPaths": [
             {
               "path": "FontSizeMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1502,7 +1553,8 @@
           "affectedPaths": [
             {
               "path": "FontSize",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1573,7 +1625,8 @@
           "affectedPaths": [
             {
               "path": "GridColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1590,7 +1643,8 @@
           "affectedPaths": [
             {
               "path": "GridAlphaMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1703,7 +1757,8 @@
           "affectedPaths": [
             {
               "path": "CLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1732,7 +1787,8 @@
           "affectedPaths": [
             {
               "path": "ALimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1805,7 +1861,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1834,7 +1891,8 @@
           "affectedPaths": [
             {
               "path": "ToolbarLocationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -1983,7 +2041,8 @@
           "affectedPaths": [
             {
               "path": "FontSizeMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2030,7 +2089,8 @@
           "affectedPaths": [
             {
               "path": "FontSize",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2047,11 +2107,13 @@
           "affectedPaths": [
             {
               "path": "RTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "RTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2068,7 +2130,8 @@
           "affectedPaths": [
             {
               "path": "RTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2085,11 +2148,13 @@
           "affectedPaths": [
             {
               "path": "ThetaTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "ThetaTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2106,7 +2171,8 @@
           "affectedPaths": [
             {
               "path": "ThetaTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2123,7 +2189,8 @@
           "affectedPaths": [
             {
               "path": "RTickLabelRotationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2158,7 +2225,8 @@
           "affectedPaths": [
             {
               "path": "TickDirMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2187,11 +2255,13 @@
           "affectedPaths": [
             {
               "path": "RLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "RTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2208,11 +2278,13 @@
           "affectedPaths": [
             {
               "path": "ThetaLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "ThetaTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2241,7 +2313,8 @@
           "affectedPaths": [
             {
               "path": "RAxisLocationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2258,7 +2331,8 @@
           "affectedPaths": [
             {
               "path": "RColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2275,7 +2349,8 @@
           "affectedPaths": [
             {
               "path": "ThetaColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2334,7 +2409,8 @@
           "affectedPaths": [
             {
               "path": "GridColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2351,7 +2427,8 @@
           "affectedPaths": [
             {
               "path": "GridAlphaMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2386,7 +2463,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2403,7 +2481,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridAlphaMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2504,7 +2583,8 @@
           "affectedPaths": [
             {
               "path": "CLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2533,7 +2613,8 @@
           "affectedPaths": [
             {
               "path": "ALimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2612,7 +2693,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2641,7 +2723,8 @@
           "affectedPaths": [
             {
               "path": "ToolbarLocationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2790,7 +2873,8 @@
           "affectedPaths": [
             {
               "path": "FontSizeMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2843,7 +2927,8 @@
           "affectedPaths": [
             {
               "path": "FontSize",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2860,11 +2945,13 @@
           "affectedPaths": [
             {
               "path": "XTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "XTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2875,11 +2962,13 @@
           "affectedPaths": [
             {
               "path": "YTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "YTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2890,11 +2979,13 @@
           "affectedPaths": [
             {
               "path": "ZTickLabel",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "ZTickMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2923,7 +3014,8 @@
           "affectedPaths": [
             {
               "path": "XTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2934,7 +3026,8 @@
           "affectedPaths": [
             {
               "path": "YTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2945,7 +3038,8 @@
           "affectedPaths": [
             {
               "path": "ZTickLabelMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2980,7 +3074,8 @@
           "affectedPaths": [
             {
               "path": "XTickLabelRotationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -2991,7 +3086,8 @@
           "affectedPaths": [
             {
               "path": "YTickLabelRotationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3002,7 +3098,8 @@
           "affectedPaths": [
             {
               "path": "ZTickLabelRotationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3049,7 +3146,8 @@
           "affectedPaths": [
             {
               "path": "TickDirMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3072,11 +3170,13 @@
           "affectedPaths": [
             {
               "path": "XLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "XTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3087,11 +3187,13 @@
           "affectedPaths": [
             {
               "path": "YLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "YTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3102,11 +3204,13 @@
           "affectedPaths": [
             {
               "path": "ZLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "ZTick",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3133,7 +3237,10 @@
           "path": "XLimitMethod",
           "status": "modeled",
           "affectedPaths": [
-            "XLim"
+            {
+              "path": "XLim",
+              "effect": "deriveIfAutomatic"
+            }
           ],
           "reason": "The setter retains this stored choice and changes no other stored value. It shapes only the automatic XLim, which remains runtime-derived, and has no effect while XLimMode is manual. Native R2023a and R2026b observations confirm both."
         },
@@ -3141,7 +3248,10 @@
           "path": "YLimitMethod",
           "status": "modeled",
           "affectedPaths": [
-            "YLim"
+            {
+              "path": "YLim",
+              "effect": "deriveIfAutomatic"
+            }
           ],
           "reason": "The setter retains this stored choice and changes no other stored value. It shapes only the automatic YLim, which remains runtime-derived, and has no effect while YLimMode is manual. Native R2023a and R2026b observations confirm both."
         },
@@ -3149,7 +3259,10 @@
           "path": "ZLimitMethod",
           "status": "modeled",
           "affectedPaths": [
-            "ZLim"
+            {
+              "path": "ZLim",
+              "effect": "deriveIfAutomatic"
+            }
           ],
           "reason": "The setter retains this stored choice and changes no other stored value. It shapes only the automatic ZLim, which remains runtime-derived, and has no effect while ZLimMode is manual. Native R2023a and R2026b observations confirm both."
         },
@@ -3189,7 +3302,8 @@
           "affectedPaths": [
             {
               "path": "XColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3200,7 +3314,8 @@
           "affectedPaths": [
             {
               "path": "YColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3211,7 +3326,8 @@
           "affectedPaths": [
             {
               "path": "ZColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3306,11 +3422,13 @@
           "affectedPaths": [
             {
               "path": "GridLineWidthMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MinorGridLineWidth",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "copyIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3321,7 +3439,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridLineWidthMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "copyIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3332,7 +3451,8 @@
           "affectedPaths": [
             {
               "path": "GridColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3349,7 +3469,8 @@
           "affectedPaths": [
             {
               "path": "GridAlphaMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3390,7 +3511,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridLineWidthMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3407,7 +3529,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridColorMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3424,7 +3547,8 @@
           "affectedPaths": [
             {
               "path": "MinorGridAlphaMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3543,7 +3667,8 @@
           "affectedPaths": [
             {
               "path": "CLimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3572,7 +3697,8 @@
           "affectedPaths": [
             {
               "path": "ALimMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3601,7 +3727,8 @@
           "affectedPaths": [
             {
               "path": "GridLineWidth",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "copyIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3680,7 +3807,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -3691,7 +3819,8 @@
           "affectedPaths": [
             {
               "path": "DataAspectRatioMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator. A manual ratio fixes its own value; automatic values stay runtime-derived. Manual limits keep their values, and an overridden plot box ratio is marked in the Inspector."
@@ -3708,7 +3837,8 @@
           "affectedPaths": [
             {
               "path": "PlotBoxAspectRatioMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator. A manual ratio fixes its own value; automatic values stay runtime-derived. Manual limits keep their values, and an overridden plot box ratio is marked in the Inspector."
@@ -4013,7 +4143,8 @@
           "affectedPaths": [
             {
               "path": "ToolbarLocationMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -4232,7 +4363,10 @@
           "path": "Label",
           "status": "modeled",
           "affectedPaths": [
-            "ContextMenu"
+            {
+              "path": "ContextMenu",
+              "effect": "reference"
+            }
           ],
           "reason": "Owned push-button setters retain the ContextMenu handle without changing the other reviewed stored inputs or executing its opening callback. Existing source-only reference mapping validates ownership; no handle-editing UI is implied."
         },
@@ -4240,7 +4374,10 @@
           "path": "ContextMenu",
           "status": "modeled",
           "affectedPaths": [
-            "ContextMenu"
+            {
+              "path": "ContextMenu",
+              "effect": "reference"
+            }
           ],
           "reason": "Owned push-button setters retain the ContextMenu handle without changing the other reviewed stored inputs or executing its opening callback. Existing source-only reference mapping validates ownership; no handle-editing UI is implied."
         },
@@ -4640,7 +4777,8 @@
           "affectedPaths": [
             {
               "path": "FontSize",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -4695,7 +4833,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5252,7 +5391,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5463,11 +5603,13 @@
           "affectedPaths": [
             {
               "path": "ItemsData",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5478,7 +5620,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5549,7 +5692,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5706,11 +5850,13 @@
           "affectedPaths": [
             {
               "path": "RoundFractionalValues",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5721,7 +5867,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5738,7 +5885,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5761,11 +5909,13 @@
           "affectedPaths": [
             {
               "path": "RoundFractionalValues",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5776,11 +5926,13 @@
           "affectedPaths": [
             {
               "path": "RoundFractionalValues",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -5973,7 +6125,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6235,7 +6388,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6519,11 +6673,13 @@
           "affectedPaths": [
             {
               "path": "MajorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MinorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6552,11 +6708,13 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MajorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6573,7 +6731,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabelsMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MajorTicksMode",
@@ -6594,7 +6753,8 @@
           "affectedPaths": [
             {
               "path": "MinorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6775,11 +6935,13 @@
           "affectedPaths": [
             {
               "path": "MajorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MinorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6788,11 +6950,18 @@
           "path": "Orientation",
           "status": "modeled",
           "affectedPaths": [
-            "InnerPosition",
-            "OuterPosition",
+            {
+              "path": "InnerPosition",
+              "effect": "reorient"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "reorient"
+            },
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "reorient"
             }
           ],
           "reason": "Owned R2024a PositionGeometryRuntimeTest verifies independent linear-gauge dimensions and orientation size exchange; aliases remain unresolved."
@@ -6815,11 +6984,13 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MajorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6836,7 +7007,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabelsMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MajorTicksMode",
@@ -6857,7 +7029,8 @@
           "affectedPaths": [
             {
               "path": "MinorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -6932,9 +7105,18 @@
           "path": "Position",
           "status": "modeled",
           "affectedPaths": [
-            "InnerPosition",
-            "OuterPosition",
-            "Position"
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "Position",
+              "effect": "syncGeometry"
+            }
           ],
           "reason": "Owned R2024a PositionGeometryRuntimeTest verifies independent linear-gauge dimensions and orientation size exchange; aliases remain unresolved."
         },
@@ -7042,11 +7224,13 @@
           "affectedPaths": [
             {
               "path": "MajorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MinorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7081,11 +7265,13 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MajorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7102,7 +7288,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabelsMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MajorTicksMode",
@@ -7123,7 +7310,8 @@
           "affectedPaths": [
             {
               "path": "MinorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7304,11 +7492,13 @@
           "affectedPaths": [
             {
               "path": "MajorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MinorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7319,7 +7509,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "reorient"
             }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
@@ -7348,11 +7539,13 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MajorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7369,7 +7562,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabelsMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MajorTicksMode",
@@ -7390,7 +7584,8 @@
           "affectedPaths": [
             {
               "path": "MinorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7465,9 +7660,18 @@
           "path": "Position",
           "status": "modeled",
           "affectedPaths": [
-            "InnerPosition",
-            "OuterPosition",
-            "Position"
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "Position",
+              "effect": "syncGeometry"
+            }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
         },
@@ -8235,15 +8439,18 @@
           "affectedPaths": [
             {
               "path": "MajorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MinorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -8254,11 +8461,13 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MajorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -8275,7 +8484,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabelsMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MajorTicksMode",
@@ -8296,7 +8506,8 @@
           "affectedPaths": [
             {
               "path": "MinorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -8489,11 +8700,13 @@
           "affectedPaths": [
             {
               "path": "ItemsData",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -8504,7 +8717,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -8991,11 +9205,13 @@
           "affectedPaths": [
             {
               "path": "ItemsData",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -9006,7 +9222,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -9071,7 +9288,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -9420,7 +9638,8 @@
           "affectedPaths": [
             {
               "path": "FontSize",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -9469,7 +9688,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -9906,15 +10126,18 @@
           "affectedPaths": [
             {
               "path": "MajorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MinorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -9943,11 +10166,13 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MajorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -9964,7 +10189,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabelsMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MajorTicksMode",
@@ -9985,7 +10211,8 @@
           "affectedPaths": [
             {
               "path": "MinorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10172,15 +10399,18 @@
           "affectedPaths": [
             {
               "path": "MajorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MinorTicks",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10209,11 +10439,13 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "deriveIfAutomatic"
             },
             {
               "path": "MajorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10230,7 +10462,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabelsMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             },
             {
               "path": "MajorTicksMode",
@@ -10251,7 +10484,8 @@
           "affectedPaths": [
             {
               "path": "MinorTicksMode",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "setManualMode"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10438,11 +10672,13 @@
           "affectedPaths": [
             {
               "path": "RoundFractionalValues",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10459,7 +10695,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10476,7 +10713,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10499,11 +10737,13 @@
           "affectedPaths": [
             {
               "path": "RoundFractionalValues",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10514,11 +10754,13 @@
           "affectedPaths": [
             {
               "path": "RoundFractionalValues",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10717,11 +10959,13 @@
           "affectedPaths": [
             {
               "path": "ItemsData",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10732,7 +10976,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10749,7 +10994,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "reorient"
             }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
@@ -10818,9 +11064,18 @@
           "path": "Position",
           "status": "modeled",
           "affectedPaths": [
-            "InnerPosition",
-            "OuterPosition",
-            "Position"
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "Position",
+              "effect": "syncGeometry"
+            }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
         },
@@ -10934,11 +11189,13 @@
           "affectedPaths": [
             {
               "path": "ItemsData",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10949,7 +11206,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10966,7 +11224,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "reorient"
             }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
@@ -11035,9 +11294,18 @@
           "path": "Position",
           "status": "modeled",
           "affectedPaths": [
-            "InnerPosition",
-            "OuterPosition",
-            "Position"
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "Position",
+              "effect": "syncGeometry"
+            }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
         },
@@ -11151,11 +11419,13 @@
           "affectedPaths": [
             {
               "path": "ItemsData",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             },
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -11166,7 +11436,8 @@
           "affectedPaths": [
             {
               "path": "Value",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "constrain"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -11183,7 +11454,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "reorient"
             }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
@@ -11252,9 +11524,18 @@
           "path": "Position",
           "status": "modeled",
           "affectedPaths": [
-            "InnerPosition",
-            "OuterPosition",
-            "Position"
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "Position",
+              "effect": "syncGeometry"
+            }
           ],
           "reason": "Finite Position geometry and orientation exchange are verified by owned R2024a PositionGeometryRuntimeTest fixtures. Decoration-dependent aliases remain unresolved."
         },
@@ -11418,7 +11699,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -11577,7 +11859,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -11762,7 +12045,8 @@
           "affectedPaths": [
             {
               "path": "FontSize",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -11841,7 +12125,8 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "applyAfter": true
+              "applyAfter": true,
+              "effect": "convertUnits"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."

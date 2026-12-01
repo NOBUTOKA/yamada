@@ -329,7 +329,7 @@
       "entries": [
         {
           "path": "FontName",
-          "groupId": "exact.font.74beb48995f7",
+          "groupId": "exact.font.416e5f1b2832",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontName",
@@ -337,7 +337,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 1,
-            "groupId": "exact.font.74beb48995f7",
+            "groupId": "exact.font.416e5f1b2832",
             "editor": "text",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -363,7 +363,7 @@
         },
         {
           "path": "FontSize",
-          "groupId": "exact.font.74beb48995f7",
+          "groupId": "exact.font.416e5f1b2832",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontSize",
@@ -371,7 +371,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 2,
-            "groupId": "exact.font.74beb48995f7",
+            "groupId": "exact.font.416e5f1b2832",
             "editor": "number",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -399,7 +399,7 @@
         },
         {
           "path": "FontWeight",
-          "groupId": "exact.font.74beb48995f7",
+          "groupId": "exact.font.416e5f1b2832",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontWeight",
@@ -407,7 +407,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 3,
-            "groupId": "exact.font.74beb48995f7",
+            "groupId": "exact.font.416e5f1b2832",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -437,7 +437,7 @@
         },
         {
           "path": "FontAngle",
-          "groupId": "exact.font.74beb48995f7",
+          "groupId": "exact.font.416e5f1b2832",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontAngle",
@@ -445,7 +445,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 4,
-            "groupId": "exact.font.74beb48995f7",
+            "groupId": "exact.font.416e5f1b2832",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -475,7 +475,7 @@
         },
         {
           "path": "FontUnits",
-          "groupId": "exact.font.74beb48995f7",
+          "groupId": "exact.font.416e5f1b2832",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontUnits",
@@ -483,7 +483,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 5,
-            "groupId": "exact.font.74beb48995f7",
+            "groupId": "exact.font.416e5f1b2832",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -512,7 +512,8 @@
               "affectedPaths": [
                 {
                   "path": "FontSize",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "convertUnits"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -603,7 +604,7 @@
       "entries": [
         {
           "path": "Position",
-          "groupId": "exact.position.9ee6c6ec04d9",
+          "groupId": "exact.position.5605e0c9d2ea",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Position",
@@ -611,7 +612,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 1,
-            "groupId": "exact.position.9ee6c6ec04d9",
+            "groupId": "exact.position.5605e0c9d2ea",
             "editor": "position",
             "previewPolicy": "adapt",
             "gridGeometryImpact": "required",
@@ -636,7 +637,7 @@
         },
         {
           "path": "InnerPosition",
-          "groupId": "exact.position.9ee6c6ec04d9",
+          "groupId": "exact.position.5605e0c9d2ea",
           "runtimeSetAccess": "restricted",
           "metadata": {
             "displayName": "InnerPosition",
@@ -644,7 +645,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 2,
-            "groupId": "exact.position.9ee6c6ec04d9",
+            "groupId": "exact.position.5605e0c9d2ea",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -673,7 +674,7 @@
         },
         {
           "path": "OuterPosition",
-          "groupId": "exact.position.9ee6c6ec04d9",
+          "groupId": "exact.position.5605e0c9d2ea",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "OuterPosition",
@@ -681,7 +682,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 3,
-            "groupId": "exact.position.9ee6c6ec04d9",
+            "groupId": "exact.position.5605e0c9d2ea",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -710,7 +711,7 @@
         },
         {
           "path": "Units",
-          "groupId": "exact.position.9ee6c6ec04d9",
+          "groupId": "exact.position.5605e0c9d2ea",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Units",
@@ -718,7 +719,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 4,
-            "groupId": "exact.position.9ee6c6ec04d9",
+            "groupId": "exact.position.5605e0c9d2ea",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -748,7 +749,8 @@
               "affectedPaths": [
                 {
                   "path": "Position",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "convertUnits"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."

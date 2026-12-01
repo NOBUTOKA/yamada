@@ -366,7 +366,8 @@
               "affectedPaths": [
                 {
                   "path": "Position",
-                  "applyAfter": true
+                  "applyAfter": true,
+                  "effect": "convertUnits"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
