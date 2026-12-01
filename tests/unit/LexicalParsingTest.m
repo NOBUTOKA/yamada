@@ -40,6 +40,12 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
                 "app.Value = [1 2; 3 4]");
             testCase.verifyGreaterThan(statements(2).Span.StartOffset, ...
                 statements(1).Span.EndOffset);
+
+            % A statement ended by a CRLF line break stops before the CR.
+            source = "app.Value = 1" + sprintf('\r\n') + "app.Other = 2";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual(numel(statements), 2);
+            testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = 1"));
         end
 
         function scannerKeepsBalancedContinuationAsOneStatement(testCase)
