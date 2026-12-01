@@ -256,11 +256,10 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % Guarantee and failure mode: shared with copyRetargetsRecognizedAxesCalls.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", ...
-                "title('Before', 'Sub', Color=[1 0 0]);"]);
+                "title(app.Control, 'Before', 'Sub', Color=[1 0 0]);"]);
             id = control.Id;
             document.editAxesInspector(id,"Title.String",["First","Second"],"set",registry);
-            testCase.verifySubstring(document.CurrentText,"title({'First', 'Second'}, 'Sub', Color=[1 0 0]);");
-            testCase.verifyTrue(any(string({document.Diagnostics.Code}) == "implicit-axes-target"));
+            testCase.verifySubstring(document.CurrentText,"title(app.Control, {'First', 'Second'}, 'Sub', Color=[1 0 0]);");
             document.editAxesInspector(id,"Title.Color",[0 0 1],"set",registry);
             testCase.verifyEqual(control.getSettings("Subtitle.Color").LiteralValue,[0 0 1]);
             document.undo();
@@ -513,6 +512,21 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document, registry, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", "xlim auto"]);
             document.setPropertyBatch(control.Id, struct("Path", "XLimMode", "Value", "manual"), registry);
             testCase.verifySubstring(document.CurrentText, "xlim auto" + sprintf('\r\n') + "xlim(app.Control, ""manual"");");
+            document.undo();
+            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+        end
+
+        % Guarantee: An Inspector edit of text set by an inferred-target call, such as ylabel("Amplitude"), adds an explicit call after it, and Undo restores the source.
+        % Failure mode: The inferred-target call is rewritten in place, although it is never rewritten for any other value.
+        function inferredTargetTextCallIsSuperseded(testCase)
+            % inferredTargetTextCallIsSuperseded Write an explicit label call after an inferred-target label call.
+            [document, registry, control] = testCase.fixture([ ...
+                "app.Control = uiaxes(app.UIFigure);", "ylabel(""Amplitude"");"]);
+            document.editAxesInspector(control.Id, "YLabel.String", "Voltage", "set", registry);
+            testCase.verifySubstring(document.CurrentText, "ylabel(""Amplitude"");" + sprintf('\r\n') + ...
+                "ylabel(app.Control, ""Voltage"");");
+            labels = control.getSettings("YLabel.String");
+            testCase.verifyEqual(labels(end).LiteralValue, "Voltage");
             document.undo();
             testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
         end
