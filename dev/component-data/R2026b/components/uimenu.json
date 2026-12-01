@@ -83,7 +83,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -127,7 +126,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -172,7 +170,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -217,7 +214,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -265,7 +261,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -337,7 +332,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -382,7 +376,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -427,10 +420,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -477,7 +469,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -541,10 +532,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unsupported",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
       },
       "gridGeometryImpact": "none",
@@ -605,10 +595,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unsupported",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
       },
       "gridGeometryImpact": "none",
@@ -664,7 +653,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -712,7 +700,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -757,10 +744,9 @@
       },
       "runtimeSetAccess": "restricted",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -803,10 +789,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -848,10 +833,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -895,7 +879,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -940,10 +923,9 @@
       },
       "runtimeSetAccess": "restricted",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -987,7 +969,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1033,7 +1014,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1082,7 +1062,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],

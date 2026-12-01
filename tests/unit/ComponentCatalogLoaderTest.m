@@ -153,13 +153,13 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
             component.properties{2}.metadata.application = struct( ...
-                "applyAfter", {{"Visible"}}, "effectPolicy", "none");
+                "affectedPaths", {{struct("path", "Visible", "applyAfter", true)}}, "effectPolicy", "none");
             testCase.writeJson(root, "components/uilabel.json", component);
             definition = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
             testCase.verifyEqual(string({definition.Properties.Path}), ...
                 ["Position", "Visible", "Text", "Layout.Row", "Layout.Column"]);
             policy = definition.getProperty("Text").Application;
-            testCase.verifyEqual(policy.ApplyAfter, "Visible");
+            testCase.verifyEqual(policy.OrderedPaths, "Visible");
             testCase.verifyFalse(isprop(policy, "NameValue"));
         end
 
@@ -169,32 +169,40 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
 
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
-            component.properties{2}.metadata.application = struct("applyAfter", {{"Missing"}});
+            component.properties{2}.metadata.application = struct( ...
+                "affectedPaths", {{struct("path", "Missing", "applyAfter", true)}});
             testCase.writeJson(root, "components/uilabel.json", component);
             exception = testCase.verifyCatalogFailure(root);
-            testCase.verifySubstring(string(exception.message), "Unknown application dependency Missing");
+            testCase.verifySubstring(string(exception.message), "Unknown affected property path");
 
-            component.properties{2}.metadata.application.applyAfter = {"Visible"};
+            component.properties{2}.metadata.application.affectedPaths = {struct("path", "Visible", "applyAfter", true)};
             testCase.writeJson(root, "components/uilabel.json", component);
             group = testCase.readJson(root, "property-groups/common.json");
             group.entries(1).metadata = struct();
-            group.entries(2).metadata = struct("application", struct("applyAfter", {{"Text"}}));
+            group.entries(2).metadata = struct("application", struct( ...
+                "affectedPaths", {{struct("path", "Text", "applyAfter", true)}}));
             testCase.writeJson(root, "property-groups/common.json", group);
             exception = testCase.verifyCatalogFailure(root);
             testCase.verifySubstring(string(exception.message), "Cyclic application dependencies");
         end
 
-        function rejectsApplicationDependencySuppressedByParent(testCase)
-            % rejectsApplicationDependencySuppressedByParent Validate projected surfaces before returning a registry.
+        function dropsApplicationOrderSuppressedByParent(testCase)
+            % dropsApplicationOrderSuppressedByParent Project ordered relations through parent suppression.
+            % Guarantee: a relation whose target a parent suppresses orders nothing under that parent.
+            % Failure mode: the projected surface keeps an edge to an absent property, or loading rejects a valid catalog.
 
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
             component.allowedParentFactories = {"uigridlayout"};
-            component.properties{2}.metadata.application = struct("applyAfter", {{"Position"}});
+            component.properties{2}.metadata.application = struct( ...
+                "affectedPaths", {{struct("path", "Position", "applyAfter", true)}});
             testCase.writeJson(root, "components/uilabel.json", component);
-            exception = testCase.verifyCatalogFailure(root);
-            testCase.verifySubstring(string(exception.message), "under uigridlayout");
-            testCase.verifySubstring(string(exception.message), "Position");
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(root);
+            testCase.verifyEqual(registry.get("uilabel").getProperty("Text").Application.OrderedPaths, "Position");
+            definitions = registry.getEffectiveProperties("uilabel", "uigridlayout", {});
+            text = definitions(string({definitions.Path}) == "Text");
+            testCase.verifyEmpty(text.Application.OrderedPaths);
+            testCase.verifyEmpty(text.Application.AffectedPaths);
         end
 
         function rejectsMalformedApplicationPolicyWithSourceContext(testCase)

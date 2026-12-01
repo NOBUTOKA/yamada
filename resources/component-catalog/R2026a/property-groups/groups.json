@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026a",
-  "inputSha256": "083b6a580e7655f1f04e22adbc0cd6e348c7a1fd8a32e18a13877ed905804774",
+  "inputSha256": "8ea449fbb48607c326109cc3838c96c8b04b548bf643df6c7dfc155828527bb3",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -175,7 +175,7 @@
       ]
     },
     {
-      "id": "exact.callbackexecutioncontrol.076ab54e429f",
+      "id": "exact.callbackexecutioncontrol.5b4534434795",
       "kind": "exactCategory",
       "categoryId": "callbackexecutioncontrol",
       "entries": [
@@ -254,7 +254,7 @@
       ]
     },
     {
-      "id": "exact.callbackexecutioncontrol.78ec6190e1c9",
+      "id": "exact.callbackexecutioncontrol.5d62b8cd90d2",
       "kind": "exactCategory",
       "categoryId": "callbackexecutioncontrol",
       "entries": [
@@ -356,7 +356,7 @@
       ]
     },
     {
-      "id": "exact.colorandstyling.89b6f48889dc",
+      "id": "exact.colorandstyling.77a914509d55",
       "kind": "exactCategory",
       "categoryId": "colorandstyling",
       "entries": [
@@ -482,7 +482,7 @@
       ]
     },
     {
-      "id": "exact.colorandtransparencymaps.692e7af6cac8",
+      "id": "exact.colorandtransparencymaps.28e490851fec",
       "kind": "exactCategory",
       "categoryId": "colorandtransparencymaps",
       "entries": [
@@ -683,135 +683,7 @@
       ]
     },
     {
-      "id": "exact.font.df2860faea5e",
-      "kind": "exactCategory",
-      "categoryId": "font",
-      "entries": [
-        {
-          "path": "FontName",
-          "valueContract": {
-            "kind": "text",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": true,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "text",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontSize",
-          "valueContract": {
-            "kind": "number",
-            "matlabClasses": [
-              "double"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "minimum": 0,
-            "exclusiveMinimum": true,
-            "integer": false
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "number",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontWeight",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "normal",
-              "bold"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontAngle",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "normal",
-              "italic"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontColor",
-          "valueContract": {
-            "kind": "color",
-            "matlabClasses": [
-              "char",
-              "double",
-              "string"
-            ],
-            "shape": "fixedLengthVector",
-            "allowsEmpty": false,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "none",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "color",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "exact.font.f71cc40b9d18",
+      "id": "exact.font.74beb48995f7",
       "kind": "exactCategory",
       "categoryId": "font",
       "entries": [
@@ -945,7 +817,286 @@
       ]
     },
     {
-      "id": "exact.fontandcolor.2883b6a84cb7",
+      "id": "exact.font.89866ad0e5d6",
+      "kind": "exactCategory",
+      "categoryId": "font",
+      "entries": [
+        {
+          "path": "FontName",
+          "valueContract": {
+            "kind": "text",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": true,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "text",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontSize",
+          "valueContract": {
+            "kind": "number",
+            "matlabClasses": [
+              "double"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "integer": false
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "number",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontWeight",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "normal",
+              "bold"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontAngle",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "normal",
+              "italic"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontColor",
+          "valueContract": {
+            "kind": "color",
+            "matlabClasses": [
+              "char",
+              "double",
+              "string"
+            ],
+            "shape": "fixedLengthVector",
+            "allowsEmpty": false,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "none",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "color",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "exact.fontandcolor.0f67d1e00d98",
+      "kind": "exactCategory",
+      "categoryId": "fontandcolor",
+      "entries": [
+        {
+          "path": "FontName",
+          "valueContract": {
+            "kind": "text",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": true,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "text",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontSize",
+          "valueContract": {
+            "kind": "number",
+            "matlabClasses": [
+              "double"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "integer": false
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "number",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontWeight",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "normal",
+              "bold"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontAngle",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "normal",
+              "italic"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "fit",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "FontColor",
+          "valueContract": {
+            "kind": "color",
+            "matlabClasses": [
+              "char",
+              "double",
+              "string"
+            ],
+            "shape": "fixedLengthVector",
+            "allowsEmpty": false,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "none",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "color",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "BackgroundColor",
+          "valueContract": {
+            "kind": "color",
+            "matlabClasses": [
+              "char",
+              "double",
+              "string"
+            ],
+            "shape": "fixedLengthVector",
+            "allowsEmpty": false,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "none",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "apply",
+          "requiredEditor": "color",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "exact.fontandcolor.9b3a17340612",
       "kind": "exactCategory",
       "categoryId": "fontandcolor",
       "entries": [
@@ -1119,158 +1270,7 @@
       ]
     },
     {
-      "id": "exact.fontandcolor.365e53fa77cd",
-      "kind": "exactCategory",
-      "categoryId": "fontandcolor",
-      "entries": [
-        {
-          "path": "FontName",
-          "valueContract": {
-            "kind": "text",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": true,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "text",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontSize",
-          "valueContract": {
-            "kind": "number",
-            "matlabClasses": [
-              "double"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "minimum": 0,
-            "exclusiveMinimum": true,
-            "integer": false
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "number",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontWeight",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "normal",
-              "bold"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontAngle",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "normal",
-              "italic"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "fit",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "FontColor",
-          "valueContract": {
-            "kind": "color",
-            "matlabClasses": [
-              "char",
-              "double",
-              "string"
-            ],
-            "shape": "fixedLengthVector",
-            "allowsEmpty": false,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "none",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "color",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "BackgroundColor",
-          "valueContract": {
-            "kind": "color",
-            "matlabClasses": [
-              "char",
-              "double",
-              "string"
-            ],
-            "shape": "fixedLengthVector",
-            "allowsEmpty": false,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "none",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "apply",
-          "requiredEditor": "color",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "exact.interactivity.32add3945f36",
+      "id": "exact.interactivity.2394ff86b55c",
       "kind": "exactCategory",
       "categoryId": "interactivity",
       "entries": [
@@ -1512,7 +1512,7 @@
       ]
     },
     {
-      "id": "exact.interactivity.c936f7d4724c",
+      "id": "exact.interactivity.27154b6f2e6e",
       "kind": "exactCategory",
       "categoryId": "interactivity",
       "entries": [
@@ -1634,7 +1634,7 @@
       ]
     },
     {
-      "id": "exact.labels.a11c42909e37",
+      "id": "exact.labels.d9f0fa3408f8",
       "kind": "exactCategory",
       "categoryId": "labels",
       "entries": [
@@ -1803,7 +1803,7 @@
       ]
     },
     {
-      "id": "exact.multipleplots.f2725279ab22",
+      "id": "exact.multipleplots.ebce25636a8e",
       "kind": "exactCategory",
       "categoryId": "multipleplots",
       "entries": [
@@ -2003,7 +2003,7 @@
       ]
     },
     {
-      "id": "exact.position.0f24aff1f49e",
+      "id": "exact.position.9ee6c6ec04d9",
       "kind": "exactCategory",
       "categoryId": "position",
       "entries": [
@@ -2107,7 +2107,7 @@
       ]
     },
     {
-      "id": "exact.position.7d3cbb62a1c8",
+      "id": "exact.position.aaaec5978a08",
       "kind": "exactCategory",
       "categoryId": "position",
       "entries": [
@@ -2280,7 +2280,7 @@
       ]
     },
     {
-      "id": "exact.rulers.5bb446a8b5e0",
+      "id": "exact.rulers.417c8b92e751",
       "kind": "exactCategory",
       "categoryId": "rulers",
       "entries": [
@@ -2936,7 +2936,7 @@
       ]
     },
     {
-      "id": "exact.switch.34b43cc5d8d8",
+      "id": "exact.switch.38669c5741aa",
       "kind": "exactCategory",
       "categoryId": "switch",
       "entries": [
@@ -3064,7 +3064,7 @@
       ]
     },
     {
-      "id": "exact.ticks.672104534fd7",
+      "id": "exact.ticks.03ba6e71a763",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [
@@ -3675,7 +3675,7 @@
       ]
     },
     {
-      "id": "exact.ticks.c495bcfe4ebf",
+      "id": "exact.ticks.104ea92857fe",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [
@@ -3826,7 +3826,7 @@
       ]
     },
     {
-      "id": "exact.title.9f32d60ae736",
+      "id": "exact.title.932b0ba1853e",
       "kind": "exactCategory",
       "categoryId": "title",
       "entries": [
@@ -3883,7 +3883,7 @@
       ]
     },
     {
-      "id": "exact.view.ded17c6edb4e",
+      "id": "exact.view.798ee2f93aa8",
       "kind": "exactCategory",
       "categoryId": "view",
       "entries": [

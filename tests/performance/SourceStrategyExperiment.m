@@ -108,7 +108,7 @@ classdef SourceStrategyExperiment < handle
             % Start with the same local-proof policies as the existing fast replacement path.
             policy = definition.Application;
             independent = policy.EffectStatus == "independent" && policy.EffectPolicy == "none" && ...
-                isempty(policy.ApplyAfter) && isempty(policy.AffectedPaths);
+                isempty(policy.AffectedPaths);
             numeric = policy.EffectStatus == "modeled" && policy.EffectPolicy == "numericValue" && ...
                 isa(value, "double") && isscalar(value) && isreal(value) && isfinite(value);
             assert(independent || numeric, "Experiment requires a supported local-proof policy.");

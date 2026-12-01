@@ -5,12 +5,9 @@ classdef PropertyApplicationPolicy
     %
     %   Example:
     %       policy = yamada.model.PropertyApplicationPolicy( ...
-    %           struct("applyAfter", {{"Items"}}));
+    %           struct("affectedPaths", {{struct("path", "Value", "applyAfter", true)}}));
 
     properties (SetAccess = private)
-        % ApplyAfter - Prerequisites used when planning new initialization.
-        % Preserved source order requires separate state-aware validation.
-        ApplyAfter string = strings(1, 0)
         % EffectPolicy - Allowlisted policy for resolving implicit setter effects.
         EffectPolicy string = "none"
         % EffectStatus - Unknown, independent, modeled, or explicitly unsupported setter semantics.
@@ -47,30 +44,9 @@ classdef PropertyApplicationPolicy
                 obj.fail(context, "Expected one application policy object.");
             end
             unknown = setdiff(string(fieldnames(data)), ...
-                ["applyAfter", "effectPolicy", "defaultLiteral", "effectStatus", "affectedPaths", "effectReason"]);
+                ["effectPolicy", "defaultLiteral", "effectStatus", "affectedPaths", "effectReason"]);
             if ~isempty(unknown)
                 obj.fail(context + "." + unknown(1), "Unknown application policy field.");
-            end
-            if isfield(data, "applyAfter")
-                raw = data.applyAfter;
-                textCells = iscell(raw) && all(cellfun(@(value) ...
-                    (ischar(value) && isrow(value)) || ...
-                    (isstring(value) && isscalar(value)), raw), "all");
-                if ~(isstring(raw) || textCells || ...
-                        (isnumeric(raw) && isempty(raw))) || ...
-                        (~isempty(raw) && ~isvector(raw))
-                    obj.fail(context + ".applyAfter", "Expected a JSON string array.");
-                end
-                paths = reshape(string(raw), 1, []);
-                if any(ismissing(paths)) || any(strlength(paths) == 0) || ...
-                        any(cellfun(@isempty, regexp(cellstr(paths), ...
-                        '^[A-Za-z]\w*(\.[A-Za-z]\w*)*$', 'once')))
-                    obj.fail(context + ".applyAfter", "Expected valid property paths.");
-                end
-                if numel(unique(paths)) ~= numel(paths)
-                    obj.fail(context + ".applyAfter", "Dependency paths must be unique.");
-                end
-                obj.ApplyAfter = paths;
             end
             if isfield(data, "effectPolicy")
                 obj.EffectPolicy = obj.identifier(data.effectPolicy, ...
@@ -87,9 +63,8 @@ classdef PropertyApplicationPolicy
             if isfield(data, "affectedPaths")
                 [obj.AffectedPaths, obj.OrderedPaths, obj.AffectsAll] = ...
                     obj.relations(data.affectedPaths, context + ".affectedPaths");
-            end
-            % Legacy catalogs left an unreviewed boundary implicit as an empty list.
-            if isempty(obj.AffectedPaths) && any(obj.EffectStatus == ["unknown", "unsupported"])
+            elseif any(obj.EffectStatus == ["unknown", "unsupported"])
+                % An unreviewed write without a declared range conservatively affects every state.
                 obj.AffectsAll = true;
             end
             if isfield(data, "effectReason")
@@ -143,8 +118,8 @@ classdef PropertyApplicationPolicy
     methods (Static)
         function edges = prerequisites(definitions)
             % prerequisites Return direct ordering edges, where edges(S, T) applies T after S.
-            %   Relations flagged applyAfter on the writer and legacy applyAfter lists on the
-            %   follower both contribute; targets outside the surface add no edges.
+            %   Only relations flagged applyAfter on the writer contribute; targets outside
+            %   the surface, such as parent-suppressed paths, add no edges.
             arguments (Input)
                 definitions yamada.model.PropertyDefinition
             end
@@ -158,7 +133,6 @@ classdef PropertyApplicationPolicy
             for index = 1:count
                 policy = definitions(index).Application;
                 edges(index, ismember(paths, policy.OrderedPaths)) = true;
-                edges(ismember(paths, policy.ApplyAfter), index) = true;
             end
             edges(1:count + 1:end) = false;
         end
@@ -202,14 +176,9 @@ classdef PropertyApplicationPolicy
                     yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
                         "Unknown affected property path outside the declared parent suppression.");
                 end
-                if any(policy.OrderedPaths == paths(index)) || any(policy.ApplyAfter == paths(index))
+                if any(policy.OrderedPaths == paths(index))
                     yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
                         "Application dependencies must not reference themselves.");
-                end
-                missing = policy.ApplyAfter(~ismember(policy.ApplyAfter, paths));
-                if ~isempty(missing)
-                    yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
-                        "Unknown application dependency " + missing(1) + ".");
                 end
             end
             edges = yamada.model.PropertyApplicationPolicy.prerequisites(definitions);

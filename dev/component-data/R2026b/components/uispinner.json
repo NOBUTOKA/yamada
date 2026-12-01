@@ -109,13 +109,6 @@
         }
       ],
       "application": {
-        "applyAfter": [
-          "AllowEmpty",
-          "Limits",
-          "LowerLimitInclusive",
-          "RoundFractionalValues",
-          "UpperLimitInclusive"
-        ],
         "effectPolicy": "numericValue",
         "defaultLiteral": "0",
         "effectStatus": "modeled",
@@ -202,11 +195,19 @@
         }
       ],
       "application": {
-        "applyAfter": [],
         "effectPolicy": "numericValue",
         "defaultLiteral": "[-Inf Inf]",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RoundFractionalValues",
+            "applyAfter": true
+          },
+          {
+            "path": "Value",
+            "applyAfter": true
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -246,7 +247,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -303,15 +303,15 @@
         }
       ],
       "application": {
-        "applyAfter": [
-          "Limits",
-          "LowerLimitInclusive",
-          "UpperLimitInclusive"
-        ],
         "effectPolicy": "numericValue",
         "defaultLiteral": "'off'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "Value",
+            "applyAfter": true
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -353,7 +353,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -410,11 +409,15 @@
         }
       ],
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "defaultLiteral": "'off'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "Value",
+            "applyAfter": true
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -473,7 +476,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -540,7 +542,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -592,11 +593,19 @@
         }
       ],
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "defaultLiteral": "'on'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RoundFractionalValues",
+            "applyAfter": true
+          },
+          {
+            "path": "Value",
+            "applyAfter": true
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -645,11 +654,19 @@
         }
       ],
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "defaultLiteral": "'on'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RoundFractionalValues",
+            "applyAfter": true
+          },
+          {
+            "path": "Value",
+            "applyAfter": true
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -689,7 +706,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -734,7 +750,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -782,7 +797,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -830,7 +844,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -878,7 +891,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -953,7 +965,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1015,7 +1026,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1060,7 +1070,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1105,7 +1114,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1154,7 +1162,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1199,10 +1206,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -1266,10 +1272,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -1316,7 +1321,6 @@
         }
       ],
       "application": {
-        "applyAfter": [],
         "effectPolicy": "positionInput",
         "effectStatus": "modeled",
         "affectedPaths": [],
@@ -1361,7 +1365,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unsupported",
         "affectedPaths": [
@@ -1411,7 +1414,6 @@
       },
       "runtimeSetAccess": "restricted",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unsupported",
         "affectedPaths": [
@@ -1461,10 +1463,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -1511,7 +1512,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1575,7 +1575,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1639,10 +1638,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unsupported",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
       },
       "gridGeometryImpact": "none",
@@ -1703,10 +1701,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unsupported",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
       },
       "gridGeometryImpact": "none",
@@ -1762,7 +1759,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1810,7 +1806,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1855,10 +1850,9 @@
       },
       "runtimeSetAccess": "restricted",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -1903,10 +1897,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -1950,7 +1943,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -1995,10 +1987,9 @@
       },
       "runtimeSetAccess": "restricted",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -2042,7 +2033,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
@@ -2088,7 +2078,6 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
         "effectPolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],

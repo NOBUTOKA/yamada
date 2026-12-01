@@ -57,7 +57,8 @@ classdef (TestTags = {'catalog'}) ComponentRegistryBaselineTest < matlab.unittes
                     if isfield(expected, "application")
                         policy = yamada.model.PropertyApplicationPolicy(expected.application);
                     end
-                    testCase.verifyEqual(actual.Application.ApplyAfter, policy.ApplyAfter);
+                    testCase.verifyEqual(actual.Application.OrderedPaths, policy.OrderedPaths);
+                    testCase.verifyEqual(actual.Application.AffectsAll, policy.AffectsAll);
                     testCase.verifyEqual(actual.Application.EffectPolicy, policy.EffectPolicy);
                     testCase.verifyEqual(actual.Application.EffectStatus, policy.EffectStatus);
                     testCase.verifyEqual(actual.Application.AffectedPaths, policy.AffectedPaths);

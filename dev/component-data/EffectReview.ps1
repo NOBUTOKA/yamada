@@ -34,7 +34,8 @@ function Add-EffectReview {
                 foreach ($field in $property[0].application.PSObject.Properties) { $raw[$field.Name] = $field.Value }
             }
             $raw.effectStatus = $entry.status
-            $raw.affectedPaths = @($entry.affectedPaths)
+            # Reviewed relations carry their order flags; "all" marks an unreviewed range.
+            if ($entry.affectedPaths -is [string]) { $raw.affectedPaths = $entry.affectedPaths } else { $raw.affectedPaths = @($entry.affectedPaths) }
             $raw.effectReason = $entry.reason
             $policy = ConvertTo-ApplicationPolicy ([pscustomobject]$raw) "$($variant.id).$($entry.path)"
             $property[0] | Add-Member -NotePropertyName application -NotePropertyValue ([pscustomobject]$policy) -Force

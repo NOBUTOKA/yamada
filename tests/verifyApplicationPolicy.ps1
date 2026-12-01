@@ -35,7 +35,9 @@ function Assert-PolicyFailure {
 # Cover normalization and invalid symbols independently of the generator.
 $emptyPolicy = ConvertTo-ApplicationPolicy ([pscustomobject]@{})
 Assert-Condition ($null -eq $emptyPolicy.PSObject.Properties['nameValue'] -and $emptyPolicy.effectPolicy -ceq 'none' -and
-    $emptyPolicy.applyAfter.Count -eq 0 -and $emptyPolicy.effectStatus -ceq 'unknown') 'An empty optional policy did not retain conservative defaults.'
+    $emptyPolicy.affectedPaths -ceq 'all' -and $emptyPolicy.effectStatus -ceq 'unknown') 'An empty optional policy did not retain conservative defaults.'
+$reviewedNone = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unsupported'; affectedPaths = @() })
+Assert-Condition ($reviewedNone.affectedPaths.Count -eq 0) 'An explicit empty range was widened.'
 $unresolved = ConvertTo-ApplicationPolicy ([pscustomobject]@{
     effectStatus = 'unsupported'; affectedPaths = @('Value'); effectReason = 'Owned fixture boundary.'
 })
@@ -55,19 +57,31 @@ foreach ($identifier in @('modeFlag','setterModeFlag','axisWidth','positionAlias
 }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ defaultLiteral = 0 }) }
 $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{
-    applyAfter = @('ItemsData', 'Items'); effectPolicy = 'itemSelection'
+    affectedPaths = @([pscustomobject]@{ path = 'ItemsData'; applyAfter = $false }, 'Items'); effectPolicy = 'itemSelection'
 })
-Assert-Condition (($policy.applyAfter -join ',') -ceq 'Items,ItemsData') 'Policy normalization is unstable.'
+Assert-Condition (($policy.affectedPaths -join ',') -ceq 'Items,ItemsData') 'Policy normalization is unstable.'
+$ordered = ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Value', [pscustomobject]@{ path = 'Items'; applyAfter = $true }) })
+Assert-Condition ($ordered.affectedPaths[0].path -ceq 'Items' -and $ordered.affectedPaths[0].applyAfter -and
+    $ordered.affectedPaths[1] -ceq 'Value') 'An ordered relation lost its flag during normalization.'
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ nameValue = 'supported' }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectPolicy = 'execute' }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ applyAfter = @('Items', 'Items') }) }
-Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{
-    path = 'A'; application = [pscustomobject]@{ applyAfter = @('Missing') }
-}) 'fixture' }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ applyAfter = @('Items') }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = 'some' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Items', [pscustomobject]@{ path = 'Items' }) }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; order = 1 }) }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; applyAfter = 'yes' }) }) }
+$after = { param($target) [pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = $target; applyAfter = $true }) } }
+Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{ path = 'A'; application = (& $after 'Missing') }) 'fixture' }
+Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{ path = 'A'; application = (& $after 'A') }) 'fixture' }
 Assert-PolicyFailure { Test-ApplicationPolicies @(
-    [pscustomobject]@{ path = 'A'; application = [pscustomobject]@{ applyAfter = @('B') } },
-    [pscustomobject]@{ path = 'B'; application = [pscustomobject]@{ applyAfter = @('A') } }
+    [pscustomobject]@{ path = 'A'; application = (& $after 'B') },
+    [pscustomobject]@{ path = 'B'; application = (& $after 'A') }
 ) 'fixture' }
+# Effects may form a cycle; only applyAfter relations must be acyclic.
+Test-ApplicationPolicies @(
+    [pscustomobject]@{ path = 'A'; application = (& $after 'B') },
+    [pscustomobject]@{ path = 'B'; application = [pscustomobject]@{ affectedPaths = @('A') } }
+) 'fixture'
 
 # Rebuild the real pipeline with an intentionally changed capability in an owned copy.
 $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ('yamada-application-' + [guid]::NewGuid())
@@ -95,7 +109,7 @@ try {
     $entries = @($runtime.categories | ForEach-Object { $_.entries })
     $promoted = $entries | Where-Object { $_.path -ceq 'Value' }
     Assert-Condition ($null -eq $promoted.metadata.application.PSObject.Properties['nameValue']) 'Removed constructor support flag was promoted.'
-    Assert-Condition (($promoted.metadata.application.applyAfter -join ',') -ceq 'Items,ItemsData') 'Application dependencies were lost during promotion.'
+    Assert-Condition (($promoted.metadata.application.affectedPaths -join ',') -ceq 'Items,ItemsData') 'Application relations were lost during promotion.'
     Assert-Condition ($promoted.metadata.application.effectPolicy -ceq 'itemSelection') 'Effect policy was lost during promotion.'
     Assert-Condition ($null -eq $promoted.metadata.PSObject.Properties['applicationEvidence']) 'Evidence leaked into runtime metadata.'
     $gauge = Get-Content -Raw -LiteralPath (Join-Path $catalogRoot 'components/uigauge-circular.json') | ConvertFrom-Json

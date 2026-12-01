@@ -57,7 +57,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "buttonSelection",
               "effectStatus": "modeled",
               "affectedPaths": [],
@@ -94,7 +93,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -130,7 +128,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -147,7 +144,7 @@
       "entries": [
         {
           "path": "FontName",
-          "groupId": "exact.font.df2860faea5e",
+          "groupId": "exact.font.89866ad0e5d6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontName",
@@ -155,7 +152,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 1,
-            "groupId": "exact.font.df2860faea5e",
+            "groupId": "exact.font.89866ad0e5d6",
             "editor": "text",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -172,7 +169,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -182,7 +178,7 @@
         },
         {
           "path": "FontSize",
-          "groupId": "exact.font.df2860faea5e",
+          "groupId": "exact.font.89866ad0e5d6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontSize",
@@ -190,7 +186,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 2,
-            "groupId": "exact.font.df2860faea5e",
+            "groupId": "exact.font.89866ad0e5d6",
             "editor": "number",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -209,7 +205,6 @@
               "integer": false
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -219,7 +214,7 @@
         },
         {
           "path": "FontWeight",
-          "groupId": "exact.font.df2860faea5e",
+          "groupId": "exact.font.89866ad0e5d6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontWeight",
@@ -227,7 +222,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 3,
-            "groupId": "exact.font.df2860faea5e",
+            "groupId": "exact.font.89866ad0e5d6",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -248,7 +243,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -258,7 +252,7 @@
         },
         {
           "path": "FontAngle",
-          "groupId": "exact.font.df2860faea5e",
+          "groupId": "exact.font.89866ad0e5d6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontAngle",
@@ -266,7 +260,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 4,
-            "groupId": "exact.font.df2860faea5e",
+            "groupId": "exact.font.89866ad0e5d6",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -287,7 +281,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -297,7 +290,7 @@
         },
         {
           "path": "FontColor",
-          "groupId": "exact.font.df2860faea5e",
+          "groupId": "exact.font.89866ad0e5d6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontColor",
@@ -305,7 +298,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 5,
-            "groupId": "exact.font.df2860faea5e",
+            "groupId": "exact.font.89866ad0e5d6",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -323,7 +316,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -366,7 +358,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -402,7 +393,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -439,7 +429,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -473,10 +462,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -514,7 +502,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "positionAlias",
               "effectStatus": "modeled",
               "affectedPaths": [],
@@ -548,7 +535,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "positionAlias",
               "effectStatus": "modeled",
               "affectedPaths": [],
@@ -582,7 +568,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "positionAlias",
               "effectStatus": "modeled",
               "affectedPaths": [],
@@ -625,10 +610,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
             },
             "callbackSignature": {
@@ -668,10 +652,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
             },
             "callbackSignature": {
@@ -718,7 +701,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -757,7 +739,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -791,10 +772,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -832,10 +812,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -867,7 +846,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -908,10 +886,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -943,7 +920,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -977,7 +953,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],

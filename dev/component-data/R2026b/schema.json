@@ -560,14 +560,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "applyAfter": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
-          }
-        },
         "effectPolicy": {
           "enum": [
             "none",
@@ -604,12 +596,39 @@
           ]
         },
         "affectedPaths": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
-          }
+          "oneOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "path"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
+                      },
+                      "applyAfter": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         },
         "effectReason": {
           "type": "string",

@@ -77,7 +77,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -116,7 +115,6 @@
               "normalization": "columnVector"
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -153,7 +151,6 @@
               "normalization": "charOrRowCell"
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -189,7 +186,6 @@
               "normalization": "logical"
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -225,7 +221,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -261,7 +256,6 @@
               "normalization": "rowCell"
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -300,7 +294,6 @@
               "normalization": "columnVector"
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -342,7 +335,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -379,9 +371,6 @@
               "integer": false
             },
             "application": {
-              "applyAfter": [
-                "FontUnits"
-              ],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -420,7 +409,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -459,7 +447,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -501,10 +488,14 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "FontSize",
+                  "applyAfter": true
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -544,7 +535,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -584,7 +574,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -621,7 +610,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -655,10 +643,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -698,7 +685,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -734,7 +720,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -770,7 +755,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -811,9 +795,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [
-                "Units"
-              ],
               "effectPolicy": "positionInput",
               "effectStatus": "modeled",
               "affectedPaths": [],
@@ -847,7 +828,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
@@ -885,7 +865,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
@@ -932,11 +911,15 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "defaultLiteral": "'pixels'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "Position",
+                  "applyAfter": true
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -976,7 +959,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1019,7 +1001,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1062,7 +1043,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1105,7 +1085,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1148,10 +1127,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
             },
             "callbackSignature": {
@@ -1191,10 +1169,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
             },
             "callbackSignature": {
@@ -1234,7 +1211,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1284,7 +1260,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1323,7 +1298,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1357,10 +1331,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1393,7 +1366,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1434,10 +1406,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1468,10 +1439,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1503,7 +1473,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1544,10 +1513,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1579,7 +1547,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1613,7 +1580,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1654,10 +1620,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1690,7 +1655,6 @@
               "normalization": "logical"
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1724,10 +1688,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1764,10 +1727,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1798,10 +1760,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1838,10 +1799,9 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -1874,7 +1834,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1910,7 +1869,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1953,7 +1911,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -1996,7 +1953,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -2039,7 +1995,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -2080,10 +2035,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }

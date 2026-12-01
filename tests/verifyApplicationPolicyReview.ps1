@@ -43,7 +43,11 @@ try {
     # Assert actual reviewed contracts rather than duplicating the graph algorithm.
     $dropdown = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/uidropdown.json') -Raw | ConvertFrom-Json
     $value = $dropdown.properties | Where-Object path -CEQ 'Value'
-    Assert-Condition (($value.application.applyAfter -join ',') -ceq 'Editable,Items,ItemsData') 'Dropdown domain prerequisites were lost.'
+    $writers = @($dropdown.properties | Where-Object {
+        $_.application.affectedPaths -isnot [string] -and
+        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.applyAfter -and $_.path -ceq 'Value' }).Count -gt 0
+    } | ForEach-Object path | Sort-Object)
+    Assert-Condition (($writers -join ',') -ceq 'Editable,Items,ItemsData') 'Dropdown domain prerequisites were lost.'
     Assert-Condition ($null -eq $value.application.PSObject.Properties['nameValue']) 'Removed constructor support flag was restored.'
     Assert-Condition ($value.applicationEvidence[0].kind -ceq 'inference') 'An inferred ordering was misrepresented as an explicit documentation command.'
     Assert-Condition (@($value.applicationEvidence | Where-Object kind -CEQ 'runtime').Count -eq 1) 'Constructor evidence is missing or duplicated.'
@@ -54,13 +58,17 @@ try {
     $ticks = $axes.properties | Where-Object path -CEQ 'XTick'
     $mode = $axes.properties | Where-Object path -CEQ 'XTickMode'
     Assert-Condition ($ticks.application.effectPolicy -ceq 'valueMode') 'Audited axes mode effects were lost.'
-    Assert-Condition (($mode.application.applyAfter -join ',') -ceq 'XTick') 'A final axes mode must follow its value.'
+    Assert-Condition (@($ticks.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.applyAfter -and $_.path -ceq 'XTickMode' }).Count -eq 1) 'A final axes mode must follow its value.'
     Assert-Condition ($mode.application.defaultLiteral -ceq "'auto'") 'The documented automatic mode seed was lost.'
     $width = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidth'
     $widthMode = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidthMode'
     $color = $axes.properties | Where-Object path -CEQ 'GridAlpha'
     Assert-Condition ($width.application.effectPolicy -ceq 'axisWidth') 'Width follower semantics were lost.'
-    Assert-Condition (($widthMode.application.applyAfter -join ',') -ceq 'GridLineWidthMode,MinorGridLineWidth') 'Final width mode ordering was lost.'
+    $widthWriters = @($axes.properties | Where-Object {
+        $_.application.affectedPaths -isnot [string] -and
+        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.applyAfter -and $_.path -ceq 'MinorGridLineWidthMode' }).Count -gt 0
+    } | ForEach-Object path | Sort-Object)
+    Assert-Condition (($widthWriters -join ',') -ceq 'GridLineWidthMode,MinorGridLineWidth') 'Final width mode ordering was lost.'
     Assert-Condition ($width.application.defaultLiteral -ceq '0.5') 'The audited width seed was lost.'
     Assert-Condition ($color.application.effectPolicy -cin @('modeFlag', 'setterModeFlag')) 'Stored color semantics were confused with computed auto values.'
     $geographic = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/geoaxes.json') -Raw | ConvertFrom-Json
@@ -150,11 +158,11 @@ try {
     # A late invalid rule must not partially rewrite earlier validated components.
     $reviewPath = Join-Path $releaseRoot 'APPLICATION_POLICY_REVIEW.json'
     $review = Get-Content -LiteralPath $reviewPath -Raw | ConvertFrom-Json
-    $review.rules[-1] | Add-Member -NotePropertyName applyAfter -NotePropertyValue @('MissingDependency') -Force
+    $review.rules[-1] | Add-Member -NotePropertyName effectPolicy -NotePropertyValue 'execute' -Force
     [IO.File]::WriteAllText($reviewPath, ($review | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
     $failed = $false
     try { & $apply -ReleaseDirectory $releaseRoot | Out-Null } catch { $failed = $true }
-    Assert-Condition $failed 'A missing dependency was accepted.'
+    Assert-Condition $failed 'An unknown effect policy was accepted.'
     Assert-Condition ($first -ceq (Get-LedgerHashes $releaseRoot)) 'Validation failure changed a ledger.'
     Assert-Condition ($auditHash -ceq (Get-FileHash -LiteralPath $auditPath -Algorithm SHA256).Hash) 'Validation failure changed the audit.'
     Write-Output 'APPLICATION_POLICY_REVIEW Passed: reviewed rules, native setter access, constructor regression evidence, gauge exception, reproducibility, atomic validation failures.'

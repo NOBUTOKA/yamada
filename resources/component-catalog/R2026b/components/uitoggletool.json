@@ -53,10 +53,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "State assignment invokes owned callbacks under figure but not uifigure in the R2024a fixture. Context-dependent callback effects remain unsupported; independence is not asserted."
             }
           }
@@ -89,7 +88,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -123,7 +121,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -159,7 +156,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -176,7 +172,7 @@
       "entries": [
         {
           "path": "Visible",
-          "groupId": "exact.interactivity.c936f7d4724c",
+          "groupId": "exact.interactivity.27154b6f2e6e",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Visible",
@@ -184,7 +180,7 @@
             "categoryId": "interactivity",
             "category": "Interactivity",
             "order": 1,
-            "groupId": "exact.interactivity.c936f7d4724c",
+            "groupId": "exact.interactivity.27154b6f2e6e",
             "editor": "onOff",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -202,7 +198,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -212,7 +207,7 @@
         },
         {
           "path": "Enable",
-          "groupId": "exact.interactivity.c936f7d4724c",
+          "groupId": "exact.interactivity.27154b6f2e6e",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Enable",
@@ -220,7 +215,7 @@
             "categoryId": "interactivity",
             "category": "Interactivity",
             "order": 2,
-            "groupId": "exact.interactivity.c936f7d4724c",
+            "groupId": "exact.interactivity.27154b6f2e6e",
             "editor": "onOff",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -238,7 +233,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -248,7 +242,7 @@
         },
         {
           "path": "Tooltip",
-          "groupId": "exact.interactivity.c936f7d4724c",
+          "groupId": "exact.interactivity.27154b6f2e6e",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Tooltip",
@@ -256,7 +250,7 @@
             "categoryId": "interactivity",
             "category": "Interactivity",
             "order": 3,
-            "groupId": "exact.interactivity.c936f7d4724c",
+            "groupId": "exact.interactivity.27154b6f2e6e",
             "editor": "text",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -274,7 +268,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -284,7 +277,7 @@
         },
         {
           "path": "ContextMenu",
-          "groupId": "exact.interactivity.c936f7d4724c",
+          "groupId": "exact.interactivity.27154b6f2e6e",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ContextMenu",
@@ -292,7 +285,7 @@
             "categoryId": "interactivity",
             "category": "Interactivity",
             "order": 4,
-            "groupId": "exact.interactivity.c936f7d4724c",
+            "groupId": "exact.interactivity.27154b6f2e6e",
             "editor": "readOnly",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -308,17 +301,16 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
         },
         {
           "path": "TooltipString",
-          "groupId": "exact.interactivity.c936f7d4724c",
+          "groupId": "exact.interactivity.27154b6f2e6e",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TooltipString",
@@ -326,7 +318,7 @@
             "categoryId": "interactivity",
             "category": "Interactivity",
             "order": 5,
-            "groupId": "exact.interactivity.c936f7d4724c",
+            "groupId": "exact.interactivity.27154b6f2e6e",
             "editor": "text",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -344,10 +336,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -387,7 +378,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -430,7 +420,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -473,7 +462,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -516,10 +504,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
             },
             "callbackSignature": {
@@ -559,10 +546,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unsupported",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
             },
             "callbackSignature": {
@@ -583,7 +569,7 @@
       "entries": [
         {
           "path": "Interruptible",
-          "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+          "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Interruptible",
@@ -591,7 +577,7 @@
             "categoryId": "callbackexecutioncontrol",
             "category": "Callback Execution Control",
             "order": 1,
-            "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+            "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
             "editor": "onOff",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -609,7 +595,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -619,7 +604,7 @@
         },
         {
           "path": "BusyAction",
-          "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+          "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "BusyAction",
@@ -627,7 +612,7 @@
             "categoryId": "callbackexecutioncontrol",
             "category": "Callback Execution Control",
             "order": 2,
-            "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+            "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
             "editor": "enum",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -648,7 +633,6 @@
               ]
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -658,7 +642,7 @@
         },
         {
           "path": "BeingDeleted",
-          "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+          "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
           "runtimeSetAccess": "restricted",
           "metadata": {
             "displayName": "BeingDeleted",
@@ -666,7 +650,7 @@
             "categoryId": "callbackexecutioncontrol",
             "category": "Callback Execution Control",
             "order": 3,
-            "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+            "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
             "editor": "readOnly",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -682,17 +666,16 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
         },
         {
           "path": "HitTest",
-          "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+          "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "HitTest",
@@ -700,7 +683,7 @@
             "categoryId": "callbackexecutioncontrol",
             "category": "Callback Execution Control",
             "order": 4,
-            "groupId": "exact.callbackexecutioncontrol.78ec6190e1c9",
+            "groupId": "exact.callbackexecutioncontrol.5d62b8cd90d2",
             "editor": "onOff",
             "previewPolicy": "notRendered",
             "gridGeometryImpact": "none",
@@ -718,7 +701,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -759,10 +741,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -794,7 +775,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -835,10 +815,9 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "unknown",
-              "affectedPaths": [],
+              "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
             }
           }
@@ -870,7 +849,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
@@ -904,7 +882,6 @@
               "constraints": []
             },
             "application": {
-              "applyAfter": [],
               "effectPolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],

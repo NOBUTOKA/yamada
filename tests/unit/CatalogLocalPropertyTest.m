@@ -37,11 +37,11 @@ classdef (TestTags = {'ui', 'model', 'generation', 'exhaustive'}) CatalogLocalPr
                     policy = property.Application;
                     schema = property.ValueSchema;
                     if ~property.IsEditable || policy.EffectStatus ~= "independent" || ...
-                            policy.EffectPolicy ~= "none" || ~isempty(policy.ApplyAfter) || ~isempty(policy.AffectedPaths) || ...
+                            policy.EffectPolicy ~= "none" || ~isempty(policy.AffectedPaths) || ...
                             (isfield(schema, "constraints") && ~isempty(schema.constraints))
                         continue
                     end
-                    if any(arrayfun(@(other) any(other.Application.ApplyAfter == property.Path), definitions)), continue, end
+                    if any(arrayfun(@(other) any(other.Application.AffectedPaths == property.Path), definitions)), continue, end
                     eligible = eligible + 1;
                     [valid, seed, replacement] = catalogLiteralPair(property, native, definition.IsRoot);
                     if ~valid, continue, end
