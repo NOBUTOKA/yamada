@@ -40,6 +40,20 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
                 "app.Value = [1 2; 3 4]");
             testCase.verifyGreaterThan(statements(2).Span.StartOffset, ...
                 statements(1).Span.EndOffset);
+
+            % A statement ended by a CRLF line break stops before the CR.
+            source = "app.Value = 1" + sprintf('\r\n') + "app.Other = 2";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual(numel(statements), 2);
+            testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = 1"));
+
+            % A top-level comma separates statements, also in command syntax, and stays in the span;
+            % commas inside brackets, parentheses, or text do not.
+            source = "app.Value = [1, 2], app.Text = 'a, b', axis equal, max(1, 2)";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual([statements.Text], ...
+                ["app.Value = [1, 2]", "app.Text = 'a, b'", "axis equal", "max(1, 2)"]);
+            testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = [1, 2],"));
         end
 
         function scannerKeepsBalancedContinuationAsOneStatement(testCase)
@@ -54,6 +68,12 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifySubstring(statements.Text, "@app.Callback");
             testCase.verifySubstring(statements.Text, "@app.Callback");
             testCase.verifyFalse(contains(statements.Text, "..."));
+
+            % Text after an ellipsis is ignored as MATLAB does, and the code before it continues.
+            source = "app.Value = 1 + ... first term" + newline + "    2;";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual(numel(statements), 1);
+            testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
         end
 
         % Guarantee: only allowlisted literal forms are parsed as values; everything else stays opaque.

@@ -255,11 +255,10 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             % Guarantee and failure mode: shared with copyRetargetsRecognizedAxesCalls.
             [document, registry, control] = testCase.fixture([ ...
                 "app.Control = uiaxes(app.UIFigure);", ...
-                "title('Before', 'Sub', Color=[1 0 0]);"]);
+                "title(app.Control, 'Before', 'Sub', Color=[1 0 0]);"]);
             id = control.Id;
             document.editAxesInspector(id,"Title.String",["First","Second"],"set");
-            testCase.verifySubstring(document.CurrentText,"title({'First', 'Second'}, 'Sub', Color=[1 0 0]);");
-            testCase.verifyTrue(any(string({document.Diagnostics.Code}) == "implicit-axes-target"));
+            testCase.verifySubstring(document.CurrentText,"title(app.Control, {'First', 'Second'}, 'Sub', Color=[1 0 0]);");
             document.editAxesInspector(id,"Title.Color",[0 0 1],"set");
             testCase.verifyEqual(control.getSettings("Subtitle.Color").LiteralValue,[0 0 1]);
             document.undo();
@@ -512,6 +511,52 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document, registry, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", "xlim auto"]);
             document.setPropertyBatch(control.Id, struct("Path", "XLimMode", "Value", "manual"));
             testCase.verifySubstring(document.CurrentText, "xlim auto" + sprintf('\r\n') + "xlim(app.Control, ""manual"");");
+            document.undo();
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
+        end
+
+        % Guarantee: An Inspector edit of text set by an inferred-target call, such as ylabel("Amplitude"), adds an explicit call after it, and Undo restores the source.
+        % Failure mode: The inferred-target call is rewritten in place, although it is never rewritten for any other value.
+        function inferredTargetTextCallIsSuperseded(testCase)
+            % inferredTargetTextCallIsSuperseded Write an explicit label call after an inferred-target label call.
+            [document, registry, control] = testCase.fixture([ ...
+                "app.Control = uiaxes(app.UIFigure);", "ylabel(""Amplitude"");"]);
+            document.editAxesInspector(control.Id, "YLabel.String", "Voltage", "set");
+            testCase.verifySubstring(document.CurrentText, "ylabel(""Amplitude"");" + sprintf('\r\n') + ...
+                "ylabel(app.Control, ""Voltage"");");
+            labels = control.getSettings("YLabel.String");
+            testCase.verifyEqual(labels(end).LiteralValue, "Voltage");
+            document.undo();
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
+        end
+
+        % Guarantee: A call that ends its line without a semicolon, such as axis("equal"), is superseded by an Inspector edit like a terminated call: a new explicit call follows on its own line, and Undo restores the source.
+        % Failure mode: The edit is rejected as unverifiable because the new call is attributed to the unterminated statement before it.
+        function unterminatedCallIsSupersededOnItsOwnLine(testCase)
+            % unterminatedCallIsSupersededOnItsOwnLine Insert an explicit axis call after an unterminated inferred-target call.
+            [document, registry, control] = testCase.fixture([ ...
+                "app.Control = uiaxes(app.UIFigure);", "axis(""equal"") % aspect"]);
+            document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
+            testCase.verifySubstring(document.CurrentText, "axis(""equal"") % aspect" + sprintf('\r\n') + ...
+                "axis(app.Control, ""square"");" + sprintf('\r\n'));
+            style = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
+            testCase.verifyEqual(style, "square");
+            document.undo();
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
+        end
+
+        % Guarantee: Calls separated by commas on one line, such as axis equal, grid on, are read as separate calls, and an Inspector edit of one of them adds an explicit call on its own line after that line.
+        % Failure mode: The line is read as one unrecognized statement, so its axes effects are dropped, or the new call is written inside the line.
+        function commaSeparatedCallsAreReadAndSuperseded(testCase)
+            % commaSeparatedCallsAreReadAndSuperseded Read command calls separated by a comma and supersede the first.
+            [document, registry, control] = testCase.fixture([ ...
+                "app.Control = uiaxes(app.UIFigure);", "axis equal, grid on"]);
+            style = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
+            testCase.verifyEqual(style, "equal");
+            testCase.verifyEqual(string(control.getSettings("XGrid").LiteralValue), "on");
+            document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
+            testCase.verifySubstring(document.CurrentText, "axis equal, grid on" + sprintf('\r\n') + ...
+                "axis(app.Control, ""square"");" + sprintf('\r\n'));
             document.undo();
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end

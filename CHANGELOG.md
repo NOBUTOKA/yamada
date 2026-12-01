@@ -2,6 +2,13 @@
 
 For users deciding whether to update, this log describes changes and compatibility limits by version.
 
+## 1.2.1
+
+- Add an explicit call after an axes text call with an inferred target, such as `ylabel("Amplitude")`, when you edit its value, instead of rewriting the call.
+- Accept edits of settings on lines that end without a semicolon in files with CRLF line breaks.
+- Ignore text after an ellipsis (`...`) as a comment, as MATLAB does.
+- Separate statements at top-level commas, such as `axis equal, grid on`, as MATLAB does.
+
 ## 1.2.0
 
 ### Edit axes settings
