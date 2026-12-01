@@ -100,6 +100,11 @@ classdef AxesInspectorEdits
                     [edits, placement] = yamada.source.AxesInspectorEdits.insert( ...
                         document,component,path,encoded,requested,original,root);
                     forward.Placements = placement;
+                elseif original.Syntax == "implicitCall"
+                    % A call with an inferred target is never rewritten; an explicit call after it supersedes it.
+                    [edits, placement] = yamada.source.AxesInspectorEdits.insert( ...
+                        document,component,path,encoded,requested,yamada.model.PropertySetting.empty,root);
+                    forward.Placements = placement;
                 else
                     assert(original.IsCertain && original.ValueKind == "literal" && ...
                         (original.IsEditable || original.Method == "functionCall") && ~isempty(original.ValueSpan), ...
@@ -713,28 +718,28 @@ classdef AxesInspectorEdits
 
             raw = prefix + encoded + suffix;
             statement = raw + ";";
-            % Keep a trailing comment attached to its original statement.
-            % A statement without a terminator ends at its line, so its span can include the CR.
-            last = span.EndOffset;
-            if last > 0 && extractBetween(source,last,last) == sprintf('\r'), last = last - 1; end
-            tail = char(extractAfter(source,last));
-            lineBreak = regexp(tail,'\r?\n','start','once');
-            offset = last;
-            ending = string(newline);
-            if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
+            % A line that ends after the statement, or after its trailing comment, receives the
+            % new statement as a line of its own after the line break. Code that follows on the
+            % same line, or a final line without a break, is joined directly after the statement
+            % so that the new setting still executes immediately after it.
+            offset = span.EndOffset;
+            lead = " ";
+            trail = "";
+            tail = char(extractAfter(source,offset));
+            lineBreak = find(tail == newline,1);
             if ~isempty(lineBreak)
-                rest = string(tail(1:lineBreak-1));
-                if strlength(strtrim(rest)) == 0 || startsWith(strtrim(rest),"%")
-                    offset = offset + lineBreak - 1;
-                    statement = ending + yamada.source.SourceFormatting.indent(source,span.StartOffset) + statement;
-                else
-                    statement = " " + statement;
+                rest = strtrim(string(tail(1:lineBreak-1)));
+                if strlength(rest) == 0 || startsWith(rest,"%")
+                    ending = string(newline);
+                    if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
+                    offset = offset + lineBreak;
+                    lead = yamada.source.SourceFormatting.indent(source,span.StartOffset);
+                    trail = ending;
                 end
-            else
-                statement = " " + statement;
             end
+            statement = lead + statement + trail;
             edit = struct("Start",offset+1,"End",offset,"Text",statement);
-            first = offset + strlength(statement) - strlength(raw);
+            first = offset + strlength(lead) + 1;
             sourceSpan = yamada.model.SourceSpan(first,first + strlength(raw));
             indexed = yamada.source.SourceStatement(raw,sourceSpan,first + (0:strlength(raw)-1));
             if syntax == "assignment"
