@@ -4,11 +4,10 @@ classdef SubtreeReparentSourceEdits
     %   statements with known ownership can be relocated.
 
     methods (Static)
-        function [edits, movedIds, candidate] = build(document, registry)
+        function [edits, movedIds, candidate] = build(document)
             % build Generate subtree relocation edits against the original source snapshot.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 edits struct
@@ -16,7 +15,7 @@ classdef SubtreeReparentSourceEdits
                 candidate yamada.model.DocumentModel
             end
 
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             key = "relocation";
             [data, found] = context.lookup(key);
             if found
@@ -129,7 +128,7 @@ classdef SubtreeReparentSourceEdits
             % Preserve original interleaving subject to the destination creation dependencies.
             for component = document.Components
                 if ~yamada.model.SourceOwnership.hasSource(component)
-                    text = yamada.source.SubtreeReparentSourceEdits.generatedInitialization(document, component, registry, ending);
+                    text = yamada.source.SubtreeReparentSourceEdits.generatedInitialization(document, component, ending);
                     events(end + 1) = struct("Id", component.Id, "ParentId", component.ParentId, ...
                         "Creates", true, "SourceOrder", Inf, "Placement", false, "Text", text); %#ok<AGROW>
                     continue
@@ -141,7 +140,7 @@ classdef SubtreeReparentSourceEdits
                     error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Destination parent no longer exists.");
                 end
                 [creation, assignments, deferred, positions, placement] = yamada.source.SubtreeReparentSourceEdits.parsedInitialization( ...
-                    source, statements, record, component, names, document, registry);
+                    source, statements, record, component, names, document);
                 pattern = '^(app\.\w+\s*=\s*\w+\s*\(\s*)app\.\w+';
                 if isempty(regexp(creation, pattern, 'once'))
                     error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "The creation parent is not a static component reference.");
@@ -165,14 +164,14 @@ classdef SubtreeReparentSourceEdits
             end
             for event = yamada.source.SubtreeReparentSourceEdits.orderEvents(events), block = block + event.Text; end
             generated = document.Components(~arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
-            references = yamada.model.SubtreeReferencePolicy.assignments(document, generated, registry);
+            references = yamada.model.SubtreeReferencePolicy.assignments(document, generated);
             for reference = [deferredParsedReferences references], block = block + ending + "            " + reference; end
             for span = spans
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", ""); %#ok<AGROW>
             end
             edits = yamada.source.SourceFormatting.cleanDeletions(source, edits);
             [block, candidate] = yamada.source.SubtreeReparentSourceEdits.placePending( ...
-                document, registry, edits, anchor, block, movedIds);
+                document, edits, anchor, block, movedIds);
             edits(end + 1) = struct("Start", anchor + 1, "End", anchor, "Text", block);
             context.rememberConfiguration(key, candidate);
             context.remember(key, struct("Edits", edits, "MovedIds", movedIds));
@@ -198,17 +197,17 @@ classdef SubtreeReparentSourceEdits
             end
         end
 
-        function text = generatedInitialization(document, component, registry, ending)
+        function text = generatedInitialization(document, component, ending)
             % generatedInitialization Emit new nodes in the same ordering plan as relocated parsed nodes.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
                 ending (1, 1) string
             end
             arguments (Output)
                 text (1, 1) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             parent = document.getComponent(component.ParentId);
             if isempty(parent)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Generated initialization has no parent.");
@@ -218,7 +217,7 @@ classdef SubtreeReparentSourceEdits
                 argumentsText = argumentsText + ", " + yamada.source.LiteralEncoder.encode(component.CreationArguments{index});
             end
             text = ending + "            app." + component.Name + " = " + component.Factory + "(" + argumentsText + ");";
-            entries = yamada.model.PropertyApplicationPlanner.forComponent(component, document, registry);
+            entries = yamada.model.PropertyApplicationPlanner.forComponent(component, document);
             for entry = entries
                 if registry.isReadOnlyProperty(component.Factory, entry.Path, component.CreationArguments), continue, end
                 if isfield(entry.Metadata, "SubtreeReferenceId"), continue, end
@@ -285,7 +284,7 @@ classdef SubtreeReparentSourceEdits
     end
 
     methods (Static, Access = private)
-        function [creation, assignments, deferred, positions, placement] = parsedInitialization(source, statements, record, component, names, document, registry)
+        function [creation, assignments, deferred, positions, placement] = parsedInitialization(source, statements, record, component, names, document)
             % parsedInitialization Preserve every owned occurrence and update only its bound value token.
             arguments (Input)
                 source (1, 1) string
@@ -294,7 +293,6 @@ classdef SubtreeReparentSourceEdits
                 component (1, 1) yamada.model.ComponentRecord
                 names string
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 creation (1, 1) string
@@ -349,7 +347,7 @@ classdef SubtreeReparentSourceEdits
                 assignment = yamada.source.SubtreeReparentSourceEdits.applyRange(source, span, patches);
                 if setting.ValueKind == "expression"
                     if any(setting.Path == ["SelectedTab", "ContextMenu"])
-                        yamada.model.SubtreeReferencePolicy.resolve(document, component, setting.Path, setting.SourceExpression, registry);
+                        yamada.model.SubtreeReferencePolicy.resolve(document, component, setting.Path, setting.SourceExpression);
                         deferred(end + 1) = assignment; %#ok<AGROW>
                         continue
                     end
@@ -436,11 +434,10 @@ classdef SubtreeReparentSourceEdits
             events = events(order);
         end
 
-        function [block, candidate] = placePending(document, registry, removals, anchor, block, movedIds)
+        function [block, candidate] = placePending(document, removals, anchor, block, movedIds)
             % placePending Use the shared insertion planner inside the independently relocated source block.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 removals struct
                 anchor (1, 1) double
                 block (1, 1) string
@@ -455,7 +452,7 @@ classdef SubtreeReparentSourceEdits
             suffix = extractAfter(document.CurrentText, anchor);
             source = prefix + block + suffix;
             patches = [removals struct("Start", anchor + 1, "End", anchor, "Text", block)];
-            [candidate, ~] = document.editedSourceCandidate(source, patches, registry, "", struct(), movedIds);
+            [candidate, ~] = document.editedSourceCandidate(source, patches, "", struct(), movedIds);
             hasPending = false;
             % All candidates share one source version; only their owned insertions are combined.
             for id = movedIds
@@ -478,7 +475,7 @@ classdef SubtreeReparentSourceEdits
                 hasPending = true;
                 changes = struct("Path", {}, "Value", {});
                 for entry = pending, changes(end + 1) = struct("Path", entry.Path, "Value", {entry.LiteralValue}); end %#ok<AGROW>
-                candidate.setPropertyBatch(configured.Id, changes, registry);
+                candidate.setPropertyBatch(configured.Id, changes);
             end
             first = strlength(prefix) + 1;
             last = strlength(candidate.CurrentText) - strlength(suffix);

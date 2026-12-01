@@ -55,7 +55,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             component.properties{2}.metadata.gridGeometryImpact = "fit";
             component.properties{2}.metadata.absoluteGeometryImpact = false;
             testCase.writeJson(root, "components/uilabel.json", component);
-            definition = yamada.catalog.ComponentCatalogLoader.load(root).get("uilabel");
+            definition = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
             testCase.verifyEqual(definition.getProperty("Text").GridGeometryImpact, "fit");
             testCase.verifyFalse(definition.getProperty("Text").AbsoluteGeometryImpact);
             testCase.verifyEqual(definition.getProperty("Position").GridGeometryImpact, "required");
@@ -69,40 +69,35 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             testCase.verifyCatalogFailure(root);
         end
 
-        % Guarantee: cached loads are independent and revalidated when files change.
-        % Failure mode: a caller mutation leaks into later loads, or an invalid edit is hidden by the cache.
-        function reusedLoadsReturnIndependentRegistries(testCase)
-            % reusedLoadsReturnIndependentRegistries Keep caller mutations out of later loads of unchanged files.
+        % Guarantee: loads of unchanged files share one registry that no consumer can change or delete, a registry is complete when it is first shared, and changed files are revalidated.
+        % Failure mode: one consumer changes or deletes a registry that every other consumer shares, a later load completes a registry that a reference caller already holds, or an invalid edit is hidden by the cache.
+        function reusedLoadsShareOneFrozenRegistry(testCase)
+            % reusedLoadsShareOneFrozenRegistry Return the same unchangeable registry for unchanged files.
             root = testCase.createCatalog();
-            first = yamada.catalog.ComponentCatalogLoader.load(root);
-            second = yamada.catalog.ComponentCatalogLoader.load(root);
-            testCase.verifyNotSameHandle(second, first);
-            testCase.verifyEqual(second.listVariantIds(), first.listVariantIds());
-            testCase.verifyEqual(second.getById("uilabel"), first.getById("uilabel"));
-            testCase.verifyEqual(second.getEffectiveProperties("uilabel", ""), ...
-                first.getEffectiveProperties("uilabel", ""));
-            testCase.verifyEqual(second.Revision, first.Revision);
+            first = yamada.catalog.ComponentCatalogLoader.loadReference(root);
+            second = yamada.catalog.ComponentCatalogLoader.loadReference(root);
+            testCase.verifySameHandle(second, first);
+            testCase.verifyError(@() first.setParentContextRules(yamada.model.ParentContextRule.empty), ...
+                "MATLAB:class:MethodRestricted");
+            testCase.verifyError(@() first.register(first.getById("uilabel")), "MATLAB:class:MethodRestricted");
+            testCase.verifyError(@() delete(first), ?MException);
+            testCase.verifyTrue(isvalid(first));
 
-            % Mutate both returned registries; a third load must still match the files.
-            revision = first.Revision;
-            first.setParentContextRules(yamada.model.ParentContextRule.empty);
-            second.setParentContextRules(yamada.model.ParentContextRule.empty);
-            third = yamada.catalog.ComponentCatalogLoader.load(root);
-            testCase.verifyEqual(third.Revision, revision);
-            testCase.verifyEqual(third.getEffectiveProperties("uilabel", ""), ...
-                first.getEffectiveProperties("uilabel", ""));
+            % A fresh root has never been made current, so only the loader can have added the
+            % code-defined colorbar definition, before it shared the registry.
+            testCase.verifyTrue(first.contains("colorbar"));
         end
 
         function changedFilesAreRevalidatedAfterReuse(testCase)
             % changedFilesAreRevalidatedAfterReuse Reload valid edits and reject invalid edits after a successful load.
             root = testCase.createCatalog();
-            original = yamada.catalog.ComponentCatalogLoader.load(root).get("uilabel");
+            original = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
             testCase.assertNotEqual(original.getProperty("Text").GridGeometryImpact, "fit");
             component = testCase.readJson(root, "components/uilabel.json");
             component.properties{2}.metadata.gridGeometryImpact = "fit";
             component.properties{2}.metadata.absoluteGeometryImpact = false;
             testCase.writeJson(root, "components/uilabel.json", component);
-            edited = yamada.catalog.ComponentCatalogLoader.load(root).get("uilabel");
+            edited = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
             testCase.verifyEqual(edited.getProperty("Text").GridGeometryImpact, "fit");
 
             % An invalid edit must fail even though a valid registry was remembered.
@@ -113,10 +108,10 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             % Restoring valid files loads again, and an unreferenced new file still forces validation.
             component.properties{2}.metadata.gridGeometryImpact = "fit";
             testCase.writeJson(root, "components/uilabel.json", component);
-            testCase.verifyEqual(yamada.catalog.ComponentCatalogLoader.load(root) ...
+            testCase.verifyEqual(yamada.catalog.ComponentCatalogLoader.loadReference(root) ...
                 .get("uilabel").getProperty("Text").GridGeometryImpact, "fit");
             testCase.writeJson(root, "unreferenced.json", struct("note", "unused"));
-            testCase.verifyEqual(yamada.catalog.ComponentCatalogLoader.load(root) ...
+            testCase.verifyEqual(yamada.catalog.ComponentCatalogLoader.loadReference(root) ...
                 .get("uilabel").getProperty("Text").GridGeometryImpact, "fit");
         end
 
@@ -140,15 +135,15 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             calls = struct("schemaVersion", 1, "matlabRelease", release, ...
                 "settingGroups", {{}}, "forms", {forms(names == "title")});
             testCase.writeJson(root, "axes-setting-functions.json", calls);
-            first = yamada.catalog.ComponentCatalogLoader.load(root);
-            testCase.assertNotEmpty(yamada.catalog.AxesSettingFunctionCatalog.forName("title", first));
+            first = yamada.catalog.ComponentCatalogLoader.loadReference(root);
+            testCase.assertTrue(isKey(first.axesSettingCatalog().ByName, "title"));
 
             % A load after the edit reads the new forms; the earlier registry keeps its own.
             calls.forms = {};
             testCase.writeJson(root, "axes-setting-functions.json", calls);
-            second = yamada.catalog.ComponentCatalogLoader.load(root);
-            testCase.verifyEmpty(yamada.catalog.AxesSettingFunctionCatalog.forName("title", second));
-            testCase.verifyNotEmpty(yamada.catalog.AxesSettingFunctionCatalog.forName("title", first));
+            second = yamada.catalog.ComponentCatalogLoader.loadReference(root);
+            testCase.verifyFalse(isKey(second.axesSettingCatalog().ByName, "title"));
+            testCase.verifyTrue(isKey(first.axesSettingCatalog().ByName, "title"));
         end
 
         function loadsApplicationPolicyWithoutChangingInspectorOrder(testCase)
@@ -160,7 +155,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             component.properties{2}.metadata.application = struct( ...
                 "applyAfter", {{"Visible"}}, "effectPolicy", "none");
             testCase.writeJson(root, "components/uilabel.json", component);
-            definition = yamada.catalog.ComponentCatalogLoader.load(root).get("uilabel");
+            definition = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
             testCase.verifyEqual(string({definition.Properties.Path}), ...
                 ["Position", "Visible", "Text", "Layout.Row", "Layout.Column"]);
             policy = definition.getProperty("Text").Application;
@@ -220,7 +215,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
 
             % Load one component whose property sequence mixes group and local entries.
             root = testCase.createCatalog();
-            registry = yamada.catalog.ComponentCatalogLoader.load(root);
+            registry = yamada.catalog.ComponentCatalogLoader.loadReference(root);
             definition = registry.get("uilabel");
             testCase.verifyEqual(definition.Factory, "uilabel");
             testCase.verifyEqual(string({definition.Properties.Path}), ...
@@ -290,7 +285,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             component.properties{2}.metadata.applicableStyles = "standard";
             component.properties{2}.metadata.auditDisposition = "readOnly";
             testCase.writeJson(root, "components/uilabel.json", component);
-            definition = yamada.catalog.ComponentCatalogLoader.load(root).get("uilabel").Properties(3);
+            definition = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel").Properties(3);
             testCase.verifyEqual(definition.DisplayName, "Caption");
             testCase.verifyEqual(definition.Category, "Content");
             testCase.verifyEqual(definition.Order, 30);
@@ -396,7 +391,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
 
             % Capture the exception so each test can verify its actionable context.
             try
-                yamada.catalog.ComponentCatalogLoader.load(root);
+                yamada.catalog.ComponentCatalogLoader.loadReference(root);
                 testCase.assertFail("Expected catalog loading to fail.");
             catch exception
                 testCase.verifyEqual(string(exception.identifier), ...

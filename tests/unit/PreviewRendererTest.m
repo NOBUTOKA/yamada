@@ -23,18 +23,17 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
     methods (Test)
         function showsRequestedGeographicRegion(testCase)
             % showsRequestedGeographicRegion Apply one paired geolimits call to a Safe Preview.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = strjoin(["classdef GeographicLimitsFixture < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Map matlab.graphics.axis.GeographicAxes", ...
                 "end", "methods", "function app = GeographicLimitsFixture", ...
                 "app.UIFigure = uifigure(Visible='off', Position=[20 20 800 600]);", ...
                 "app.Map = geoaxes(app.UIFigure, Basemap='none', Position=[20 20 600 400]);", ...
                 "geolimits(app.Map, [-15 15], [170 190]);", "end", "end", "end"], newline);
-            document = yamada.source.AppSourceParser.parseText(source,registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("Map");
             figure = uifigure(Visible="off");
             cleanup = onCleanup(@() deleteIfValid(figure));
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document,uipanel(figure));
             testCase.verifyFalse(any(string({diagnostics.Code}) == "preview-property-failed"));
             [latitude,longitude] = geolimits(handles(owner.Id));
@@ -50,17 +49,16 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % preservesNewerControlsAsLabelsInOlderPreview Check source-owned grid and absolute placement.
 
             % Render all three fixture surfaces against the oldest runtime catalog.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
-                fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
+            registry = useCatalogRelease(testCase, "R2023a");
             fixtureFolder = fullfile(fileparts(fileparts(mfilename("fullpath"))), "fixtures");
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
             panel = uipanel(figure, "AutoResizeChildren", "off");
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             folders = [fullfile(fixtureFolder, "R2023a"), fullfile(fixtureFolder, "R2023b"), fixtureFolder];
             for index = 1:numel(folders)
                 path = fullfile(folders(index), "ControlGalleryApp.m");
-                document = yamada.source.AppSourceParser.parseFile(path, registry);
+                document = yamada.source.AppSourceParser.parseFile(path);
                 [handles, diagnostics] = renderer.render(document, panel);
                 testCase.verifyFalse(any(string({diagnostics.Code}) == "preview-render-failed"));
                 slider = handles(document.getComponentByName("IntensitySlider").Id);
@@ -86,7 +84,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
                 "function app = ReleaseExample", "app.Figure = uifigure();", ...
                 "app.Picker = uicolorpicker(app.Figure, Position=[20 30 140 25]);", ...
                 "end", "end", "end"], newline);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             handles = renderer.render(document, panel);
             testCase.verifyEqual(handles(document.getComponentByName("Picker").Id).Position, [20 30 140 25]);
 
@@ -97,7 +95,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
                 "app.First = uilabel(app.Grid);", "app.Picker = uicolorpicker(app.Grid);", ...
                 "app.First.Layout.Row = 2;", "app.First.Layout.Column = 2;", ...
                 "app.Last = uilabel(app.Grid);", "end", "end", "end"], newline);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             handles = renderer.render(document, panel);
             testCase.verifyEqual(handles(document.getComponentByName("Picker").Id).Layout.Row, 1);
             testCase.verifyEqual(handles(document.getComponentByName("Picker").Id).Layout.Column, 2);
@@ -110,7 +108,6 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
         % Failure mode: Preview scales the canvas, or writes Position values that native controls warn about and change.
         function actualSizeFixturesKeepCanvasAndEdgeControlsUnscaled(testCase)
             % actualSizeFixturesKeepCanvasAndEdgeControlsUnscaled Cover fit and overflow.
-            registry = yamada.model.ComponentRegistry.createDefault();
             testPath = mfilename("fullpath");
             fixtureFolder = fullfile(fileparts(fileparts(fileparts(testPath))), ...
                 "tests", "fixtures");
@@ -121,12 +118,12 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
 
             for index = 1:size(cases, 1)
                 document = yamada.source.AppSourceParser.parseFile( ...
-                    fullfile(fixtureFolder, cases{index, 1} + ".m"), registry);
+                    fullfile(fixtureFolder, cases{index, 1} + ".m"));
                 testCase.verifyEmpty(document.Diagnostics);
                 panel = uipanel(figure, "Position", [1 1 700 500], ...
                     "Scrollable", "on", "AutoResizeChildren", "off");
                 panelCleanup = onCleanup(@() deleteIfValid(panel));
-                renderer = yamada.ui.PreviewRenderer(registry);
+                renderer = yamada.ui.PreviewRenderer();
                 [handles, diagnostics, canvas] = renderer.render(document, panel);
                 testCase.verifyEmpty(diagnostics);
                 testCase.verifyEqual(canvas.Position, [2 2 cases{index, 2}]);
@@ -155,7 +152,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % Guarantee and failure mode: shared with safePreviewMatchesTrustedFixtureProperties.
 
             % Render the source-derived models without executing any of these fixtures.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             testPath = mfilename("fullpath");
             fixtureFolder = fullfile(fileparts(fileparts(fileparts(testPath))), ...
                 "tests", "fixtures");
@@ -228,14 +225,13 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
         function constrainedControlsRenderWithoutPositionWarnings(testCase)
             % constrainedControlsRenderWithoutPositionWarnings Verify safe Position writes.
             % Guarantee and failure mode: shared with actualSizeFixturesKeepCanvasAndEdgeControlsUnscaled.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ConstraintApp", registry);
-            document.insertComponent(registry, "uislider", document.RootComponentId);
-            document.insertComponent(registry, "uiswitch", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("ConstraintApp");
+            document.insertComponent("uislider", document.RootComponentId);
+            document.insertComponent("uiswitch", document.RootComponentId);
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 700 500]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             lastwarn("");
             [~, diagnostics] = renderer.render(document, panel);
             [warningMessage, ~] = lastwarn;
@@ -248,18 +244,18 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % styleSpecificSwitchesUseNaturalPreviewSize Keep vertical switch variants compact.
 
             % Render both vertical variants through the catalog-backed insertion path.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("SwitchPreviewApp", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("SwitchPreviewApp");
             rocker = registry.getById("uiswitch-rocker");
             toggle = registry.getById("uiswitch-toggle");
-            rockerComponent = document.insertComponent(registry, rocker.Factory, ...
+            rockerComponent = document.insertComponent(rocker.Factory, ...
                 document.RootComponentId, rocker.CreationArguments);
-            toggleComponent = document.insertComponent(registry, toggle.Factory, ...
+            toggleComponent = document.insertComponent(toggle.Factory, ...
                 document.RootComponentId, toggle.CreationArguments);
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 700 500]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
 
             testCase.verifyEmpty(diagnostics);
@@ -275,10 +271,9 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % itemSelectionDependenciesRenderBeforeValue Render mapped and multiselect values.
             % Guarantee and failure mode: shared with safePreviewMatchesTrustedFixtureProperties.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ItemSelectionApp", registry);
-            dropDown = document.insertComponent(registry, "uidropdown", document.RootComponentId);
-            listBox = document.insertComponent(registry, "uilistbox", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("ItemSelectionApp");
+            dropDown = document.insertComponent("uidropdown", document.RootComponentId);
+            listBox = document.insertComponent("uilistbox", document.RootComponentId);
             % Deliberately store the dependent value first; PreviewRenderer must
             % still apply Items, ItemsData, and Multiselect before it.
             dropDown.setProperty("Value", 20);
@@ -292,7 +287,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 700 500]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
 
             testCase.verifyEmpty(diagnostics);
@@ -304,9 +299,8 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
         function imageSourceRendersFromOpenedAppFolder(testCase)
             % imageSourceRendersFromOpenedAppFolder Resolve a relative image beside the app source.
             % Guarantee and failure mode: shared with preservesNewerControlsAsLabelsInOlderPreview.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ImagePreviewApp", registry);
-            imageComponent = document.insertComponent(registry, "uiimage", ...
+            document = yamada.model.NewAppFactory.createEmpty("ImagePreviewApp");
+            imageComponent = document.insertComponent("uiimage", ...
                 document.RootComponentId);
             imagePath = string(tempname) + ".png";
             imageCleanup = onCleanup(@() delete(imagePath));
@@ -318,7 +312,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             figure = uifigure("Visible", "off");
             figureCleanup = onCleanup(@() deleteIfValid(figure));
             panel = uipanel(figure, "Position", [1 1 700 500]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
 
             testCase.verifyEmpty(diagnostics);
@@ -336,12 +330,11 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             end
 
             % Render only the parsed model into an editor-owned hidden surface.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
+            document = yamada.source.AppSourceParser.parseFile(fixturePath);
             previewFigure = uifigure("Visible", "off");
             previewPanel = uipanel(previewFigure);
             previewCleanup = onCleanup(@() deleteIfValid(previewFigure));
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, previewPanel);
             testCase.verifyEmpty(diagnostics, fixturePath);
 
@@ -413,9 +406,9 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             % Fixtures in the shared folder may have variants for older release catalogs.
             path = fullfile(fixtureFolder, fixtureName + ".m");
             if isfile(path), path = yamadaFixturePath(fixtureName + ".m"); end
-            document = yamada.source.AppSourceParser.parseFile(path, registry);
+            document = yamada.source.AppSourceParser.parseFile(path);
             panel = uipanel(previewFigure, "Position", [1 1 900 700]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
         end
     end

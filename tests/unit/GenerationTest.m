@@ -9,13 +9,12 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             % emptyAppSkeletonReparsesWithRecognizedDestructor Check the filled template, not its literal text.
             % Guarantee: the skeleton filled from resources/NewAppTemplate.txt reparses, keeps an argument-free destructor, and carries no project license notice.
             % Failure mode: a template edit or a broken marker expansion leaves an unparsable class, an arguments block that stops MATLAB from recognizing delete, or the template's license header in user source.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("GeneratedApp", registry);
-            [source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
+            document = yamada.model.NewAppFactory.createEmpty("GeneratedApp");
+            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
 
             % Reparse the result and confirm no marker survived expansion.
-            [parsed, parseDiagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [parsed, parseDiagnostics] = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(parseDiagnostics));
             testCase.verifyEqual(parsed.ClassName, "GeneratedApp");
             testCase.verifyEmpty(regexp(source, "\{\{|\}\}", "once"));
@@ -32,10 +31,9 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             % Guarantee: generation never writes properties that the catalog marks read-only.
             % Failure mode: generated source assigns a read-only property and errors at run time.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("GridOutputApp", registry);
-            outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            inner = document.insertComponent(registry, "uigridlayout", outer.Id);
+            document = yamada.model.NewAppFactory.createEmpty("GridOutputApp");
+            outer = document.insertComponent("uigridlayout", document.RootComponentId);
+            inner = document.insertComponent("uigridlayout", outer.Id);
             testCase.verifyEmpty(outer.getProperty("Position"));
             testCase.verifyEmpty(inner.getProperty("Position"));
 
@@ -46,12 +44,12 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             outer.setProperty("OuterPosition", [1 1 640 480]);
             root = document.getComponent(document.RootComponentId);
             root.setProperty("Number", 1);
-            label = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            label = document.insertComponent("uilabel", document.RootComponentId);
             label.setProperty("OuterPosition", [1 1 100 22]);
-            table = document.insertComponent(registry, "uitable", document.RootComponentId);
+            table = document.insertComponent("uitable", document.RootComponentId);
             table.setProperty("DisplayData", {});
             document.setProperty(outer.Id, "RowHeight", {"fit", "1x"});
-            generator = yamada.source.NewAppGenerator(registry);
+            generator = yamada.source.NewAppGenerator();
             [source, diagnostics] = generator.generate(document);
 
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
@@ -107,8 +105,8 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             % Guarantee: generated date values reparse to the same values.
             % Failure mode: generation emits a datetime form that the safe parser rejects.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("DateApp", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("DateApp");
             definition = registry.getById("uidatepicker");
             picker = yamada.model.ComponentRecord("date-1", "DatePicker", ...
                 definition.Factory, definition.DeclaredType, "generated");
@@ -117,8 +115,8 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             picker.setProperty("DisabledDates", datetime(2024, 3, 1));
             document.addComponent(picker, document.RootComponentId);
 
-            [source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
-            [parsed, parseDiagnostics] = yamada.source.AppSourceParser.parseText(source, registry);
+            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
+            [parsed, parseDiagnostics] = yamada.source.AppSourceParser.parseText(source);
             parsedPicker = parsed.getComponentByName("DatePicker");
 
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
@@ -139,10 +137,9 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             % invalidClassNameBlocksGeneration Verify fatal name validation.
 
             % Attempt generation from an intentionally invalid class identity.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("not valid", registry);
+            document = yamada.model.NewAppFactory.createEmpty("not valid");
 
-            [source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
+            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
 
             testCase.verifyEqual(source, "");
             testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics));
@@ -153,14 +150,13 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             % sourceExpressionIsNeverSilentlyGeneratedAsEmpty Verify safe failure.
 
             % Replace a safe literal with an unevaluated source expression.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExpressionApp", registry);
+            document = yamada.model.NewAppFactory.createEmpty("ExpressionApp");
             root = document.getComponent(document.RootComponentId);
             entry = root.getProperty("Name");
             entry.setSourceExpression("getAppName()");
 
             % Require an explicit diagnostic instead of destructive coercion.
-            [source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
+            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
 
             testCase.verifyEqual(source, "");
             testCase.verifyEqual(diagnostics(end).Code, ...

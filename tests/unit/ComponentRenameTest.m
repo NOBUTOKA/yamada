@@ -9,12 +9,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
         function legacyGeneratedNamesMigrateOnlyDuringExplicitRename(testCase)
             % legacyGeneratedNamesMigrateOnlyDuringExplicitRename Preserve legacy source until a proven default method follows its owner.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
             source = regexprep(document.CurrentText, '(?<!\w)ButtonPushed(?!\w)', "ButtonButtonPushed");
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(parsed), source);
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(parsed), source);
             target = parsed.getComponentByName("Button");
-            parsed.renameComponent(target.Id, "HogeButton", registry);
+            parsed.renameComponent(target.Id, "HogeButton");
             testCase.verifySubstring(parsed.CurrentText, "@app.HogeButtonPushed");
             testCase.verifySubstring(parsed.CurrentText, "function HogeButtonPushed(app, source, event)");
             parsed.undo();
@@ -28,17 +28,17 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
         function generatedCallbacksAndHistoryFollowTheName(testCase)
             % generatedCallbacksAndHistoryFollowTheName Rename the property and default handler atomically.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
             document.markSaved();
             checkpoint = document.HistoryIndex;
             id = button.Id;
-            document.renameComponent(id, "RunButton", registry);
+            document.renameComponent(id, "RunButton");
             testCase.verifyEqual(document.HistoryIndex, checkpoint + 1);
             testCase.verifyEqual(button.Id, id);
             testCase.verifySubstring(document.GeneratedText, "app.RunButton = uibutton(app.UIFigure)");
             testCase.verifySubstring(document.GeneratedText, "@app.RunButtonPushed");
             testCase.verifySubstring(document.GeneratedText, "% RunButtonPushed Handle");
-            states = yamada.source.CallbackSourceAnalyzer.analyze(document, id, registry);
+            states = yamada.source.CallbackSourceAnalyzer.analyze(document, id);
             testCase.verifyEqual(states(string({states.Name}) == "ButtonPushedFcn").HandlerName, "RunButtonPushed");
             document.undo();
             testCase.verifyEqual(button.Name, "Button");
@@ -50,8 +50,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
         function parsedReferencesAndMemberHelpFollowWithoutChangingLiterals(testCase)
             % parsedReferencesAndMemberHelpFollowWithoutChangingLiterals Rewrite static uses and preserve literal text.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(document);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
             source = replace(source, "        Button matlab.ui.control.Button", ...
                 "        % Button - UI component handle." + newline + "        Button matlab.ui.control.Button");
             source = replace(source, "% ButtonPushed Handle the ButtonPushedFcn callback.", ...
@@ -70,9 +70,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 "            other.ButtonPushed(app, event);"; ...
                 "            z = app.Button.Text;"];
             source = replace(source, "            % Add callback behavior here.", strjoin(body, newline));
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "GoButton", registry);
+            parsed.renameComponent(button.Id, "GoButton");
             result = parsed.GeneratedText;
             testCase.verifyEqual(parsed.OriginalText, source);
             testCase.verifySubstring(result, "% GoButton - UI component handle.");
@@ -92,33 +92,33 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifySubstring(result, "% GoButtonPushed Handle");
             testCase.verifySubstring(result, "%   Example: GoButtonPushed(app, event); app.GoButton.Text = 'Run';");
             parsed.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(parsed), source);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(parsed), source);
         end
 
         function customAndSharedCallbackNamesRemainUnchanged(testCase)
             % customAndSharedCallbackNamesRemainUnchanged Preserve intentional handler identities.
             % Guarantee and failure mode: shared with legacyGeneratedNamesMigrateOnlyDuringExplicitRename.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(document);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
             custom = replace(source, "ButtonPushed", "performAction");
-            parsed = yamada.source.AppSourceParser.parseText(custom, registry);
+            parsed = yamada.source.AppSourceParser.parseText(custom);
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "GoButton", registry);
+            parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "@app.performAction");
             testCase.verifySubstring(parsed.GeneratedText, "% performAction Handle");
             shared = replace(source, "app.UIFigure.Position =", ...
                 "app.UIFigure.CloseRequestFcn = @app.ButtonPushed;" + newline + "            app.UIFigure.Position =");
-            parsed = yamada.source.AppSourceParser.parseText(shared, registry);
+            parsed = yamada.source.AppSourceParser.parseText(shared);
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "GoButton", registry);
+            parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
             testCase.verifySubstring(parsed.GeneratedText, "function ButtonPushed");
             shadowed = replace(source, "            % Add callback behavior here.", ...
                 "            ButtonPushed = 1; data = who('ButtonPushed');");
-            parsed = yamada.source.AppSourceParser.parseText(shadowed, registry);
+            parsed = yamada.source.AppSourceParser.parseText(shadowed);
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "GoButton", registry);
+            parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
             testCase.verifySubstring(parsed.GeneratedText, "ButtonPushed = 1; data = who('ButtonPushed');");
         end
@@ -131,7 +131,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             before = document.History;
             for name = ["bad name", "1Button", "end", "UIFigure", document.ClassName, "delete", "createComponents"]
                 try
-                    document.renameComponent(button.Id, name, registry);
+                    document.renameComponent(button.Id, name);
                     testCase.verifyFail("Accepted invalid or conflicting name: " + name);
                 catch exception
                     testCase.verifyTrue(startsWith(string(exception.identifier), "yamada:DocumentModel:"));
@@ -140,19 +140,19 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 testCase.verifyEqual(document.History, before);
                 testCase.verifyEmpty(document.RenameEdits);
             end
-            document.renameComponent(button.Id, "Button", registry);
+            document.renameComponent(button.Id, "Button");
             testCase.verifyEqual(document.History, before);
         end
 
         function dynamicDispatchAndAliasesAreRejected(testCase)
             % dynamicDispatchAndAliasesAreRejected Preserve sources whose references cannot be resolved statically.
             [document, ~, registry] = ComponentRenameTest.newButton();
-            source = yamada.source.NewAppGenerator(registry).generate(document);
+            source = yamada.source.NewAppGenerator().generate(document);
             for statement = ["app.('Button').Text = 'x';", "alias = app;", "eval('app.Button.Text');"]
                 unsafe = replace(source, "            app.Button.Position", statement + newline + "            app.Button.Position");
-                parsed = yamada.source.AppSourceParser.parseText(unsafe, registry);
+                parsed = yamada.source.AppSourceParser.parseText(unsafe);
                 button = parsed.getComponentByName("Button");
-                testCase.verifyError(@() parsed.renameComponent(button.Id, "GoButton", registry), "yamada:DocumentModel:UnsafeComponentRename");
+                testCase.verifyError(@() parsed.renameComponent(button.Id, "GoButton"), "yamada:DocumentModel:UnsafeComponentRename");
                 testCase.verifyEqual(button.Name, "Button");
                 testCase.verifyEqual(parsed.OriginalText, unsafe);
                 testCase.verifyEmpty(parsed.History);
@@ -163,39 +163,39 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             % repeatedRenamesAndCallbackEditsKeepTheirOriginalAnchors Compose renames with parsed callback disconnection and replacement.
             % Guarantee and failure mode: shared with generatedCallbacksAndHistoryFollowTheName.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "GoButton", registry);
-            parsed.renameComponent(button.Id, "RunButton", registry);
+            parsed.renameComponent(button.Id, "GoButton");
+            parsed.renameComponent(button.Id, "RunButton");
             testCase.verifySubstring(parsed.GeneratedText, "% RunButtonPushed Handle");
-            parsed.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect", registry);
+            parsed.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect");
             testCase.verifyFalse(contains(parsed.GeneratedText, "@app.RunButtonPushed"));
             testCase.verifySubstring(parsed.GeneratedText, "function RunButtonPushed");
             parsed.undo();
-            testCase.verifySubstring(yamada.source.RoundTripGenerator(registry).generate(parsed), "@app.RunButtonPushed");
-            parsed.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect", registry);
-            parsed.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(parsed, button.Id, "ButtonPushedFcn", registry));
+            testCase.verifySubstring(yamada.source.RoundTripGenerator().generate(parsed), "@app.RunButtonPushed");
+            parsed.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect");
+            parsed.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(parsed, button.Id, "ButtonPushedFcn"));
             testCase.verifySubstring(parsed.GeneratedText, "@app.RunButtonPushed_2");
-            parsed.renameComponent(button.Id, "ExecuteButton", registry);
+            parsed.renameComponent(button.Id, "ExecuteButton");
             testCase.verifySubstring(parsed.GeneratedText, "% ExecuteButtonPushed_2 Handle");
         end
 
         function parentReferencesAndLaterPropertyEditsUseCurrentNames(testCase)
             % parentReferencesAndLaterPropertyEditsUseCurrentNames Preserve parent links and combine literal edits with source renaming.
             [document, ~, registry] = ComponentRenameTest.newButton();
-            source = yamada.source.NewAppGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             root = parsed.getComponent(parsed.RootComponentId);
-            parsed.renameComponent(root.Id, "MainWindow", registry);
+            parsed.renameComponent(root.Id, "MainWindow");
             testCase.verifySubstring(parsed.GeneratedText, "uibutton(app.MainWindow)");
             testCase.verifySubstring(parsed.GeneratedText, "addlistener(app.MainWindow, ""ObjectBeingDestroyed"", @app.figureDeleted)");
             testCase.verifySubstring(parsed.GeneratedText, "delete(app.MainWindow)");
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "RunButton", registry);
+            parsed.renameComponent(button.Id, "RunButton");
             parsed.setProperty(button.Id, "Text", "Run");
-            result = yamada.source.RoundTripGenerator(registry).generate(parsed);
+            result = yamada.source.RoundTripGenerator().generate(parsed);
             testCase.verifySubstring(result, "app.RunButton.Text = ""Run""");
             testCase.verifyEqual(button.ParentId, root.Id);
         end
@@ -204,33 +204,33 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             % existingUserMembersAndHandlerCollisionsAreRespected Reserve other class members and suffix generated handlers.
             % Guarantee and failure mode: shared with rejectionLeavesAllStateUnchanged.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(document);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
             canonicalSource = source;
             source = replace(source, "    properties (Access = private)", ...
                 "    properties (Access = private)" + newline + "        UserData double" + newline + "        RunButtonPushed double");
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             button = parsed.getComponentByName("Button");
-            testCase.verifyError(@() parsed.renameComponent(button.Id, "UserData", registry), "yamada:DocumentModel:ComponentNameCollision");
-            parsed.renameComponent(button.Id, "RunButton", registry);
+            testCase.verifyError(@() parsed.renameComponent(button.Id, "UserData"), "yamada:DocumentModel:ComponentNameCollision");
+            parsed.renameComponent(button.Id, "RunButton");
             testCase.verifySubstring(parsed.GeneratedText, "@app.RunButtonPushed_2");
             testCase.verifySubstring(parsed.GeneratedText, "% RunButtonPushed_2 Handle");
             % A Save As identity can differ from the preserved source snapshot.
-            parsed = yamada.source.AppSourceParser.parseText(canonicalSource, registry);
+            parsed = yamada.source.AppSourceParser.parseText(canonicalSource);
             parsed.ClassName = "RunButtonPushed";
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "RunButton", registry);
+            parsed.renameComponent(button.Id, "RunButton");
             testCase.verifySubstring(parsed.GeneratedText, "@app.RunButtonPushed_2");
         end
 
         function insertionCannotReuseHistoricalSourceNames(testCase)
             % insertionCannotReuseHistoricalSourceNames Keep new components outside existing rename mappings.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.renameComponent(button.Id, "RunButton", registry);
-            second = document.insertComponent(registry, "uibutton", document.RootComponentId);
+            document.renameComponent(button.Id, "RunButton");
+            second = document.insertComponent("uibutton", document.RootComponentId);
             testCase.verifyEqual(second.Name, "Button2");
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyNotEmpty(parsed.getComponentByName("RunButton"));
             testCase.verifyNotEmpty(parsed.getComponentByName("Button2"));
         end
@@ -239,13 +239,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             % defaultHandlerCallsAndHelpExamplesFollowTheRename Rename static method calls alongside an exclusive default binding.
             % Guarantee and failure mode: shared with generatedCallbacksAndHistoryFollowTheName.
             [document, button, registry] = ComponentRenameTest.newButton();
-            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(document);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
             source = replace(source, "            % Add callback behavior here.", ...
                 "            ButtonPushed(app, event);");
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             button = parsed.getComponentByName("Button");
-            parsed.renameComponent(button.Id, "RunButton", registry);
+            parsed.renameComponent(button.Id, "RunButton");
             testCase.verifySubstring(parsed.GeneratedText, "RunButtonPushed(app, event);");
             testCase.verifySubstring(parsed.GeneratedText, "% RunButtonPushed Handle");
         end
@@ -260,9 +260,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 registry (1, 1) yamada.model.ComponentRegistry
             end
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("RenameApp", registry);
-            button = document.insertComponent(registry, "uibutton", document.RootComponentId);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("RenameApp");
+            button = document.insertComponent("uibutton", document.RootComponentId);
         end
     end
 end

@@ -37,18 +37,17 @@ classdef ShadowVerification
     end
 
     methods (Static, Access = ?yamada.model.DocumentModel)
-        function verify(document, candidate, replay, registry)
+        function verify(document, candidate, replay)
             % verify Replay a committed request on the copy and require identical observable results.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 candidate (1, 1) yamada.model.DocumentModel
                 replay (1, 1) function_handle
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             % Full-path work runs only on the independent copy.
             replay(candidate);
-            full = candidate.shadowView(registry, true);
-            fast = document.shadowView(registry, false);
+            full = candidate.shadowView(true);
+            fast = document.shadowView(false);
 
             % Compare source and model first; they decide every derived view.
             mismatches = strings(1, 0);

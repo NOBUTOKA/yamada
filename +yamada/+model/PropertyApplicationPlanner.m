@@ -6,7 +6,7 @@ classdef PropertyApplicationPlanner
     %
     %   Example:
     %       entries = yamada.model.PropertyApplicationPlanner.forComponent( ...
-    %           component, document, registry);
+    %           component, document);
 
     methods (Static)
         function first = nameValueStart(definition, values)
@@ -29,15 +29,15 @@ classdef PropertyApplicationPlanner
             end
         end
 
-        function values = forPreviewArguments(component, registry)
+        function values = forPreviewArguments(component)
             % forPreviewArguments Remove source-owned skipped properties before native construction.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 values cell
             end
+            registry = yamada.model.ComponentRegistry.current();
             values = component.CreationArguments;
             definition = registry.get(component.Factory, values);
             removed = false(size(values));
@@ -68,12 +68,11 @@ classdef PropertyApplicationPlanner
             values = values(~removed);
         end
 
-        function [entries, positionReason, gridReason] = forPreview(component, document, registry)
+        function [entries, positionReason, gridReason] = forPreview(component, document)
             % forPreview Replay parsed literal writes and canonically order pending additions.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 entries yamada.model.PropertyEntry
@@ -82,12 +81,13 @@ classdef PropertyApplicationPlanner
             end
 
             % Native preview construction already consumes projected name-value arguments.
-            canonical = yamada.model.PropertyApplicationPlanner.forComponent(component, document, registry);
+            registry = yamada.model.ComponentRegistry.current();
+            canonical = yamada.model.PropertyApplicationPlanner.forComponent(component, document);
             if ~yamada.model.SourceOwnership.hasSource(component) || ...
                     (isempty(canonical) && component.Factory ~= "geoaxes")
                 entries = canonical;
-                [entries, positionReason] = yamada.model.PositionAliasPolicy.forPreview(entries, component, document, registry);
-                [entries, gridReason] = yamada.model.GridLayoutStatePolicy.forPreview(entries, component, document, registry);
+                [entries, positionReason] = yamada.model.PositionAliasPolicy.forPreview(entries, component, document);
+                [entries, gridReason] = yamada.model.GridLayoutStatePolicy.forPreview(entries, component, document);
                 return
             end
             entries = yamada.model.PropertyEntry.empty;
@@ -155,22 +155,22 @@ classdef PropertyApplicationPlanner
                 % Named image values follow the same asset checks as assignment values.
                 entries(end + 1) = image;
             end
-            [entries, positionReason] = yamada.model.PositionAliasPolicy.forPreview(entries, component, document, registry);
-            [entries, gridReason] = yamada.model.GridLayoutStatePolicy.forPreview(entries, component, document, registry);
+            [entries, positionReason] = yamada.model.PositionAliasPolicy.forPreview(entries, component, document);
+            [entries, gridReason] = yamada.model.GridLayoutStatePolicy.forPreview(entries, component, document);
         end
 
-        function entries = forComponent(component, document, registry)
+        function entries = forComponent(component, document)
             % forComponent Plan canonical initialization in the direct parent context.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 entries yamada.model.PropertyEntry
             end
 
             % Parent contexts can add or suppress properties independently of type.
+            registry = yamada.model.ComponentRegistry.current();
             parent = document.getComponent(component.ParentId);
             parentFactory = "";
             if ~isempty(parent), parentFactory = parent.Factory; end

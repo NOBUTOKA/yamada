@@ -6,23 +6,22 @@ classdef PropertyStateResolver
     %   validation is grouped; mode and unit arguments retain their own order.
 
     methods (Static)
-        function [states, diagnostics] = resolve(component, definitions, document, registry)
+        function [states, diagnostics] = resolve(component, definitions, document)
             % resolve Return independent explicit/requested/effective states and proven errors.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 definitions yamada.model.PropertyDefinition
                 document yamada.model.DocumentModel = yamada.model.DocumentModel.empty
-                registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
             end
             arguments (Output)
                 states yamada.model.PropertyState
                 diagnostics yamada.model.Diagnostic
             end
             context = yamada.model.EvaluationContext.empty;
-            if ~isempty(document) && ~isempty(registry)
+            if ~isempty(document)
                 owned = document.getComponent(component.Id);
                 if ~isempty(owned) && owned == component
-                    context = document.evaluationContext(registry);
+                    context = document.evaluationContext();
                     evaluationScope = context.readScope(); %#ok<NASGU>
                     [cached, found] = context.lookup("states:" + component.Id);
                     if found && isequaln(cached.Definitions, definitions)
@@ -32,7 +31,7 @@ classdef PropertyStateResolver
                     end
                 end
             end
-            [states, diagnostics] = yamada.model.PropertyStateResolver.evaluate(component, definitions, document, registry);
+            [states, diagnostics] = yamada.model.PropertyStateResolver.evaluate(component, definitions, document);
             if ~isempty(context)
                 context.remember("states:" + component.Id, struct("Definitions", definitions, ...
                     "States", states, "Diagnostics", diagnostics));
@@ -41,13 +40,12 @@ classdef PropertyStateResolver
     end
 
     methods (Static, Access = private)
-        function [states, diagnostics] = evaluate(component, definitions, document, registry)
+        function [states, diagnostics] = evaluate(component, definitions, document)
             % evaluate Resolve one uncached input using the established finite policies.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 definitions yamada.model.PropertyDefinition
                 document yamada.model.DocumentModel = yamada.model.DocumentModel.empty
-                registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
             end
             arguments (Output)
                 states yamada.model.PropertyState
@@ -89,32 +87,32 @@ classdef PropertyStateResolver
 
             % Source additions use the same actual placement as generation and Preview.
             combined = false;
-            if ~isempty(document) && ~isempty(registry)
-                combined = (yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, registry) || ...
-                    yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document, registry) || ...
-                    yamada.model.AncestorGeometryPolicy.requiresCombinedPlan(component, document, registry)) && ...
+            if ~isempty(document)
+                combined = (yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document) || ...
+                    yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document) || ...
+                    yamada.model.AncestorGeometryPolicy.requiresCombinedPlan(component, document)) && ...
                     ~(isfield(document.Metadata, "ResolvingCombinedPropertySource") && ...
                     document.Metadata.ResolvingCombinedPropertySource);
             end
-            if ~isempty(document) && ~isempty(registry) && ...
-                    (combined || yamada.source.PropertySourcePlan.needsPlan(document, component, registry))
+            if ~isempty(document) && ...
+                    (combined || yamada.source.PropertySourcePlan.needsPlan(document, component))
                 try
-                    context = document.evaluationContext(registry);
+                    context = document.evaluationContext();
                     [resolved, effectIds, found] = context.configurationStates("combined", component, definitions, document);
                     if ~found
                         if combined
-                            plan = yamada.source.PropertySourcePlan.combined(document, component, registry);
+                            plan = yamada.source.PropertySourcePlan.combined(document, component);
                         else
-                            plan = yamada.source.PropertySourcePlan.plan(document, component, registry);
+                            plan = yamada.source.PropertySourcePlan.plan(document, component);
                         end
-                        resolved = yamada.model.PropertyStateResolver.resolve(plan.Component, definitions, plan.Document, registry);
+                        resolved = yamada.model.PropertyStateResolver.resolve(plan.Component, definitions, plan.Document);
                         effectIds = strings(size(resolved));
                         for index = 1:numel(resolved)
                             effectIds(index) = yamada.model.PropertyStateResolver.originalEffectId(component, plan.Component, ...
                                 resolved(index).EffectKey, document, plan.Document);
                         end
                     end
-                    incomplete = ~combined && yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document, registry);
+                    incomplete = ~combined && yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document);
                     for index = 1:numel(states)
                         effective = resolved(index);
                         if incomplete && any(effective.Path == ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"])
@@ -171,9 +169,9 @@ classdef PropertyStateResolver
                         states, definitions, setting.Path, value, known, setting.Id, setting.Method == "nameValue");
                     % A call such as xlabel(ax, "X") returns catalogued explicit values to automatic;
                     % its own FontSize option follows as a later occurrence of the same call.
-                    if setting.Method == "functionCall" && ~isempty(registry) && ~isempty(setting.ValueSpan)
+                    if setting.Method == "functionCall" && ~isempty(setting.ValueSpan)
                         for target = yamada.catalog.AxesSettingFunctionCatalog.automaticPaths( ...
-                                component.Factory, setting.Path, registry)
+                                component.Factory, setting.Path)
                             states = setUnknown(states, target, setting.Id, ...
                                 "The call returns this value to automatic.", "automatic-text");
                         end
@@ -206,9 +204,9 @@ classdef PropertyStateResolver
                         entry.Path + ": " + message, component.Id); %#ok<AGROW>
                 end
             end
-            if ~isempty(document) && ~isempty(registry)
-                states = yamada.model.GridLayoutStatePolicy.resolve(states, component, document, registry);
-                [states, selectionDiagnostics] = yamada.model.ButtonSelectionPolicy.resolve(states, component, document, registry);
+            if ~isempty(document)
+                states = yamada.model.GridLayoutStatePolicy.resolve(states, component, document);
+                [states, selectionDiagnostics] = yamada.model.ButtonSelectionPolicy.resolve(states, component, document);
                 diagnostics = [diagnostics selectionDiagnostics];
                 states = yamada.model.AncestorGeometryPolicy.resolve(states, component, document);
             else
@@ -218,7 +216,7 @@ classdef PropertyStateResolver
                         "Button selection requires the owning document and sibling creation order.", "button-selection");
                 end
             end
-            states = yamada.model.PropertyStateResolver.retainUnreviewedEffects(states, definitions, component, registry);
+            states = yamada.model.PropertyStateResolver.retainUnreviewedEffects(states, definitions, component);
             states = yamada.model.PropertyStateResolver.ineffectiveParameters(states, component.Factory);
         end
 
@@ -311,21 +309,21 @@ classdef PropertyStateResolver
                 "HasUnresolvedExecutableEffects", "HasUnrecognizedSetter"}));
         end
 
-        function id = unresolvedEffectId(members, paths, registry)
+        function id = unresolvedEffectId(members, paths)
             % unresolvedEffectId Find unsupported or uncertain coupled writes without adding history.
             arguments (Input)
                 members yamada.model.ComponentRecord
                 paths string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 id (1, 1) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             id = "";
             for member = reshape(members, 1, [])
                 if member.isReleaseUnavailable(), continue, end
                 definition = registry.get(member.Factory, member.CreationArguments);
-                names = yamada.model.PropertyStateResolver.namedPaths(member, registry);
+                names = yamada.model.PropertyStateResolver.namedPaths(member);
                 for property = reshape(definition.Properties, 1, [])
                     policy = property.Application;
                     settings = member.getSettings(property.Path);
@@ -451,17 +449,17 @@ classdef PropertyStateResolver
     end
 
     methods (Static, Access = private)
-        function names = namedPaths(component, registry)
+        function names = namedPaths(component)
             % namedPaths Read legacy constructor names without inventing source occurrences.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
-                registry yamada.model.ComponentRegistry
             end
             arguments (Output)
                 names (1, :) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             names = strings(1, 0);
-            if yamada.model.SourceOwnership.hasSource(component) || isempty(registry), return, end
+            if yamada.model.SourceOwnership.hasSource(component), return, end
             definition = registry.get(component.Factory, component.CreationArguments);
             first = yamada.model.PropertyApplicationPlanner.nameValueStart(definition, component.CreationArguments);
             for index = first:2:numel(component.CreationArguments) - 1
@@ -472,18 +470,17 @@ classdef PropertyStateResolver
             end
         end
 
-        function states = retainUnreviewedEffects(states, definitions, component, registry)
+        function states = retainUnreviewedEffects(states, definitions, component)
             % retainUnreviewedEffects Retain unsupported and source-uncertain upstream effects.
             arguments (Input)
                 states yamada.model.PropertyState
                 definitions yamada.model.PropertyDefinition
                 component (1, 1) yamada.model.ComponentRecord
-                registry yamada.model.ComponentRegistry
             end
             arguments (Output)
                 states yamada.model.PropertyState
             end
-            names = yamada.model.PropertyStateResolver.namedPaths(component, registry);
+            names = yamada.model.PropertyStateResolver.namedPaths(component);
             paths = string({states.Path});
             for definition = reshape(definitions, 1, [])
                 policy = definition.Application;

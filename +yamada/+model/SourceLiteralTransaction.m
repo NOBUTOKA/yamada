@@ -44,20 +44,20 @@ classdef SourceLiteralTransaction
     end
 
     methods
-        function obj = SourceLiteralTransaction(document, source, id, changes, registry)
+        function obj = SourceLiteralTransaction(document, source, id, changes)
             % SourceLiteralTransaction Prepare independent literal proofs without mutating live model records.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) yamada.model.CurrentSourceState
                 id (1, 1) string
                 changes (1, :) struct
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 obj (1, 1) yamada.model.SourceLiteralTransaction
             end
+            registry = yamada.model.ComponentRegistry.current();
             [obj.InputClock, obj.InputRevision, obj.InputsTracked] = document.inputStamp();
-            plan = yamada.model.SourceLiteralTransaction.plan(document, source, id, changes, registry);
+            plan = yamada.model.SourceLiteralTransaction.plan(document, source, id, changes);
             % Restated dependents join the request, so history and validation cover them.
             changes = plan.Changes;
             component = document.getComponent(id); candidate = plan.Candidate;
@@ -68,7 +68,7 @@ classdef SourceLiteralTransaction
             edits = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, source.Analysis, document.sourceComponentName(id));
             obj.Batch = yamada.source.SourcePatchBatch(source.Text, edits);
             [obj.AfterSource, obj.Settings, obj.FactoryArguments, execution] = yamada.model.IndexedSettingEdit.prepare( ...
-                document, source, component, obj.Batch, changes, obj.Placements, registry);
+                document, source, component, obj.Batch, changes, obj.Placements);
             candidate.synchronizeSourceSettings(obj.Settings, obj.FactoryArguments);
             [states, diagnostics] = yamada.model.PropertyStateResolver.resolve(candidate, definitions);
             assert(~yamada.validation.ModelValidator.hasErrors(diagnostics), ...
@@ -88,7 +88,7 @@ classdef SourceLiteralTransaction
             obj.CanPreserveDocumentStates = obj.CanReuseStates && sameDefinitions && ~any(ismember(affected, dependent));
             if obj.CanPreserveDocumentStates && isempty(diagnostics)
                 obj.PreparedValidation = document.preparePropertyValidation(candidate, definitions, states, ...
-                    string({changes.Path}), obj.Batch, registry);
+                    string({changes.Path}), obj.Batch);
                 if obj.PreparedValidation.Ready, states = obj.PreparedValidation.States; end
             end
             if ~obj.PreparedValidation.Ready
@@ -129,7 +129,7 @@ classdef SourceLiteralTransaction
             obj.CatalogRevision = registry.Revision;
             if obj.NeedsDocumentValidation
                 obj.PreparedValidation = document.validateIndexedCandidate(obj.Settings, obj.FactoryArguments, ...
-                    obj.Updates, obj.AfterSource, obj.Diagnostics, obj.Regions, obj.Metadata, id, changes, registry, obj.Batch);
+                    obj.Updates, obj.AfterSource, obj.Diagnostics, obj.Regions, obj.Metadata, id, changes, obj.Batch);
             end
         end
 
@@ -161,14 +161,14 @@ classdef SourceLiteralTransaction
             end
         end
 
-        function applyModel(obj, document, source, registry)
+        function applyModel(obj, document, source)
             % applyModel Publish a completely prepared model projection inside the document commit barrier.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLiteralTransaction
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) yamada.model.CurrentSourceState
-                registry (1, 1) yamada.model.ComponentRegistry
             end
+            registry = yamada.model.ComponentRegistry.current();
             source.assertRevision(obj.BeforeRevision, obj.BeforeStateId);
             assert(registry == obj.Catalog && registry.Revision == obj.CatalogRevision, ...
                 "yamada:SourceLiteralTransaction:StaleCatalog", "The catalog changed during source preparation.");
@@ -190,7 +190,7 @@ classdef SourceLiteralTransaction
         end
     end
     methods (Static, Access = private)
-        function [states, reason] = trial(document, source, component, candidate, definitions, changes, edits, placements, restated, registry)
+        function [states, reason] = trial(document, source, component, candidate, definitions, changes, edits, placements, restated)
             % trial Resolve one candidate patch for its owner alone, leaving the document untouched.
             %   New settings keep detached identities; only the chosen patch is prepared again for
             %   publication. A projection the indexes cannot prove rejects this candidate only.
@@ -204,7 +204,6 @@ classdef SourceLiteralTransaction
                 edits struct
                 placements struct
                 restated (1, :) struct
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 states yamada.model.PropertyState
@@ -218,7 +217,7 @@ classdef SourceLiteralTransaction
                     source.Analysis, document.sourceComponentName(component.Id));
                 batch = yamada.source.SourcePatchBatch(source.Text, formatted);
                 [~, settings, factoryArguments] = yamada.model.IndexedSettingEdit.prepare(document, source, component, ...
-                    batch, changes, placements, registry, zeros(1, 0), "", false);
+                    batch, changes, placements, zeros(1, 0), "", false);
             catch exception
                 if ~any(string(exception.identifier) == ["yamada:SourceLiteralTransaction:WiderProof", ...
                         "yamada:SourceSettingRebinder:NeedsModelParse"]), rethrow(exception), end
@@ -281,18 +280,18 @@ classdef SourceLiteralTransaction
     end
 
     methods (Static, Access = ?yamada.model.SourceLiteralBatchTransaction)
-        function result = plan(document, source, id, changes, registry)
+        function result = plan(document, source, id, changes)
             % plan Prove owned literal syntax and insertion recipes against one unchanged source revision.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) yamada.model.CurrentSourceState
                 id (1, 1) string
                 changes (1, :) struct
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             needsDocumentValidation = false; canReuseStates = true; canReuseEligibility = true;
             placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
             component = document.getComponent(id);
@@ -366,7 +365,7 @@ classdef SourceLiteralTransaction
                             whole = edits(existing).Text;
                         end
                         [encoded, valid] = yamada.source.AxesSettingPlacement.callValueText( ...
-                            whole, component.Factory, path, change.Value, registry);
+                            whole, component.Factory, path, change.Value);
                         assert(valid, "yamada:SourceLiteralTransaction:WiderProof", ...
                             "The value does not fit its call argument.");
                     end
@@ -378,13 +377,13 @@ classdef SourceLiteralTransaction
                 end
                 candidate.setProperty(path, change.Value);
             end
-            if yamada.source.PropertyInsertionPlanner.needsPlan(document, candidate, registry)
+            if yamada.source.PropertyInsertionPlanner.needsPlan(document, candidate)
                 % Each candidate slot is judged from owner-local states without reserving identities.
                 literalEdits = edits;
                 validator = @(trialEdits, trialPlacements, restated) yamada.model.SourceLiteralTransaction.trial( ...
                     document, source, component, candidate, definitions, changes, [literalEdits trialEdits], ...
-                    trialPlacements, restated, registry);
-                [plan, restated] = yamada.source.PropertyInsertionPlanner.tentative(document, candidate, registry, validator);
+                    trialPlacements, restated);
+                [plan, restated] = yamada.source.PropertyInsertionPlanner.tentative(document, candidate, validator);
                 edits = [edits plan.Edits];
                 placements = plan.Placements;
                 % A restated dependent outside the owner-local scope needs the wider proof.

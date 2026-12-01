@@ -10,7 +10,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
             [document, registry, left, right, leaf] = SubtreePlacementPlannerTest.fixture();
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
             before = leaf.getProperty("Position").LiteralValue;
-            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, registry, leaf.Id, [], [10 20]);
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, leaf.Id, [], [10 20]);
             testCase.verifyEqual(plan.ParentId, right.Id);
             testCase.verifyEqual(plan.Changes.Value, before + [10 20 0 0]);
             testCase.verifyEqual(leaf.ParentId, left.Id);
@@ -23,13 +23,13 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
             % Failure mode: a reparent creates a cycle or a parent that MATLAB rejects at run time.
             [document, registry, left, ~, leaf] = SubtreePlacementPlannerTest.fixture();
             snapshot = yamada.model.SubtreeSnapshot(document, left.Id);
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, leaf.Id, registry, ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, leaf.Id, ...
                 string({snapshot.Records.Id})), "yamada:SubtreePlacementPlanner:CyclicParent");
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, leaf.Id, registry), ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, leaf.Id), ...
                 "yamada:SubtreePlacementPlanner:InvalidParent");
             snapshot = yamada.model.SubtreeSnapshot(document, document.RootComponentId);
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, left.Id, registry), ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, left.Id), ...
                 "yamada:SubtreePlacementPlanner:RootOperation");
         end
 
@@ -38,12 +38,12 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
         function absoluteToGridFindsFreeCellAndRemovesPosition(testCase)
             % absoluteToGridFindsFreeCellAndRemovesPosition Choose a free cell without altering tracks.
             [document, registry, ~, right, leaf] = SubtreePlacementPlannerTest.fixture();
-            grid = document.insertComponent(registry, "uigridlayout", right.Id);
+            grid = document.insertComponent("uigridlayout", right.Id);
             grid.setProperty("RowHeight", {"1x", "1x"});
             grid.setProperty("ColumnWidth", {"1x", "1x"});
-            existing = document.insertComponent(registry, "uilabel", grid.Id);
+            existing = document.insertComponent("uilabel", grid.Id);
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
-            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, registry, leaf.Id);
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, leaf.Id);
             testCase.verifyEqual(plan.Changes(1).Value, 1);
             testCase.verifyEqual(plan.Changes(2).Value, 2);
             testCase.verifyEqual(plan.Changes(3).Path, "Position");
@@ -54,19 +54,19 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
         function gridToGridPreservesSpanAndRejectsFullDestination(testCase)
             % gridToGridPreservesSpanAndRejectsFullDestination Preserve span extent and reject no-space moves.
             [document, registry, left, right] = SubtreePlacementPlannerTest.fixture();
-            first = document.insertComponent(registry, "uigridlayout", left.Id);
-            second = document.insertComponent(registry, "uigridlayout", right.Id);
+            first = document.insertComponent("uigridlayout", left.Id);
+            second = document.insertComponent("uigridlayout", right.Id);
             second.setProperty("RowHeight", {"1x", "1x"});
             second.setProperty("ColumnWidth", {"1x", "1x"});
-            leaf = document.insertComponent(registry, "uilabel", first.Id);
+            leaf = document.insertComponent("uilabel", first.Id);
             leaf.setProperty("Layout.Row", [1 2]);
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
-            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, second.Id, registry, leaf.Id);
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, second.Id, leaf.Id);
             testCase.verifyEqual(plan.Changes(1).Value, [1 2]);
-            occupied = document.insertComponent(registry, "uilabel", second.Id);
+            occupied = document.insertComponent("uilabel", second.Id);
             occupied.setProperty("Layout.Row", [1 2]);
             occupied.setProperty("Layout.Column", [1 2]);
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, second.Id, registry, leaf.Id), ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, second.Id, leaf.Id), ...
                 "yamada:SubtreePlacementPlanner:NoSpace");
         end
 
@@ -75,12 +75,12 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
         function gridToAbsoluteRequiresVerifiedGeometry(testCase)
             % gridToAbsoluteRequiresVerifiedGeometry Require explicit geometry rather than guessing grid pixels.
             [document, registry, left, right] = SubtreePlacementPlannerTest.fixture();
-            grid = document.insertComponent(registry, "uigridlayout", left.Id);
-            leaf = document.insertComponent(registry, "uilabel", grid.Id);
+            grid = document.insertComponent("uigridlayout", left.Id);
+            leaf = document.insertComponent("uilabel", grid.Id);
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, registry, leaf.Id), ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, leaf.Id), ...
                 "yamada:SubtreePlacementPlanner:MissingGeometry");
-            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, registry, leaf.Id, [5 6 80 22]);
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, leaf.Id, [5 6 80 22]);
             testCase.verifyEqual(plan.Changes(end).Value, [5 6 80 22]);
             testCase.verifyTrue(all([plan.Changes(1:2).Remove]));
         end
@@ -89,32 +89,32 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
             % resolvesGridConstructionAndCatalogDefaults Resolve tracks without requiring preview controls.
             % Guarantee and failure mode: shared with absoluteToGridFindsFreeCellAndRemovesPosition.
             [document, registry, ~, right, leaf] = SubtreePlacementPlannerTest.fixture();
-            grid = document.insertComponent(registry, "uigridlayout", right.Id);
+            grid = document.insertComponent("uigridlayout", right.Id);
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
-            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, registry, leaf.Id);
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, leaf.Id);
             testCase.verifyEqual([plan.Changes(1:2).Value], [1 1]);
-            document.setProperty(grid.Id, "RowHeight", {100}, registry);
-            document.setProperty(grid.Id, "ColumnWidth", {100, 100, 100}, registry);
-            existing = document.insertComponent(registry, "uilabel", grid.Id);
+            document.setProperty(grid.Id, "RowHeight", {100});
+            document.setProperty(grid.Id, "ColumnWidth", {100, 100, 100});
+            existing = document.insertComponent("uilabel", grid.Id);
             existing.setProperty("Layout.Column", [1 2]);
-            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, registry, leaf.Id);
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, leaf.Id);
             testCase.verifyEqual([plan.Changes(1:2).Value], [1 3]);
         end
 
         function requestedCellNeverFallsBackFromOccupiedRectangle(testCase)
             % requestedCellNeverFallsBackFromOccupiedRectangle Honor explicit drop cells without choosing another free cell.
             [document, registry, ~, right, leaf] = SubtreePlacementPlannerTest.fixture();
-            grid = document.insertComponent(registry, "uigridlayout", right.Id);
-            document.insertComponent(registry, "uilabel", grid.Id);
+            grid = document.insertComponent("uigridlayout", right.Id);
+            document.insertComponent("uilabel", grid.Id);
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
-            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, registry, leaf.Id, [], [0 0], [2 2]);
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, leaf.Id, [], [0 0], [2 2]);
             testCase.verifyEqual(plan.Changes(1).Value, 2);
             testCase.verifyEqual(plan.Changes(2).Value, 2);
             history = document.HistoryIndex;
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, registry, ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, ...
                 leaf.Id, [], [0 0], [1 1]), "yamada:SubtreePlacementPlanner:NoSpace");
             testCase.verifyEqual(document.HistoryIndex, history);
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, registry, ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, ...
                 leaf.Id, [], [0 0], [3 1]), "yamada:SubtreePlacementPlanner:InvalidCell");
         end
 
@@ -124,7 +124,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
             [document, registry, left, right, leaf] = SubtreePlacementPlannerTest.fixture();
             leaf.getProperty("Position").setSourceExpression("computePosition(app)");
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
-            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, registry, leaf.Id), ...
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, right.Id, leaf.Id), ...
                 "yamada:SubtreePlacementPlanner:ImplicitPlacement");
             testCase.verifyEqual(leaf.ParentId, left.Id);
             testCase.verifyEqual(leaf.getProperty("Position").SourceExpression, "computePosition(app)");
@@ -141,11 +141,11 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
                 right (1, 1) yamada.model.ComponentRecord
                 leaf (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("PlacementApp", registry);
-            left = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            right = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            leaf = document.insertComponent(registry, "uilabel", left.Id);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("PlacementApp");
+            left = document.insertComponent("uipanel", document.RootComponentId);
+            right = document.insertComponent("uipanel", document.RootComponentId);
+            leaf = document.insertComponent("uilabel", left.Id);
         end
     end
 end

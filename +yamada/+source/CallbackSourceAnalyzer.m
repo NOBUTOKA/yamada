@@ -55,12 +55,11 @@ classdef CallbackSourceAnalyzer
             [order, diagnostics, certain, returns] = yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, creationOffsets);
         end
 
-        function states = analyze(document, componentId, registry, bindingOnly, includeUnavailable)
+        function states = analyze(document, componentId, bindingOnly, includeUnavailable)
             % analyze Discover current callbacks, optionally proving assignment-only editability.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
                 bindingOnly (1, 1) logical = false
                 includeUnavailable (1, 1) logical = false
             end
@@ -69,6 +68,7 @@ classdef CallbackSourceAnalyzer
             end
 
             % Resolve the effective catalog surface independently of active UI selection.
+            registry = yamada.model.ComponentRegistry.current();
             states = yamada.model.CallbackState.empty;
             component = document.getComponent(componentId);
             if isempty(component), return, end

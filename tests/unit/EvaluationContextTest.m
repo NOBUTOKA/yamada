@@ -6,32 +6,31 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         % Failure mode: scope equality treats NaN or empty shapes incorrectly, or reuse spreads to unrelated groups.
         function manyChildrenShareExactNestedDependencyScopes(testCase)
             % manyChildrenShareExactNestedDependencyScopes Bound repeated traversals while preserving fresh resolver results.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("SharedScopeFixture", registry);
-            outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            inner = document.insertComponent(registry, "uigridlayout", outer.Id);
-            nestedGroup = document.insertComponent(registry, "uibuttongroup", inner.Id);
-            document.insertComponent(registry, "uiradiobutton", nestedGroup.Id);
-            separate = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            group = document.insertComponent(registry, "uibuttongroup", document.RootComponentId);
-            document.insertComponent(registry, "uiradiobutton", group.Id);
-            absolute = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("SharedScopeFixture");
+            outer = document.insertComponent("uigridlayout", document.RootComponentId);
+            inner = document.insertComponent("uigridlayout", outer.Id);
+            nestedGroup = document.insertComponent("uibuttongroup", inner.Id);
+            document.insertComponent("uiradiobutton", nestedGroup.Id);
+            separate = document.insertComponent("uigridlayout", document.RootComponentId);
+            group = document.insertComponent("uibuttongroup", document.RootComponentId);
+            document.insertComponent("uiradiobutton", group.Id);
+            absolute = document.insertComponent("uilabel", document.RootComponentId);
             leaves = yamada.model.ComponentRecord.empty;
             for index = 1:32
                 parentId = inner.Id;
                 if mod(index, 2) == 0, parentId = separate.Id; end
-                leaves(end + 1) = document.insertComponent(registry, "uilabel", parentId); %#ok<AGROW>
+                leaves(end + 1) = document.insertComponent("uilabel", parentId); %#ok<AGROW>
             end
             for component = document.Components
-                document.getEffectivePropertyStates(registry, component.Id);
+                document.getEffectivePropertyStates(component.Id);
             end
-            candidate = document.structuralCandidate(registry);
+            candidate = document.structuralCandidate();
             % Snapshot traversal may reorder records, so warm the actual candidate before measuring inheritance.
             for component = candidate.Components
-                candidate.getEffectivePropertyStates(registry, component.Id);
+                candidate.getEffectivePropertyStates(component.Id);
             end
             candidate.getComponent(leaves(1).Id).setProperty("FontSize", 19);
-            context = candidate.evaluationContext(registry);
+            context = candidate.evaluationContext();
             for id = [outer.Id, inner.Id, nestedGroup.Id, leaves(1).Id]
                 [~, found] = context.lookup("states:" + id);
                 testCase.verifyFalse(found);
@@ -42,8 +41,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             end
             fresh = candidate.structuralCandidate();
             for component = candidate.Components
-                [actual, diagnostics] = candidate.getEffectivePropertyStates(registry, component.Id);
-                [expected, expectedDiagnostics] = fresh.getEffectivePropertyStates(registry, component.Id);
+                [actual, diagnostics] = candidate.getEffectivePropertyStates(component.Id);
+                [expected, expectedDiagnostics] = fresh.getEffectivePropertyStates(component.Id);
                 testCase.verifyEqual([actual.Resolution], [expected.Resolution], component.Name);
                 testCase.verifyEqual(diagnostics, expectedDiagnostics, component.Name);
             end
@@ -52,22 +51,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         function nestedGridInheritanceKeepsUnrelatedScopes(testCase)
             % nestedGridInheritanceKeepsUnrelatedScopes Invalidate coupled descendants while retaining separate groups.
             % Guarantee and failure mode: shared with manyChildrenShareExactNestedDependencyScopes.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("NestedInheritanceFixture", registry);
-            outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            inner = document.insertComponent(registry, "uigridlayout", outer.Id);
-            first = document.insertComponent(registry, "uilabel", inner.Id);
-            sibling = document.insertComponent(registry, "uilabel", inner.Id);
-            separate = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            other = document.insertComponent(registry, "uilabel", separate.Id);
-            absolute = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("NestedInheritanceFixture");
+            outer = document.insertComponent("uigridlayout", document.RootComponentId);
+            inner = document.insertComponent("uigridlayout", outer.Id);
+            first = document.insertComponent("uilabel", inner.Id);
+            sibling = document.insertComponent("uilabel", inner.Id);
+            separate = document.insertComponent("uigridlayout", document.RootComponentId);
+            other = document.insertComponent("uilabel", separate.Id);
+            absolute = document.insertComponent("uilabel", document.RootComponentId);
             ids = [first.Id, sibling.Id, outer.Id, other.Id, absolute.Id];
             for id = ids
-                document.getEffectivePropertyStates(registry, id);
+                document.getEffectivePropertyStates(id);
             end
             history = document.HistoryIndex;
-            candidate = document.structuralCandidate(registry);
-            context = candidate.evaluationContext(registry);
+            candidate = document.structuralCandidate();
+            context = candidate.evaluationContext();
             for id = ids
                 [~, found] = context.lookup("states:" + id);
                 testCase.assertTrue(found);
@@ -75,7 +73,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
             % A local setter invalidates every overlapping grid scope, not independent siblings.
             candidate.getComponent(first.Id).setProperty("FontSize", 19);
-            context = candidate.evaluationContext(registry);
+            context = candidate.evaluationContext();
             for id = [first.Id, sibling.Id, outer.Id]
                 [~, found] = context.lookup("states:" + id);
                 testCase.verifyFalse(found);
@@ -91,24 +89,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
         function inheritedScopesPreserveNestedValueEquality(testCase)
             % inheritedScopesPreserveNestedValueEquality Keep NaN equality and distinguish empty-array shapes.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ValueInheritanceFixture", registry);
-            first = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            second = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("ValueInheritanceFixture");
+            first = document.insertComponent("uilabel", document.RootComponentId);
+            second = document.insertComponent("uilabel", document.RootComponentId);
             first.Metadata.EqualityFixture = struct("Samples", [NaN Inf], ...
                 "Empty", zeros(0, 2), "Cell", {{[], strings(0, 1)}});
-            document.getEffectivePropertyStates(registry, first.Id);
-            document.getEffectivePropertyStates(registry, second.Id);
-            candidate = document.structuralCandidate(registry);
+            document.getEffectivePropertyStates(first.Id);
+            document.getEffectivePropertyStates(second.Id);
+            candidate = document.structuralCandidate();
             copied = candidate.getComponent(first.Id);
             copied.Metadata.EqualityFixture.Samples = [NaN Inf];
-            context = candidate.evaluationContext(registry);
+            context = candidate.evaluationContext();
             [~, found] = context.lookup("states:" + first.Id);
             testCase.verifyTrue(found);
 
             % Equal empty contents with a different shape still change the complete input.
             copied.Metadata.EqualityFixture.Empty = zeros(0, 3);
-            context = candidate.evaluationContext(registry);
+            context = candidate.evaluationContext();
             [~, found] = context.lookup("states:" + first.Id);
             testCase.verifyFalse(found);
             [~, found] = context.lookup("states:" + second.Id);
@@ -119,21 +116,20 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
         function isolatedCandidatesRetainOnlyUnaffectedStates(testCase)
             % isolatedCandidatesRetainOnlyUnaffectedStates Reuse value resolutions without sharing editable records.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CandidateFixture", registry);
-            first = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            second = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("CandidateFixture");
+            first = document.insertComponent("uilabel", document.RootComponentId);
+            second = document.insertComponent("uilabel", document.RootComponentId);
             first.setProperty("FontSize", 13);
-            document.getEffectivePropertyStates(registry, first.Id);
-            document.getEffectivePropertyStates(registry, second.Id);
+            document.getEffectivePropertyStates(first.Id);
+            document.getEffectivePropertyStates(second.Id);
             history = document.HistoryIndex;
             dirty = document.IsDirty;
-            candidate = document.structuralCandidate(registry);
-            context = candidate.evaluationContext(registry);
+            candidate = document.structuralCandidate();
+            context = candidate.evaluationContext();
             [~, found] = context.lookup("states:" + second.Id);
             testCase.verifyTrue(found);
             candidate.getComponent(first.Id).setProperty("FontSize", 21);
-            context = candidate.evaluationContext(registry);
+            context = candidate.evaluationContext();
             [~, found] = context.lookup("states:" + first.Id);
             testCase.verifyFalse(found);
             [~, found] = context.lookup("states:" + second.Id);
@@ -147,18 +143,17 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         function candidateGridChangesDiscardCoupledStates(testCase)
             % candidateGridChangesDiscardCoupledStates Preserve the existing conservative grid dependency scope.
             % Guarantee and failure mode: shared with invalidIdentityGraphsKeepConservativeScopeBehavior.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CandidateGridFixture", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("CandidateGridFixture");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             grid.setProperty("RowHeight", {"1x", "1x"});
-            label = document.insertComponent(registry, "uilabel", grid.Id);
-            document.getEffectivePropertyStates(registry, label.Id);
-            candidate = document.structuralCandidate(registry);
-            context = candidate.evaluationContext(registry);
+            label = document.insertComponent("uilabel", grid.Id);
+            document.getEffectivePropertyStates(label.Id);
+            candidate = document.structuralCandidate();
+            context = candidate.evaluationContext();
             [~, found] = context.lookup("states:" + label.Id);
             testCase.verifyTrue(found);
             candidate.getComponent(grid.Id).setProperty("RowHeight", {40, 80});
-            context = candidate.evaluationContext(registry);
+            context = candidate.evaluationContext();
             [~, found] = context.lookup("states:" + label.Id);
             testCase.verifyFalse(found);
             testCase.verifyEqual(grid.getProperty("RowHeight").LiteralValue, {"1x", "1x"});
@@ -168,60 +163,59 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         % Failure mode: a record write that a command makes, such as a nested, collection, or restored write, goes unnoticed, or a candidate write invalidates the original.
         function writesInvalidateAnAccidentallyHeldReadScope(testCase)
             % writesInvalidateAnAccidentallyHeldReadScope Do not hide tracked writes behind a read lease.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            context = document.evaluationContext(registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            context = document.evaluationContext();
             lease = context.readScope(); %#ok<NASGU>
             document.Metadata.Changed = true;
-            testCase.verifyFalse(context.isReading(registry));
-            testCase.verifyNotEqual(document.evaluationContext(registry), context);
+            testCase.verifyFalse(context.isReading());
+            testCase.verifyNotEqual(document.evaluationContext(), context);
         end
 
         function buttonGroupSiblingChangesDiscardResolverValues(testCase)
             % buttonGroupSiblingChangesDiscardResolverValues Preserve the exclusive-selection dependency scope.
             % Guarantee and failure mode: shared with invalidIdentityGraphsKeepConservativeScopeBehavior.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            group = document.insertComponent(registry, "uibuttongroup", document.RootComponentId);
-            first = document.insertComponent(registry, "uiradiobutton", group.Id);
-            second = document.insertComponent(registry, "uiradiobutton", group.Id);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            group = document.insertComponent("uibuttongroup", document.RootComponentId);
+            first = document.insertComponent("uiradiobutton", group.Id);
+            second = document.insertComponent("uiradiobutton", group.Id);
             definitions = registry.getEffectiveProperties(second.Factory, group.Factory, second.CreationArguments);
-            yamada.model.PropertyStateResolver.resolve(second, definitions, document, registry);
+            yamada.model.PropertyStateResolver.resolve(second, definitions, document);
             first.setProperty("Value", true);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             [~, found] = context.lookup("states:" + second.Id);
             testCase.verifyFalse(found);
         end
 
         function sourceChangesDiscardAllResolverValues(testCase)
             % sourceChangesDiscardAllResolverValues Keep source and global initialization inputs authoritative.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             root = document.getComponent(document.RootComponentId);
             definitions = registry.getEffectiveProperties(root.Factory, "", root.CreationArguments);
-            yamada.model.PropertyStateResolver.resolve(root, definitions, document, registry);
+            yamada.model.PropertyStateResolver.resolve(root, definitions, document);
             document.Metadata.HasUnresolvedInitialization = true;
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             [~, found] = context.lookup("states:" + root.Id);
             testCase.verifyFalse(found);
-            states = yamada.model.PropertyStateResolver.resolve(root, definitions, document, registry);
+            states = yamada.model.PropertyStateResolver.resolve(root, definitions, document);
             testCase.verifyTrue(any([states.IsKnown]));
         end
 
         function unchangedAbsoluteSiblingRetainsResolverValues(testCase)
             % unchangedAbsoluteSiblingRetainsResolverValues Reuse an unchanged dependency scope after a local write.
             % Guarantee and failure mode: shared with manyChildrenShareExactNestedDependencyScopes.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            first = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            second = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            first = document.insertComponent("uilabel", document.RootComponentId);
+            second = document.insertComponent("uilabel", document.RootComponentId);
             definitions = registry.getEffectiveProperties(second.Factory, document.getComponent(second.ParentId).Factory, second.CreationArguments);
-            [expected, diagnostics] = yamada.model.PropertyStateResolver.resolve(second, definitions, document, registry);
-            before = document.evaluationContext(registry);
+            [expected, diagnostics] = yamada.model.PropertyStateResolver.resolve(second, definitions, document);
+            before = document.evaluationContext();
             [~, found] = before.lookup("states:" + second.Id);
             testCase.verifyTrue(found);
             first.setProperty("FontSize", 19);
-            after = document.evaluationContext(registry);
+            after = document.evaluationContext();
             [cached, found] = after.lookup("states:" + second.Id);
             testCase.verifyTrue(found);
             testCase.verifyEqual(cached.States, expected);
@@ -231,20 +225,20 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         function ancestorAndCoupledSiblingChangesDiscardResolverValues(testCase)
             % ancestorAndCoupledSiblingChangesDiscardResolverValues Include geometry and grid members in invalidation.
             % Guarantee and failure mode: shared with invalidIdentityGraphsKeepConservativeScopeBehavior.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            first = document.insertComponent(registry, "uilabel", grid.Id);
-            second = document.insertComponent(registry, "uilabel", grid.Id);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            first = document.insertComponent("uilabel", grid.Id);
+            second = document.insertComponent("uilabel", grid.Id);
             definitions = registry.getEffectiveProperties(second.Factory, document.getComponent(second.ParentId).Factory, second.CreationArguments);
-            yamada.model.PropertyStateResolver.resolve(second, definitions, document, registry);
+            yamada.model.PropertyStateResolver.resolve(second, definitions, document);
             first.setProperty("FontSize", 19);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             [~, found] = context.lookup("states:" + second.Id);
             testCase.verifyFalse(found);
-            yamada.model.PropertyStateResolver.resolve(second, definitions, document, registry);
+            yamada.model.PropertyStateResolver.resolve(second, definitions, document);
             document.getComponent(document.RootComponentId).setProperty("Position", [1 1 900 700]);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             [~, found] = context.lookup("states:" + second.Id);
             testCase.verifyFalse(found);
         end
@@ -252,93 +246,87 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         function changedThenRestoredValueStillInvalidatesRevision(testCase)
             % changedThenRestoredValueStillInvalidatesRevision Observe writes without rescanning equal final values.
             % Guarantee and failure mode: shared with writesInvalidateAnAccidentallyHeldReadScope.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            context = document.evaluationContext(registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            context = document.evaluationContext();
             document.ClassName = "TemporaryName";
             document.ClassName = "CacheFixture";
-            testCase.verifyFalse(context.matches(document, registry));
+            testCase.verifyFalse(context.matches(document));
         end
 
         function nestedAssignmentsInvalidateAllOwners(testCase)
             % nestedAssignmentsInvalidateAllOwners Observe public struct and cell subscript writes.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             root = document.getComponent(document.RootComponentId);
             entry = root.getProperty("Name");
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             root.Metadata.Nested.Value = 1;
-            testCase.verifyFalse(context.matches(document, registry));
-            context = document.evaluationContext(registry);
+            testCase.verifyFalse(context.matches(document));
+            context = document.evaluationContext();
             entry.Metadata.Nested.Value = 2;
-            testCase.verifyFalse(context.matches(document, registry));
-            context = document.evaluationContext(registry);
+            testCase.verifyFalse(context.matches(document));
+            context = document.evaluationContext();
             document.PendingEdits{end + 1} = struct("Example", 3);
-            testCase.verifyFalse(context.matches(document, registry));
+            testCase.verifyFalse(context.matches(document));
         end
 
         function collectionChangesAttachNewEntries(testCase)
             % collectionChangesAttachNewEntries Track entries introduced after the first evaluation.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             root = document.getComponent(document.RootComponentId);
-            previous = document.evaluationContext(registry);
+            previous = document.evaluationContext();
             entry = root.setProperty("Tooltip", "first");
-            testCase.verifyFalse(previous.matches(document, registry));
-            current = document.evaluationContext(registry);
+            testCase.verifyFalse(previous.matches(document));
+            current = document.evaluationContext();
             entry.setLiteral("second");
-            testCase.verifyFalse(current.matches(document, registry));
-            current = document.evaluationContext(registry);
+            testCase.verifyFalse(current.matches(document));
+            current = document.evaluationContext();
             root.removeProperty("Tooltip");
-            testCase.verifyFalse(current.matches(document, registry));
+            testCase.verifyFalse(current.matches(document));
             % A record added through the document joins the tracked collection.
             document.addComponent(yamada.model.ComponentRecord("column-label", "ColumnLabel", ...
                 "uilabel", "matlab.ui.control.Label"), root.Id);
-            current = document.evaluationContext(registry);
+            current = document.evaluationContext();
             root.setProperty("Name", "After collection replacement");
-            testCase.verifyFalse(current.matches(document, registry));
+            testCase.verifyFalse(current.matches(document));
         end
 
         function sharedRecordsUseExactComparisonForBothDocuments(testCase)
             % sharedRecordsUseExactComparisonForBothDocuments Do not lose writes through another owner.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            first = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            old = first.evaluationContext(registry);
+            first = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            old = first.evaluationContext();
             second = yamada.model.DocumentModel("CacheFixture");
             for record = first.Components, second.addComponent(record); end
-            other = second.evaluationContext(registry);
+            other = second.evaluationContext();
             % Sharing ownership may invalidate an unchanged cache; both owners must still observe writes.
             root = first.getComponent(first.RootComponentId);
             root.Name = "SharedRoot";
-            testCase.verifyFalse(old.matches(first, registry));
-            testCase.verifyFalse(other.matches(second, registry));
+            testCase.verifyFalse(old.matches(first));
+            testCase.verifyFalse(other.matches(second));
         end
 
         function candidateWritesDoNotInvalidateOriginal(testCase)
             % candidateWritesDoNotInvalidateOriginal Keep revision ownership separate across deep copies.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            original = document.evaluationContext(registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            original = document.evaluationContext();
             candidate = document.structuralCandidate();
-            candidate.evaluationContext(registry);
+            candidate.evaluationContext();
             candidate.getComponent(candidate.RootComponentId).setProperty("Name", "Candidate");
-            testCase.verifyTrue(original.matches(document, registry));
+            testCase.verifyTrue(original.matches(document));
         end
 
         function detectsDirectEntryChangesWithoutHistory(testCase)
             % detectsDirectEntryChangesWithoutHistory Compare current values even outside document commands.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            label = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            label = document.insertComponent("uilabel", document.RootComponentId);
             label.setProperty("FontSize", 13);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             context.remember("sample", struct("value", 13));
             [value, found] = context.lookup("sample");
             testCase.verifyTrue(found);
             testCase.verifyEqual(value.value, 13);
             label.getProperty("FontSize").setLiteral(17);
-            testCase.verifyFalse(context.matches(document, registry));
-            replacement = document.evaluationContext(registry);
+            testCase.verifyFalse(context.matches(document));
+            replacement = document.evaluationContext();
             [~, found] = replacement.lookup("sample");
             testCase.verifyFalse(found);
         end
@@ -347,24 +335,22 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             % derivedOutputsDoNotInvalidateInputs Exclude generated text and display diagnostics.
             % Guarantee: generated text and diagnostics are not inputs.
             % Failure mode: regenerating text invalidates every cache on each edit.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            context = document.evaluationContext(registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            context = document.evaluationContext();
             document.GeneratedText = "derived output";
             document.Diagnostics = yamada.model.Diagnostic("example", "warning", "Derived diagnostic.");
-            testCase.verifyTrue(context.matches(document, registry));
+            testCase.verifyTrue(context.matches(document));
             document.Metadata.DirectInput = 1;
-            testCase.verifyFalse(context.matches(document, registry));
+            testCase.verifyFalse(context.matches(document));
         end
 
         % Guarantee: tokens and projections are accepted only for current, owned inputs.
         % Failure mode: a stale or foreign token certifies a projection of another document or revision.
         function revisionTokensFollowWritesWithoutOwningRecords(testCase)
             % revisionTokensFollowWritesWithoutOwningRecords Reject stale revisions and untracked live data.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("RevisionTokenFixture", registry);
+            document = yamada.model.NewAppFactory.createEmpty("RevisionTokenFixture");
             root = document.getComponent(document.RootComponentId);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             [before, tracked] = context.revisionToken();
             testCase.assertTrue(tracked);
             testCase.verifyEqual(sort(string(fieldnames(before))), ...
@@ -372,7 +358,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             root.setProperty("Name", "Changed title");
             [~, tracked] = context.revisionToken();
             testCase.verifyFalse(tracked);
-            [after, tracked] = document.evaluationContext(registry).revisionToken();
+            [after, tracked] = document.evaluationContext().revisionToken();
             testCase.verifyTrue(tracked);
             testCase.verifyEqual(after.Clock, before.Clock);
             testCase.verifyGreaterThan(after.Revision, before.Revision);
@@ -380,13 +366,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
         function gridProjectionKeepsValueAndPublicPlanIndependence(testCase)
             % gridProjectionKeepsValueAndPublicPlanIndependence Avoid model copies while isolating returned grid values.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            child = document.insertComponent(registry, "uilabel", grid.Id);
+            document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            child = document.insertComponent("uilabel", grid.Id);
             grid.setProperty("RowHeight", {40, "fit", "1x"});
             child.setProperty("Layout.Row", 3);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             context.rememberConfiguration("plan", document);
 
             [result, found] = context.configurationGridState("plan", grid, document, grid);
@@ -410,13 +395,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
         function gridProjectionRejectsMissingPlannedOwner(testCase)
             % gridProjectionRejectsMissingPlannedOwner Keep the original named source-plan ownership guard.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            child = document.insertComponent(registry, "uilabel", grid.Id);
+            document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            child = document.insertComponent("uilabel", grid.Id);
             incomplete = document.structuralCandidate();
-            incomplete.removeSubtree(child.Id, registry);
-            context = document.evaluationContext(registry);
+            incomplete.removeSubtree(child.Id);
+            context = document.evaluationContext();
             context.rememberConfiguration("plan", incomplete);
             [publicPlan, found] = context.configuration("plan", child.Name);
             testCase.verifyFalse(found);
@@ -429,10 +413,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         function gridProjectionRejectsStaleOrUnownedInputs(testCase)
             % gridProjectionRejectsStaleOrUnownedInputs Require current ownership, input state, and catalog revision.
             for kind = ["foreign", "direct", "missing", "non-grid"]
-                registry = yamada.model.ComponentRegistry.createDefault();
-                document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture", registry);
-                grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-                context = document.evaluationContext(registry);
+                document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture");
+                grid = document.insertComponent("uigridlayout", document.RootComponentId);
+                context = document.evaluationContext();
                 context.rememberConfiguration("plan", document);
                 name = "plan";
                 switch kind
@@ -456,9 +439,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         % Failure mode: a caller modifies a returned plan and corrupts later results.
         function doesNotExposeSharedConfigurationHandles(testCase)
             % doesNotExposeSharedConfigurationHandles Copy a cached plan for each mutable caller.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            context = document.evaluationContext(registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            context = document.evaluationContext();
             context.rememberConfiguration("plan", document);
             [first, found] = context.configuration("plan", "UIFigure");
             testCase.verifyTrue(found);
@@ -470,13 +452,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
         function configurationStatesKeepStoredAndReturnedValuesIndependent(testCase)
             % configurationStatesKeepStoredAndReturnedValuesIndependent Read immutable values without cloning model records.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ValueReadFixture", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("ValueReadFixture");
             root = document.getComponent(document.RootComponentId);
             definitions = registry.getEffectiveProperties(root.Factory, "", root.CreationArguments);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             context.rememberConfiguration("plan", document);
-            expected = yamada.model.PropertyStateResolver.resolve(root, definitions, document, registry);
+            expected = yamada.model.PropertyStateResolver.resolve(root, definitions, document);
             [states, ids, found] = context.configurationStates("plan", root, definitions, document);
             testCase.assertTrue(found);
             testCase.verifyEqual(states, expected);
@@ -496,11 +478,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         function configurationStatesRejectStaleInputsAndForeignRecords(testCase)
             % configurationStatesRejectStaleInputsAndForeignRecords Require current document ownership and inputs.
             % Guarantee and failure mode: shared with revisionTokensFollowWritesWithoutOwningRecords.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("StaleReadFixture", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("StaleReadFixture");
             root = document.getComponent(document.RootComponentId);
             definitions = registry.getEffectiveProperties(root.Factory, "", root.CreationArguments);
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             context.rememberConfiguration("plan", document);
             copy = document.structuralCandidate();
             [states, ids, found] = context.configurationStates("plan", copy.getComponent(root.Id), definitions, document);
@@ -514,20 +496,19 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         function historyBranchAndSourceConventionsInvalidateContext(testCase)
             % historyBranchAndSourceConventionsInvalidateContext Never identify input by history index alone.
             % Guarantee and failure mode: shared with invalidIdentityGraphsKeepConservativeScopeBehavior.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture", registry);
-            label = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            document.setProperty(label.Id, "FontSize", 17, registry);
-            previous = document.evaluationContext(registry);
+            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
+            label = document.insertComponent("uilabel", document.RootComponentId);
+            document.setProperty(label.Id, "FontSize", 17);
+            previous = document.evaluationContext();
             previous.remember("sample", 17);
             index = document.HistoryIndex;
             document.undo();
-            document.setProperty(label.Id, "FontSize", 21, registry);
+            document.setProperty(label.Id, "FontSize", 21);
             testCase.verifyEqual(document.HistoryIndex, index);
-            testCase.verifyFalse(previous.matches(document, registry));
-            current = document.evaluationContext(registry);
+            testCase.verifyFalse(previous.matches(document));
+            current = document.evaluationContext();
             document.LineEnding = "LF";
-            testCase.verifyFalse(current.matches(document, registry));
+            testCase.verifyFalse(current.matches(document));
         end
     end
 end

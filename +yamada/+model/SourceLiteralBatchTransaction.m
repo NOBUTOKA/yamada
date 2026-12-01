@@ -28,17 +28,17 @@ classdef SourceLiteralBatchTransaction
         Validation struct
     end
     methods
-        function obj = SourceLiteralBatchTransaction(document, source, changes, registry)
+        function obj = SourceLiteralBatchTransaction(document, source, changes)
             % SourceLiteralBatchTransaction Prepare all owners against one source and validate their combined final state.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) yamada.model.CurrentSourceState
                 changes (1, :) struct
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 obj (1, 1) yamada.model.SourceLiteralBatchTransaction
             end
+            registry = yamada.model.ComponentRegistry.current();
             [obj.InputClock, obj.InputRevision, obj.InputsTracked] = document.inputStamp();
             obj.BeforeRevision = source.Revision; obj.BeforeStateId = source.StateId;
             obj.Catalog = registry; obj.CatalogRevision = registry.Revision;
@@ -47,7 +47,7 @@ classdef SourceLiteralBatchTransaction
             names = strings(1, 0);
             for id = unique(string({changes.ComponentId}), "stable")
                 requested = rmfield(changes(string({changes.ComponentId}) == id), "ComponentId");
-                plan = yamada.model.SourceLiteralTransaction.plan(document, source, id, requested, registry);
+                plan = yamada.model.SourceLiteralTransaction.plan(document, source, id, requested);
                 edits = [edits plan.Edits]; %#ok<AGROW>
                 names(end + 1) = document.sourceComponentName(id); %#ok<AGROW>
                 obj.Specs(end + 1) = struct("ComponentId", id, "Changes", plan.Changes, ...
@@ -56,7 +56,7 @@ classdef SourceLiteralBatchTransaction
             edits = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, source.Analysis, names);
             obj.Batch = yamada.source.SourcePatchBatch(source.Text, edits);
             [obj.AfterSource, obj.Bindings, execution] = yamada.model.IndexedSettingEdit.prepareMany( ...
-                document, source, obj.Specs, obj.Batch, registry);
+                document, source, obj.Specs, obj.Batch);
             obj.Projection = document.prepareSettingProjection(obj.Batch, execution, string({obj.Specs.ComponentId}));
             for owner = document.Components
                 update = yamada.model.SourceLocationUpdate(owner, obj.Batch, ...
@@ -71,7 +71,7 @@ classdef SourceLiteralBatchTransaction
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", obj.AfterSource.Analysis.Layout);
             obj.Validation = document.validateIndexedBatchCandidate(obj.Bindings, obj.Updates, ...
-                obj.AfterSource, obj.Diagnostics, obj.Regions, obj.Metadata, obj.Specs, registry, obj.Batch);
+                obj.AfterSource, obj.Diagnostics, obj.Regions, obj.Metadata, obj.Specs, obj.Batch);
         end
 
         function result = validationResult(obj)
@@ -85,14 +85,14 @@ classdef SourceLiteralBatchTransaction
             result = obj.Validation;
         end
 
-        function applyModel(obj, document, source, registry)
+        function applyModel(obj, document, source)
             % applyModel Publish only after all source, catalog, input and occurrence guards still hold.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLiteralBatchTransaction
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) yamada.model.CurrentSourceState
-                registry (1, 1) yamada.model.ComponentRegistry
             end
+            registry = yamada.model.ComponentRegistry.current();
             source.assertRevision(obj.BeforeRevision, obj.BeforeStateId);
             assert(registry == obj.Catalog && registry.Revision == obj.CatalogRevision, ...
                 "yamada:SourceLiteralTransaction:StaleCatalog", "The catalog changed during source preparation.");

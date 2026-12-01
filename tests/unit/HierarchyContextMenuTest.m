@@ -72,8 +72,8 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             testCase.verifyTrue(isvalid(tree));
         end
 
-        function resetAndCallbackFreeTargetsDisableCommand(testCase)
-            % resetAndCallbackFreeTargetsDisableCommand Verify explicit invalidation and empty capability surfaces.
+        function resetDisablesCommand(testCase)
+            % resetDisablesCommand Verify that an explicit reset invalidates a prepared target.
             [figure, tree, menu, ~, button] = testCase.fixture();
             cleanup = onCleanup(@() delete(figure));
             item = findall(menu, "Tag", "yamada-manage-callbacks");
@@ -81,17 +81,7 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             figure.UserData.reset();
             item.MenuSelectedFcn(item, []);
             testCase.verifyEqual(testCase.ReceivedId, "");
-
-            % Use an extension catalog with no callbacks to exercise availability independently.
-            delete(figure.UserData);
-            registry = yamada.model.ComponentRegistry();
-            registry.register(yamada.model.ComponentDefinition("uifigure", "matlab.ui.Figure"));
-            figure.UserData = yamada.ui.HierarchyContextMenu(figure, tree, registry, ...
-                @() testCase.Document, @(id) testCase.receive(id));
-            menu = findall(figure, "Tag", "yamada-hierarchy-context");
-            menu.ContextMenuOpeningFcn(menu, struct("InteractionInformation", struct("Node", tree.Children(1))));
-            item = findall(menu, "Tag", "yamada-manage-callbacks");
-            testCase.verifyEqual(item.Enable, matlab.lang.OnOffSwitchState.off);
+            testCase.verifyTrue(isvalid(tree));
         end
 
         function editorMenuSurvivesRebuildWithoutChangingInspector(testCase)
@@ -134,9 +124,8 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             % Failure mode: a menu action bypasses editor history.
             app = yamada();
             cleanup = onCleanup(@() delete(app));
-            registry = yamada.model.ComponentRegistry.createDefault();
-            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "New", registry, "RootSized");
-            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "Disconnect", registry);
+            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "New", "RootSized");
+            app.Document.applyCallbackAction(app.Document.RootComponentId, "SizeChangedFcn", "Disconnect");
             figure = findall(0, "Type", "figure", "Tag", "yamada-editor");
             tree = findall(figure, "Type", "uitree");
             menu = findall(figure, "Tag", "yamada-hierarchy-context");
@@ -186,8 +175,7 @@ classdef (TestTags = {'ui', 'editorShell'}) HierarchyContextMenuTest < matlab.ui
             tree = uitree(figure, "Position", [10 10 320 270]);
             root = uitreenode(tree, "Text", "UIFigure", "NodeData", "root");
             button = uitreenode(root, "Text", "Button", "NodeData", "button");
-            adapter = yamada.ui.HierarchyContextMenu(figure, tree, ...
-                yamada.model.ComponentRegistry.createDefault(), @() testCase.Document, ...
+            adapter = yamada.ui.HierarchyContextMenu(figure, tree, @() testCase.Document, ...
                 @(id) testCase.receive(id));
             figure.UserData = adapter;
             menu = findall(figure, "Tag", "yamada-hierarchy-context");

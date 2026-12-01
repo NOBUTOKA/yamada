@@ -7,7 +7,7 @@ classdef (TestTags = {'model', 'catalog', 'preview', 'ui'}) PositionGeometryRunt
         % Failure mode: the catalog assumes an aspect lock or size exchange that the release does not apply, so Preview and run time disagree.
         function linearGaugePreviewKeepsWidthAndHeightIndependent(testCase)
             % linearGaugePreviewKeepsWidthAndHeightIndependent Preserve narrow, tall, and height-only Preview edits.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             definition = registry.getById("uigauge-linear");
             testCase.verifyEqual(definition.resizeConstraintFor(definition.CreationArguments), "free");
             source = strjoin(["classdef LinearPositionFixture < handle"; "properties"; ...
@@ -16,16 +16,16 @@ classdef (TestTags = {'model', 'catalog', 'preview', 'ui'}) PositionGeometryRunt
                 "function createComponents(app)"; "app.UIFigure = uifigure(Visible='off', AutoResizeChildren='off');"; ...
                 "app.Control = uigauge(app.UIFigure, 'linear');"; "app.Control.Orientation = 'horizontal';"; ...
                 "app.Control.Position = [10 20 100 70];"; "end"; "end"; "end"], newline);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("Control");
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             for orientation = ["horizontal", "vertical"]
-                document.setProperty(component.Id, "Orientation", orientation, registry);
+                document.setProperty(component.Id, "Orientation", orientation);
                 for sizes = [100 70; 100 150; 50 150]'
                     requested = [10 20 sizes'];
-                    document.setProperty(component.Id, "Position", requested, registry);
+                    document.setProperty(component.Id, "Position", requested);
                     [handles, diagnostics] = renderer.render(document, figure);
                     testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     testCase.verifyEqual(handles(component.Id).Position, requested);
@@ -35,7 +35,7 @@ classdef (TestTags = {'model', 'catalog', 'preview', 'ui'}) PositionGeometryRunt
 
         function aspectPoliciesMatchEveryOrientationAndBoundary(testCase)
             % aspectPoliciesMatchEveryOrientationAndBoundary Check fractional, tall, wide, and zero rectangles.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
             vectors = [10 20 100 70; 20 30 50 150; 10.1 20.2 0.5 2.3; 10 20 0 0; 10 20 100 0];
@@ -60,7 +60,7 @@ classdef (TestTags = {'model', 'catalog', 'preview', 'ui'}) PositionGeometryRunt
 
         function constructorAndSetterOrderRetainNativeSizeExchange(testCase)
             % constructorAndSetterOrderRetainNativeSizeExchange Check both orders instead of assuming canonical input.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
             ids = ["uiswitch-rocker", "uiswitch-slider", "uiswitch-toggle", "uigauge-semicircular", ...

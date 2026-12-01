@@ -13,20 +13,14 @@ classdef NewAppGenerator
     end
 
     methods
-        function obj = NewAppGenerator(registry)
-            % NewAppGenerator Create a generator backed by a component registry.
-            arguments (Input)
-                registry = []
-            end
+        function obj = NewAppGenerator()
+            % NewAppGenerator Create a generator backed by the current catalog.
             arguments (Output)
                 obj (1, 1) yamada.source.NewAppGenerator
             end
 
-            % Use initial definitions unless the caller supplies extensions.
-            if isempty(registry)
-                registry = yamada.model.ComponentRegistry.createDefault();
-            end
-            obj.Registry = registry;
+            % Generate with the current catalog.
+            obj.Registry = yamada.model.ComponentRegistry.current();
         end
 
         function [source, diagnostics] = generate(obj, document)
@@ -42,13 +36,13 @@ classdef NewAppGenerator
 
             % Once canonical source exists, use the same source-preserving path as opened documents.
             if strlength(document.CurrentText) > 0
-                [source, diagnostics] = yamada.source.RoundTripGenerator(obj.Registry).generate(document);
+                [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
                 return
             end
             % Block generation when shared validation finds unsafe state.
-            evaluationScope = document.evaluationContext(obj.Registry).readScope(); %#ok<NASGU>
+            evaluationScope = document.evaluationContext().readScope(); %#ok<NASGU>
             diagnostics = yamada.validation.ModelValidator.validate( ...
-                document, obj.Registry);
+                document);
             source = "";
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 return
@@ -96,7 +90,7 @@ classdef NewAppGenerator
 
                 % Encode only safe literals while retaining property paths.
                 entries = yamada.model.PropertyApplicationPlanner.forComponent( ...
-                    component, document, obj.Registry);
+                    component, document);
                 for propertyIndex = 1:numel(entries)
                     entry = entries(propertyIndex);
                     if obj.Registry.isReadOnlyProperty(component.Factory, entry.Path, component.CreationArguments)
@@ -131,7 +125,7 @@ classdef NewAppGenerator
                         return
                     end
                     assignment = compose("            app.%s.%s = %s;", component.Name, entry.Path, valueText);
-                    if yamada.model.ButtonSelectionPolicy.deferValue(component, entry.Path, obj.Registry)
+                    if yamada.model.ButtonSelectionPolicy.deferValue(component, entry.Path)
                         deferredSelection(end + 1) = assignment; %#ok<AGROW>
                     else
                         lines(end + 1) = assignment; %#ok<AGROW>
@@ -152,7 +146,7 @@ classdef NewAppGenerator
             lines = [lines deferredSelection];
             % Resolve allowlisted references only after every target exists.
             try
-                references = yamada.model.SubtreeReferencePolicy.assignments(document, document.Components, obj.Registry);
+                references = yamada.model.SubtreeReferencePolicy.assignments(document, document.Components);
                 lines = [lines "            " + references];
             catch exception
                 diagnostics(end + 1) = yamada.model.Diagnostic("unsafe-component-reference", "error", string(exception.message));

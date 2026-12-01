@@ -21,7 +21,7 @@ classdef (TestTags = {'catalog'}) ComponentRegistryBaselineTest < matlab.unittes
                 "The audited ledger transcript describes the surface release only.");
 
             % Resolve the generated catalog through the production loader.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             documents = ComponentRegistryBaselineTest.ledgerDocuments();
             expectedIds = sort(string(cellfun(@(document) document.id, documents, "UniformOutput", false)));
             testCase.verifyEqual(registry.listVariantIds(), expectedIds);
@@ -86,7 +86,7 @@ classdef (TestTags = {'catalog'}) ComponentRegistryBaselineTest < matlab.unittes
         function editablePropertiesProjectToSupportedInspectorEditors(testCase)
             % editablePropertiesProjectToSupportedInspectorEditors Verify every editable capability has a row adapter.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             templates = registry.inspectorRows();
             for id = registry.listVariantIds()
                 definition = registry.getById(id);
@@ -121,7 +121,7 @@ classdef (TestTags = {'catalog'}) ComponentRegistryBaselineTest < matlab.unittes
             % editableEnumContractsRetainCompleteFiniteChoices Require dropdown choices for every editable enum.
 
             % Prevent incomplete documentation from silently producing disabled enum editors.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for id = registry.listVariantIds()
                 definition = registry.getById(id);
                 for property = definition.Properties
@@ -143,7 +143,7 @@ classdef (TestTags = {'catalog'}) ComponentRegistryBaselineTest < matlab.unittes
 
         function checkboxTreeGeometryRetainsNativeAndProductAccessBoundaries(testCase)
             % checkboxTreeGeometryRetainsNativeAndProductAccessBoundaries Keep writable source aliases distinct from inspector capabilities.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             definition = registry.getById("uitree-checkbox");
             position = definition.Properties([definition.Properties.Path] == "Position");
             inner = definition.Properties([definition.Properties.Path] == "InnerPosition");
@@ -168,7 +168,7 @@ classdef (TestTags = {'catalog'}) ComponentRegistryBaselineTest < matlab.unittes
             % effectivePropertiesRemainUniqueForEveryConcreteVariant Check all direct-parent projections.
 
             % Resolve every allowed parent using the concrete variant's constructor arguments.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             for id = registry.listVariantIds()
                 definition = registry.getById(id);
                 parents = definition.AllowedParentFactories;

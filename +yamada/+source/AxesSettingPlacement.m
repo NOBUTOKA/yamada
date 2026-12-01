@@ -10,10 +10,10 @@ classdef AxesSettingPlacement
     %
     %   Example:
     %       form = yamada.source.AxesSettingPlacement.callForm( ...
-    %           "uiaxes", "XLim", [0 1], registry);
+    %           "uiaxes", "XLim", [0 1]);
 
     methods (Static)
-        function call = recognizeCall(statement, registry, blockedNames)
+        function call = recognizeCall(statement, blockedNames)
             % recognizeCall Read one statement as a catalogued axes call, independent of execution context.
             %   This is the syntax half of the parser's call recognition, shared by every
             %   reader of source. blockedNames lists class method names, which a call may
@@ -22,7 +22,6 @@ classdef AxesSettingPlacement
             %   resolves such an implicit target from its own execution context.
             arguments (Input)
                 statement (1, 1) yamada.source.SourceStatement
-                registry (1, 1) yamada.model.ComponentRegistry
                 blockedNames (1, :) string
             end
             arguments (Output)
@@ -31,16 +30,16 @@ classdef AxesSettingPlacement
             call = struct("Name", "", "Target", "", "Command", "", "Tokens", strings(1, 0), ...
                 "ValueSpans", yamada.model.SourceSpan.empty, "Forms", {{}}, "IsSelection", false, "IsBlocked", false);
             % Command syntax such as "axis tight" always targets the current axes implicitly.
-            command = yamada.source.PropertySettingSyntax.axesCommand(statement, registry);
+            command = yamada.source.PropertySettingSyntax.axesCommand(statement);
             if any(blockedNames == command), command = ""; end
             call.Command = command;
             if strlength(command) == 0 && ~contains(statement.Text, "("), return, end
             if strlength(command) > 0
                 [call.Name, call.Tokens, call.ValueSpans, call.Forms] = ...
-                    yamada.source.PropertySettingSyntax.axesCommandCall(statement, registry);
+                    yamada.source.PropertySettingSyntax.axesCommandCall(statement);
             else
                 [call.Name, call.Target, call.Tokens, call.ValueSpans, call.Forms] = ...
-                    yamada.source.PropertySettingSyntax.axesCall(statement, registry);
+                    yamada.source.PropertySettingSyntax.axesCall(statement);
             end
             call.IsBlocked = any(blockedNames == call.Name);
             call.IsSelection = call.Name == "axes" && ~call.IsBlocked && strlength(call.Target) > 0 && isempty(call.Tokens);
@@ -68,7 +67,7 @@ classdef AxesSettingPlacement
             effects = struct("Paths", paths, "Values", {values}, "OwnedSpans", {ownedSpans}, "Editable", editable & ~implicit);
         end
 
-        function [text, valid] = callValueText(whole, factory, path, value, registry)
+        function [text, valid] = callValueText(whole, factory, path, value)
             % callValueText Encode a call-owned value, rewriting only its slice of a shared vector argument.
             %   whole is the current text of the owned token, including earlier changes
             %   in the same edit. An element effect, such as XLim of axis(ax, [x1 x2 y1 y2]),
@@ -79,7 +78,6 @@ classdef AxesSettingPlacement
                 factory (1, 1) string
                 path (1, 1) string
                 value
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 text (1, 1) string
@@ -88,13 +86,13 @@ classdef AxesSettingPlacement
             text = yamada.source.LiteralEncoder.encode(value); valid = true;
             [current, safe] = yamada.source.MatlabLiteralParser.parse(whole);
             if ~safe, return, end
-            slice = yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current, registry);
+            slice = yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current);
             if isempty(slice), return, end
             % The slice must keep its size, and the composed vector must remain a valid argument.
             valid = numel(value) == numel(slice);
             if ~valid, return, end
             current(slice) = value;
-            valid = ~isempty(yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current, registry));
+            valid = ~isempty(yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current));
             if valid, text = yamada.source.LiteralEncoder.encode(current); end
         end
 
@@ -146,7 +144,7 @@ classdef AxesSettingPlacement
             end
         end
 
-        function form = callForm(factory, path, value, registry, requested)
+        function form = callForm(factory, path, value, requested)
             % callForm Return the reviewed call form preferred for a new setting, or an empty struct.
             %   requested lists the other values of the same edit, which a companion form
             %   must imply exactly.
@@ -154,16 +152,16 @@ classdef AxesSettingPlacement
                 factory (1, 1) string
                 path (1, 1) string
                 value
-                registry (1, 1) yamada.model.ComponentRegistry
                 requested struct = struct("Path", {}, "Value", {})
             end
             arguments (Output)
                 form struct
             end
 
+            registry = yamada.model.ComponentRegistry.current();
             form = struct([]);
             if ~any(factory == ["axes", "uiaxes", "polaraxes", "geoaxes"]) || strlength(registry.CatalogRoot) == 0, return, end
-            form = yamada.catalog.AxesSettingFunctionCatalog.insertionForm(factory, path, value, registry, requested);
+            form = yamada.catalog.AxesSettingFunctionCatalog.insertionForm(factory, path, value, requested);
         end
 
         function [prefix, suffix] = callText(form, receiver)
@@ -210,7 +208,7 @@ classdef AxesSettingPlacement
             end
         end
 
-        function [edit, settings, callEnd] = optionMerge(document, component, path, value, form, registry)
+        function [edit, settings, callEnd] = optionMerge(document, component, path, value, form)
             % optionMerge Add one option to an existing call of the main path's function.
             %   The last certain call that declares the option exactly is preferred; earlier
             %   calls of the same function follow. An empty edit means no call can hold it.
@@ -221,7 +219,6 @@ classdef AxesSettingPlacement
                 path (1, 1) string
                 value
                 form (1, 1) struct
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 edit struct
@@ -244,7 +241,7 @@ classdef AxesSettingPlacement
                 index = analysis.statementIndices(call.SourceSpan);
                 if ~isscalar(index), continue, end
                 statement = analysis.Statements(index);
-                [name, target, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement, registry);
+                [name, target, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
                 if name ~= string(form.name) || target ~= document.sourceComponentName(component.Id) || isempty(spans)
                     continue
                 end

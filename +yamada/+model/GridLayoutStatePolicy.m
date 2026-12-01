@@ -10,12 +10,11 @@ classdef GridLayoutStatePolicy
     end
 
     methods (Static)
-        function result = requiresCombinedPlan(component, document, registry)
+        function result = requiresCombinedPlan(component, document)
             % requiresCombinedPlan Identify grid states needing a complete emitted candidate.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
@@ -27,23 +26,23 @@ classdef GridLayoutStatePolicy
             result = false;
             for grid = grids
                 members = [grid, document.Components(string({document.Components.ParentId}) == grid.Id)];
-                planned = yamada.model.GridLayoutStatePolicy.pendingGridPlans(members, document, registry);
+                planned = yamada.model.GridLayoutStatePolicy.pendingGridPlans(members, document);
                 result = result || nnz(planned) > 1 || ...
                     (any(planned) && any(~arrayfun(@yamada.model.SourceOwnership.hasSource, members)));
             end
         end
 
-        function states = resolve(states, component, document, registry)
+        function states = resolve(states, component, document)
             % resolve Project grid tracks or direct-child coordinates into shared states.
             arguments (Input)
                 states yamada.model.PropertyState
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 states yamada.model.PropertyState
             end
+            registry = yamada.model.ComponentRegistry.current();
             grids = yamada.model.ComponentRecord.empty;
             if component.Factory == "uigridlayout", grids(end + 1) = component; end
             parent = document.getComponent(component.ParentId);
@@ -52,7 +51,7 @@ classdef GridLayoutStatePolicy
                 definition = registry.get(grid.Factory, grid.CreationArguments);
                 property = definition.getProperty("RowHeight");
                 if isempty(property) || property.Application.EffectPolicy ~= "gridTracks", continue, end
-                unresolved = yamada.model.GridLayoutStatePolicy.unresolvedGridEffect(grid, document, registry);
+                unresolved = yamada.model.GridLayoutStatePolicy.unresolvedGridEffect(grid, document);
                 if strlength(unresolved) > 0
                     for index = 1:numel(states)
                         if ~any(states(index).Path == ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"]), continue, end
@@ -61,7 +60,7 @@ classdef GridLayoutStatePolicy
                     end
                     continue
                 end
-                result = yamada.model.GridLayoutStatePolicy.configuration(grid, document, registry);
+                result = yamada.model.GridLayoutStatePolicy.configuration(grid, document);
                 for axis = 1:2
                     if component.Id == grid.Id
                         paths = ["RowHeight", "ColumnWidth"];
@@ -99,18 +98,18 @@ classdef GridLayoutStatePolicy
             result = isequaln(yamada.model.GridTrackList.describe(first), yamada.model.GridTrackList.describe(second));
         end
 
-        function [entries, reason] = forPreview(entries, component, document, registry)
+        function [entries, reason] = forPreview(entries, component, document)
             % forPreview Project known final tracks and placements without changing explicit records.
             arguments (Input)
                 entries yamada.model.PropertyEntry
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 entries yamada.model.PropertyEntry
                 reason (1, 1) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             reason = "";
             parent = document.getComponent(component.ParentId);
             paths = strings(1, 0);
@@ -129,7 +128,7 @@ classdef GridLayoutStatePolicy
                 end
             end
             if isempty(paths), return, end
-            states = document.getEffectivePropertyStates(registry, component.Id);
+            states = document.getEffectivePropertyStates(component.Id);
             for path = paths
                 index = find(arrayfun(@(state) state.Definition.Path == path, states), 1);
                 if isempty(index), continue, end
@@ -143,12 +142,11 @@ classdef GridLayoutStatePolicy
             end
         end
 
-        function coordinates = previewChildCoordinates(component, document, registry)
+        function coordinates = previewChildCoordinates(component, document)
             % previewChildCoordinates Return the proven final cell of a source-only grid child.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 coordinates (1, 2) cell
@@ -158,10 +156,10 @@ classdef GridLayoutStatePolicy
             coordinates = cell(1, 2);
             grid = document.getComponent(component.ParentId);
             if isempty(grid) || grid.Factory ~= "uigridlayout" || ...
-                    strlength(yamada.model.GridLayoutStatePolicy.unresolvedGridEffect(grid, document, registry)) > 0
+                    strlength(yamada.model.GridLayoutStatePolicy.unresolvedGridEffect(grid, document)) > 0
                 return
             end
-            result = yamada.model.GridLayoutStatePolicy.configuration(grid, document, registry);
+            result = yamada.model.GridLayoutStatePolicy.configuration(grid, document);
             child = find(result.ChildIds == component.Id, 1);
             if isempty(child) || ~result.Certain(child), return, end
             known = result.CoordinateKnown(child, :);
@@ -170,20 +168,19 @@ classdef GridLayoutStatePolicy
     end
 
     methods (Static, Access = ?yamada.model.EvaluationContext)
-        function result = projectConfiguration(grid, document, configuration, registry)
+        function result = projectConfiguration(grid, document, configuration)
             % projectConfiguration Map private configured grid values back to original source identities.
             arguments (Input)
                 grid (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
                 configuration (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) struct
             end
             children = document.Components(string({document.Components.ParentId}) == grid.Id);
             configuredGrid = configuration.getComponentByName(document.sourceComponentName(grid.Id));
-            result = yamada.model.GridLayoutStatePolicy.configuration(configuredGrid, configuration, registry);
+            result = yamada.model.GridLayoutStatePolicy.configuration(configuredGrid, configuration);
             for axis = 1:2
                 result.TrackIds(axis) = yamada.model.PropertyStateResolver.originalEffectId(grid, configuredGrid, ...
                     result.TrackIds(axis), document, configuration);
@@ -205,17 +202,16 @@ classdef GridLayoutStatePolicy
     end
 
     methods (Static, Access = private)
-        function id = unresolvedGridEffect(grid, document, registry)
+        function id = unresolvedGridEffect(grid, document)
             % unresolvedGridEffect Share the unchanged member scan for one exact grid input.
             arguments (Input)
                 grid (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 id (1, 1) string
             end
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             key = "grid-unresolved-effect:" + grid.Id;
             [id, found] = context.lookup(key);
             if found, return, end
@@ -225,52 +221,50 @@ classdef GridLayoutStatePolicy
             members = document.Components(string({document.Components.ParentId}) == grid.Id | ...
                 string({document.Components.Id}) == grid.Id);
             id = yamada.model.PropertyStateResolver.unresolvedEffectId(members, ...
-                ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"], registry);
+                ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"]);
             context.remember(key, id);
         end
 
-        function result = configuration(grid, document, registry)
+        function result = configuration(grid, document)
             % configuration Share one independent grid result for the current document inputs.
             arguments (Input)
                 grid (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) struct
             end
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             key = "grid-configuration:" + grid.Id;
             [result, found] = context.lookup(key);
             if found, return, end
 
             % Cache value data only; direct writes and catalog changes replace the context.
             scope = context.readScope(); %#ok<NASGU>
-            result = yamada.model.GridLayoutStatePolicy.evaluateConfiguration(grid, document, registry);
+            result = yamada.model.GridLayoutStatePolicy.evaluateConfiguration(grid, document);
             context.remember(key, result);
         end
 
-        function result = evaluateConfiguration(grid, document, registry)
+        function result = evaluateConfiguration(grid, document)
             % evaluateConfiguration Replay one grid and its direct children in initialization order.
             arguments (Input)
                 grid (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) struct
             end
             children = document.Components(string({document.Components.ParentId}) == grid.Id);
             members = [grid children];
-            planned = yamada.model.GridLayoutStatePolicy.pendingGridPlans(members, document, registry);
+            planned = yamada.model.GridLayoutStatePolicy.pendingGridPlans(members, document);
             if nnz(planned) == 1 && all(arrayfun(@yamada.model.SourceOwnership.hasSource, members))
                 % Reuse actual source placement when a different member owns the pending setting.
                 try
-                    context = document.evaluationContext(registry);
+                    context = document.evaluationContext();
                     [result, found] = context.configurationGridState("combined", grid, document, members(planned));
                     if found, return, end
-                    plan = yamada.source.PropertySourcePlan.plan(document, members(planned), registry);
-                    result = yamada.model.GridLayoutStatePolicy.projectConfiguration(grid, document, plan.Document, registry);
+                    plan = yamada.source.PropertySourcePlan.plan(document, members(planned));
+                    result = yamada.model.GridLayoutStatePolicy.projectConfiguration(grid, document, plan.Document);
                     return
                 catch
                     % The owning resolver reports placement errors; related states stay unknown below.
@@ -285,7 +279,7 @@ classdef GridLayoutStatePolicy
             requested = result.Tracks;
             requestedKnown = [true true];
             requestedIds = ["" ""];
-            events = yamada.model.GridLayoutStatePolicy.events(members, document, registry);
+            events = yamada.model.GridLayoutStatePolicy.events(members, document);
             for event = events
                 child = event.Member - 1;
                 if event.Path == "creation"
@@ -372,16 +366,16 @@ classdef GridLayoutStatePolicy
             end
         end
 
-        function events = events(members, document, registry)
+        function events = events(members, document)
             % events Merge source-owned global sequences with canonical generated records.
             arguments (Input)
                 members yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 events (1, :) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             events = struct("Sequence", {}, "Member", {}, "Path", {}, "Value", {}, "Known", {}, "Id", {});
             tail = 0;
             for member = members
@@ -450,20 +444,20 @@ classdef GridLayoutStatePolicy
         end
     end
     methods (Static, Access = private)
-        function planned = pendingGridPlans(members, document, registry)
+        function planned = pendingGridPlans(members, document)
             % pendingGridPlans Retain source plans that may change shared logical grid state.
             arguments (Input)
                 members (1, :) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 planned (1, :) logical
             end
             % Unchanged source keeps the original cheap path.
-            planned = arrayfun(@(member) yamada.source.PropertySourcePlan.needsPlan(document, member, registry), members);
+            registry = yamada.model.ComponentRegistry.current();
+            planned = arrayfun(@(member) yamada.source.PropertySourcePlan.needsPlan(document, member), members);
             if ~any(planned), return, end
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             key = "grid-source-plans:" + members(1).Id;
             [cached, found] = context.lookup(key);
             if found, planned = cached; return, end

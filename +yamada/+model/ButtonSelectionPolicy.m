@@ -4,25 +4,23 @@ classdef ButtonSelectionPolicy
     %   and simple owned SelectedObject references participate. App code, callbacks, and handle expressions are never run.
 
     methods (Static)
-        function result = deferValue(component, path, registry)
+        function result = deferValue(component, path)
             % deferValue Schedule generated exclusive values after sibling construction.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 path (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
-            result = path == "Value" && yamada.model.ButtonSelectionPolicy.isMember(component.Factory, registry);
+            result = path == "Value" && yamada.model.ButtonSelectionPolicy.isMember(component.Factory);
         end
 
-        function [settings, creations] = insertionSurface(component, document, registry)
+        function [settings, creations] = insertionSurface(component, document)
             % insertionSurface Expose only proven group events to the bounded insertion planner.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 settings yamada.model.PropertySetting
@@ -30,7 +28,7 @@ classdef ButtonSelectionPolicy
             end
             settings = yamada.model.PropertySetting.empty;
             creations = zeros(1, 0);
-            group = yamada.model.ButtonSelectionPolicy.group(component, document, registry);
+            group = yamada.model.ButtonSelectionPolicy.group(component, document);
             if isempty(group), return, end
             members = document.Components(string({document.Components.ParentId}) == group.Id | ...
                 string({document.Components.Id}) == group.Id);
@@ -56,39 +54,38 @@ classdef ButtonSelectionPolicy
             end
         end
 
-        function result = requiresCombinedPlan(component, document, registry)
+        function result = requiresCombinedPlan(component, document)
             % requiresCombinedPlan Require actual emitted ordering for pending group changes.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
-            group = yamada.model.ButtonSelectionPolicy.group(component, document, registry);
+            group = yamada.model.ButtonSelectionPolicy.group(component, document);
             result = false;
             if isempty(group), return, end
             members = document.Components(string({document.Components.ParentId}) == group.Id | ...
                 string({document.Components.Id}) == group.Id);
-            result = any(arrayfun(@(member) yamada.source.PropertySourcePlan.needsPlan(document, member, registry), members)) || ...
+            result = any(arrayfun(@(member) yamada.source.PropertySourcePlan.needsPlan(document, member), members)) || ...
                 (any(arrayfun(@yamada.model.SourceOwnership.hasSource, members)) && any(~arrayfun(@yamada.model.SourceOwnership.hasSource, members)));
         end
 
-        function [states, diagnostics] = resolve(states, component, document, registry)
+        function [states, diagnostics] = resolve(states, component, document)
             % resolve Project one group's final child values without manufacturing settings.
             arguments (Input)
                 states yamada.model.PropertyState
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 states yamada.model.PropertyState
                 diagnostics yamada.model.Diagnostic
             end
+            registry = yamada.model.ComponentRegistry.current();
             diagnostics = yamada.model.Diagnostic.empty;
-            group = yamada.model.ButtonSelectionPolicy.group(component, document, registry);
+            group = yamada.model.ButtonSelectionPolicy.group(component, document);
             if isempty(group), return, end
             paths = string({states.Path});
             path = "Value";
@@ -96,7 +93,7 @@ classdef ButtonSelectionPolicy
             index = find(paths == path, 1);
             if isempty(index), return, end
             % Recursive generation uses conservative state until the complete source exists.
-            if yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document, registry)
+            if yamada.model.ButtonSelectionPolicy.requiresCombinedPlan(component, document)
                 states(index) = states(index).withEffective([], false, "", ...
                     "Button selection requires the complete emitted initialization candidate.", "button-selection");
                 return
@@ -109,13 +106,13 @@ classdef ButtonSelectionPolicy
                 return
             end
             members = [group children];
-            unresolved = yamada.model.PropertyStateResolver.unresolvedEffectId(members, ["Value", "SelectedObject"], registry);
+            unresolved = yamada.model.PropertyStateResolver.unresolvedEffectId(members, ["Value", "SelectedObject"]);
             if strlength(unresolved) > 0
                 states(index) = states(index).withEffective([], false, unresolved, ...
                     "An unreviewed group member setter may affect selection.", "unreviewed-effect");
                 return
             end
-            events = yamada.model.ButtonSelectionPolicy.events(members, document, registry);
+            events = yamada.model.ButtonSelectionPolicy.events(members, document);
             present = false(1, numel(children));
             creationCertain = false(1, numel(children));
             creationOrder = zeros(1, 0);
@@ -189,16 +186,16 @@ classdef ButtonSelectionPolicy
     end
 
     methods (Static, Access = private)
-        function group = group(component, document, registry)
+        function group = group(component, document)
             % group Find the selection group of a group or of one of its selection members.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 group yamada.model.ComponentRecord
             end
+            registry = yamada.model.ComponentRegistry.current();
             group = yamada.model.ComponentRecord.empty;
             if ~isempty(registry.selectionMembers(component.Factory))
                 group = component; return
@@ -207,31 +204,31 @@ classdef ButtonSelectionPolicy
             if ~isempty(parent) && any(registry.selectionMembers(parent.Factory) == component.Factory), group = parent; end
         end
 
-        function result = isMember(factory, registry)
+        function result = isMember(factory)
             % isMember Return true when any registered selection group accepts the factory as a member.
             arguments (Input)
                 factory (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             result = false;
             for id = registry.listVariantIds()
                 if any(registry.getById(id).SelectionMembers == factory), result = true; return, end
             end
         end
 
-        function events = events(members, document, registry)
+        function events = events(members, document)
             % events Merge global source visits with canonical generated initialization.
             arguments (Input)
                 members yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 events (1, :) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             events = struct("Sequence", {}, "Member", {}, "Path", {}, "Value", {}, "Known", {}, "Expression", {}, "Id", {}, "Constructor", {});
             tail = 0;
             for member = document.Components
@@ -278,7 +275,7 @@ classdef ButtonSelectionPolicy
                     events(end + 1) = struct("Sequence", setting.Sequence, "Member", index, "Path", setting.Path, ...
                         "Value", {value}, "Known", known, "Expression", expression, "Id", setting.Id, "Constructor", setting.Method == "nameValue"); %#ok<AGROW>
                 end
-                entries = yamada.model.PropertyApplicationPlanner.forComponent(member, document, registry);
+                entries = yamada.model.PropertyApplicationPlanner.forComponent(member, document);
                 if yamada.model.SourceOwnership.hasSource(member), entries = entries(arrayfun(@(entry) isempty(entry.SourceSpan), entries)); end
                 for entry = entries
                     if ~any(entry.Path == ["Value", "SelectedObject"]), continue, end

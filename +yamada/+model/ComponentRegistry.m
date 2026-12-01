@@ -2,10 +2,13 @@ classdef ComponentRegistry < handle
     % ComponentRegistry Store extensible definitions for supported UI factories.
     %   This handle class owns component types, permitted parents, creation
     %   arguments, editable property definitions, and extension metadata. It does
-    %   not store component instances or document state.
+    %   not store component instances or document state. Only
+    %   yamada.catalog.ComponentCatalogLoader builds, changes, or deletes a
+    %   registry, so a registry that callers receive never changes and can be
+    %   shared. current() returns the catalog of the running release.
     %
     %   Example:
-    %       registry = yamada.model.ComponentRegistry.createDefault();
+    %       registry = yamada.model.ComponentRegistry.current();
     %       labelDefinition = registry.get("uilabel");
 
     properties (SetAccess = private)
@@ -22,7 +25,6 @@ classdef ComponentRegistry < handle
         EffectiveProperties dictionary = dictionary(string([]), {})
         UnavailableSourceProperties string = strings(1, 0)
         UnavailableSourceValues string = strings(1, 0)
-        StructuralCatalogs dictionary = dictionary(string([]), {})
         AxesAttachment yamada.model.ComponentDefinition = yamada.model.ComponentDefinition.empty
         ParentContextRules yamada.model.ParentContextRule = yamada.model.ParentContextRule.empty
         InspectorRowDefinitions yamada.model.InspectorRowDefinition = ...
@@ -32,6 +34,96 @@ classdef ComponentRegistry < handle
     end
 
     methods (Access = ?yamada.catalog.ComponentCatalogLoader)
+        function obj = ComponentRegistry()
+            % ComponentRegistry Create an empty registry for the catalog loader to fill.
+            arguments (Output)
+                obj (1, 1) yamada.model.ComponentRegistry
+            end
+
+            % Definition dictionaries start empty from their property defaults.
+            obj.ParentContextRules = [yamada.model.ParentContextRule.grid(); yamada.model.ParentContextRule.absolute()];
+            obj.InspectorRowDefinitions = yamada.model.InspectorRowDefinition.empty;
+        end
+
+        function register(obj, definition)
+            % register Add or replace one complete component definition while the loader builds the registry.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRegistry
+                definition (1, 1) yamada.model.ComponentDefinition
+            end
+
+            % Index variants by their stable identifier and factory name.
+            factoryKey = string(definition.Factory);
+            variantKey = string(definition.Id);
+            if strlength(factoryKey) == 0 || ~isvarname(char(factoryKey))
+                error("yamada:ComponentRegistry:InvalidFactory", ...
+                    "Factory must be a valid MATLAB function name.");
+            end
+            if strlength(variantKey) == 0
+                error("yamada:ComponentRegistry:InvalidVariantId", ...
+                    "Component variant ID must not be empty.");
+            end
+            if isKey(obj.Definitions, variantKey)
+                old = obj.Definitions(variantKey);
+                if old.Factory ~= definition.Factory
+                    error("yamada:ComponentRegistry:DuplicateVariantId", ...
+                        "Variant ID ""%s"" belongs to another factory.", variantKey);
+                end
+            end
+            obj.Definitions(variantKey) = definition;
+            obj.Revision = obj.Revision + 1;
+            obj.EffectiveProperties = dictionary(string([]), {});
+            if ~isKey(obj.FactoryVariantIds, factoryKey)
+                obj.FactoryVariantIds{factoryKey} = variantKey;
+            else
+                variants = obj.FactoryVariantIds{factoryKey};
+                if ~any(variants == definition.Id)
+                    obj.FactoryVariantIds{factoryKey} = [variants, variantKey];
+                end
+            end
+        end
+
+        function setParentContextRules(obj, rules)
+            % setParentContextRules Replace the validated direct-parent rule set.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRegistry
+                rules yamada.model.ParentContextRule
+            end
+            obj.ParentContextRules = rules(:);
+            obj.Revision = obj.Revision + 1;
+            obj.EffectiveProperties = dictionary(string([]), {});
+        end
+
+        function setInspectorRowDefinitions(obj, definitions)
+            % setInspectorRowDefinitions Replace validated presentation-only row templates.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRegistry
+                definitions yamada.model.InspectorRowDefinition
+            end
+
+            ids = string({definitions.Id});
+            if numel(ids) ~= numel(unique(ids))
+                error("yamada:ComponentRegistry:DuplicateInspectorRowId", ...
+                    "Inspector row template IDs must be unique.");
+            end
+            obj.InspectorRowDefinitions = definitions(:);
+            obj.Revision = obj.Revision + 1;
+            obj.EffectiveProperties = dictionary(string([]), {});
+        end
+
+        function attachAxesDefinition(obj)
+            % attachAxesDefinition Add the code-defined axes attachment before the registry is shared.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRegistry
+            end
+            if isempty(obj.AxesAttachment), obj.AxesAttachment = yamada.model.ColorbarDefinition.create(); end
+        end
+
+        function delete(obj) %#ok<INUSD>
+            % delete Let only the catalog loader destroy a registry explicitly.
+            %   A shared registry outlives every consumer that holds it, so no consumer may delete it.
+        end
+
         function setSourceAvailability(obj, root, paths, values)
             % setSourceAvailability Retain release annotations for source-only settings.
             arguments (Input)
@@ -49,8 +141,8 @@ classdef ComponentRegistry < handle
 
         function loadAxesSettingCatalog(obj)
             % loadAxesSettingCatalog Load the axes setting call forms of the catalog root now.
-            %   The loader calls this before it remembers a validated registry, so every
-            %   duplicate shares the forms that were read with the rest of the catalog.
+            %   The loader calls this before it shares a validated registry, so every
+            %   consumer reads the forms that were read with the rest of the catalog.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentRegistry
             end
@@ -58,31 +150,9 @@ classdef ComponentRegistry < handle
             obj.AxesSettingCatalog = yamada.catalog.AxesSettingFunctionCatalog.load(obj.CatalogRoot);
         end
 
-        function copy = duplicate(obj)
-            % duplicate Return an independent registry with the same validated catalog state.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRegistry
-            end
-            arguments (Output)
-                copy (1, 1) yamada.model.ComponentRegistry
-            end
-
-            % Definitions, derived surfaces, and their dictionaries are all value data.
-            copy = yamada.model.ComponentRegistry();
-            copy.Definitions = obj.Definitions;
-            copy.FactoryVariantIds = obj.FactoryVariantIds;
-            copy.EffectiveProperties = obj.EffectiveProperties;
-            copy.ParentContextRules = obj.ParentContextRules;
-            copy.InspectorRowDefinitions = obj.InspectorRowDefinitions;
-            copy.UnavailableSourceProperties = obj.UnavailableSourceProperties;
-            copy.UnavailableSourceValues = obj.UnavailableSourceValues;
-            copy.CatalogRoot = obj.CatalogRoot;
-            copy.AxesSettingCatalog = obj.AxesSettingCatalog;
-            copy.Revision = obj.Revision;
-        end
     end
 
-    methods (Access = ?yamada.catalog.AxesSettingFunctionCatalog)
+    methods (Access = {?yamada.catalog.AxesSettingFunctionCatalog, ?matlab.unittest.TestCase})
         function catalog = axesSettingCatalog(obj)
             % axesSettingCatalog Return the axes setting call forms of this registry's catalog root.
             %   A registry not produced by the loader reads them on first use.
@@ -100,32 +170,29 @@ classdef ComponentRegistry < handle
         end
     end
 
-    methods (Access = ?yamada.model.SubtreeCopyPlanner)
-        function catalog = structuralCatalog(obj, release)
-            % structuralCatalog Reuse the bundled source surface across clipboard and placement checks.
+    methods (Access = private)
+        function catalog = structuralCatalog(~, release)
+            % structuralCatalog Return the packaged catalog of a release for source-only structural checks.
             arguments (Input)
-                obj (1, 1) yamada.model.ComponentRegistry
+                ~
                 release (1, 1) string
             end
             arguments (Output)
                 catalog (1, 1) yamada.model.ComponentRegistry
             end
-
-            % One editor registry retains a validated snapshot of each supplemental surface.
-            if ~isKey(obj.StructuralCatalogs, release)
-                obj.StructuralCatalogs{release} = yamada.catalog.ComponentCatalogLoader.load( ...
-                    fullfile(fileparts(obj.CatalogRoot), release));
-            end
-            catalog = obj.StructuralCatalogs{release};
+            catalog = yamada.catalog.ComponentCatalogLoader.loadReference(release);
         end
     end
 
     methods
         function [definition, catalog] = sourceDefinition(obj, component)
             % sourceDefinition Resolve a component's concrete source variant for structural analysis.
+            %   A component available in the running release resolves in this catalog.
+            %   An unavailable component resolves its own definition in the catalog of
+            %   its recorded release. The component may be a record or a snapshot record.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentRegistry
-                component (1, 1) yamada.model.ComponentRecord
+                component (1, 1) {mustBeA(component, ["yamada.model.ComponentRecord", "struct"])}
             end
             arguments (Output)
                 definition (1, 1) yamada.model.ComponentDefinition
@@ -134,7 +201,7 @@ classdef ComponentRegistry < handle
 
             % A protected descendant can still have a definition in the runtime projection.
             catalog = obj;
-            if ~component.isReleaseUnavailable()
+            if ~isfield(component.Metadata, "UnavailableRelease")
                 definition = obj.get(component.Factory, component.CreationArguments);
                 return
             end
@@ -184,59 +251,6 @@ classdef ComponentRegistry < handle
             end
 
             result = any(obj.UnavailableSourceProperties == variantId + "." + path);
-        end
-
-        function obj = ComponentRegistry()
-            % ComponentRegistry Create an empty data-driven component registry.
-            arguments (Output)
-                obj (1, 1) yamada.model.ComponentRegistry
-            end
-
-            % Definition dictionaries start empty from their property defaults.
-            obj.ParentContextRules = [yamada.model.ParentContextRule.grid(); yamada.model.ParentContextRule.absolute()];
-            obj.InspectorRowDefinitions = yamada.model.InspectorRowDefinition.empty;
-        end
-
-        function register(obj, definition)
-            % register Add or replace one complete component definition.
-            %   Call register only while building a registry, before it is first passed to a
-            %   DocumentModel, NewAppFactory, parser, generator, Preview renderer, or editor.
-            %   Calling register after that first use is prohibited, because those consumers
-            %   and their caches assume a fixed definition set for the lifetime of the registry.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRegistry
-                definition (1, 1) yamada.model.ComponentDefinition
-            end
-
-            % Index variants by their stable identifier and factory name.
-            factoryKey = string(definition.Factory);
-            variantKey = string(definition.Id);
-            if strlength(factoryKey) == 0 || ~isvarname(char(factoryKey))
-                error("yamada:ComponentRegistry:InvalidFactory", ...
-                    "Factory must be a valid MATLAB function name.");
-            end
-            if strlength(variantKey) == 0
-                error("yamada:ComponentRegistry:InvalidVariantId", ...
-                    "Component variant ID must not be empty.");
-            end
-            if isKey(obj.Definitions, variantKey)
-                old = obj.Definitions(variantKey);
-                if old.Factory ~= definition.Factory
-                    error("yamada:ComponentRegistry:DuplicateVariantId", ...
-                        "Variant ID ""%s"" belongs to another factory.", variantKey);
-                end
-            end
-            obj.Definitions(variantKey) = definition;
-            obj.Revision = obj.Revision + 1;
-            obj.EffectiveProperties = dictionary(string([]), {});
-            if ~isKey(obj.FactoryVariantIds, factoryKey)
-                obj.FactoryVariantIds{factoryKey} = variantKey;
-            else
-                variants = obj.FactoryVariantIds{factoryKey};
-                if ~any(variants == definition.Id)
-                    obj.FactoryVariantIds{factoryKey} = [variants, variantKey];
-                end
-            end
         end
 
         function result = contains(obj, factory)
@@ -372,34 +386,6 @@ classdef ComponentRegistry < handle
 
             definition = obj.get(factory);
             name = definition.DisplayName;
-        end
-
-        function setParentContextRules(obj, rules)
-            % setParentContextRules Replace the validated direct-parent rule set.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRegistry
-                rules yamada.model.ParentContextRule
-            end
-            obj.ParentContextRules = rules(:);
-            obj.Revision = obj.Revision + 1;
-            obj.EffectiveProperties = dictionary(string([]), {});
-        end
-
-        function setInspectorRowDefinitions(obj, definitions)
-            % setInspectorRowDefinitions Replace validated presentation-only row templates.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRegistry
-                definitions yamada.model.InspectorRowDefinition
-            end
-
-            ids = string({definitions.Id});
-            if numel(ids) ~= numel(unique(ids))
-                error("yamada:ComponentRegistry:DuplicateInspectorRowId", ...
-                    "Inspector row template IDs must be unique.");
-            end
-            obj.InspectorRowDefinitions = definitions(:);
-            obj.Revision = obj.Revision + 1;
-            obj.EffectiveProperties = dictionary(string([]), {});
         end
 
         function definitions = inspectorRows(obj)
@@ -549,13 +535,12 @@ classdef ComponentRegistry < handle
     end
 
     methods (Static)
-        function obj = createDefault()
-            % createDefault Load the packaged component catalog selected for the running release.
+        function obj = current()
+            % current Return the catalog of the running release, or of the release a test loaded.
             arguments (Output)
                 obj (1, 1) yamada.model.ComponentRegistry
             end
-            obj = yamada.catalog.ComponentCatalogLoader.load();
-            obj.AxesAttachment = yamada.model.ColorbarDefinition.create();
+            obj = yamada.catalog.ComponentCatalogLoader.current();
         end
     end
 end

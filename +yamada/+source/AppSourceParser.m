@@ -6,18 +6,15 @@ classdef AppSourceParser
     %   source-backed and are reported rather than evaluated or discarded.
     %
     %   Example:
-    %       registry = yamada.model.ComponentRegistry.createDefault();
-    %       document = yamada.source.AppSourceParser.parseFile( ...
-    %           "ExampleApp.m", registry);
+    %       document = yamada.source.AppSourceParser.parseFile("ExampleApp.m");
 
     %#ok<*AGROW> Parsed source findings are intentionally accumulated in source order.
 
     methods (Static)
-        function [document, diagnostics] = parseFile(filePath, registry)
+        function [document, diagnostics] = parseFile(filePath)
             % parseFile Read UTF-8 handle-based source and parse it without execution.
             arguments (Input)
                 filePath (1, 1) string {mustBeFile}
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 document (1, 1) yamada.model.DocumentModel
@@ -51,7 +48,7 @@ classdef AppSourceParser
 
             % Parse decoded text and append file-format diagnostics afterwards.
             [document, diagnostics] = yamada.source.AppSourceParser.parseText( ...
-                source, registry, filePath, strings(1, 0), string(matlabRelease().Release));
+                source, filePath, strings(1, 0), string(matlabRelease().Release));
             if ~isempty(readDiagnostic)
                 diagnostics(end + 1) = readDiagnostic;
             end
@@ -64,7 +61,7 @@ classdef AppSourceParser
             document.Diagnostics = diagnostics;
         end
 
-        function [document, diagnostics] = parseText(source, registry, filePath, propertyNames, runningRelease)
+        function [document, diagnostics] = parseText(source, filePath, propertyNames, runningRelease)
             % parseText Parse handle-based source text into the shared document model.
             %   Whole-source parsing is expensive. Avoid calls outside file loading and
             %   saving; editor changes should use maintained indexes and local updates.
@@ -72,7 +69,6 @@ classdef AppSourceParser
             %   A running release enables source availability diagnostics on file load.
             arguments (Input)
                 source string
-                registry (1, 1) yamada.model.ComponentRegistry
                 filePath string = ""
                 propertyNames (1, :) string = strings(1, 0)
                 runningRelease (1, 1) string = ""
@@ -82,17 +78,8 @@ classdef AppSourceParser
                 diagnostics yamada.model.Diagnostic
             end
             % Fast commands declare any whole-document work they reach.
+            registry = yamada.model.ComponentRegistry.current();
             yamada.validation.FastPathScope.check("parseText");
-
-            % Every whole-source parse uses one central, exception-safe UI notification.
-            display = yamada.source.SourceParseProgress.find(registry);
-            if ~isempty(display) && display.Parent.Visible == "on" && isempty(display.Dialog)
-                dialog = uiprogressdlg(display.Parent, "Title", "Loading", ...
-                    "Message", "Loading source...", "Indeterminate", "on", "Cancelable", "off");
-                progressCleanup = onCleanup(@() display.finish(dialog));
-                display.start(dialog);
-                drawnow nocallbacks
-            end
 
             % Split source lexically before applying limited structural recognition.
             source = join(reshape(source, 1, []), "");
@@ -141,7 +128,7 @@ classdef AppSourceParser
                 creation = yamada.source.AppSourceParser.creationMatch(statements(index).Text);
                 if isempty(creation), continue, end
                 if sourceRegistry == registry && any(unavailableFactories == creation.Factory)
-                    sourceRegistry = yamada.catalog.ComponentCatalogLoader.load( ...
+                    sourceRegistry = yamada.catalog.ComponentCatalogLoader.loadReference( ...
                         fullfile(catalogFolder, string(availability.surfaceRelease)));
                 end
                 if registry.contains(creation.Factory) || sourceRegistry.contains(creation.Factory)
@@ -153,7 +140,7 @@ classdef AppSourceParser
             analysis = yamada.source.SourceAnalysis.fromParsed(source, statements, initializationLayout, creationOffsets, ...
                 struct("Order", initializationOrder, "Diagnostics", initializationDiagnostics, ...
                 "Certain", initializationCertain, "Returns", initializationReturns));
-            document.rememberSourceAnalysis(analysis, registry);
+            document.rememberSourceAnalysis(analysis);
             document.Metadata.InitializationContext = struct("Order", initializationOrder, ...
                 "Certain", initializationCertain, "Returns", initializationReturns, "Layout", initializationLayout);
             diagnostics = [diagnostics(:)' initializationDiagnostics(:)'];
@@ -264,7 +251,7 @@ classdef AppSourceParser
                 end
 
                 if creation.Factory == "colorbar" && ...
-                        (parentId == "" || ~yamada.model.SubtreePlacementPlanner.accepts(document,parent,definition,registry))
+                        (parentId == "" || ~yamada.model.SubtreePlacementPlanner.accepts(document,parent,definition))
                     document.Metadata.HasUnresolvedInitialization = true;
                     diagnostics(end+1) = yamada.source.AppSourceParser.diagnostic( ...
                         "unresolved-colorbar-target","warning","ColorBar has no unique supported axes target.", ...
@@ -362,7 +349,7 @@ classdef AppSourceParser
                 end
                 if isempty(assignment)
                     % Capture reviewed call effects without executing source or granting write ownership.
-                    call = yamada.source.AxesSettingPlacement.recognizeCall(statement, registry, blockedCallNames);
+                    call = yamada.source.AxesSettingPlacement.recognizeCall(statement, blockedCallNames);
                     command = call.Command; tokens = call.Tokens; target = call.Target;
                     if strlength(command) > 0 || contains(statement.Text,"(")
                         if call.IsSelection
@@ -533,32 +520,31 @@ classdef AppSourceParser
             diagnostics(reviewed) = [];
             document.Metadata.HasUnresolvedInitialization = document.Metadata.HasUnresolvedInitialization || any( ...
                 ~ismember(unresolvedOffsets, reviewedAxesOffsets));
-            yamada.model.SourceEffectSummary.refresh(document, registry);
+            yamada.model.SourceEffectSummary.refresh(document);
 
             % Keep the Open-time range warning available to later model validation.
             if ~isempty(availability) && strlength(runningRelease) > 0
                 releaseDiagnostic = yamada.source.AppSourceParser.releaseDiagnostic( ...
-                    statements, initializationOrder, sourceRegistry, registry, availability, runningRelease);
+                    statements, initializationOrder, sourceRegistry, availability, runningRelease);
                 if ~isempty(releaseDiagnostic), document.Metadata.SourceReleaseDiagnostic = releaseDiagnostic; end
             end
             validationDiagnostics = yamada.validation.ModelValidator.validate( ...
-                document, registry, propertyNames);
+                document, propertyNames);
             range = string({validationDiagnostics.Code}) == "source-release-range";
             diagnostics = [validationDiagnostics(range) diagnostics(:)' validationDiagnostics(~range)];
             document.Diagnostics = diagnostics;
             document.markSaved();
-            document.finishParsedSource(registry, validationDiagnostics, isempty(propertyNames));
+            document.finishParsedSource(validationDiagnostics, isempty(propertyNames));
         end
     end
 
     methods (Static, Access = private)
-        function diagnostic = releaseDiagnostic(statements, order, sourceRegistry, registry, availability, runningRelease)
+        function diagnostic = releaseDiagnostic(statements, order, sourceRegistry, availability, runningRelease)
             % releaseDiagnostic Intersect catalog availability of recognizable initialization syntax.
             arguments (Input)
                 statements yamada.source.SourceStatement
                 order double
                 sourceRegistry (1, 1) yamada.model.ComponentRegistry
-                registry (1, 1) yamada.model.ComponentRegistry
                 availability (1, 1) struct
                 runningRelease (1, 1) string
             end
@@ -567,6 +553,7 @@ classdef AppSourceParser
             end
 
             % Recover source variant identities and explicit paths even if the runtime cannot use them.
+            registry = yamada.model.ComponentRegistry.current();
             variants = dictionary(string([]), string([]));
             usedVariants = strings(1, 0);
             usedProperties = strings(1, 0);

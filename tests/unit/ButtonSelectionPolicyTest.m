@@ -10,14 +10,14 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             [document, registry] = fixture("app.Group.ContextMenu = [];");
             testCase.verifyEqual(values(document, registry), [1 0]);
             second = document.getComponentByName("Second");
-            document.setProperty(second.Id, "Value", 1, registry);
+            document.setProperty(second.Id, "Value", 1);
             testCase.verifyEqual(values(document, registry), [0 1]);
         end
 
         function invalidIntermediateSelectionIsNotHidden(testCase)
             % invalidIntermediateSelectionIsNotHidden Retain proven errors even when a later Value selects a child.
             [document, registry] = fixture(["app.Group.SelectedObject = [];"; "app.First.Value = 1;"]);
-            diagnostics = yamada.validation.ModelValidator.validate(document, registry);
+            diagnostics = yamada.validation.ModelValidator.validate(document);
             testCase.verifyTrue(any(string({diagnostics.Code}) == "invalid-property-sequence"));
         end
 
@@ -26,8 +26,8 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             [~, registry, source] = fixture("app.Second.Value = 1;");
             source = replace(source, "app.Second = uiradiobutton(app.Group);", ...
                 "app.Group.SelectedObject = app.Second;" + newline + "app.Second = uiradiobutton(app.Group);");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
-            diagnostics = yamada.validation.ModelValidator.validate(document, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
+            diagnostics = yamada.validation.ModelValidator.validate(document);
             testCase.verifyTrue(any(string({diagnostics.Code}) == "invalid-property-sequence"));
         end
 
@@ -46,7 +46,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             first = document.getComponentByName("First");
             testCase.verifyEqual(first.getProperty("Value").LiteralValue, 1);
             testCase.verifyEqual(numel(first.getSettings("Value")), 1);
-            testCase.verifyError(@() document.setProperty(first.Id, "Value", 1, registry), ...
+            testCase.verifyError(@() document.setProperty(first.Id, "Value", 1), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyFalse(document.IsDirty);
         end
@@ -65,7 +65,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             before = document.CurrentText;
             group = document.getComponentByName("Group");
             second = document.getComponentByName("Second");
-            document.removeSubtree(second.Id, registry);
+            document.removeSubtree(second.Id);
             testCase.verifyEqual(group.getProperty("SelectedObject").SourceExpression, "app.First");
             document.undo();
             testCase.verifyEqual(document.CurrentText, before);
@@ -87,7 +87,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             % Guarantee and failure mode: shared with unreviewedLiteralDoesNotInvalidateGroupSelection.
             [document, registry] = fixture("app.Group.SelectedObject = [app.First];");
             first = document.getComponentByName("First");
-            states = document.getEffectivePropertyStates(registry, first.Id);
+            states = document.getEffectivePropertyStates(first.Id);
             testCase.verifyFalse(states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution.IsKnown);
             [document, registry] = fixture(["app.Group.SelectedObject = [app.First];"; "app.First.Value = 1;"]);
             testCase.verifyEqual(values(document, registry), [1 0]);
@@ -98,10 +98,10 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             % Guarantee and failure mode: shared with deletionRetargetsSelectedObject.
             [document, registry] = fixture("");
             second = document.getComponentByName("Second");
-            document.setProperty(second.Id, "Value", 1, registry);
+            document.setProperty(second.Id, "Value", 1);
             testCase.verifyEqual(values(document, registry), [0 1]);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "SelectionApp.m", registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "SelectionApp.m");
             testCase.verifyNotEmpty(checkpoint);
             document.undo();
             testCase.verifyEqual(values(document, registry), [1 0]);
@@ -113,9 +113,9 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             % newZeroIsPlacedAfterAnotherSiblingExists Reject invalid early slots and use a proven later slot.
             [document, registry] = fixture("");
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 0, registry);
+            document.setProperty(first.Id, "Value", 0);
             testCase.verifyEqual(values(document, registry), [0 1]);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyLessThan(strfind(source, "app.Second = uiradiobutton"), ...
                 strfind(source, "app.First.Value = 0;"));
         end
@@ -124,18 +124,18 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             % copiesEffectiveSelectionAfterAllSiblingCreations Preserve implicit selection and the original explicit assignment.
             [~, registry, source] = fixture("app.Second.Value = 1;");
             source = replace(source, "uibuttongroup(app.UIFigure)", "uibuttongroup(app.UIFigure, Position=[10 20 200 120])");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             group = document.getComponentByName("Group");
-            snapshot = document.copySubtree(group.Id, registry);
-            pasted = document.pasteSubtree(snapshot, document.RootComponentId, registry);
+            snapshot = document.copySubtree(group.Id);
+            pasted = document.pasteSubtree(snapshot, document.RootComponentId);
             children = document.Components(string({document.Components.ParentId}) == pasted.Id);
             first = children(1);
             second = children(2);
-            states = document.getEffectivePropertyStates(registry, first.Id);
+            states = document.getEffectivePropertyStates(first.Id);
             testCase.verifyEqual(states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution.EffectiveValue, 0);
-            states = document.getEffectivePropertyStates(registry, second.Id);
+            states = document.getEffectivePropertyStates(second.Id);
             testCase.verifyEqual(states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution.EffectiveValue, 1);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEmpty(first.getSettings("Value"));
             testCase.verifyLessThan(strfind(source, "app." + second.Name + " = uiradiobutton"), ...
                 strfind(source, "app." + second.Name + ".Value = 1;"));
@@ -144,20 +144,20 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
         function generatedLegacyConstructorValueParticipates(testCase)
             % generatedLegacyConstructorValueParticipates Replay raw constructor pairs before final assignments.
             % Guarantee and failure mode: shared with firstCreatedChildIsSelectedWithoutExplicitValue.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("LegacySelection", registry);
-            group = document.insertComponent(registry, "uibuttongroup", document.RootComponentId);
-            document.insertComponent(registry, "uiradiobutton", group.Id);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("LegacySelection");
+            group = document.insertComponent("uibuttongroup", document.RootComponentId);
+            document.insertComponent("uiradiobutton", group.Id);
             definition = registry.get("uiradiobutton");
             second = yamada.model.ComponentRecord("legacy-second", "Second", "uiradiobutton", definition.DeclaredType);
             second.CreationArguments = {"Value", 1};
             document.addComponent(second, group.Id);
-            states = document.getEffectivePropertyStates(registry, second.Id);
+            states = document.getEffectivePropertyStates(second.Id);
             testCase.verifyEqual(states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution.EffectiveValue, 1);
-            source = yamada.source.NewAppGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             copied = parsed.getComponentByName(second.Name);
-            states = parsed.getEffectivePropertyStates(registry, copied.Id);
+            states = parsed.getEffectivePropertyStates(copied.Id);
             testCase.verifyEqual(states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution.EffectiveValue, 1);
         end
 
@@ -166,7 +166,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             [~, registry, source] = fixture("app.Second.Value = 1;");
             source = replace(source, "uiradiobutton", "uitogglebutton");
             source = replace(source, "matlab.ui.control.RadioButton", "matlab.ui.control.ToggleButton");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(values(document, registry), [0 1]);
         end
     end
@@ -182,7 +182,7 @@ arguments (Output)
     registry (1, 1) yamada.model.ComponentRegistry
     source (1, 1) string
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 source = strjoin(["classdef SelectionApp < handle"; "properties"; ...
     "UIFigure matlab.ui.Figure"; "Group matlab.ui.container.ButtonGroup"; ...
     "First matlab.ui.control.RadioButton"; "Second matlab.ui.control.RadioButton"; "end"; ...
@@ -190,7 +190,7 @@ source = strjoin(["classdef SelectionApp < handle"; "properties"; ...
     "function createComponents(app)"; "app.UIFigure = uifigure(Visible='off');"; ...
     "app.Group = uibuttongroup(app.UIFigure);"; "app.First = uiradiobutton(app.Group);"; ...
     "app.Second = uiradiobutton(app.Group);"; reshape(tail, [], 1); "end"; "end"; "end"], newline) + newline;
-document = yamada.source.AppSourceParser.parseText(source, registry);
+document = yamada.source.AppSourceParser.parseText(source);
 end
 
 function result = values(document, registry)
@@ -206,7 +206,7 @@ result = nan(1, 2);
 names = ["First", "Second"];
 for index = 1:2
     component = document.getComponentByName(names(index));
-    states = document.getEffectivePropertyStates(registry, component.Id);
+    states = document.getEffectivePropertyStates(component.Id);
     state = states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution;
     if state.IsKnown, result(index) = state.EffectiveValue; end
 end

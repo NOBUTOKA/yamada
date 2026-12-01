@@ -8,24 +8,23 @@ classdef (TestTags = {'ui', 'model', 'generation', 'preview'}) ButtonSelectionRu
             % pastedPanelRetainsPositionAfterParentInitialization Execute only an owned copied-container fixture.
             % Guarantee: a pasted container's Position survives native parent initialization at run time.
             % Failure mode: generated assignments run before the parent finishes layout, so MATLAB overwrites the copied Position.
-            registry = yamada.model.ComponentRegistry.createDefault();
             className = "OwnedAncestor" + erase(string(java.util.UUID.randomUUID()), "-");
-            original = yamada.model.NewAppFactory.createEmpty(className, registry);
+            original = yamada.model.NewAppFactory.createEmpty(className);
             original.getComponent(original.RootComponentId).setProperty("Visible", "off");
-            left = original.insertComponent(registry, "uipanel", original.RootComponentId);
+            left = original.insertComponent("uipanel", original.RootComponentId);
             left.setProperty("Position", [20 20 100 80]);
-            original.insertComponent(registry, "uilabel", left.Id);
-            right = original.insertComponent(registry, "uipanel", original.RootComponentId);
+            original.insertComponent("uilabel", left.Id);
+            right = original.insertComponent("uipanel", original.RootComponentId);
             right.setProperty("Position", [200 20 300 200]);
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             left = document.getComponentByName(left.Name);
             right = document.getComponentByName(right.Name);
-            snapshot = document.copySubtree(left.Id, registry);
-            pasted = document.pasteSubtree(snapshot, right.Id, registry);
+            snapshot = document.copySubtree(left.Id);
+            pasted = document.pasteSubtree(snapshot, right.Id);
             tag = className + "-pasted";
             pasted.setProperty("Tag", tag);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyLessThan(strfind(source, "app." + right.Name + ".Position ="), ...
                 strfind(source, "app." + pasted.Name + " = uipanel"));
             folder = string(tempname());

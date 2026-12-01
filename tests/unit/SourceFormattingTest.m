@@ -7,19 +7,18 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
         % Failure mode: insertions use fixed spaces in a tab-indented file, scatter settings away from their owner, or reformat partial statements.
         function addedComponentsInheritSpacesAndTabs(testCase)
             % addedComponentsInheritSpacesAndTabs Preserve local indentation and newline conventions.
-            registry = yamada.model.ComponentRegistry.createDefault();
             for ending = [string(newline), string(sprintf("\r\n"))]
                 for indent = ["            ", string(char(9))]
                     original = SourceFormattingTest.fixture(ending, indent);
-                    document = yamada.source.AppSourceParser.parseText(original, registry);
-                    component = document.insertComponent(registry, "uilabel", document.RootComponentId);
-                    document.setProperty(component.Id, "Text", "Added", registry);
-                    [source, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(document);
+                    document = yamada.source.AppSourceParser.parseText(original);
+                    component = document.insertComponent("uilabel", document.RootComponentId);
+                    document.setProperty(component.Id, "Text", "Added");
+                    [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
                     testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     testCase.verifySubstring(source, ending + "        " + component.Name + " matlab.ui.control.Label");
                     testCase.verifySubstring(source, ending + indent + "app." + component.Name + " = uilabel(app.UIFigure);");
                     testCase.verifySubstring(source, ending + indent + "app." + component.Name + ".Text = ""Added"";");
-                    reopened = yamada.source.AppSourceParser.parseText(source, registry);
+                    reopened = yamada.source.AppSourceParser.parseText(source);
                     testCase.verifyEqual(reopened.getComponentByName(component.Name).getProperty("Text").LiteralValue, "Added");
                 end
             end
@@ -29,32 +28,30 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
         % Failure mode: deletion leaves empty lines behind, or removes neighboring comments, inline code, or restricted setter lines.
         function removedSubtreeDoesNotLeaveVacatedLines(testCase)
             % removedSubtreeDoesNotLeaveVacatedLines Remove full owned lines and retain neighboring blocks.
-            registry = yamada.model.ComponentRegistry.createDefault();
             ending = string(sprintf("\r\n"));
             original = SourceFormattingTest.fixture(ending, "            ");
             original = erase(original, " % keep this comment");
-            document = yamada.source.AppSourceParser.parseText(original, registry);
-            document.removeSubtree(document.getComponentByName("First").Id, registry);
-            [source, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(document);
+            document = yamada.source.AppSourceParser.parseText(original);
+            document.removeSubtree(document.getComponentByName("First").Id);
+            [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             expected = regexprep(original, '(?m)^ *First matlab.ui.control.Label\r\n', '');
             expected = regexprep(expected, '(?m)^ *app\.First[^\r\n]*\r\n', '');
             testCase.verifyEqual(source, expected);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), original);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), original);
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), expected);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), expected);
         end
 
         function readOnlyPropertyDoesNotTriggerDeletionCleanup(testCase)
             % readOnlyPropertyDoesNotTriggerDeletionCleanup Preserve restricted setter lines and their whitespace.
-            registry = yamada.model.ComponentRegistry.createDefault();
             ending = string(newline);
             original = SourceFormattingTest.fixture(ending, "            ");
             extra = "            app.UIFigure.Number = 1;" + ending;
             original = replace(original, "            app.First =", extra + "            app.First =");
-            document = yamada.source.AppSourceParser.parseText(original, registry);
-            [source, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(document);
+            document = yamada.source.AppSourceParser.parseText(original);
+            [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifyEqual(source, original);
         end
@@ -62,27 +59,26 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
         function newPropertiesFollowTheOwnersExistingSettings(testCase)
             % newPropertiesFollowTheOwnersExistingSettings Keep edits in their component block through history and reopen.
             % Guarantee and failure mode: shared with addedComponentsInheritSpacesAndTabs.
-            registry = yamada.model.ComponentRegistry.createDefault();
             ending = string(sprintf("\r\n"));
             original = SourceFormattingTest.fixture(ending, "            ");
-            document = yamada.source.AppSourceParser.parseText(original, registry);
+            document = yamada.source.AppSourceParser.parseText(original);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "FontSize", 19, registry);
-            document.setProperty(first.Id, "Tooltip", "Hint", registry);
-            [source, diagnostics] = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(first.Id, "FontSize", 19);
+            document.setProperty(first.Id, "Tooltip", "Hint");
+            [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             block = "            app.First.Text = ""First""; % keep this comment" + ending + ...
                 "            app.First.FontSize = 19;" + ending + ...
                 "            app.First.Tooltip = ""Hint"";";
             testCase.verifySubstring(source, block + ending + ending + "            app.Second =");
             document.undo();
-            testCase.verifyFalse(contains(yamada.source.RoundTripGenerator(registry).generate(document), ".Tooltip ="));
+            testCase.verifyFalse(contains(yamada.source.RoundTripGenerator().generate(document), ".Tooltip ="));
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
-            reopened = yamada.source.AppSourceParser.parseText(source, registry);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            reopened = yamada.source.AppSourceParser.parseText(source);
             document = reopened;
-            document.setProperty(document.getComponentByName("First").Id, "FontWeight", "bold", registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(document.getComponentByName("First").Id, "FontWeight", "bold");
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(source, block + ending + "            app.First.FontWeight = ""bold"";" + ...
                 ending + ending + "            app.Second =");
         end
@@ -111,23 +107,22 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
 
         function multipleInsertedComponentsKeepTheirOwnSettingsTogether(testCase)
             % multipleInsertedComponentsKeepTheirOwnSettingsTogether Separate generated groups and preserve deletion history.
-            registry = yamada.model.ComponentRegistry.createDefault();
             ending = string(sprintf("\r\n"));
-            document = yamada.source.AppSourceParser.parseText(SourceFormattingTest.fixture(ending, "            "), registry);
-            first = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            second = document.insertComponent(registry, "uilabel", document.RootComponentId);
-            document.setProperty(first.Id, "Text", "Added first", registry);
-            document.setProperty(second.Id, "Text", "Added second", registry);
-            generator = yamada.source.RoundTripGenerator(registry);
+            document = yamada.source.AppSourceParser.parseText(SourceFormattingTest.fixture(ending, "            "));
+            first = document.insertComponent("uilabel", document.RootComponentId);
+            second = document.insertComponent("uilabel", document.RootComponentId);
+            document.setProperty(first.Id, "Text", "Added first");
+            document.setProperty(second.Id, "Text", "Added second");
+            generator = yamada.source.RoundTripGenerator();
             [source, diagnostics] = generator.generate(document);
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifySubstring(source, "app.Second.Text = ""Second"";" + ending + ending + ...
                 "            app." + first.Name + " = uilabel(app.UIFigure);");
             testCase.verifySubstring(source, ".Text = ""Added first"";" + ending + ending + ...
                 "            app." + second.Name + " = uilabel(app.UIFigure);");
-            reopened = yamada.source.AppSourceParser.parseText(source, registry);
+            reopened = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(generator.generate(reopened), source);
-            reopened.removeSubtree(reopened.getComponentByName(first.Name).Id, registry);
+            reopened.removeSubtree(reopened.getComponentByName(first.Name).Id);
             removed = generator.generate(reopened);
             testCase.verifyFalse(contains(removed, "app." + first.Name + " ="));
             testCase.verifyFalse(contains(removed, ending + ending + ending));

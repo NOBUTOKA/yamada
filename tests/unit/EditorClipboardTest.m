@@ -36,7 +36,7 @@ classdef (TestTags = {'ui', 'editorShell'}) EditorClipboardTest < matlab.uitest.
             % clipboardMenusAcceptUnavailableComponents Exercise newer source components through Edit menus.
 
             % Open the common fixture in a runtime where its Color Picker has a Preview stand-in.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             testCase.assumeFalse(registry.contains("uicolorpicker"));
             path = fullfile(fileparts(fileparts(mfilename("fullpath"))), "fixtures", "ControlGalleryApp.m");
             lifecycle = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, path)));
@@ -361,9 +361,8 @@ classdef (TestTags = {'ui', 'editorShell'}) EditorClipboardTest < matlab.uitest.
             [app, figure, panelId] = testCase.fixture();
             cleanup = onCleanup(@() delete(app));
             rootId = app.Document.RootComponentId;
-            registry = yamada.model.ComponentRegistry.createDefault();
-            app.Document.applyCallbackAction(panelId, "SizeChangedFcn", "New", registry, ...
-                yamada.source.CallbackMethodTargets.defaultName(app.Document, panelId, "SizeChangedFcn", registry));
+            app.Document.applyCallbackAction(panelId, "SizeChangedFcn", "New", ...
+                yamada.source.CallbackMethodTargets.defaultName(app.Document, panelId, "SizeChangedFcn"));
             testCase.select(figure, panelId);
             if route == "context", testCase.select(figure, rootId); end
             selected = app.SelectedComponentId;

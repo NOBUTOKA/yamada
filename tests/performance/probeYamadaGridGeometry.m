@@ -12,14 +12,13 @@ end
 root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
 addpath(root);
 if ~isfolder(options.OutputFolder), mkdir(options.OutputFolder); end
-registry = yamada.model.ComponentRegistry.createDefault();
-document = yamada.source.AppSourceParser.parseFile(options.FixturePath, registry);
+document = yamada.source.AppSourceParser.parseFile(options.FixturePath);
 grid = document.getComponentByName(options.GridName);
 assert(~isempty(grid) && grid.Factory == "uigridlayout");
 figure = uifigure("Visible", "on", "Position", [100 100 1100 800]);
 cleanup = onCleanup(@() delete(figure));
 panel = uipanel(figure, "Position", [1 1 1060 760], "AutoResizeChildren", "off");
-renderer = yamada.ui.PreviewRenderer(registry);
+renderer = yamada.ui.PreviewRenderer();
 [handles, diagnostics, canvas] = renderer.render(document, panel);
 assert(isempty(diagnostics), "The geometry probe requires a fully rendered fixture.");
 preview = handles(grid.Id);
@@ -30,7 +29,7 @@ clock = tic;
 for requested = [0 1 3 6]
     while toc(clock) < requested, drawnow; pause(0.05); end
     drawnow;
-    data = builder.build(document, handles, canvas, grid.Id, grid.Id, numel(snapshots) + 1, registry);
+    data = builder.build(document, handles, canvas, grid.Id, grid.Id, numel(snapshots) + 1, true);
     children = struct("id", {}, "row", {}, "column", {}, "position", {}, "outer", {});
     for id = grid.Children
         child = handles(id);

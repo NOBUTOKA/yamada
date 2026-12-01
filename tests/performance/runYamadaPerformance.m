@@ -33,7 +33,7 @@ addpath(projectRoot);
 if ~isfolder(options.OutputFolder), mkdir(options.OutputFolder); end
 progress = fullfile(options.OutputFolder, "progress.jsonl");
 publishProgress(progress, "start", "fixture");
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 fixture = makeFixture(projectRoot, registry, options);
 service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, fixture), ...
     "ConfirmUnsavedChangesFcn", @() "Discard"));
@@ -360,11 +360,11 @@ elseif options.Case == "navigation"
     fixture = fullfile(projectRoot, "tests", "fixtures", "NavigationDataApp.m");
     return
 end
-document = yamada.model.NewAppFactory.createEmpty("PerformanceFixture", registry);
+document = yamada.model.NewAppFactory.createEmpty("PerformanceFixture");
 parentId = document.RootComponentId;
 if options.Case == "nestedgrid"
     for depth = 1:options.NestedDepth - 1
-        outer = document.insertComponent(registry, "uigridlayout", parentId);
+        outer = document.insertComponent("uigridlayout", parentId);
         outer.setProperty("RowHeight", {"1x"});
         outer.setProperty("ColumnWidth", {"1x"});
         if depth > 1
@@ -379,7 +379,7 @@ if options.Case == "nestedgrid"
 end
 perGroup = ceil(options.ComponentCount / 3);
 for group = 1:3
-    panel = document.insertComponent(registry, "uipanel", parentId);
+    panel = document.insertComponent("uipanel", parentId);
     if options.Case == "nestedgrid"
         panel.setProperty("Layout.Row", 1);
         panel.setProperty("Layout.Column", group);
@@ -388,7 +388,7 @@ for group = 1:3
     end
     target = panel.Id;
     if options.Case ~= "absolute"
-        grid = document.insertComponent(registry, "uigridlayout", target);
+        grid = document.insertComponent("uigridlayout", target);
         grid.setProperty("RowHeight", repmat({"1x"}, 1, ceil(perGroup / 2)));
         grid.setProperty("ColumnWidth", {"1x", "1x"});
         target = grid.Id;
@@ -396,7 +396,7 @@ for group = 1:3
     for index = 1:perGroup
         number = (group - 1) * perGroup + index;
         if number > options.ComponentCount, break, end
-        label = document.insertComponent(registry, "uilabel", target);
+        label = document.insertComponent("uilabel", target);
         label.setProperty("Text", "Label " + number);
         if options.Case == "absolute"
             label.setProperty("Position", [10 + 80 * mod(index - 1, 2), 300 - 25 * floor((index - 1) / 2), 75, 22]);
@@ -406,7 +406,7 @@ for group = 1:3
         end
     end
 end
-[source, diagnostics] = yamada.source.NewAppGenerator(registry).generate(document);
+[source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
 assert(strlength(source) > 0, strjoin(string({diagnostics.Message}), newline));
 fixture = fullfile(options.OutputFolder, "PerformanceFixture.m");
 yamada.source.SourceWriter.write(fixture, source, "CRLF");

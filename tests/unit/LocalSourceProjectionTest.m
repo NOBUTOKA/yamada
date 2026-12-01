@@ -49,15 +49,14 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) LocalSourceProje
 
         function rebinderUsesPriorTraceForOwnedLiteralReplacement(testCase)
             % rebinderUsesPriorTraceForOwnedLiteralReplacement Certify that the integrated path avoids global call analysis.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             source = string(fileread(fullfile(root, "tests", "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
             span = owner.getSettings("Text").ValueSpan;
             batch = yamada.source.SourcePatchBatch(source, edit(span.StartOffset, span.EndOffset, "'Changed length'"));
             current = yamada.model.CurrentSourceState(source, document.sourceAnalysis()).withBatch(batch);
-            [settings, ~, ~, execution] = yamada.model.SourceSettingRebinder.rebind(document, owner, current, batch, registry);
+            [settings, ~, ~, execution] = yamada.model.SourceSettingRebinder.rebind(document, owner, current, batch);
             testCase.verifyTrue(execution.ProjectedInitialization);
             testCase.verifyTrue(any(string({settings.Path}) == "Text"));
             % The trace must remain exact when read later with the same factory set.
@@ -74,15 +73,15 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) LocalSourceProje
         function publishedRangesAndHistoryMatchIndependentParsing(testCase)
             % publishedRangesAndHistoryMatchIndependentParsing Check all owners after distinct insertions, replacements and history.
             % Guarantee and failure mode: shared with batchedRangesMatchScalarReference.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, ...
-                "tests", "fixtures", "SmallPreviewFixtureApp.m"))), registry);
+                "tests", "fixtures", "SmallPreviewFixtureApp.m"))));
             operations = {"TopLeftLabel", "Text", "Longer replacement"; "CenterLabel", "Tooltip", "new"; ...
                 "BottomRightButton", "FontSize", 21; "TopLeftLabel", "Tooltip", "another new setting"};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3}, registry);
+                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
                 verifyDocument(testCase, document, registry);
             end
             for index = 1:size(operations, 1)
@@ -104,7 +103,7 @@ arguments (Input)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
-parsed = yamada.source.AppSourceParser.parseText(document.CurrentText, registry);
+parsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
 for owner = document.Components
     other = parsed.getComponentByName(owner.Name);
     testCase.verifyEqual(owner.SourceSpans, other.SourceSpans);
@@ -117,7 +116,7 @@ for owner = document.Components
         end
     end
 end
-testCase.verifyEqual(document.evaluationContext(registry).inputs(), yamada.model.EvaluationContext(document, registry).inputs());
+testCase.verifyEqual(document.evaluationContext().inputs(), yamada.model.EvaluationContext(document).inputs());
 end
 
 function verifyProjection(testCase, source, changed, name, supported)

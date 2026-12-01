@@ -4,17 +4,17 @@ classdef CallbackMethodTargets
     %   Unknown constraints remain visible as unchecked rather than being rejected.
 
     methods (Static)
-        function name = defaultName(document, componentId, callback, registry)
+        function name = defaultName(document, componentId, callback)
             % defaultName Share the reviewed naming rule and collision numbering with the name popup.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
                 callback (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 name (1, 1) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             component = document.getComponent(componentId);
             assert(~isempty(component), "yamada:DocumentModel:UnsafeCallbackEdit", "The callback component no longer exists.");
             parentFactory = "";
@@ -55,17 +55,17 @@ classdef CallbackMethodTargets
             end
         end
 
-        function targets = list(document, componentId, name, registry)
+        function targets = list(document, componentId, name)
             % list Read eligible directly declared instance methods for one callback.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
                 name (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 targets (1, :) struct
             end
+            registry = yamada.model.ComponentRegistry.current();
             targets = struct("Name", {}, "Label", {}, "Expression", {}, "Unchecked", {});
             component = document.getComponent(componentId);
             if isempty(component), return, end

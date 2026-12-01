@@ -15,11 +15,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PlannedEditContractTest < 
             moved = document.getComponentByName("Moved"); child = document.getComponentByName("Child");
             right = document.getComponentByName("Right"); original = document.CurrentText;
             if Destination == "grid"
-                document.reparentSubtree(moved.Id, right.Id, registry, [], [2 2]);
+                document.reparentSubtree(moved.Id, right.Id, [], [2 2]);
                 paths = ["Layout.Row", "Layout.Column"]; expected = {2, 2};
                 testCase.verifyEmpty(moved.getProperty("Position"));
             else
-                document.reparentSubtree(moved.Id, right.Id, registry, [], [], [13 17 200 140]);
+                document.reparentSubtree(moved.Id, right.Id, [], [], [13 17 200 140]);
                 paths = "Position"; expected = {[13 17 200 140]};
             end
             for index = 1:numel(paths)
@@ -31,7 +31,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PlannedEditContractTest < 
             changed = document.CurrentText;
             document.undo(); testCase.verifyEqual(document.CurrentText, original);
             document.redo(); testCase.verifyEqual(document.CurrentText, changed);
-            reloaded = yamada.source.AppSourceParser.parseText(changed, registry);
+            reloaded = yamada.source.AppSourceParser.parseText(changed);
             other = reloaded.getComponentByName("Moved");
             for index = 1:numel(paths), testCase.verifyEqual(other.getProperty(paths(index)).LiteralValue, expected{index}); end
         end
@@ -43,9 +43,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PlannedEditContractTest < 
             [document, registry] = fixture(Destination);
             source = replace(document.CurrentText, "matlab.ui.control.Button", "matlab.ui.control.Lamp");
             source = replace(source, "uibutton(app.Moved)", "uilamp(app.Moved)");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             child = document.getComponentByName("Child"); before = document.CurrentText; history = document.HistoryIndex;
-            testCase.verifyError(@() document.reparentSubtree(child.Id, document.RootComponentId, registry, ...
+            testCase.verifyError(@() document.reparentSubtree(child.Id, document.RootComponentId, ...
                 [1 2 40 20], [], [1 2 40 20]), "yamada:DocumentModel:UnsafeSubtreeEdit");
             testCase.verifyEqual(document.CurrentText, before); testCase.verifyEqual(document.HistoryIndex, history);
         end
@@ -57,18 +57,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PlannedEditContractTest < 
             [document, registry] = fixture("absolute");
             source = replace(document.CurrentText, "app.Child.Position = [7 8 30 20];", ...
                 "app.Child.Position = [7 8 30 20];" + newline + "app.Child.UnknownProperty = 1;");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             left = document.getComponentByName("Left"); child = document.getComponentByName("Child");
-            states = document.getEffectivePropertyStates(registry, left.Id);
+            states = document.getEffectivePropertyStates(left.Id);
             testCase.verifyFalse(states(arrayfun(@(state) state.Definition.Path == "Position", states)).Resolution.IsKnown);
-            document.removeSubtree(child.Id, registry);
-            states = document.getEffectivePropertyStates(registry, left.Id);
+            document.removeSubtree(child.Id);
+            states = document.getEffectivePropertyStates(left.Id);
             testCase.verifyTrue(states(arrayfun(@(state) state.Definition.Path == "Position", states)).Resolution.IsKnown);
             document.undo();
-            states = document.getEffectivePropertyStates(registry, left.Id);
+            states = document.getEffectivePropertyStates(left.Id);
             testCase.verifyFalse(states(arrayfun(@(state) state.Definition.Path == "Position", states)).Resolution.IsKnown);
             document.redo();
-            states = document.getEffectivePropertyStates(registry, left.Id);
+            states = document.getEffectivePropertyStates(left.Id);
             testCase.verifyTrue(states(arrayfun(@(state) state.Definition.Path == "Position", states)).Resolution.IsKnown);
         end
     end
@@ -83,6 +83,7 @@ arguments (Output)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
+registry = yamada.model.ComponentRegistry.current();
 right = "app.Right = uipanel(app.UIFigure);";
 if destination == "grid", right = "app.Right = uigridlayout(app.UIFigure, [2 2]);"; end
 source = strjoin(["classdef PlannedHierarchyFixture < handle"; "properties"; ...
@@ -95,8 +96,7 @@ source = strjoin(["classdef PlannedHierarchyFixture < handle"; "properties"; ...
     "app.Moved.Position = [1 2 80 70];"; "app.Child = uibutton(app.Moved);"; ...
     "app.Child.Position = [7 8 30 20];"; "app.Moved.Position = [5 6 120 90];"; ...
     "end"; "end"; "end"], string(sprintf("\r\n")));
-registry = yamada.model.ComponentRegistry.createDefault();
-document = yamada.source.AppSourceParser.parseText(source, registry);
+document = yamada.source.AppSourceParser.parseText(source);
 end
 
 %{

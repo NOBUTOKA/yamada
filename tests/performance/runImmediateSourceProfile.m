@@ -16,7 +16,7 @@ operations=all.(matlab.lang.makeValidName(fixtureName));
 if size(operations,2)==1 && iscell(operations{1})
     rows=cellfun(@(row) reshape(row,1,[]),operations,UniformOutput=false); operations=vertcat(rows{:});
 end
-registry=yamada.model.ComponentRegistry.createDefault();
+registry=yamada.model.ComponentRegistry.current();
 service=yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn",@() deal(true,fixture),"ConfirmUnsavedChangesFcn",@() "Discard"));
 clock=tic; app=yamada(service); startup=toc(clock); cleanup=onCleanup(@() delete(app));
 figure=findall(0,"Tag","yamada-editor"); setappdata(figure,"yamadaPerformanceMeasurement",true);
@@ -43,15 +43,15 @@ for index=1:size(operations,1)
     writeJson(fullfile(output,"measurements.json"),struct("fixture",fixtureName,"loaded",string(which("yamada")),"startupSeconds",startup,"openSeconds",openSeconds,"samples",samples));
 end
 if profiled, writeSourceStrategyProfile(output, "edits", profiles); end
-source=yamada.source.RoundTripGenerator(registry).generate(app.Document);
-parsed=yamada.source.AppSourceParser.parseText(source,registry);
+source=yamada.source.RoundTripGenerator().generate(app.Document);
+parsed=yamada.source.AppSourceParser.parseText(source);
 for item=samples
     entry=parsed.getComponentByName(item.name).getProperty(item.path);
     assert(~isempty(entry)&&isequaln(entry.LiteralValue,item.value));
 end
 % Audit current offsets against the exact editor text rather than normalized save output.
 if isprop(app.Document,"CurrentText")
-    current=yamada.source.AppSourceParser.parseText(app.Document.CurrentText,registry);
+    current=yamada.source.AppSourceParser.parseText(app.Document.CurrentText);
     for owner=app.Document.Components
         expected=current.getComponentByName(owner.Name);
         assert(isequaln(owner.SourceSpans,expected.SourceSpans));

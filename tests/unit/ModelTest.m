@@ -12,11 +12,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % registryInsertionSeedsSafeGeometry Verify model-owned palette insertion.
 
             % Insert two controls through the same registry used by the editor.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            first = document.insertComponent(registry, "uilabel", ...
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            first = document.insertComponent("uilabel", ...
                 document.RootComponentId);
-            second = document.insertComponent(registry, "uibutton", ...
+            second = document.insertComponent("uibutton", ...
                 document.RootComponentId);
 
             testCase.verifyEqual(first.Name, "Label");
@@ -34,10 +33,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % insertionPreservesSelectedComponentVariant Create a non-default catalog style.
 
             % Pass the selected style arguments through the model insertion boundary.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("VariantApp", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("VariantApp");
             variant = registry.getById("uibutton-state");
-            component = document.insertComponent(registry, variant.Factory, ...
+            component = document.insertComponent(variant.Factory, ...
                 document.RootComponentId, variant.CreationArguments);
             testCase.verifyEqual(component.CreationArguments, variant.CreationArguments);
             testCase.verifyEqual(component.DeclaredType, "matlab.ui.control.StateButton");
@@ -47,10 +46,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % insertionUsesVariantDefaultSize Preserve a style-specific initial size.
 
             % Keep vertical switch variants at their documented MATLAB dimensions.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("SwitchApp", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("SwitchApp");
             variant = registry.getById("uiswitch-rocker");
-            component = document.insertComponent(registry, variant.Factory, ...
+            component = document.insertComponent(variant.Factory, ...
                 document.RootComponentId, variant.CreationArguments);
             testCase.verifyEqual(component.getProperty("Position").LiteralValue, ...
                 [20 20 variant.DefaultSize]);
@@ -60,16 +59,15 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % gridInsertionSeedsLayoutCoordinates Verify grid insertion defaults.
 
             % Build a grid parent and insert a label beneath it.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("GridApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", ...
+            document = yamada.model.NewAppFactory.createEmpty("GridApp");
+            grid = document.insertComponent("uigridlayout", ...
                 document.RootComponentId);
-            label = document.insertComponent(registry, "uilabel", grid.Id);
+            label = document.insertComponent("uilabel", grid.Id);
 
             testCase.verifyEqual(label.getProperty("Layout.Row").LiteralValue, 1);
             testCase.verifyEqual(label.getProperty("Layout.Column").LiteralValue, 1);
             testCase.verifyError(@() document.insertComponent( ...
-                registry, "uilabel", label.Id), ...
+                "uilabel", label.Id), ...
                 "yamada:DocumentModel:InvalidInsertionParent");
         end
 
@@ -79,9 +77,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % propertyEditsUndoAndRedo Verify reversible literal property changes.
 
             % Change one model value, then traverse both history directions.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            label = document.insertComponent(registry, "uilabel", ...
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            label = document.insertComponent("uilabel", ...
                 document.RootComponentId);
             document.setProperty(label.Id, "Position", [30 40 120 30]);
             testCase.verifyEqual(label.getProperty("Position").LiteralValue, ...
@@ -97,9 +94,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function propertyBatchesAreAtomicAndUndoAsOneEdit(testCase)
             % propertyBatchesAreAtomicAndUndoAsOneEdit Verify one reversible multi-property mutation.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            label = document.insertComponent(registry, "uilabel", ...
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            label = document.insertComponent("uilabel", ...
                 document.RootComponentId);
             initialHistoryCount = numel(document.History);
             changes = [struct("Path", "Text", "Value", "Ready"), ...
@@ -120,9 +116,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function propertyBatchPreflightLeavesValuesUntouched(testCase)
             % propertyBatchPreflightLeavesValuesUntouched Reject duplicate paths before mutation.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            label = document.insertComponent(registry, "uilabel", ...
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            label = document.insertComponent("uilabel", ...
                 document.RootComponentId);
             changes = [struct("Path", "Text", "Value", "First"), ...
                 struct("Path", "Text", "Value", "Second")];
@@ -138,9 +133,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % insertionUndoRemovesWithoutDeletionIntent Verify generated undo semantics.
 
             % Undoing a new component must not create a source deletion request.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            label = document.insertComponent(registry, "uilabel", ...
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            label = document.insertComponent("uilabel", ...
                 document.RootComponentId);
             document.undo();
             testCase.verifyEmpty(document.getComponent(label.Id));
@@ -155,16 +149,15 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % geometryValidationRejectsUnsafeLiterals Verify canvas geometry checks.
 
             % Negative size and invalid grid coordinates must block generation safely.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            label = document.insertComponent(registry, "uilabel", ...
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            label = document.insertComponent("uilabel", ...
                 document.RootComponentId);
-            grid = document.insertComponent(registry, "uigridlayout", ...
+            grid = document.insertComponent("uigridlayout", ...
                 document.RootComponentId);
-            gridLabel = document.insertComponent(registry, "uilabel", grid.Id);
+            gridLabel = document.insertComponent("uilabel", grid.Id);
             label.setProperty("Position", [10 10 -1 30]);
             gridLabel.setProperty("Layout.Row", [0 2]);
-            diagnostics = yamada.validation.ModelValidator.validate(document, registry);
+            diagnostics = yamada.validation.ModelValidator.validate(document);
 
             testCase.verifyTrue(any([diagnostics.Code] == "invalid-position"));
             testCase.verifyTrue(any([diagnostics.Code] == "invalid-grid-coordinate"));
@@ -175,16 +168,15 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         % Failure mode: a normalized child of a resizing tab is drawn at the wrong size or not at all, and Preview hides it.
         function autoResizeWithNonPixelUnitsWarns(testCase)
             % autoResizeWithNonPixelUnitsWarns Warn for default or explicit resizing parents only.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            group = document.insertComponent(registry, "uitabgroup", grid.Id);
-            tab = document.insertComponent(registry, "uitab", group.Id);
-            tabPanel = document.insertComponent(registry, "uipanel", tab.Id);
-            pixelPanel = document.insertComponent(registry, "uipanel", tab.Id);
-            rootPanel = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            offPanel = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            offChild = document.insertComponent(registry, "uipanel", offPanel.Id);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            group = document.insertComponent("uitabgroup", grid.Id);
+            tab = document.insertComponent("uitab", group.Id);
+            tabPanel = document.insertComponent("uipanel", tab.Id);
+            pixelPanel = document.insertComponent("uipanel", tab.Id);
+            rootPanel = document.insertComponent("uipanel", document.RootComponentId);
+            offPanel = document.insertComponent("uipanel", document.RootComponentId);
+            offChild = document.insertComponent("uipanel", offPanel.Id);
             tabPanel.setProperty("Units", "normalized");
             pixelPanel.setProperty("Units", "pixels");
             rootPanel.setProperty("Units", "normalized");
@@ -192,7 +184,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             offChild.setProperty("Units", "normalized");
 
             % Only the tab child and the root-figure child sit in resizing parents.
-            diagnostics = yamada.validation.ModelValidator.validate(document, registry);
+            diagnostics = yamada.validation.ModelValidator.validate(document);
             warned = [diagnostics([diagnostics.Code] == "auto-resize-nonpixel-units").ComponentId];
             testCase.verifyEqual(sort(warned), sort([tabPanel.Id rootPanel.Id]));
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
@@ -202,14 +194,13 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % geometryValidationAcceptsGridSpans Accept positive integer grid ranges.
 
             % Grid row and column values may span two adjacent tracks.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", ...
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            grid = document.insertComponent("uigridlayout", ...
                 document.RootComponentId);
-            label = document.insertComponent(registry, "uilabel", grid.Id);
+            label = document.insertComponent("uilabel", grid.Id);
             label.setProperty("Layout.Row", [1 2]);
             label.setProperty("Layout.Column", [1 2]);
-            diagnostics = yamada.validation.ModelValidator.validate(document, registry);
+            diagnostics = yamada.validation.ModelValidator.validate(document);
 
             % The context schema and geometry check must agree on valid spans.
             diagnosticCodes = string({diagnostics.Code});
@@ -221,12 +212,11 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function geometryValidationRejectsInvalidGridTrackLists(testCase)
             % geometryValidationRejectsInvalidGridTrackLists Reject literals the public GridLayout setter rejects.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             grid.setProperty("RowHeight", {'auto'});
 
-            diagnostics = yamada.validation.ModelValidator.validate(document, registry);
+            diagnostics = yamada.validation.ModelValidator.validate(document);
 
             testCase.verifyTrue(any([diagnostics.Code] == "invalid-grid-track-list"));
             testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics));
@@ -237,11 +227,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function gridLayoutEditsAreAtomicAndUndoable(testCase)
             % gridLayoutEditsAreAtomicAndUndoable Keep track and direct-child changes in one history step.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            nestedGrid = document.insertComponent(registry, "uigridlayout", grid.Id);
-            label = document.insertComponent(registry, "uilabel", grid.Id);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            nestedGrid = document.insertComponent("uigridlayout", grid.Id);
+            label = document.insertComponent("uilabel", grid.Id);
             document.markSaved();
             changes = struct( ...
                 "ComponentId", {grid.Id, grid.Id, nestedGrid.Id, nestedGrid.Id, label.Id, label.Id}, ...
@@ -272,10 +261,9 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function gridLayoutEditsRejectReadOnlyTargetsBeforeMutation(testCase)
             % gridLayoutEditsRejectReadOnlyTargetsBeforeMutation Avoid partial changes around source expressions.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            label = document.insertComponent(registry, "uilabel", grid.Id);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            label = document.insertComponent("uilabel", grid.Id);
             readOnly = label.getProperty("Layout.Row");
             readOnly.setSourceExpression("currentRow");
             historyIndex = document.HistoryIndex;
@@ -294,11 +282,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function gridStructuralPlannerRemapsExplicitChildrenDeterministically(testCase)
             % gridStructuralPlannerRemapsExplicitChildrenDeterministically Plan safe insert and delete effects.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            first = document.insertComponent(registry, "uilabel", grid.Id);
-            second = document.insertComponent(registry, "uilabel", grid.Id);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            first = document.insertComponent("uilabel", grid.Id);
+            second = document.insertComponent("uilabel", grid.Id);
             document.setProperty(first.Id, "Layout.Row", [1 2]);
             document.setProperty(second.Id, "Layout.Row", 3);
 
@@ -321,13 +308,12 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function gridChildPlacementPlannerPreservesSpanAndAllowsOverlap(testCase)
             % gridChildPlacementPlannerPreservesSpanAndAllowsOverlap Allow overlap while validating grid bounds.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             document.setProperty(grid.Id, "RowHeight", {"1x", "1x", "1x", "1x"});
             document.setProperty(grid.Id, "ColumnWidth", {"1x", "1x", "1x", "1x"});
-            moving = document.insertComponent(registry, "uilabel", grid.Id);
-            occupied = document.insertComponent(registry, "uilabel", grid.Id);
+            moving = document.insertComponent("uilabel", grid.Id);
+            occupied = document.insertComponent("uilabel", grid.Id);
             document.setProperty(moving.Id, "Layout.Row", [1 2]);
             document.setProperty(moving.Id, "Layout.Column", [1 2]);
             document.setProperty(occupied.Id, "Layout.Row", 4);
@@ -357,7 +343,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             testCase.verifyEqual(occupied.getProperty("Layout.Column").LiteralValue, 4);
 
             % Overlap remains valid source while invalid coordinates remain rejected.
-            generator = yamada.source.RoundTripGenerator(registry);
+            generator = yamada.source.RoundTripGenerator();
             [~, diagnostics] = generator.generate(document);
             testCase.verifyEmpty(diagnostics);
             testCase.verifyError(@() yamada.model.GridChildPlacementPlanner.move( ...
@@ -375,14 +361,14 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % modelValidationUsesTheInspectorPropertySchema Reject catalog-invalid values outside the Inspector.
             % Guarantee and failure mode: shared with geometryValidationRejectsUnsafeLiterals.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
             definition = registry.get("uidatepicker");
             picker = yamada.model.ComponentRecord("picker", "Picker", "uidatepicker", definition.DeclaredType);
             document.addComponent(picker, document.RootComponentId);
             picker.setProperty("Limits", [datetime(2024, 12, 31) datetime(2024, 1, 1)]);
 
-            diagnostics = yamada.validation.ModelValidator.validate(document, registry);
+            diagnostics = yamada.validation.ModelValidator.validate(document);
 
             invalid = diagnostics([diagnostics.Code] == "invalid-catalog-property");
             testCase.verifyNotEmpty(invalid);
@@ -395,7 +381,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % effectivePropertiesFollowDirectParentContext Verify geometry follows the direct parent.
 
             % Compare the resolved surface without exposing registry implementation state.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             gridPaths = string({registry.getEffectiveProperties("uilabel", "uigridlayout").Path});
             absolutePaths = string({registry.getEffectiveProperties("uilabel", "uifigure").Path});
             tabPaths = string({registry.getEffectiveProperties("uitab", "uitabgroup").Path});
@@ -410,11 +396,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function activeGridResolutionKeepsNestedGridContextsSeparate(testCase)
             % activeGridResolutionKeepsNestedGridContextsSeparate Resolve only the nearest Grid Layout.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            outer = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            inner = document.insertComponent(registry, "uigridlayout", outer.Id);
-            label = document.insertComponent(registry, "uilabel", inner.Id);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            outer = document.insertComponent("uigridlayout", document.RootComponentId);
+            inner = document.insertComponent("uigridlayout", outer.Id);
+            label = document.insertComponent("uilabel", inner.Id);
 
             testCase.verifyEqual(yamada.model.ActiveGridResolver.resolve(document, outer.Id), outer.Id);
             testCase.verifyEqual(yamada.model.ActiveGridResolver.resolve(document, inner.Id), inner.Id);
@@ -428,11 +413,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function newAndParsedDocumentsHaveExpectedDirtyStates(testCase)
             % newAndParsedDocumentsHaveExpectedDirtyStates Start factory and parsed models clean.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            newDocument = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
+            newDocument = yamada.model.NewAppFactory.createEmpty("ExampleApp");
             fixturePath = fullfile(fileparts(fileparts(mfilename("fullpath"))), ...
                 "fixtures", "SimpleCalculatorApp.m");
-            parsedDocument = yamada.source.AppSourceParser.parseFile(fixturePath, registry);
+            parsedDocument = yamada.source.AppSourceParser.parseFile(fixturePath);
 
             testCase.verifyFalse(newDocument.IsDirty);
             testCase.verifyFalse(parsedDocument.IsDirty);
@@ -441,9 +425,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function savedCheckpointControlsUndoAndRedoDirtyState(testCase)
             % savedCheckpointControlsUndoAndRedoDirtyState Retain only one exact clean history point.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
-            label = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            label = document.insertComponent("uilabel", document.RootComponentId);
             document.markSaved();
             document.setProperty(label.Id, "Text", "Ready");
             testCase.verifyTrue(document.IsDirty);
@@ -458,10 +441,9 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function branchReplacementAndHistoryTrimmingRemainConservativelyDirty(testCase)
             % branchReplacementAndHistoryTrimmingRemainConservativelyDirty Preserve only certain checkpoints.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp", registry);
+            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
             document.HistoryLimit = 2;
-            label = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            label = document.insertComponent("uilabel", document.RootComponentId);
             document.markSaved();
             document.setProperty(label.Id, "Text", "First");
             document.undo();
@@ -470,9 +452,9 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             document.undo();
             testCase.verifyTrue(document.IsDirty);
 
-            trimmed = yamada.model.NewAppFactory.createEmpty("TrimmedApp", registry);
+            trimmed = yamada.model.NewAppFactory.createEmpty("TrimmedApp");
             trimmed.HistoryLimit = 2;
-            trimmedLabel = trimmed.insertComponent(registry, "uilabel", ...
+            trimmedLabel = trimmed.insertComponent("uilabel", ...
                 trimmed.RootComponentId);
             trimmed.markSaved();
             trimmed.setProperty(trimmedLabel.Id, "Text", "Second");

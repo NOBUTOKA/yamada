@@ -16,7 +16,7 @@ cd(variants.(mode).root);
 fixtures = jsondecode(fileread(fullfile(base, "fixtures.json")));
 operations = jsondecode(fileread(fullfile(base, "operations.json")));
 source = string(fileread(fixtures.(layout).path));
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 engine = SourceStrategyExperiment(source, mode, registry);
 service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", ...
     @() deal(true, string(fixtures.(layout).path)), "ConfirmUnsavedChangesFcn", @() "Discard"));
@@ -74,7 +74,7 @@ saveSeconds = toc(clock);
 if profiled, profile off; writeSourceStrategyProfile(output, "save"); end
 assert(~app.Document.IsDirty && isfile(fullfile(output, "UpdateDistributionFixture.m")));
 text = string(fileread(fullfile(output, "UpdateDistributionFixture.m")));
-parsed = yamada.source.AppSourceParser.parseText(text, registry);
+parsed = yamada.source.AppSourceParser.parseText(text);
 for request = engine.Requests
     entry = parsed.getComponentByName(request.Name).getProperty(request.Path);
     assert(~isempty(entry) && isequaln(entry.LiteralValue, request.Value));

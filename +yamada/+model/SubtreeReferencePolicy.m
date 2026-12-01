@@ -4,14 +4,13 @@ classdef SubtreeReferencePolicy
     %   must target a context menu owned by the same document root.
 
     methods (Static)
-        function id = resolve(document, owner, path, expression, registry)
+        function id = resolve(document, owner, path, expression)
             % resolve Identify one static app member and prove its property-specific scope.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 owner (1, 1) yamada.model.ComponentRecord
                 path (1, 1) string
                 expression (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 id (1, 1) string
@@ -24,19 +23,19 @@ classdef SubtreeReferencePolicy
             if isempty(target)
                 error("yamada:SubtreeReferencePolicy:UnsafeReference", "The referenced component does not exist.");
             end
-            yamada.model.SubtreeReferencePolicy.validate(document, owner, path, target, registry);
+            yamada.model.SubtreeReferencePolicy.validate(document, owner, path, target);
             id = target.Id;
         end
 
-        function validate(document, owner, path, target, registry)
+        function validate(document, owner, path, target)
             % validate Check the narrow property and hierarchy rules for one reference.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 owner (1, 1) yamada.model.ComponentRecord
                 path (1, 1) string
                 target (1, 1) yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
+            registry = yamada.model.ComponentRegistry.current();
             valid = path == "SelectedTab" && owner.Factory == "uitabgroup" && ...
                 target.Factory == "uitab" && target.ParentId == owner.Id;
             if path == "ContextMenu"
@@ -50,12 +49,11 @@ classdef SubtreeReferencePolicy
             end
         end
 
-        function lines = assignments(document, components, registry)
+        function lines = assignments(document, components)
             % assignments Emit validated generated references after all target creation calls.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 components yamada.model.ComponentRecord
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 lines string
@@ -68,7 +66,7 @@ classdef SubtreeReferencePolicy
                     if isempty(target)
                         error("yamada:SubtreeReferencePolicy:UnsafeReference", "The reference target no longer exists.");
                     end
-                    yamada.model.SubtreeReferencePolicy.validate(document, owner, entry.Path, target, registry);
+                    yamada.model.SubtreeReferencePolicy.validate(document, owner, entry.Path, target);
                     lines(end + 1) = "app." + owner.Name + "." + entry.Path + " = app." + target.Name + ";"; %#ok<AGROW>
                 end
             end

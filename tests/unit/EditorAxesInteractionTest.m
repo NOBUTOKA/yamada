@@ -175,8 +175,7 @@ classdef EditorAxesInteractionTest < matlab.uitest.TestCase
             testCase.verifyLessThanOrEqual(max(abs(ax.Colormap(:)-expectedMap(:))),1e-12, ...
                 strjoin(string({app.Document.Diagnostics.Message}),newline));
             text = app.Document.CurrentText;
-            registry = yamada.model.ComponentRegistry.createDefault();
-            reopened = yamada.source.AppSourceParser.parseText(text,registry);
+            reopened = yamada.source.AppSourceParser.parseText(text);
             restoredBar = reopened.getComponentByName(bar.Name);
             testCase.assertNotEmpty(restoredBar);
             testCase.verifyEqual(reopened.getComponent(restoredBar.ParentId).Name,axesRecord.Name);
@@ -234,7 +233,7 @@ classdef EditorAxesInteractionTest < matlab.uitest.TestCase
             testCase.verifyEqual(ax.Colormap,custom);
             app.Document.undo();
             testCase.verifyEqual(app.Document.CurrentText,text);
-            app.Document.removeSubtree(bar.Id,registry);
+            app.Document.removeSubtree(bar.Id);
             testCase.verifyEmpty(app.Document.getComponent(bar.Id));
             app.Document.undo();
             testCase.verifyEqual(app.Document.getComponent(bar.Id).ParentId,axesRecord.Id);

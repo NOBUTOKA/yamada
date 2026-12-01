@@ -5,7 +5,7 @@ classdef SavedSourceCheckpoint
     %   from the immutable edit baseline used by existing Undo/Redo intentions.
     %
     %   Example:
-    %       checkpoint = yamada.model.SavedSourceCheckpoint(document, source, path, registry);
+    %       checkpoint = yamada.model.SavedSourceCheckpoint(document, source, path);
 
     properties (SetAccess = private)
         % SourceText - Normalized text whose offsets describe the saved file.
@@ -34,13 +34,12 @@ classdef SavedSourceCheckpoint
     end
 
     methods
-        function obj = SavedSourceCheckpoint(document, source, filePath, registry)
+        function obj = SavedSourceCheckpoint(document, source, filePath)
             % SavedSourceCheckpoint Prepare saved positions and verify known initial states before I/O.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 source (1, 1) string
                 filePath (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 obj (1, 1) yamada.model.SavedSourceCheckpoint
@@ -56,7 +55,7 @@ classdef SavedSourceCheckpoint
             if isfield(document.Metadata, "SourceSnapshotId")
                 obj.BaselineSnapshotId = string(document.Metadata.SourceSnapshotId);
             end
-            [saved, diagnostics] = yamada.source.AppSourceParser.parseText(obj.SourceText, registry, filePath);
+            [saved, diagnostics] = yamada.source.AppSourceParser.parseText(obj.SourceText, filePath);
             yamada.model.SavedSourceCheckpoint.assertDiagnostics(diagnostics);
             obj.ClassName = saved.ClassName;
             obj.SourceSnapshotId = saved.Metadata.SourceSnapshotId;
@@ -73,9 +72,9 @@ classdef SavedSourceCheckpoint
                     error("yamada:SavedSourceCheckpoint:StateMismatch", ...
                         "Saved output changes component identity or parent: %s.", component.Name);
                 end
-                [expected, stateDiagnostics] = document.getEffectivePropertyStates(registry, component.Id);
+                [expected, stateDiagnostics] = document.getEffectivePropertyStates(component.Id);
                 yamada.model.SavedSourceCheckpoint.assertDiagnostics(stateDiagnostics);
-                [actual, stateDiagnostics] = saved.getEffectivePropertyStates(registry, matches.Id);
+                [actual, stateDiagnostics] = saved.getEffectivePropertyStates(matches.Id);
                 yamada.model.SavedSourceCheckpoint.assertDiagnostics(stateDiagnostics);
                 for state = expected
                     if ~state.Resolution.IsKnown, continue, end
@@ -89,18 +88,17 @@ classdef SavedSourceCheckpoint
                 obj.ComponentMap(end + 1) = struct("ComponentId", component.Id, ...
                     "SavedId", matches.Id, "Name", component.Name);
             end
-            obj.Validation = saved.captureValidationProof(registry);
+            obj.Validation = saved.captureValidationProof();
             obj.Snapshot = yamada.model.SubtreeSnapshot(saved, saved.RootComponentId);
-            obj.InputContext = document.evaluationContext(registry);
-            obj.assertCurrent(document, registry);
+            obj.InputContext = document.evaluationContext();
+            obj.assertCurrent(document);
         end
 
-        function assertCurrent(obj, document, registry)
+        function assertCurrent(obj, document)
             % assertCurrent Reject a checkpoint prepared against different edit intentions or source ownership.
             arguments (Input)
                 obj (1, 1) yamada.model.SavedSourceCheckpoint
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
 
             % Never attach saved locations to a changed source epoch or history branch.
@@ -115,12 +113,12 @@ classdef SavedSourceCheckpoint
             end
 
             % Current source is already published; the input stamp guards low-level mutations too.
-            if isempty(obj.InputContext) || ~obj.InputContext.matches(document, registry)
+            if isempty(obj.InputContext) || ~obj.InputContext.matches(document)
                 error("yamada:SavedSourceCheckpoint:StaleCheckpoint", "The document changed while saving.");
             end
             current = document.CurrentText;
             if strlength(current) == 0
-                current = yamada.source.RoundTripGenerator(registry).generate(document.structuralCandidate());
+                current = yamada.source.RoundTripGenerator().generate(document.structuralCandidate());
             end
             [current, diagnostics] = yamada.source.AppClassIdentityRewriter.rewrite(current, obj.ClassName);
             yamada.model.SavedSourceCheckpoint.assertDiagnostics(diagnostics);

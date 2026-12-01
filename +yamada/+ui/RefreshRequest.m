@@ -43,17 +43,17 @@ classdef RefreshRequest
             end
         end
 
-        function result = affectsGeometry(obj, document, registry, handles)
+        function result = affectsGeometry(obj, document, handles)
             % affectsGeometry Resolve catalog impacts against actual placement and native fit dependencies.
             arguments (Input)
                 obj (1, 1) yamada.ui.RefreshRequest
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
                 handles dictionary
             end
             arguments (Output)
                 result (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             result = obj.Kind ~= "selection";
             if obj.Kind ~= "properties" || isempty(obj.Paths) || isempty(obj.ComponentIds), return, end
             for id = obj.ComponentIds

@@ -4,18 +4,18 @@ classdef PositionAliasPolicy
     %   geometry is outside this policy. Explicit source records remain intact.
 
     methods (Static)
-        function [entries, reason] = forPreview(entries, component, document, registry)
+        function [entries, reason] = forPreview(entries, component, document)
             % forPreview Project known shared geometry once instead of replaying skipped aliases.
             arguments (Input)
                 entries yamada.model.PropertyEntry
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 entries yamada.model.PropertyEntry
                 reason (1, 1) string
             end
+            registry = yamada.model.ComponentRegistry.current();
             reason = "";
             parent = document.getComponent(component.ParentId);
             parentFactory = "";
@@ -25,7 +25,7 @@ classdef PositionAliasPolicy
             if isempty(aliases), return, end
             entries = entries(~ismember(string({entries.Path}), string({aliases.Path})));
             if ~any(string({aliases.Path}) == "Position"), return, end
-            states = yamada.model.PropertyStateResolver.resolve(component, definitions, document, registry);
+            states = yamada.model.PropertyStateResolver.resolve(component, definitions, document);
             position = states(string({states.Path}) == "Position");
             if strlength(position.EffectKey) == 0, return, end
             if position.IsKnown

@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'catalog'}) CallbackDiscoveryTest < matlab.unittes
             % discoversEveryVariantInCatalogOrder Compare discovery with each concrete catalog surface.
             % Guarantee: discovered callbacks match each catalog variant's callback surface in catalog order.
             % Failure mode: discovery hard-codes callbacks or reorders them, so the editor offers missing or nonexistent callbacks.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             ids = registry.listVariantIds();
 
             % Include every direct parent so contextual properties cannot leak into discovery.
@@ -45,7 +45,7 @@ classdef (TestTags = {'fast', 'catalog'}) CallbackDiscoveryTest < matlab.unittes
             % distinguishesButtonConstructionStyles Resolve binding names from the concrete button style.
             % Guarantee: push and state buttons expose only the callback that their construction style supports.
             % Failure mode: the binding resolves by class alone and offers ButtonPushedFcn on a state button, generating invalid source.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             push = registry.getEffectiveCallbacks("uibutton", "uifigure", {});
             state = registry.getEffectiveCallbacks("uibutton", "uifigure", {'state'});
             testCase.verifyTrue(any(string({push.Path}) == "ButtonPushedFcn"));

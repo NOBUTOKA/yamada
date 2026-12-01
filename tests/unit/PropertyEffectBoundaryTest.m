@@ -36,31 +36,30 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function unreviewedDateOptionsSupportEditCopyAndHistory(testCase)
             % unreviewedDateOptionsSupportEditCopyAndHistory Exercise both date options through document preflight.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture(["app.Date = uidatepicker(app.UIFigure);"; ...
                 "app.Date.Position = [10 20 150 22];"]);
             source = replace(source, "Label matlab.ui.control.Label", ...
                 "Label matlab.ui.control.Label" + newline + "Date matlab.ui.control.DatePicker");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             picker = document.getComponentByName("Date");
             dates = datetime(2026, 10, [17; 18]);
-            document.setProperty(picker.Id, "DisabledDates", dates, registry);
-            document.setProperty(picker.Id, "DisabledDaysOfWeek", [1 7], registry);
-            emitted = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(emitted, registry);
+            document.setProperty(picker.Id, "DisabledDates", dates);
+            document.setProperty(picker.Id, "DisabledDaysOfWeek", [1 7]);
+            emitted = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(emitted);
             target = parsed.getComponentByName("Date");
             testCase.verifyEqual(target.getProperty("DisabledDates").LiteralValue, dates);
             testCase.verifyEqual(target.getProperty("DisabledDaysOfWeek").LiteralValue, [1 7]);
-            snapshot = document.copySubtree(picker.Id, registry);
+            snapshot = document.copySubtree(picker.Id);
             testCase.verifyNotEmpty(snapshot);
             document.undo();
             testCase.verifyEmpty(document.getComponent(picker.Id).getProperty("DisabledDaysOfWeek"));
             document.redo();
             testCase.verifyEqual(document.getComponent(picker.Id).getProperty("DisabledDaysOfWeek").LiteralValue, [1 7]);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, emitted, fullfile(tempdir, "EffectApp.m"), registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, emitted, fullfile(tempdir, "EffectApp.m"));
             testCase.verifyEqual(checkpoint.SourceText, emitted);
-            document.setProperty(picker.Id, "DisabledDaysOfWeek", [2 6], registry);
-            updated = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(picker.Id, "DisabledDaysOfWeek", [2 6]);
+            updated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(updated, "app.Date.DisabledDaysOfWeek = [2 6];");
         end
 
@@ -106,27 +105,25 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         % Failure mode: an unknown call blocks all editing, or its effects are assumed to be modeled.
         function unresolvedInitializerPreservesSourceAndPermitsOwnedEdits(testCase)
             % unresolvedInitializerPreservesSourceAndPermitsOwnedEdits Leave unknown-call effects to the source author.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture("externalSetup(app);");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
-            states = document.getEffectivePropertyStates(registry, label.Id);
+            states = document.getEffectivePropertyStates(label.Id);
             text = states(arrayfun(@(item) item.Definition.Path == "Text", states)).Resolution;
             testCase.verifyTrue(text.IsKnown);
             testCase.verifyTrue(text.IsEditable);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
-            document.setProperty(label.Id, "Text", "changed", registry);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            document.setProperty(label.Id, "Text", "changed");
             testCase.verifyTrue(document.IsDirty);
             testCase.verifyEqual(label.getProperty("Text").LiteralValue, "changed");
-            testCase.verifySubstring(yamada.source.RoundTripGenerator(registry).generate(document), "externalSetup(app);");
+            testCase.verifySubstring(yamada.source.RoundTripGenerator().generate(document), "externalSetup(app);");
         end
 
         function componentHandleCallIsPreservedWithoutBlockingEdits(testCase)
             % componentHandleCallIsPreservedWithoutBlockingEdits Do not execute or infer effects of external consumers.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture("externalSetup(app.Label);"), registry);
+            document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture("externalSetup(app.Label);"));
             label = document.getComponentByName("Label");
-            document.setProperty(label.Id, "Text", "changed", registry);
+            document.setProperty(label.Id, "Text", "changed");
             testCase.verifyTrue(document.IsDirty);
         end
 
@@ -134,53 +131,49 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         % Failure mode: the model claims known values after a callback, external code, a throwing call, or conditional creation that could change them.
         function constructionCallbackKeepsEarlierComponentsUnknown(testCase)
             % constructionCallbackKeepsEarlierComponentsUnknown Preserve source and refuse unproven callback effects.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture("");
             source = replace(source, "uilabel(app.UIFigure)", "uilabel(app.UIFigure, CreateFcn=@(~,~) externalSetup(app))");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnresolvedLifecycleEffects);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed", registry), ...
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
         end
 
         function unrecognizedSetterCannotDisappearFromProof(testCase)
             % unrecognizedSetterCannotDisappearFromProof Refuse edits when an uncataloged setter is present.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture("app.Label.FutureProperty = 1;");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnrecognizedSetter);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed", registry), ...
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
         end
 
         function toggleToolStateDoesNotProveOtherComponentValues(testCase)
             % toggleToolStateDoesNotProveOtherComponentValues Treat programmatic callback execution as document-wide.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture(["app.Tools = uitoolbar(app.UIFigure);"; ...
                 "app.Tool = uitoggletool(app.Tools, OnCallback=@(~,~) externalSetup(app));"; ...
                 "app.Tool.State = 'on';"]);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnresolvedExecutableEffects);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed", registry), ...
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyFalse(document.IsDirty);
         end
 
         function externalHtmlEffectsDoNotProveOtherComponentValues(testCase)
             % externalHtmlEffectsDoNotProveOtherComponentValues Preserve external sources without running their code.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture("app.HTML = uihtml(app.UIFigure, HTMLSource='owned.html');");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnresolvedExecutableEffects);
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed", registry), ...
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyFalse(document.IsDirty);
         end
@@ -188,19 +181,18 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         function unknownStatementsAndPropertyExpressionsHaveSeparateContracts(testCase)
             % unknownStatementsAndPropertyExpressionsHaveSeparateContracts Keep expression-backed setter limits explicit.
             % Guarantee and failure mode: shared with unresolvedInitializerPreservesSourceAndPermitsOwnedEdits.
-            registry = yamada.model.ComponentRegistry.createDefault();
             for tail = ["app.Extra = externalSetup(app.Label);", ...
                     "app.Label.Text = externalText(app.UIFigure);"]
-                document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture(tail), registry);
+                document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture(tail));
                 label = document.getComponentByName("Label");
                 if startsWith(tail, "app.Label.Text")
                     testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    testCase.verifyError(@() document.setProperty(label.Id, "Tooltip", "changed", registry), ...
+                    testCase.verifyError(@() document.setProperty(label.Id, "Tooltip", "changed"), ...
                         "yamada:DocumentModel:UnsafePropertyEdit");
                     testCase.verifyFalse(document.IsDirty);
                 else
                     testCase.verifyFalse(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    document.setProperty(label.Id, "Tooltip", "changed", registry);
+                    document.setProperty(label.Id, "Tooltip", "changed");
                     testCase.verifyTrue(document.IsDirty);
                 end
             end
@@ -209,39 +201,37 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         function throwingConstructorCallsAreNotHiddenByLaterLiterals(testCase)
             % throwingConstructorCallsAreNotHiddenByLaterLiterals Preserve source while refusing unverified execution atomically.
             % Guarantee and failure mode: shared with constructionCallbackKeepsEarlierComponentsUnknown.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = replace(PropertyEffectBoundaryTest.fixture(""), "app.Label = uilabel(app.UIFigure);", ...
                 "app.Label = uilabel(app.UIFigure, Text=error('must not execute'));");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
             testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed", registry), ...
+            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
-            testCase.verifyNotEmpty(document.copySubtree(label.Id, registry));
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+            testCase.verifyNotEmpty(document.copySubtree(label.Id));
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
             testCase.verifyEqual(document.HistoryIndex, 0);
             testCase.verifyFalse(document.IsDirty);
         end
 
         function hierarchyWritesInvalidateDestinationStateAndRejectEdits(testCase)
             % hierarchyWritesInvalidateDestinationStateAndRejectEdits Bound Parent and Children effects across modeled ownership.
-            registry = yamada.model.ComponentRegistry.createDefault();
             prefix = ["app.Left = uibuttongroup(app.UIFigure);"; "app.Right = uibuttongroup(app.UIFigure);"; ...
                 "app.Moved = uiradiobutton(app.Left);"; "app.Other = uiradiobutton(app.Right);"];
             for tail = { [prefix; "app.Moved.Parent = app.Right;"; "app.Moved.Value = true;"]; ...
                     [prefix; "app.Right.Children = [app.Moved app.Other];"] }'
                 source = PropertyEffectBoundaryTest.fixture(tail{1});
-                document = yamada.source.AppSourceParser.parseText(source, registry);
+                document = yamada.source.AppSourceParser.parseText(source);
                 other = document.getComponentByName("Other");
-                states = document.getEffectivePropertyStates(registry, other.Id);
+                states = document.getEffectivePropertyStates(other.Id);
                 value = states(arrayfun(@(item) item.Definition.Path == "Value", states)).Resolution;
                 testCase.verifyFalse(value.IsKnown);
                 testCase.verifyFalse(value.IsEditable);
                 testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                testCase.verifyError(@() document.setProperty(other.Id, "Value", true, registry), ...
+                testCase.verifyError(@() document.setProperty(other.Id, "Value", true), ...
                     "yamada:DocumentModel:UnsafePropertyEdit");
-                testCase.verifyNotEmpty(document.copySubtree(other.Id, registry));
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+                testCase.verifyNotEmpty(document.copySubtree(other.Id));
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
                 testCase.verifyEqual(document.HistoryIndex, 0);
                 testCase.verifyFalse(document.IsDirty);
             end
@@ -249,35 +239,33 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 
         function conditionalCreationDoesNotProveDefaultOrLaterValues(testCase)
             % conditionalCreationDoesNotProveDefaultOrLaterValues Keep uncertain object existence explicit.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture("");
             source = replace(source, "app.Label = uilabel(app.UIFigure);", ...
                 "if unknownFlag" + newline + "app.Label = uilabel(app.UIFigure);" + newline + "end");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
-            states = document.getEffectivePropertyStates(registry, label.Id);
+            states = document.getEffectivePropertyStates(label.Id);
             text = states(arrayfun(@(item) item.Definition.Path == "Text", states)).Resolution;
             testCase.verifyFalse(text.IsKnown);
             testCase.verifyFalse(text.IsEditable);
             testCase.verifyEqual(text.ReasonCode, "source-creation");
             testCase.verifyEqual(text.RequestedValue, "original");
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
         end
 
         function unknownCallsWithoutAppArgumentsAreUserOwned(testCase)
             % unknownCallsWithoutAppArgumentsAreUserOwned Preserve calls without claiming their effects are modeled.
             % Guarantee and failure mode: shared with unresolvedInitializerPreservesSourceAndPermitsOwnedEdits.
-            registry = yamada.model.ComponentRegistry.createDefault();
             for tail = ["externalSetup();", "app.Label.Text = externalText();", "drawnow;"]
-                document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture(tail), registry);
+                document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture(tail));
                 label = document.getComponentByName("Label");
                 if startsWith(tail, "app.Label.Text")
                     testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    testCase.verifyError(@() document.setProperty(label.Id, "Tooltip", "changed", registry), ...
+                    testCase.verifyError(@() document.setProperty(label.Id, "Tooltip", "changed"), ...
                         "yamada:DocumentModel:UnsafePropertyEdit");
                 else
                     testCase.verifyFalse(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    document.setProperty(label.Id, "Tooltip", "changed", registry);
+                    document.setProperty(label.Id, "Tooltip", "changed");
                 end
             end
         end
@@ -285,21 +273,20 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
         function ancestorResizeInvalidatesOnlyGeometry(testCase)
             % ancestorResizeInvalidatesOnlyGeometry Do not equate a stored child input with reflowed layout.
             % Guarantee and failure mode: shared with unsupportedSetterInvalidatesOnlyDeclaredAffectedPaths.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture(["app.Label.Position = [10 20 100 30];"; ...
                 "app.UIFigure.Position = [50 50 800 600];"]);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
-            states = document.getEffectivePropertyStates(registry, label.Id);
+            states = document.getEffectivePropertyStates(label.Id);
             position = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
             text = states(arrayfun(@(item) item.Definition.Path == "Text", states)).Resolution;
             testCase.verifyFalse(position.IsKnown);
             testCase.verifyEqual(position.ReasonCode, "ancestor-geometry");
             testCase.verifyTrue(text.IsKnown);
             source = replace(source, "app.UIFigure.Position =", "app.UIFigure.AutoResizeChildren = 'off';" + newline + "app.UIFigure.Position =");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
-            states = document.getEffectivePropertyStates(registry, label.Id);
+            states = document.getEffectivePropertyStates(label.Id);
             position = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
             testCase.verifyTrue(position.IsKnown);
             testCase.verifyEqual(position.EffectiveValue, [10 20 100 30]);
@@ -309,11 +296,10 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             % deferredCallbackRegistrationIsNotAnExecutionBarrier Keep anonymous callback bodies unexecuted.
             % Guarantee: registering a callback is not treated as executing it.
             % Failure mode: every callback registration makes later values unknown.
-            registry = yamada.model.ComponentRegistry.createDefault();
             source = PropertyEffectBoundaryTest.fixture("callback = @(~,~) externalSetup(app);");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
-            document.setProperty(label.Id, "Text", "changed", registry);
+            document.setProperty(label.Id, "Text", "changed");
             testCase.verifyTrue(document.IsDirty);
         end
     end

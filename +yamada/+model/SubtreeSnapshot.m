@@ -144,12 +144,11 @@ classdef SubtreeSnapshot
     end
 
     methods (Static, Access = ?yamada.model.SubtreePlacementPlanner)
-        function properties = gridCoordinates(document, id, registry)
+        function properties = gridCoordinates(document, id)
             % gridCoordinates Share validated root coordinates without recapturing destination subtrees.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 properties struct
@@ -157,7 +156,7 @@ classdef SubtreeSnapshot
             component = document.getComponent(id);
             if ~isempty(component) && component.isReleaseUnavailable()
                 properties = struct("Path", {}, "LiteralValue", {}, "ValueKind", {}, "IsEditable", {});
-                coordinates = yamada.model.GridLayoutStatePolicy.previewChildCoordinates(component, document, registry);
+                coordinates = yamada.model.GridLayoutStatePolicy.previewChildCoordinates(component, document);
                 paths = ["Layout.Row", "Layout.Column"];
                 for index = 1:2
                     if isempty(coordinates{index}), continue, end
@@ -166,7 +165,7 @@ classdef SubtreeSnapshot
                 end
                 return
             end
-            context = document.evaluationContext(registry);
+            context = document.evaluationContext();
             scope = context.readScope(); %#ok<NASGU>
             key = "placement:grid-coordinates";
             [records, found] = context.lookup(key);

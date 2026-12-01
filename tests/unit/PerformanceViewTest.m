@@ -9,7 +9,6 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             fixture = string(fullfile(folder.Folder, "TextInputFixture.m"));
             forms = ["'Initial'", yamada.source.LiteralEncoder.encode("Initial")];
-            registry = yamada.model.ComponentRegistry.createDefault();
             for index = 1:numel(forms)
                 source = strjoin(["classdef TextInputFixture < handle", "properties", ...
                     "UIFigure matlab.ui.Figure", "Label matlab.ui.control.Label", "end", "methods", ...
@@ -44,8 +43,8 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
                 if index == 1, expected = char(draft); end
                 testCase.assertEqual(label.getProperty("Text").LiteralValue, expected);
                 testCase.verifyEqual(app.Document.HistoryIndex, 1);
-                emitted = yamada.source.RoundTripGenerator(registry).generate(app.Document);
-                parsed = yamada.source.AppSourceParser.parseText(emitted, registry);
+                emitted = yamada.source.RoundTripGenerator().generate(app.Document);
+                parsed = yamada.source.AppSourceParser.parseText(emitted);
                 testCase.verifyEqual(parsed.getComponentByName("Label").getProperty("Text").LiteralValue, expected);
                 app.Document.undo();
                 testCase.verifyEqual(string(label.getProperty("Text").LiteralValue), "Initial");
@@ -122,12 +121,11 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             % fitGridGrowthMatchesIndependentFullRender Let native fit tracks settle after an incremental setter.
             % Guarantee: an incremental setter in a fit grid settles to the same layout as a full render.
             % Failure mode: the fast path reads geometry before native fit tracks settle.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("FitFixture", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
+            document = yamada.model.NewAppFactory.createEmpty("FitFixture");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
             grid.setProperty("RowHeight", {"fit", "1x"});
             grid.setProperty("ColumnWidth", {"1x"});
-            label = document.insertComponent(registry, "uilabel", grid.Id);
+            label = document.insertComponent("uilabel", grid.Id);
             label.setProperty("Text", "Fit growth");
             label.setProperty("Layout.Row", 1);
             label.setProperty("Layout.Column", 1);
@@ -135,7 +133,7 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             cleanup = onCleanup(@() delete(figure));
             first = uipanel(figure, "Position", [1 1 440 480]);
             second = uipanel(figure, "Position", [450 1 440 480]);
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             handles = renderer.render(document, first);
             waitForFitLayout(handles(label.Id));
             previous = handles(label.Id).Position;
@@ -145,7 +143,7 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             testCase.verifyTrue(applied);
             testCase.verifyTrue(geometry);
             testCase.verifyEmpty(diagnostics);
-            reference = yamada.ui.PreviewRenderer(registry).render(document, second);
+            reference = yamada.ui.PreviewRenderer().render(document, second);
             waitForFitLayout(handles(label.Id));
             waitForFitLayout(reference(label.Id));
             testCase.verifyGreaterThan(handles(label.Id).Position(4), previous(4));

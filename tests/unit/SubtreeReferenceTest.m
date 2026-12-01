@@ -9,8 +9,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             % selectedTabMapsToCopiedChildAndReopens Bind the copied group to its own copied tab.
             [document, registry, group] = SubtreeReferenceTest.fixture();
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, group.Id, registry);
-            copied = clipboard.paste(document, document.RootComponentId, registry);
+            clipboard.copy(document, group.Id);
+            copied = clipboard.paste(document, document.RootComponentId);
             entry = copied.getProperty("SelectedTab");
             target = document.getComponent(entry.Metadata.SubtreeReferenceId);
             testCase.verifyEqual(target.ParentId, copied.Id);
@@ -19,7 +19,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             creation = strfind(document.GeneratedText, "app." + target.Name + " = uitab(");
             assignment = strfind(document.GeneratedText, "app." + copied.Name + ".SelectedTab =");
             testCase.verifyLessThan(creation, assignment);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyEqual(reopened.getComponentByName(copied.Name).getProperty("SelectedTab").SourceExpression, "app." + target.Name);
         end
 
@@ -29,9 +29,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             % Failure mode: Paste emits the old name of a renamed context menu and the source no longer runs.
             [document, registry, ~, button, menu] = SubtreeReferenceTest.fixture();
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, button.Id, registry);
-            document.renameComponent(menu.Id, "RenamedMenu", registry);
-            copied = clipboard.paste(document, document.RootComponentId, registry);
+            clipboard.copy(document, button.Id);
+            document.renameComponent(menu.Id, "RenamedMenu");
+            copied = clipboard.paste(document, document.RootComponentId);
             testCase.verifyEqual(copied.getProperty("ContextMenu").Metadata.SubtreeReferenceId, menu.Id);
             testCase.verifySubstring(document.GeneratedText, "app." + copied.Name + ".ContextMenu = app.RenamedMenu;");
             testCase.verifyEqual(button.getProperty("ContextMenu").SourceExpression, "app.RenamedMenu");
@@ -42,15 +42,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             % Guarantee and failure mode: shared with selectedTabMapsToCopiedChildAndReopens.
             [document, registry, group] = SubtreeReferenceTest.fixture();
             clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, group.Id, registry);
-            copied = clipboard.paste(document, document.RootComponentId, registry);
+            clipboard.copy(document, group.Id);
+            copied = clipboard.paste(document, document.RootComponentId);
             target = document.getComponent(copied.getProperty("SelectedTab").Metadata.SubtreeReferenceId);
             history = document.HistoryIndex;
-            testCase.verifyError(@() document.reparentSubtree(target.Id, group.Id, registry), "yamada:DocumentModel:UnsafeSubtreeEdit");
+            testCase.verifyError(@() document.reparentSubtree(target.Id, group.Id), "yamada:DocumentModel:UnsafeSubtreeEdit");
             testCase.verifyEqual(target.ParentId, copied.Id);
             before = document.CurrentText;
             previous = document.getComponent(copied.Children(1));
-            document.removeSubtree(target.Id, registry);
+            document.removeSubtree(target.Id);
             after = document.CurrentText;
             testCase.verifyEqual(copied.getProperty("SelectedTab").SourceExpression, "app." + previous.Name);
             testCase.verifyEqual(copied.getProperty("SelectedTab").Metadata.SubtreeReferenceId, previous.Id);
@@ -60,7 +60,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(copied.getProperty("SelectedTab").Metadata.SubtreeReferenceId, target.Id);
             document.redo();
             testCase.verifyEqual(document.CurrentText, after);
-            document.removeSubtree(previous.Id, registry);
+            document.removeSubtree(previous.Id);
             testCase.verifyEmpty(copied.Children);
             testCase.verifyEmpty(copied.getProperty("SelectedTab"));
             document.undo();
@@ -72,13 +72,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
         function parsedGroupMovesWithReferenceAfterTargetCreation(testCase)
             % parsedGroupMovesWithReferenceAfterTargetCreation Preserve initialization dependency order when relocating a group.
             [document, registry, group] = SubtreeReferenceTest.fixture();
-            panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            document.reparentSubtree(group.Id, panel.Id, registry);
+            panel = document.insertComponent("uipanel", document.RootComponentId);
+            document.reparentSubtree(group.Id, panel.Id);
             source = document.GeneratedText;
             creation = strfind(source, "app.SecondTab = uitab(");
             assignment = strfind(source, "app." + group.Name + ".SelectedTab = app.SecondTab;");
             testCase.verifyLessThan(creation, assignment);
-            reopened = yamada.source.AppSourceParser.parseText(source, registry);
+            reopened = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(reopened.getComponentByName(group.Name).ParentId, reopened.getComponentByName(panel.Name).Id);
         end
 
@@ -86,12 +86,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             % unsupportedInternalReferenceBlocksRelocation Preserve opaque dependencies rather than emitting forward references.
             [original, registry, group] = SubtreeReferenceTest.fixture();
             source = replace(original.OriginalText, ".SelectedTab = app.SecondTab;", ".UserData = app.SecondTab;");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             group = document.getComponentByName(group.Name);
-            panel = document.insertComponent(registry, "uipanel", document.RootComponentId);
+            panel = document.insertComponent("uipanel", document.RootComponentId);
             parentId = group.ParentId;
             history = document.HistoryIndex;
-            testCase.verifyError(@() document.reparentSubtree(group.Id, panel.Id, registry), "yamada:DocumentModel:UnsafeSubtreeEdit");
+            testCase.verifyError(@() document.reparentSubtree(group.Id, panel.Id), "yamada:DocumentModel:UnsafeSubtreeEdit");
             testCase.verifyEqual(group.ParentId, parentId);
             testCase.verifyEqual(document.HistoryIndex, history);
         end
@@ -107,8 +107,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
                 button (1, 1) yamada.model.ComponentRecord
                 menu (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
-            original = yamada.model.NewAppFactory.createEmpty("ReferenceApp", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            original = yamada.model.NewAppFactory.createEmpty("ReferenceApp");
             group = yamada.model.ComponentRecord("group", "Group", "uitabgroup", "matlab.ui.container.TabGroup", "generated");
             group.setProperty("Position", [10 10 300 200]);
             original.addComponent(group, original.RootComponentId);
@@ -128,8 +128,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             entry = button.setProperty("ContextMenu", []);
             entry.setSourceExpression("app.Menu");
             entry.Metadata.SubtreeReferenceId = menu.Id;
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             group = document.getComponentByName(group.Name);
             button = document.getComponentByName(button.Name);
             menu = document.getComponentByName(menu.Name);

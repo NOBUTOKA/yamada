@@ -265,7 +265,9 @@ The shell resolves the command target and availability, while Hierarchy and the 
 
 **Explanation**
 
-[`ComponentRegistry`](../+yamada/+model/ComponentRegistry.m) is the runtime query boundary. `createDefault` loads a packaged catalog through [`ComponentCatalogLoader`](../+yamada/+catalog/ComponentCatalogLoader.m).
+[`ComponentRegistry`](../+yamada/+model/ComponentRegistry.m) is the runtime query boundary. `ComponentRegistry.current()` returns the current catalog, which [`ComponentCatalogLoader`](../+yamada/+catalog/ComponentCatalogLoader.m) sets when `load` reads a packaged release catalog.
+
+Code that needs catalog data reads `ComponentRegistry.current()` itself instead of receiving a registry argument, so a new catalog-dependent check never adds a parameter to its callers. Documents, evaluation contexts, and generators do not choose a catalog. Each component resolves in the catalog of its own release: available components, their parent-context rules, and effective properties use the current catalog, and only an unavailable component's own definition comes from its recorded release through `sourceDefinition`. Open still reads the bundled surface catalog to recognize source variants and infer the source release range. Evaluation caches record the catalog identity and revision they used, so they are not reused after the current catalog changes, as when a test makes an older release current. `PreviewRenderer` instead keeps the catalog that was current when it was constructed and does not detect a later change of the current catalog, so code that changes it must construct a new renderer. Only development and tests change the current catalog after startup, so a running editor never meets this case.
 
 The schema-version 2 manifest references:
 
@@ -313,19 +315,20 @@ The review applicator can retain passed, release-specific `setterAccess` evidenc
 
 **Explanation**
 
-`ComponentCatalogLoader`, called by `ComponentRegistry.createDefault`, selects the packaged release projection before validating its manifest and related artifacts.
+`ComponentCatalogLoader.load`, called when yamada starts and on first use of `ComponentRegistry.current()`, selects the packaged release projection before validating its manifest and related artifacts.
 
 ### Catalog load reuse
 
 **Conditions to preserve**
 
 - The loader reuses the remembered validated state only when the full catalog-root fingerprint is unchanged; otherwise it validates from source again. Any edit, added file or unreadable file therefore forces full validation, and a failed load is never remembered.
-- Every call returns a new, independent registry, so registration or other mutation by one caller never reaches the cache or another caller.
-- A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared by its duplicates. Call-form lookups take the registry, so they follow its lifetime and need no cache of their own.
+- Loads of unchanged files return one shared registry. Only the loader constructs, changes, or deletes a registry, so no consumer can change or destroy a registry that others hold.
+- `load(release)` validates a release catalog and makes it the current catalog that `current()` returns without reading files; `current()` loads the running release on first use. `loadReference(reference)` reads a catalog for reference without changing the current catalog: a release name is validated by fingerprint only on its first load in a session, because per-component queries reach it repeatedly, and a folder path is validated on every call.
+- A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared with every consumer. Call-form lookups read the current catalog's forms, so they follow its lifetime and need no cache of their own.
 
 **Explanation**
 
-The loader remembers successful loads in process memory, one entry per catalog root. Before each load it computes a SHA-256 fingerprint over the full path and bytes of every file under the root. Nothing is written to disk, and the cache is lost when MATLAB clears the loader class.
+The loader remembers successful loads in process memory, one entry per catalog root. Before each load it computes a SHA-256 fingerprint over the full path and bytes of every file under the root. Nothing is written to disk, and the cache and the current catalog are lost when MATLAB clears the loader class. Because `current()` and release-name references skip the fingerprint after their first load, a catalog edited during a MATLAB session takes effect after `clear classes` or a restart; a newly started editor validates the running release again, which can also change the catalog that an editor already open in the same session reads.
 
 ## New and Open Workflows
 
@@ -370,7 +373,7 @@ A constructor try/catch that only deletes the owner and rethrows the caught exce
 
 **Explanation**
 
-`AppSourceParser.parseText` is the shared whole-source parse entry. A registry-bound `SourceParseProgress` registration associates whole-source parsing with the visible editor figure and opens one indeterminate `uiprogressdlg` with `Loading source...`.
+`AppSourceParser.parseText` is the shared whole-source parse entry and creates no UI. Each editor owns one `SourceParseProgress` for its figure, which opens one indeterminate `uiprogressdlg` while the editor is visible. The editor shows it itself around the parses it starts directly: `Loading source...` for Open and Reload, and `Validating source...` for the Save checkpoint. Parses that a document runs for its own commands go through `DocumentModel.parseSource`, which announces them on the document's `SourceParseNotice`; candidates and shadow copies share their origin's notice, and the editor follows the notice of its displayed document, so a parse reaches only the editor that displays the document. Nothing looks up an editor from the registry or the parse arguments.
 
 ### Reload and external source changes
 
@@ -405,11 +408,11 @@ A runtime catalog can use the bundled surface catalog to identify a source varia
 
 **Conditions to preserve**
 
-- Pasting an unavailable component uses the bundled source catalog for destination compatibility and source binding. The live model and Preview retain the runtime catalog. Cut replaces the clipboard after the source-owned deletion succeeds.
+- Pasting resolves each component in the catalog of its own release. An unavailable component uses its recorded release catalog only for its own definition, which decides destination compatibility and source binding. Available components in the same subtree, the destination, generation, and the live model and Preview use the running catalog. Cut replaces the clipboard after the source-owned deletion succeeds.
 
 **Explanation**
 
-Copying a subtree with an unavailable component reads the same owned source spans and preserves its source-catalog identity.
+Copying a subtree with an unavailable component reads the same owned source spans and preserves its source-catalog identity. Such a copy is always source-backed, because an unavailable component exists only in parsed source; the value-generated paste path rejects it.
 
 #### Source release inference
 

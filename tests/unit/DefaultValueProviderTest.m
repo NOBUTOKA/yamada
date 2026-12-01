@@ -7,11 +7,11 @@ classdef (TestTags = {'inspector', 'ui'}) DefaultValueProviderTest < matlab.unit
         function resolvesGridDefaultsWithoutMutation(testCase)
             % resolvesGridDefaultsWithoutMutation Probe one Grid child without document mutation.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("DefaultsApp", registry);
-            grid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            label = document.insertComponent(registry, "uilabel", grid.Id);
-            provider = yamada.ui.inspector.DefaultValueProvider(registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("DefaultsApp");
+            grid = document.insertComponent("uigridlayout", document.RootComponentId);
+            label = document.insertComponent("uilabel", grid.Id);
+            provider = yamada.ui.inspector.DefaultValueProvider();
             properties = registry.getEffectiveProperties("uilabel", "uigridlayout");
             definition = properties(find(string({properties.Path}) == "Layout.Row", 1));
             [found, value] = provider.resolve(label, "uigridlayout", definition);
@@ -28,10 +28,10 @@ classdef (TestTags = {'inspector', 'ui'}) DefaultValueProviderTest < matlab.unit
         function resolvesKnownAndUnknownDefaults(testCase)
             % resolvesKnownAndUnknownDefaults Report known and unavailable properties consistently.
 
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("DefaultsApp", registry);
-            listBox = document.insertComponent(registry, "uilistbox", document.RootComponentId);
-            provider = yamada.ui.inspector.DefaultValueProvider(registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("DefaultsApp");
+            listBox = document.insertComponent("uilistbox", document.RootComponentId);
+            provider = yamada.ui.inspector.DefaultValueProvider();
             properties = registry.getEffectiveProperties("uilistbox", "uifigure");
             selected = properties(ismember(string({properties.Path}), ["Visible", "Enable"]));
             selected(end + 1) = yamada.model.PropertyDefinition("NoSuchProperty", [], false, true, struct());

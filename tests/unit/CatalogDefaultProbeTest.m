@@ -15,9 +15,9 @@ classdef (TestTags = {'ui', 'catalog', 'inspector', 'exhaustive'}) CatalogDefaul
         % Failure mode: a new component, parent, or release makes the probe fail, so its Inspector rows become read-only.
         function probeReadsEveryEditableDefault(testCase, Variant)
             % probeReadsEveryEditableDefault Probe one variant without source settings.
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             definition = registry.getById(string(Variant));
-            document = yamada.model.NewAppFactory.createEmpty("CatalogDefaultProbe", registry);
+            document = yamada.model.NewAppFactory.createEmpty("CatalogDefaultProbe");
             if definition.IsRoot
                 component = document.getComponent(document.RootComponentId);
             else
@@ -37,7 +37,7 @@ classdef (TestTags = {'ui', 'catalog', 'inspector', 'exhaustive'}) CatalogDefaul
                 (isempty(property.ApplicableStyles) || any(property.ApplicableStyles == style)), properties);
             properties = properties(editable);
 
-            results = yamada.ui.inspector.DefaultValueProvider(registry).resolveAll( ...
+            results = yamada.ui.inspector.DefaultValueProvider().resolveAll( ...
                 component, parentFactory, properties);
             testCase.verifyEmpty(results.Paths(~results.Found), ...
                 string(Variant) + " under " + parentFactory);
@@ -50,7 +50,7 @@ function values = inScopeVariants()
 arguments (Output)
     values cell
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 ids = registry.listVariantIds();
 inScope = arrayfun(@(id) ~registry.getById(id).IsFigureTool, ids);
 values = cellstr(ids(inScope));

@@ -127,10 +127,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function liveLocationsAndBindingsKeepTheirHandles(testCase)
             % liveLocationsAndBindingsKeepTheirHandles Match an independent parser while retaining live identities.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
             entry = owner.getProperty("Text");
             setting = owner.getSettings("Text");
@@ -147,7 +146,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
                 updates(end + 1) = yamada.model.SourceLocationUpdate(component, batch, changes); %#ok<AGROW>
             end
             for index = 1:numel(updates), updates(index).apply(document.Components(index)); end
-            expected = yamada.source.AppSourceParser.parseText(batch.AfterText, registry);
+            expected = yamada.source.AppSourceParser.parseText(batch.AfterText);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEqual(entry.LiteralValue, replacement);
             testCase.verifyEqual(owner.getSettings("Text").Id, setting.Id);
@@ -166,10 +165,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function equalLengthValueChangesStillUpdateLiveBindings(testCase)
             % equalLengthValueChangesStillUpdateLiveBindings Preserve semantic changes when all source offsets stay equal.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
             entry = owner.getProperty("Text");
             setting = owner.getSettings("Text");
@@ -188,10 +186,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function liveValueChangesRejectPreparedLocationUpdates(testCase)
             % liveValueChangesRejectPreparedLocationUpdates Preserve edits made after source-location preparation.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
             span = owner.getProperty("Text").Metadata.ValueSpan;
             batch = yamada.source.SourcePatchBatch(source, change(span.StartOffset, span.EndOffset, "'Changed'"));
@@ -203,10 +200,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function componentRebindingMatchesActualInsertedOrder(testCase)
             % componentRebindingMatchesActualInsertedOrder Rebind only the owner while preserving existing setting IDs.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
             previous = owner.Settings;
             spans = [previous.SourceSpan];
@@ -215,8 +211,8 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
                 string(sprintf("\r\n")) + "            app.TopLeftLabel.FontSize = 19;"));
             before = yamada.model.CurrentSourceState(source, document.sourceAnalysis());
             after = before.withBatch(batch);
-            [actual, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(document, owner, after, batch, registry);
-            parsed = yamada.source.AppSourceParser.parseText(batch.AfterText, registry);
+            [actual, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(document, owner, after, batch);
+            parsed = yamada.source.AppSourceParser.parseText(batch.AfterText);
             expected = parsed.getComponentByName(owner.Name).Settings;
             testCase.verifyEqual(string({actual.Path}), string({expected.Path}));
             for index = 1:numel(actual)
@@ -238,47 +234,45 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
         % Failure mode: a detached candidate is treated as published source and enables recursive snapshots.
         function literalCandidatePublishesInsertedAndExistingValues(testCase)
             % literalCandidatePublishesInsertedAndExistingValues Prepare exact current syntax before changing live handles.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
             entry = owner.getProperty("Text");
             state = yamada.model.CurrentSourceState(source, document.sourceAnalysis());
             changes = struct("Path", {"Text", "FontSize"}, "Value", {"Longer changed text", 23});
-            candidate = yamada.model.SourceLiteralTransaction(document, state, owner.Id, changes, registry);
+            candidate = yamada.model.SourceLiteralTransaction(document, state, owner.Id, changes);
             testCase.verifyNotEqual(entry.LiteralValue, "Longer changed text");
             testCase.verifyEmpty(owner.getProperty("FontSize"));
-            parsed = yamada.source.AppSourceParser.parseText(candidate.AfterSource.Text, registry);
+            parsed = yamada.source.AppSourceParser.parseText(candidate.AfterSource.Text);
             expected = parsed.getComponentByName(owner.Name);
-            candidate.applyModel(document, state, registry);
+            candidate.applyModel(document, state);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEqual(entry.LiteralValue, "Longer changed text");
             testCase.verifyEqual(owner.getProperty("FontSize").LiteralValue, 23);
             testCase.verifyEqual(string({owner.Settings.Path}), string({expected.Settings.Path}));
             testCase.verifyEqual([owner.Settings.Sequence], [expected.Settings.Sequence]);
-            testCase.verifyError(@() candidate.applyModel(document, state, registry), ...
+            testCase.verifyError(@() candidate.applyModel(document, state), ...
                 "yamada:SourceLocationUpdate:StaleComponent");
         end
 
         function documentPublishesCurrentTextAndExactHistory(testCase)
             % documentPublishesCurrentTextAndExactHistory Exercise distinct insertions and replacements without deferred source.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             original = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(original, registry);
+            document = yamada.source.AppSourceParser.parseText(original);
             owner = document.getComponentByName("TopLeftLabel");
             entry = owner.getProperty("Text");
-            document.setProperty(owner.Id, "Text", "Longer changed text", registry);
+            document.setProperty(owner.Id, "Text", "Longer changed text");
             first = document.CurrentText;
-            document.setProperty(owner.Id, "FontSize", 23, registry);
+            document.setProperty(owner.Id, "FontSize", 23);
             second = document.CurrentText;
             testCase.verifyNotEqual(first, second);
             testCase.verifyEqual(document.OriginalText, original);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEmpty(document.PendingEdits);
             testCase.verifyTrue(document.sourceAnalysis().matches(second));
-            generated = yamada.source.RoundTripGenerator(registry).generate(document);
+            generated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(generated, second);
             document.undo();
             testCase.verifyEqual(document.CurrentText, first);
@@ -293,18 +287,17 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function detachedCandidatesNeverMasqueradeAsPublishedSource(testCase)
             % detachedCandidatesNeverMasqueradeAsPublishedSource Prevent zero input revisions from enabling recursive source-plan snapshots.
-            registry = yamada.model.ComponentRegistry.createDefault();
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyTrue(document.hasPublishedModel());
             candidate = document.structuralCandidate();
             testCase.verifyFalse(candidate.hasPublishedModel());
-            candidate.evaluationContext(registry);
+            candidate.evaluationContext();
             testCase.verifyFalse(candidate.hasPublishedModel());
             owner = candidate.getComponentByName("TopLeftLabel");
             owner.setProperty("FontSize", 23);
-            plan = yamada.source.PropertySourcePlan.plan(candidate, owner, registry);
+            plan = yamada.source.PropertySourcePlan.plan(candidate, owner);
             testCase.verifyEqual(plan.Component.getProperty("FontSize").LiteralValue, 23);
             testCase.verifyEmpty(document.getComponentByName(owner.Name).getProperty("FontSize"));
         end

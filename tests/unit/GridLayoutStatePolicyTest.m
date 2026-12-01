@@ -11,18 +11,18 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure);", ...
                 "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Layout.Row", 3, registry);
+            document.setProperty(first.Id, "Layout.Row", 3);
 
             actual = testCase.state(document, registry, grid, "RowHeight");
             testCase.verifyTrue(actual.IsKnown);
             testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.equivalent(actual.EffectiveValue, {"1x", "1x", "1x"}));
             testCase.verifyEqual(testCase.state(document, registry, first, "Layout.Row").EffectiveValue, 3);
-            copy = yamada.source.PropertySourcePlan.combined(document, grid, registry);
+            copy = yamada.source.PropertySourcePlan.combined(document, grid);
             copy.Component.setProperty("RowHeight", {999});
             again = testCase.state(document, registry, grid, "RowHeight");
             testCase.verifyEqual(again.EffectiveValue, actual.EffectiveValue);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             parsedFirst = parsed.getComponentByName("First");
             testCase.verifyEqual(testCase.state(parsed, registry, parsedFirst, "Layout.Row").EffectiveValue, 3);
         end
@@ -57,16 +57,16 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
 
         function sharedUncertaintyTracksMembershipAndOrder(testCase)
             % sharedUncertaintyTracksMembershipAndOrder Keep separate grids and moved members tied to current records.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("GridMembershipFixture", registry);
-            firstGrid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            first = document.insertComponent(registry, "uibutton", firstGrid.Id);
-            secondGrid = document.insertComponent(registry, "uigridlayout", document.RootComponentId);
-            second = document.insertComponent(registry, "uibutton", secondGrid.Id);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("GridMembershipFixture");
+            firstGrid = document.insertComponent("uigridlayout", document.RootComponentId);
+            first = document.insertComponent("uibutton", firstGrid.Id);
+            secondGrid = document.insertComponent("uigridlayout", document.RootComponentId);
+            second = document.insertComponent("uibutton", secondGrid.Id);
             testCase.verifyTrue(testCase.state(document, registry, firstGrid, "RowHeight").IsKnown);
             testCase.verifyTrue(testCase.state(document, registry, secondGrid, "RowHeight").IsKnown);
             % Move before adding unreviewed effects; only source-backed records can be relocated.
-            document.reparentSubtree(first.Id, secondGrid.Id, registry);
+            document.reparentSubtree(first.Id, secondGrid.Id);
             firstEffect = yamada.model.PropertySetting("Layout", [], struct( ...
                 "SourceSnapshotId", "first-layout", "SourceExpression", "firstLayout"));
             secondEffect = yamada.model.PropertySetting("Layout", [], struct( ...
@@ -90,12 +90,12 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
             first = document.getComponentByName("First");
             second = document.getComponentByName("Second");
-            document.setProperty(first.Id, "FontSize", 14, registry);
-            document.setProperty(second.Id, "FontSize", 15, registry);
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(first, document, registry));
+            document.setProperty(first.Id, "FontSize", 14);
+            document.setProperty(second.Id, "FontSize", 15);
+            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(first, document));
             testCase.verifyTrue(testCase.state(document, registry, grid, "RowHeight").IsKnown);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Column").EffectiveValue, 2);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(count(source, "app.First.FontSize"), 1);
             testCase.verifyEqual(count(source, "app.Second.FontSize"), 1);
             testCase.verifyEqual(document.HistoryIndex, 2);
@@ -103,7 +103,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             testCase.verifyEmpty(second.getProperty("FontSize"));
             document.redo();
             testCase.verifyEqual(second.getProperty("FontSize").LiteralValue, 15);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(parsed.getComponentByName("First").getProperty("FontSize").LiteralValue, 14);
             testCase.verifyEqual(parsed.getComponentByName("Second").getProperty("FontSize").LiteralValue, 15);
         end
@@ -117,12 +117,12 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             second = document.getComponentByName("Second");
             first.setProperty("FontSize", 14);
             second.setProperty("FontSize", 15);
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document, registry));
+            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
             first.setProperty("Layout.Row", 3);
             second.setProperty("Layout.Column", 3);
-            testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document, registry));
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             actual = parsed.getComponentByName("Grid");
             for path = ["RowHeight", "ColumnWidth"]
                 before = testCase.state(document, registry, grid, path);
@@ -141,11 +141,11 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             first.setProperty("FontSize", 14);
             third = yamada.model.ComponentRecord("new-third", "Third", "uibutton", "matlab.ui.control.Button", "generated");
             document.addComponent(third, grid.Id);
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document, registry));
+            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
             before = testCase.state(document, registry, third, "Layout.Row");
             testCase.verifyTrue(before.IsKnown);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             after = testCase.state(parsed, registry, parsed.getComponentByName("Third"), "Layout.Row");
             testCase.verifyTrue(after.IsKnown);
             testCase.verifyEqual(before.EffectiveValue, after.EffectiveValue);
@@ -159,10 +159,10 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             second = document.getComponentByName("Second");
             first.setProperty("FontSize", 14);
             second.setProperty("FontSize", 15);
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document, registry));
+            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
             first.setProperty("UnregisteredSetting", 1);
             second.setProperty("UnregisteredSetting", 2);
-            testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document, registry));
+            testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
         end
 
         function unreviewedMemberEffectKeepsCoupledTracksUnknown(testCase)
@@ -176,8 +176,8 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
 
         function generatedConstructorTracksSurviveOtherGeneratedSettings(testCase)
             % generatedConstructorTracksSurviveOtherGeneratedSettings Retain legacy named inputs when unrelated setters exist.
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("GeneratedGridFixture", registry);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("GeneratedGridFixture");
             grid = yamada.model.ComponentRecord("generated-grid", "Grid", "uigridlayout", ...
                 "matlab.ui.container.GridLayout", "generated");
             grid.CreationArguments = {[3 4], "RowHeight", {55}, "ColumnWidth", {65, 75}};
@@ -185,11 +185,11 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             document.addComponent(grid, document.RootComponentId);
             testCase.verifyEqual(testCase.state(document, registry, grid, "RowHeight").EffectiveValue, {55});
             testCase.verifyEqual(testCase.state(document, registry, grid, "ColumnWidth").EffectiveValue, {65, 75});
-            source = yamada.source.NewAppGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             configured = parsed.getComponentByName("Grid");
             testCase.verifyEqual(testCase.state(parsed, registry, configured, "RowHeight").EffectiveValue, {55});
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, fullfile(tempdir, "GeneratedGridFixture.m"), registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, fullfile(tempdir, "GeneratedGridFixture.m"));
             testCase.verifyEqual(checkpoint.SourceText, source);
             testCase.verifyFalse(document.IsDirty);
         end
@@ -239,7 +239,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 testCase.verifyEqual(state.EffectiveValue, {50, "1x", "1x", "1x"});
                 testCase.verifyEqual(SourceAssertions.retained(grid.settingSnapshot(), before), SourceAssertions.semantics(before));
                 testCase.verifyFalse(document.IsDirty);
-                testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
                 testCase.verifyFalse(yamada.model.PropertyStateResolver.matchesRequested(state, {50}));
             end
         end
@@ -313,20 +313,20 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 "app.First = uibutton(app.Grid);", "app.First.Layout.Row = 2;"];
             [document, registry, grid] = testCase.fixture(body);
             before = grid.settingSnapshot();
-            testCase.verifyError(@() document.setProperty(grid.Id, "RowHeight", {50}, registry), ...
+            testCase.verifyError(@() document.setProperty(grid.Id, "RowHeight", {50}), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(SourceAssertions.retained(grid.settingSnapshot(), before), SourceAssertions.semantics(before));
             testCase.verifyEqual(grid.getProperty("RowHeight").LiteralValue, {100, 200});
             testCase.verifyEqual(document.HistoryIndex, 0);
             testCase.verifyFalse(document.IsDirty);
-            document.setProperty(grid.Id, "RowHeight", {50, 60}, registry);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            document.setProperty(grid.Id, "RowHeight", {50, 60});
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyTrue(contains(source, "app.Grid.RowHeight = {50, 60};"));
             testCase.verifyEqual(grid.getSettings("RowHeight").Id, before(1).Location.Id);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
         end
 
         function newTrackSettingsUseVerifiedStyleAndRejectImpossibleSizes(testCase)
@@ -336,9 +336,9 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 ["app.Grid = uigridlayout(app.UIFigure, ColumnWidth={100});", "app.Grid.Padding = [1 2 3 4];"]};
             for index = 1:numel(bodies)
                 [document, registry, grid] = testCase.fixture(bodies{index});
-                document.setProperty(grid.Id, "RowHeight", {50}, registry);
-                source = yamada.source.RoundTripGenerator(registry).generate(document);
-                parsed = yamada.source.AppSourceParser.parseText(source, registry);
+                document.setProperty(grid.Id, "RowHeight", {50});
+                source = yamada.source.RoundTripGenerator().generate(document);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 configured = parsed.getComponentByName("Grid");
                 method = "assignment";
                 if index == 1, method = "nameValue"; end
@@ -348,7 +348,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             body = ["app.Grid = uigridlayout(app.UIFigure, ColumnWidth={100});", ...
                 "app.First = uibutton(app.Grid);", "app.First.Layout.Row = 2;"];
             [document, registry, grid] = testCase.fixture(body);
-            testCase.verifyError(@() document.setProperty(grid.Id, "RowHeight", {50}, registry), ...
+            testCase.verifyError(@() document.setProperty(grid.Id, "RowHeight", {50}), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEmpty(grid.getProperty("RowHeight"));
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -364,12 +364,12 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             [document, registry, grid] = testCase.fixture(body);
             first = document.getComponentByName("First");
             second = document.getComponentByName("Second");
-            document.setProperty(first.Id, "Layout.Row", 3, registry);
+            document.setProperty(first.Id, "Layout.Row", 3);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Row").EffectiveValue, 3);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Column").EffectiveValue, 2);
             testCase.verifyNumElements(testCase.state(document, registry, grid, "RowHeight").EffectiveValue, 3);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Row").EffectiveValue, ...
                 testCase.state(parsed, registry, parsed.getComponentByName("Second"), "Layout.Row").EffectiveValue);
         end
@@ -384,8 +384,8 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             state = testCase.state(document, registry, third, "Layout.Row");
             testCase.verifyTrue(state.IsKnown);
             testCase.verifyEqual(state.EffectiveValue, 2);
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(testCase.state(parsed, registry, parsed.getComponentByName("Fourth"), "Layout.Row").EffectiveValue, 2);
         end
 
@@ -397,11 +397,11 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             [document, registry, grid] = testCase.fixture(body);
             first = document.getComponentByName("First");
             changes = struct("ComponentId", grid.Id, "Path", "RowHeight", "Value", {{50}});
-            testCase.verifyError(@() document.applyGridLayoutEdit(grid.Id, changes, registry), ...
+            testCase.verifyError(@() document.applyGridLayoutEdit(grid.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.HistoryIndex, 0);
             changes(end + 1) = struct("ComponentId", first.Id, "Path", "Layout.Row", "Value", 1);
-            document.applyGridLayoutEdit(grid.Id, changes, registry);
+            document.applyGridLayoutEdit(grid.Id, changes);
             testCase.verifyEqual(testCase.state(document, registry, grid, "RowHeight").EffectiveValue, {50});
             testCase.verifyEqual(document.HistoryIndex, 1);
             document.undo();
@@ -419,7 +419,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             first = document.getComponentByName("First");
             changes = [struct("ComponentId", grid.Id, "Path", "RowHeight", "Value", {{50, 60}}), ...
                 struct("ComponentId", first.Id, "Path", "Layout.Row", "Value", 2)];
-            document.applyGridLayoutEdit(grid.Id, changes, registry);
+            document.applyGridLayoutEdit(grid.Id, changes);
             testCase.verifyEqual(document.HistoryIndex, 1);
             state = testCase.state(document, registry, grid, "RowHeight");
             testCase.verifyTrue(state.IsKnown);
@@ -427,10 +427,10 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             testCase.verifyEqual(state.RequestedValue, {50, 60});
             testCase.verifyEqual(state.ExplicitKind, "literal");
             testCase.verifyFalse(isfield(document.Metadata, "ResolvingCombinedPropertySource"));
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.RoundTripGenerator().generate(document);
+            parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(testCase.state(parsed, registry, parsed.getComponentByName("Grid"), "RowHeight").EffectiveValue, {50, 60});
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, fullfile(tempdir, "GridStateFixture.m"), registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, fullfile(tempdir, "GridStateFixture.m"));
             testCase.verifyEqual(checkpoint.SourceText, source);
             document.undo();
             testCase.verifyEmpty(grid.getProperty("RowHeight"));
@@ -445,8 +445,8 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"];
             [document, registry, grid] = testCase.fixture(body);
             before = grid.settingSnapshot();
-            snapshot = document.copySubtree(grid.Id, registry);
-            copied = document.pasteSubtree(snapshot, document.RootComponentId, registry);
+            snapshot = document.copySubtree(grid.Id);
+            copied = document.pasteSubtree(snapshot, document.RootComponentId);
             child = document.getComponent(copied.Children(1));
             testCase.verifyEmpty(child.getSettings("Layout.Row"));
             testCase.verifyEqual(testCase.state(document, registry, child, "Layout.Row").EffectiveValue, 1);
@@ -464,22 +464,22 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             first = document.getComponentByName("First");
             changes = [struct("ComponentId", grid.Id, "Path", "RowHeight", "Value", {{50, 60}}), ...
                 struct("ComponentId", first.Id, "Path", "Layout.Row", "Value", 2)];
-            document.applyGridLayoutEdit(grid.Id, changes, registry);
+            document.applyGridLayoutEdit(grid.Id, changes);
             before = grid.settingSnapshot();
-            snapshot = document.copySubtree(grid.Id, registry);
-            copiedGrid = document.pasteSubtree(snapshot, document.RootComponentId, registry);
+            snapshot = document.copySubtree(grid.Id);
+            copiedGrid = document.pasteSubtree(snapshot, document.RootComponentId);
             copiedChild = document.getComponentByName(first.Name + "Copy");
             testCase.verifyEqual(testCase.state(document, registry, copiedGrid, "RowHeight").EffectiveValue, {50, 60});
             testCase.verifyEqual(testCase.state(document, registry, copiedChild, "Layout.Row").EffectiveValue, 2);
             document.undo();
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
-            [handles, diagnostics] = yamada.ui.PreviewRenderer(registry).render(document, figure);
+            [handles, diagnostics] = yamada.ui.PreviewRenderer().render(document, figure);
             drawnow;
             testCase.verifyEmpty(diagnostics);
             testCase.verifyEqual(handles(first.Id).Layout.Row, 2);
             testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.equivalent(handles(grid.Id).RowHeight, {50, 60}));
-            overlay = yamada.ui.GridLayoutOverlayDataBuilder().build(document, handles, figure, grid.Id, first.Id, 1, registry);
+            overlay = yamada.ui.GridLayoutOverlayDataBuilder().build(document, handles, figure, grid.Id, first.Id, 1, true);
             testCase.verifyNumElements(overlay.rowTracks, 2);
             testCase.verifyEqual([overlay.rowTracks.value], [50 60]);
             testCase.verifyEqual(SourceAssertions.retained(grid.settingSnapshot(), before), SourceAssertions.semantics(before));
@@ -530,14 +530,14 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             before = second.settingSnapshot();
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() delete(figure));
-            renderer = yamada.ui.PreviewRenderer(registry);
+            renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, figure);
             drawnow;
             testCase.verifyEmpty(diagnostics);
             testCase.verifyEqual(handles(second.Id).Layout.Row, 3);
             testCase.verifyEqual(handles(second.Id).Layout.Column, 1);
             testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.equivalent(handles(grid.Id).RowHeight, {100, 200, "1x"}));
-            overlay = yamada.ui.GridLayoutOverlayDataBuilder().build(document, handles, figure, grid.Id, second.Id, 1, registry);
+            overlay = yamada.ui.GridLayoutOverlayDataBuilder().build(document, handles, figure, grid.Id, second.Id, 1, true);
             testCase.verifyNumElements(overlay.rowTracks, 3);
             testCase.verifyEqual(string({overlay.rowTracks.kind}), ["fixed", "fixed", "flexible"]);
             testCase.verifyEqual(second.settingSnapshot(), before);
@@ -556,13 +556,13 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 registry (1, 1) yamada.model.ComponentRegistry
                 grid (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
+            registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef GridStateFixture < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Grid matlab.ui.container.GridLayout", ...
                 "First matlab.ui.control.Button", "Second matlab.ui.control.Button", "Third matlab.ui.control.Button", ...
                 "end", "methods", "function app = GridStateFixture", "createComponents(app);", "end", ...
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", body, "end", "end", "end"], sprintf('\r\n'));
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             grid = document.getComponentByName("Grid");
         end
 
@@ -577,7 +577,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             arguments (Output)
                 resolution (1, 1) yamada.model.PropertyState
             end
-            states = document.getEffectivePropertyStates(registry, component.Id);
+            states = document.getEffectivePropertyStates(component.Id);
             index = find(arrayfun(@(state) state.Definition.Path == path, states), 1);
             resolution = states(index).Resolution;
         end

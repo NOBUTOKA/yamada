@@ -13,7 +13,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             beforePosition = nested.getProperty("Position").LiteralValue;
             document.markSaved();
             history = document.HistoryIndex;
-            document.reparentSubtree(nested.Id, right.Id, registry);
+            document.reparentSubtree(nested.Id, right.Id);
             testCase.verifyEqual(nested.ParentId, right.Id);
             testCase.verifyEqual(leaf.ParentId, nested.Id);
             testCase.verifyEqual(nested.getProperty("Position").LiteralValue, beforePosition);
@@ -33,15 +33,15 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
         function movesAcrossAbsoluteAndGridBoundaries(testCase)
             % movesAcrossAbsoluteAndGridBoundaries Restore both parent and placement fields on undo.
             [document, registry, left, right, ~, leaf] = SubtreeReparentTest.fixture();
-            grid = document.insertComponent(registry, "uigridlayout", right.Id);
+            grid = document.insertComponent("uigridlayout", right.Id);
             original = leaf.getProperty("Position").LiteralValue;
-            document.reparentSubtree(leaf.Id, grid.Id, registry);
+            document.reparentSubtree(leaf.Id, grid.Id);
             testCase.verifyEmpty(leaf.getProperty("Position"));
             testCase.verifyEqual(leaf.getProperty("Layout.Row").LiteralValue, 1);
             document.undo();
             testCase.verifyEqual(leaf.getProperty("Position").LiteralValue, original);
             document.redo();
-            document.reparentSubtree(leaf.Id, left.Id, registry, [10 20 90 25]);
+            document.reparentSubtree(leaf.Id, left.Id, [10 20 90 25]);
             testCase.verifyEmpty(leaf.getProperty("Layout.Row"));
             testCase.verifyEqual(leaf.getProperty("Position").LiteralValue, [10 20 90 25]);
             document.undo();
@@ -54,32 +54,32 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
         function parsedMoveUnderLaterParentRoundTrips(testCase)
             % parsedMoveUnderLaterParentRoundTrips Relocate initialization after a later destination safely.
             [original, registry, ~, right, nested, leaf] = SubtreeReparentTest.fixture();
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             nested = document.getComponentByName(nested.Name);
             right = document.getComponentByName(right.Name);
-            document.reparentSubtree(nested.Id, right.Id, registry);
+            document.reparentSubtree(nested.Id, right.Id);
             after = document.GeneratedText;
-            reopened = yamada.source.AppSourceParser.parseText(after, registry);
+            reopened = yamada.source.AppSourceParser.parseText(after);
             testCase.verifyEqual(reopened.getComponentByName(nested.Name).ParentId, reopened.getComponentByName(right.Name).Id);
             testCase.verifyEqual(reopened.getComponentByName(leaf.Name).ParentId, reopened.getComponentByName(nested.Name).Id);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
             document.redo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), after);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), after);
         end
 
         function preservesCallbackMethodsAndBindings(testCase)
             % preservesCallbackMethodsAndBindings Keep existing handler text while moving initialization.
             [original, registry, left, right] = SubtreeReparentTest.fixture();
-            button = original.insertComponent(registry, "uibutton", left.Id);
-            original.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(original, button.Id, "ButtonPushedFcn", registry));
-            source = yamada.source.NewAppGenerator(registry).generate(original);
+            button = original.insertComponent("uibutton", left.Id);
+            original.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(original, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(original);
             source = replace(source, "% Add callback behavior here.", "error('callback-must-not-run');");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             button = document.getComponentByName(button.Name);
             right = document.getComponentByName(right.Name);
-            document.reparentSubtree(button.Id, right.Id, registry);
+            document.reparentSubtree(button.Id, right.Id);
             testCase.verifySubstring(document.GeneratedText, "error('callback-must-not-run');");
             testCase.verifySubstring(document.GeneratedText, ".ButtonPushedFcn = @app.");
         end
@@ -89,16 +89,16 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
         function dependentInitializationRejectsWithoutMutation(testCase)
             % dependentInitializationRejectsWithoutMutation Keep all live state intact when relocation changes dependencies.
             [original, registry, ~, right, nested] = SubtreeReparentTest.fixture();
-            source = yamada.source.NewAppGenerator(registry).generate(original);
+            source = yamada.source.NewAppGenerator().generate(original);
             marker = "app." + right.Name + " = uipanel(app.UIFigure);";
             source = replace(source, marker, "disp(app." + nested.Name + ");" + newline + "            " + marker);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             nested = document.getComponentByName(nested.Name);
             right = document.getComponentByName(right.Name);
             parent = nested.ParentId;
             before = document.Components;
             history = document.HistoryIndex;
-            testCase.verifyError(@() document.reparentSubtree(nested.Id, right.Id, registry), ...
+            testCase.verifyError(@() document.reparentSubtree(nested.Id, right.Id), ...
                 "yamada:DocumentModel:UnsafeSubtreeEdit");
             testCase.verifyEqual(nested.ParentId, parent);
             testCase.verifyEqual(document.Components, before);
@@ -109,12 +109,12 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             % gridTransferPreservesSpanAndIsAtomic Move explicit spans between independent grid parents.
             % Guarantee and failure mode: shared with movesNestedSubtreeAndRestoresExactOrder.
             [document, registry, left, right] = SubtreeReparentTest.fixture();
-            first = document.insertComponent(registry, "uigridlayout", left.Id);
-            second = document.insertComponent(registry, "uigridlayout", right.Id);
-            leaf = document.insertComponent(registry, "uilabel", first.Id);
-            document.setProperty(leaf.Id, "Layout.Column", [1 2], registry);
+            first = document.insertComponent("uigridlayout", left.Id);
+            second = document.insertComponent("uigridlayout", right.Id);
+            leaf = document.insertComponent("uilabel", first.Id);
+            document.setProperty(leaf.Id, "Layout.Column", [1 2]);
             history = document.HistoryIndex;
-            document.reparentSubtree(leaf.Id, second.Id, registry);
+            document.reparentSubtree(leaf.Id, second.Id);
             testCase.verifyEqual(document.HistoryIndex, history + 1);
             testCase.verifyEqual(leaf.ParentId, second.Id);
             testCase.verifyEqual(leaf.getProperty("Layout.Column").LiteralValue, [1 2]);
@@ -127,34 +127,34 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             % parsedLayoutConversionRemovesOwnedPosition Remove obsolete source assignments and reopen new placement.
             % Guarantee and failure mode: shared with parsedMoveUnderLaterParentRoundTrips.
             [original, registry, ~, right, ~, leaf] = SubtreeReparentTest.fixture();
-            grid = original.insertComponent(registry, "uigridlayout", right.Id);
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            grid = original.insertComponent("uigridlayout", right.Id);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             leaf = document.getComponentByName(leaf.Name);
             grid = document.getComponentByName(grid.Name);
-            document.reparentSubtree(leaf.Id, grid.Id, registry);
+            document.reparentSubtree(leaf.Id, grid.Id);
             after = document.GeneratedText;
             testCase.verifyFalse(contains(after, "app." + leaf.Name + ".Position ="));
-            reopened = yamada.source.AppSourceParser.parseText(after, registry);
+            reopened = yamada.source.AppSourceParser.parseText(after);
             testCase.verifyEqual(reopened.getComponentByName(leaf.Name).ParentId, reopened.getComponentByName(grid.Name).Id);
             testCase.verifyEqual(reopened.getComponentByName(leaf.Name).getProperty("Layout.Row").LiteralValue, 1);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), source);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
         end
 
         function conditionalInitializationIsRejected(testCase)
             % conditionalInitializationIsRejected Do not relocate statements out of conditional scope.
             % Guarantee and failure mode: shared with dependentInitializationRejectsWithoutMutation.
             [original, registry, ~, right, nested] = SubtreeReparentTest.fixture();
-            source = yamada.source.NewAppGenerator(registry).generate(original);
+            source = yamada.source.NewAppGenerator().generate(original);
             marker = "app." + nested.Name + " = uipanel(app.Panel);";
             testCase.assertTrue(contains(source, marker));
             source = replace(source, marker, "if true" + newline + "            " + marker + newline + "            end");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             nested = document.getComponentByName(nested.Name);
             right = document.getComponentByName(right.Name);
             parent = nested.ParentId;
-            testCase.verifyError(@() document.reparentSubtree(nested.Id, right.Id, registry), ...
+            testCase.verifyError(@() document.reparentSubtree(nested.Id, right.Id), ...
                 "yamada:DocumentModel:UnsafeSubtreeEdit");
             testCase.verifyEqual(nested.ParentId, parent);
         end
@@ -163,18 +163,18 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             % repeatedMovesRemainUndoable Retain original source ownership through repeated parent changes.
             % Guarantee and failure mode: shared with movesNestedSubtreeAndRestoresExactOrder.
             [original, registry, left, right, nested] = SubtreeReparentTest.fixture();
-            source = yamada.source.NewAppGenerator(registry).generate(original);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            source = yamada.source.NewAppGenerator().generate(original);
+            document = yamada.source.AppSourceParser.parseText(source);
             nested = document.getComponentByName(nested.Name);
             left = document.getComponentByName(left.Name);
             right = document.getComponentByName(right.Name);
-            document.reparentSubtree(nested.Id, right.Id, registry);
+            document.reparentSubtree(nested.Id, right.Id);
             first = document.GeneratedText;
-            document.reparentSubtree(nested.Id, left.Id, registry);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText, registry);
+            document.reparentSubtree(nested.Id, left.Id);
+            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyEqual(reopened.getComponentByName(nested.Name).ParentId, reopened.getComponentByName(left.Name).Id);
             document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), first);
+            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), first);
         end
     end
 
@@ -189,12 +189,12 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
                 nested (1, 1) yamada.model.ComponentRecord
                 leaf (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.createDefault();
-            document = yamada.model.NewAppFactory.createEmpty("ReparentApp", registry);
-            left = document.insertComponent(registry, "uipanel", document.RootComponentId);
-            nested = document.insertComponent(registry, "uipanel", left.Id);
-            leaf = document.insertComponent(registry, "uilabel", nested.Id);
-            right = document.insertComponent(registry, "uipanel", document.RootComponentId);
+            registry = yamada.model.ComponentRegistry.current();
+            document = yamada.model.NewAppFactory.createEmpty("ReparentApp");
+            left = document.insertComponent("uipanel", document.RootComponentId);
+            nested = document.insertComponent("uipanel", left.Id);
+            leaf = document.insertComponent("uilabel", nested.Id);
+            right = document.insertComponent("uipanel", document.RootComponentId);
         end
     end
 end

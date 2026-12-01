@@ -14,8 +14,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             % editsSubtreeWithUnavailableChild Keep a newer child through structural and clipboard edits.
 
             % Keep both the move and the child settings in one owned initializer.
-            registry = yamada.catalog.ComponentCatalogLoader.load(fullfile( ...
-                fileparts(yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot()), "R2023a"));
+            registry = useCatalogRelease(testCase, "R2023a");
             source = join(["classdef ReleaseExample < handle", "properties", ...
                 "Figure matlab.ui.Figure", "Origin matlab.ui.container.Panel", ...
                 "Destination matlab.ui.container.Panel", "Moved matlab.ui.container.Panel", ...
@@ -28,10 +27,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
                 "app.Picker = uicolorpicker(app.Moved);", "app.Picker.Position = [5 10 45 25];", ...
                 "app.Picker.Value = [0.1 0.2 0.3];", ...
                 "end", "function app = ReleaseExample", "createComponents(app);", "end", "end", "end"], newline);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             moved = document.getComponentByName("Moved");
             destination = document.getComponentByName("Destination");
-            document.reparentSubtree(moved.Id, destination.Id, registry);
+            document.reparentSubtree(moved.Id, destination.Id);
             testCase.verifyEqual(moved.ParentId, destination.Id);
             picker = document.getComponentByName("Picker");
             testCase.verifyTrue(picker.isReleaseUnavailable());
@@ -51,7 +50,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             testCase.verifyEqual(warning.SourceSpan, document.getComponentByName("Picker").SourceSpans.Creation);
 
             % The newer component itself can move while its other settings stay protected.
-            document.reparentSubtree(picker.Id, destination.Id, registry, [], [], [5 10 45 25]);
+            document.reparentSubtree(picker.Id, destination.Id, [], [], [5 10 45 25]);
             picker = document.getComponentByName("Picker");
             testCase.verifyEqual(picker.ParentId, destination.Id);
             testCase.verifySubstring(document.CurrentText, "app.Picker = uicolorpicker(app.Destination);");
@@ -59,7 +58,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             testCase.verifyEqual(picker.getSettings("Position").LiteralValue, [5 10 45 25]);
             testCase.verifyFalse(picker.getProperty("Position").IsEditable);
             reparented = document.CurrentText;
-            document.reparentSubtree(picker.Id, destination.Id, registry, [], [], [15 20 45 25]);
+            document.reparentSubtree(picker.Id, destination.Id, [], [], [15 20 45 25]);
             testCase.verifyEqual(document.CurrentText, replace(reparented, "[5 10 45 25]", "[15 20 45 25]"));
             document.undo();
             testCase.verifyEqual(document.CurrentText, reparented);
@@ -68,23 +67,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
 
             % Grid relocation writes only the destination coordinates and keeps the variant.
             grid = document.getComponentByName("Grid");
-            document.reparentSubtree(picker.Id, grid.Id, registry, [], [1 2]);
+            document.reparentSubtree(picker.Id, grid.Id, [], [1 2]);
             picker = document.getComponentByName("Picker");
             testCase.verifyEqual(picker.ParentId, grid.Id);
             testCase.verifyEqual(picker.getSettings("Layout.Column").LiteralValue, 2);
             testCase.verifySubstring(document.CurrentText, "app.Picker.Value = [0.1 0.2 0.3];");
-            document.reparentSubtree(picker.Id, grid.Id, registry, [], [2 1]);
+            document.reparentSubtree(picker.Id, grid.Id, [], [2 1]);
             testCase.verifyEqual(picker.getSettings("Layout.Row").LiteralValue, 2);
             testCase.verifyEqual(picker.getSettings("Layout.Column").LiteralValue, 1);
 
             % Copy a complete parent and cut/paste the restored newer child.
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             moved = document.getComponentByName("Moved");
             destination = document.getComponentByName("Destination");
             clipboard = yamada.model.ComponentClipboard();
-            testCase.verifyTrue(clipboard.availability("Copy", document, moved.Id, registry).Enabled);
-            clipboard.copy(document, moved.Id, registry);
-            copied = clipboard.paste(document, destination.Id, registry);
+            testCase.verifyTrue(clipboard.availability("Copy", document, moved.Id).Enabled);
+            clipboard.copy(document, moved.Id);
+            copied = clipboard.paste(document, destination.Id);
             picker = document.getComponentByName("PickerCopy");
             testCase.verifyEqual(picker.ParentId, copied.Id);
             testCase.verifyTrue(picker.isReleaseUnavailable());
@@ -96,9 +95,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
 
             % The copied child can be cut and pasted independently without renaming.
             picker = document.getComponentByName("PickerCopy");
-            clipboard.cut(document, picker.Id, registry);
+            clipboard.cut(document, picker.Id);
             testCase.verifyEmpty(document.getComponentByName("PickerCopy"));
-            pasted = clipboard.paste(document, destination.Id, registry, [15 20 45 25]);
+            pasted = clipboard.paste(document, destination.Id, [15 20 45 25]);
             testCase.verifyEqual(pasted.Name, "PickerCopy");
             testCase.verifyEqual(pasted.ParentId, destination.Id);
             testCase.verifyEqual(pasted.getSettings("Value").LiteralValue, [0.1 0.2 0.3]);
@@ -107,15 +106,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             callback = "app.Picker.ValueChangedFcn = @(~,~) disp(1);";
             source = replace(source, "app.Picker.Value = [0.1 0.2 0.3];", ...
                 "app.Picker.Value = [0.1 0.2 0.3];" + newline + callback);
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             picker = document.getComponentByName("Picker");
             destination = document.getComponentByName("Destination");
-            clipboard.copy(document, picker.Id, registry);
+            clipboard.copy(document, picker.Id);
             testCase.verifyEqual(document.CurrentText, source);
-            clipboard.cut(document, picker.Id, registry);
+            clipboard.cut(document, picker.Id);
             testCase.verifyEmpty(document.getComponentByName("Picker"));
             testCase.verifyFalse(contains(document.CurrentText, callback));
-            pasted = clipboard.paste(document, destination.Id, registry);
+            pasted = clipboard.paste(document, destination.Id);
             testCase.verifyEqual(pasted.getSettings("ValueChangedFcn").SourceExpression, "@(~,~) disp(1)");
             testCase.verifySubstring(document.CurrentText, callback);
         end
@@ -125,21 +124,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             [document, registry] = fixture();
             source = replace(document.CurrentText, "uibutton(app.UIFigure, ""push"")", ...
                 "uibutton(app.UIFigure, ""push"", FontSize=13)");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             button = document.getComponentByName("BottomRightButton");
-            if Operation == "callbackDelete", document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry)); end
+            if Operation == "callbackDelete", document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn")); end
             switch Operation
-                case "insert", document.insertComponent(registry, "uilabel", document.RootComponentId);
-                case "delete", document.removeSubtree(button.Id, registry);
-                case "callbackAdd", document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn", registry));
-                case "callbackDelete", document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect", registry);
-                case "reparent", document.reparentSubtree(button.Id, document.getComponentByName("CenterPanel").Id, registry);
+                case "insert", document.insertComponent("uilabel", document.RootComponentId);
+                case "delete", document.removeSubtree(button.Id);
+                case "callbackAdd", document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+                case "callbackDelete", document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect");
+                case "reparent", document.reparentSubtree(button.Id, document.getComponentByName("CenterPanel").Id);
             end
             verifyBindings(testCase, document, registry);
             document.ClassName = "SavedCommandHistory";
             source = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, document.ClassName);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m", registry);
-            document.confirmSavedSource(checkpoint, registry); saved = document.CurrentText;
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m");
+            document.confirmSavedSource(checkpoint); saved = document.CurrentText;
             document.undo(); verifyBindings(testCase, document, registry);
             document.redo(); verifyBindings(testCase, document, registry);
             testCase.verifyEqual(document.CurrentText, saved);
@@ -150,7 +149,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             [document, registry] = fixture();
             root = document.getComponentByName("TopLeftLabel");
             original = document.CurrentText;
-            document.reparentSubtree(root.Id, document.getComponentByName("CenterPanel").Id, registry);
+            document.reparentSubtree(root.Id, document.getComponentByName("CenterPanel").Id);
             moved = document.CurrentText;
             for iteration = 1:2
                 document.undo(); testCase.verifyEqual(document.CurrentText, original);
@@ -167,10 +166,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             [document, registry] = fixture();
             source = replace(document.CurrentText, "app.TopLeftLabel.Text = ""Top left"";", ...
                 "app.TopLeftLabel.Text = ""Top left"";" + newline + "app.TopLeftLabel.UnrecognizedSetting = 1;");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyTrue(document.Metadata.HasUnrecognizedSetter);
             label = document.getComponentByName("TopLeftLabel");
-            document.removeSubtree(label.Id, registry);
+            document.removeSubtree(label.Id);
             testCase.verifyFalse(document.Metadata.HasUnrecognizedSetter);
             document.undo(); testCase.verifyTrue(document.Metadata.HasUnrecognizedSetter);
             document.redo(); testCase.verifyFalse(document.Metadata.HasUnrecognizedSetter);
@@ -182,14 +181,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             [document, registry] = fixture();
             parent = document.getComponentByName("CenterPanel");
             before = document.CurrentText;
-            pasted = document.pasteSubtree(document.copySubtree(parent.Id, registry), document.RootComponentId, registry);
+            pasted = document.pasteSubtree(document.copySubtree(parent.Id), document.RootComponentId);
             copied = document.getComponentByName("CenterLabelCopy");
             ids = [copied.Settings.Id]; afterPaste = document.CurrentText;
             verifyBindings(testCase, document, registry);
-            document.renameComponent(pasted.Id, "LongerPanelName", registry);
+            document.renameComponent(pasted.Id, "LongerPanelName");
             verifyBindings(testCase, document, registry);
-            document.setProperty(copied.Id, "Tooltip", "A different, longer property", registry);
-            document.setProperty(copied.Id, "FontSize", 23, registry);
+            document.setProperty(copied.Id, "Tooltip", "A different, longer property");
+            document.setProperty(copied.Id, "FontSize", 23);
             verifyBindings(testCase, document, registry);
             testCase.verifyTrue(all(ismember(ids, [copied.Settings.Id])));
             for index = 1:3, document.undo(); verifyBindings(testCase, document, registry); end
@@ -209,17 +208,17 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             [document, registry] = fixture();
             source = replace(document.CurrentText, "    properties (Access = public)", ...
                 "    properties (Access = public)" + newline + "        UserData double");
-            document = yamada.source.AppSourceParser.parseText(source, registry);
+            document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
-            document.setProperty(owner.Id, "Tooltip", "app.TopLeftLabel and UserData", registry);
+            document.setProperty(owner.Id, "Tooltip", "app.TopLeftLabel and UserData");
             before = document.CurrentText; history = document.HistoryIndex;
-            testCase.verifyError(@() document.renameComponent(owner.Id, "UserData", registry), ...
+            testCase.verifyError(@() document.renameComponent(owner.Id, "UserData"), ...
                 "yamada:DocumentModel:ComponentNameCollision");
             testCase.verifyEqual(document.CurrentText, before); testCase.verifyEqual(document.HistoryIndex, history);
-            document.renameComponent(owner.Id, "LongerLabel", registry);
+            document.renameComponent(owner.Id, "LongerLabel");
             testCase.verifyEqual(owner.getProperty("Tooltip").LiteralValue, "app.TopLeftLabel and UserData");
-            pasted = document.pasteSubtree(document.copySubtree(owner.Id, registry), document.RootComponentId, registry);
-            testCase.verifyError(@() document.renameComponent(owner.Id, pasted.Name, registry), ...
+            pasted = document.pasteSubtree(document.copySubtree(owner.Id), document.RootComponentId);
+            testCase.verifyError(@() document.renameComponent(owner.Id, pasted.Name), ...
                 "yamada:DocumentModel:ComponentNameCollision");
             verifyBindings(testCase, document, registry);
             document.undo(); document.undo(); verifyBindings(testCase, document, registry);
@@ -230,14 +229,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             % savedClassIdentityPreservesPasteAndRenameHistory Rebase primary patches without changing restored values or component handles.
             [document, registry] = fixture();
             owner = document.getComponentByName("BottomRightButton");
-            document.applyCallbackAction(owner.Id, "ButtonPushedFcn", "New", registry, yamada.source.CallbackMethodTargets.defaultName(document, owner.Id, "ButtonPushedFcn", registry));
-            document.renameComponent(owner.Id, "ANameLongEnoughToMovePositions", registry);
-            pasted = document.pasteSubtree(document.copySubtree(owner.Id, registry), document.RootComponentId, registry);
+            document.applyCallbackAction(owner.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, owner.Id, "ButtonPushedFcn"));
+            document.renameComponent(owner.Id, "ANameLongEnoughToMovePositions");
+            pasted = document.pasteSubtree(document.copySubtree(owner.Id), document.RootComponentId);
             document.ClassName = "SavedWithADifferentClassName";
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             source = yamada.source.AppClassIdentityRewriter.rewrite(source, document.ClassName);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m", registry);
-            document.confirmSavedSource(checkpoint, registry);
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m");
+            document.confirmSavedSource(checkpoint);
             saved = document.CurrentText; verifyBindings(testCase, document, registry);
             document.undo(); verifyBindings(testCase, document, registry);
             document.undo(); verifyBindings(testCase, document, registry);
@@ -251,16 +250,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             % stagedRenameAndSaveRestoreEarlierHistory Keep direct builder writes in the command that publishes them.
             % Guarantee and failure mode: shared with renameReservationsFollowHistoryAndKeepLiteralText.
             [document, registry] = fixture();
-            owner = document.insertComponent(registry, "uilabel", document.RootComponentId);
+            owner = document.insertComponent("uilabel", document.RootComponentId);
             originalId = owner.Id; before = document.CurrentText;
             owner.setProperty("Text", "A direct builder value"); owner.setProperty("Tooltip", "Another direct value");
-            document.renameComponent(owner.Id, "BuilderRenamedLabel", registry);
+            document.renameComponent(owner.Id, "BuilderRenamedLabel");
             verifyBindings(testCase, document, registry);
             document.ClassName = "SavedBuilderRename";
-            source = yamada.source.RoundTripGenerator(registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             source = yamada.source.AppClassIdentityRewriter.rewrite(source, document.ClassName);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m", registry);
-            document.confirmSavedSource(checkpoint, registry); saved = document.CurrentText;
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m");
+            document.confirmSavedSource(checkpoint); saved = document.CurrentText;
             document.undo(); verifyBindings(testCase, document, registry);
             testCase.verifyEmpty(owner.getProperty("Tooltip"));
             document.undo(); testCase.verifyEmpty(document.getComponent(originalId));
@@ -278,9 +277,9 @@ arguments (Output)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
-registry = yamada.model.ComponentRegistry.createDefault();
+registry = yamada.model.ComponentRegistry.current();
 root = fileparts(fileparts(mfilename("fullpath")));
-document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m"))), registry);
+document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m"))));
 end
 
 function verifyBindings(testCase, document, registry)
@@ -290,7 +289,7 @@ arguments (Input)
     document (1, 1) yamada.model.DocumentModel
     registry (1, 1) yamada.model.ComponentRegistry
 end
-reference = yamada.source.AppSourceParser.parseText(document.CurrentText, registry);
+reference = yamada.source.AppSourceParser.parseText(document.CurrentText);
 actual = document.sourceAnalysis().Statements; expected = reference.sourceAnalysis().Statements;
 testCase.assertNumElements(actual, numel(expected));
 for index = 1:numel(actual)
@@ -308,8 +307,8 @@ for owner = document.Components
             testCase.verifyEqual(owner.Settings(index).(field), other.Settings(index).(field), owner.Name + "." + field);
         end
     end
-    a = document.getEffectivePropertyStates(registry, owner.Id);
-    b = reference.getEffectivePropertyStates(registry, other.Id);
+    a = document.getEffectivePropertyStates(owner.Id);
+    b = reference.getEffectivePropertyStates(other.Id);
     testCase.assertNumElements(a, numel(b));
     for index = 1:numel(a)
         for field = ["IsKnown", "IsEditable", "EffectiveValue", "ExplicitKind", "SourceExpression"]
@@ -317,7 +316,7 @@ for owner = document.Components
         end
     end
 end
-document.validatePropertyCommit(registry);
+document.validatePropertyCommit();
 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(document.Diagnostics));
 end
 

@@ -53,7 +53,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
 
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uidropdown");
+            definition = yamada.model.ComponentRegistry.current().getById("uidropdown");
             definition = definition.Properties([definition.Properties.Path] == "ItemsData");
             control = yamada.ui.inspector.PropertyEditorFactory.create(figure, definition, @(~) []);
             yamada.ui.inspector.PropertyEditorFactory.synchronize( ...
@@ -79,7 +79,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
 
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uidropdown");
+            definition = yamada.model.ComponentRegistry.current().getById("uidropdown");
             definition = definition.Properties([definition.Properties.Path] == "ItemsData");
             control = yamada.ui.inspector.PropertyEditorFactory.create(figure, definition, @(~) []);
             yamada.ui.inspector.PropertyEditorFactory.synchronize( ...
@@ -97,7 +97,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
 
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uidatepicker");
+            definition = yamada.model.ComponentRegistry.current().getById("uidatepicker");
             definition = definition.Properties([definition.Properties.Path] == "Placeholder");
             control = yamada.ui.inspector.PropertyEditorFactory.create(figure, definition, ...
                 @(value) setappdata(figure, "committed", value));
@@ -120,7 +120,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
 
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uidropdown");
+            definition = yamada.model.ComponentRegistry.current().getById("uidropdown");
             definition = definition.Properties([definition.Properties.Path] == "Value");
             control = yamada.ui.inspector.PropertyEditorFactory.create(figure, definition, ...
                 @(value) setappdata(figure, "committed", value));
@@ -153,7 +153,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
 
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uilistbox");
+            definition = yamada.model.ComponentRegistry.current().getById("uilistbox");
             definition = definition.Properties([definition.Properties.Path] == "Value");
             control = yamada.ui.inspector.PropertyEditorFactory.create(figure, definition, ...
                 @(value) setappdata(figure, "committed", value));
@@ -180,7 +180,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
             setappdata(figure, "changes", struct.empty);
-            component = yamada.model.ComponentRegistry.createDefault().getById("uitable");
+            component = yamada.model.ComponentRegistry.current().getById("uitable");
             paths = ["Data", "ColumnName", "RowName"];
             relatedValues = struct("Paths", paths, ...
                 "Values", {{[1 2], {'First', 'Second'}, {'One'}}}, ...
@@ -219,7 +219,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
 
             figure = uifigure("Visible", "off");
             cleanup = onCleanup(@() deleteIfValid(figure));
-            definition = yamada.model.ComponentRegistry.createDefault().getById("uidatepicker");
+            definition = yamada.model.ComponentRegistry.current().getById("uidatepicker");
             definition = definition.Properties([definition.Properties.Path] == "Value");
             control = yamada.ui.inspector.PropertyEditorFactory.create(figure, definition, @(~) []);
             limits = [datetime(2024, 1, 1) datetime(2024, 12, 31)];

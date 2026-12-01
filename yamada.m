@@ -134,14 +134,14 @@ classdef yamada < handle
             % Keep capability definitions shared by New, Open, preview, and validation.
             app.Lifecycle = lifecycle;
             app.EditorVisibility = options.Visible;
-            app.Registry = yamada.model.ComponentRegistry.createDefault();
+            app.Registry = yamada.catalog.ComponentCatalogLoader.load();
             app.Clipboard = yamada.model.ComponentClipboard();
-            app.DefaultValueProvider = yamada.ui.inspector.DefaultValueProvider(app.Registry);
-            app.PreviewRenderer = yamada.ui.PreviewRenderer(app.Registry);
+            app.DefaultValueProvider = yamada.ui.inspector.DefaultValueProvider();
+            app.PreviewRenderer = yamada.ui.PreviewRenderer();
             app.GridLayoutOverlayDataBuilder = yamada.ui.GridLayoutOverlayDataBuilder();
             try
                 app.createComponents();
-                app.ParseProgress = yamada.source.SourceParseProgress(app.Registry, app.UIFigure);
+                app.ParseProgress = yamada.source.SourceParseProgress(app.UIFigure);
                 addlistener(app.UIFigure, "ObjectBeingDestroyed", @app.figureDeleted);
                 app.createMenus();
                 app.newDocument("UntitledApp");
@@ -358,7 +358,7 @@ classdef yamada < handle
             if ~accepted
                 return
             end
-            document = yamada.model.NewAppFactory.createEmpty(className, app.Registry);
+            document = yamada.model.NewAppFactory.createEmpty(className);
             app.replaceDocument(document, "Created new document " + className);
         end
 
@@ -408,7 +408,7 @@ classdef yamada < handle
             end
 
             % Validation is model-only and is safe for both new and opened documents.
-            diagnostics = yamada.validation.ModelValidator.validate(app.Document, app.Registry);
+            diagnostics = yamada.validation.ModelValidator.validate(app.Document);
             app.refreshDiagnostics(diagnostics);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Validation found blocking errors.");
@@ -447,7 +447,7 @@ classdef yamada < handle
             end
 
             % The initial shell document does not need a replacement confirmation.
-            document = yamada.model.NewAppFactory.createEmpty(className, app.Registry);
+            document = yamada.model.NewAppFactory.createEmpty(className);
             app.swapDocument(document, "Created new document " + className);
         end
 
@@ -459,7 +459,9 @@ classdef yamada < handle
             end
 
             % Parse before prompting about replacement so a failure retains this document.
-            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath, app.Registry);
+            shown = app.ParseProgress.show("Loading", "Loading source...");
+            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath);
+            clear shown
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Open failed; the current document is unchanged.");
                 return
@@ -489,10 +491,12 @@ classdef yamada < handle
                 status (1, 1) string
             end
 
-            document.initializeSource(app.Registry);
+            document.initializeSource();
             app.closeCallbackDialog();
             app.clearInspector();
             app.Document = document;
+            % Parses that the displayed document's commands run show this editor's notification.
+            app.ParseProgress.follow(document.ParseNotice);
             app.SavedSourceText = document.OriginalText;
             app.DismissedExternalSourceText = string.empty;
             if ~isempty(document.Components)
@@ -696,8 +700,7 @@ classdef yamada < handle
                 return
             end
             try
-                component = app.Document.insertComponent(app.Registry, ...
-                    definition.Factory, parent.Id, definition.CreationArguments);
+                component = app.Document.insertComponent(definition.Factory, parent.Id, definition.CreationArguments);
             catch exception
                 app.setStatus(string(exception.message));
                 app.refreshEditCommands();
@@ -729,7 +732,7 @@ classdef yamada < handle
                 string(selectedNode.NodeData) == component.Id && ...
                 isa(selectedNode.Parent, "matlab.ui.container.TreeNode");
             try
-                app.Document.removeSubtree(component.Id, app.Registry);
+                app.Document.removeSubtree(component.Id);
             catch exception
                 app.setStatus(string(exception.message));
                 app.refreshEditCommands();
@@ -766,15 +769,15 @@ classdef yamada < handle
                 parent = app.Document.getComponent(id);
                 if ~isempty(parent) && parent.IsEditable
                     definition = app.Registry.get("colorbar");
-                    state.Enabled = yamada.model.SubtreePlacementPlanner.accepts(app.Document,parent,definition,app.Registry);
+                    state.Enabled = yamada.model.SubtreePlacementPlanner.accepts(app.Document,parent,definition);
                 end
                 return
             end
             if isempty(app.Document) || strlength(app.HierarchyRenameId) > 0 || app.IsReloading, return, end
             if action == "Delete"
-                state = yamada.model.DocumentEditAvailability.deletion(app.Document, id, app.Registry);
+                state = yamada.model.DocumentEditAvailability.deletion(app.Document, id);
             else
-                state = app.Clipboard.availability(action, app.Document, id, app.Registry);
+                state = app.Clipboard.availability(action, app.Document, id);
             end
         end
 
@@ -810,7 +813,7 @@ classdef yamada < handle
             end
             try
                 if action == "Add Colorbar"
-                    component = app.Document.insertComponent(app.Registry,"colorbar",id,{},true);
+                    component = app.Document.insertComponent("colorbar",id,{},true);
                     app.SelectedComponentId = component.Id;
                     app.refreshShell();
                     app.setStatus("Added " + component.Name);
@@ -819,15 +822,15 @@ classdef yamada < handle
                     app.deleteComponentButtonPushed(id);
                     return
                 elseif action == "Copy"
-                    app.Clipboard.copy(app.Document, id, app.Registry, app.clipboardPosition(id));
+                    app.Clipboard.copy(app.Document, id, app.clipboardPosition(id));
                     app.refreshEditCommands();
                 elseif action == "Cut"
                     parentId = app.Document.getComponent(id).ParentId;
-                    app.Clipboard.cut(app.Document, id, app.Registry, app.clipboardPosition(id));
+                    app.Clipboard.cut(app.Document, id, app.clipboardPosition(id));
                     app.SelectedComponentId = parentId;
                     app.refreshShell();
                 else
-                    component = app.Clipboard.paste(app.Document, id, app.Registry);
+                    component = app.Clipboard.paste(app.Document, id);
                     app.SelectedComponentId = component.Id;
                     app.refreshShell(false, component.Id);
                 end
@@ -1063,7 +1066,7 @@ classdef yamada < handle
 
             if strlength(app.HierarchyRenameId) == 0, return, end
             try
-                app.Document.renameComponent(app.HierarchyRenameId, name, app.Registry);
+                app.Document.renameComponent(app.HierarchyRenameId, name);
             catch exception
                 app.setStatus(string(exception.message));
                 app.HierarchyRenameField.Tooltip = string(exception.message);
@@ -1233,7 +1236,7 @@ classdef yamada < handle
             % Delete old nodes so the browser cannot retain stale model identities.
             if isempty(app.HierarchyContextMenu)
                 app.HierarchyContextMenu = yamada.ui.HierarchyContextMenu(app.UIFigure, ...
-                    app.HierarchyTree, app.Registry, @() app.Document, ...
+                    app.HierarchyTree, @() app.Document, ...
                     @(id) app.manageCallbacksRequested(id), ...
                     @(action, id) app.clipboardCommand(action, id), ...
                     @(action, id) app.clipboardAvailability(action, id));
@@ -1288,13 +1291,13 @@ classdef yamada < handle
             document = app.Document;
             app.CallbackDialogTargetId = componentId;
             app.CallbackDialog = yamada.ui.CallbackManagerDialog(component.Name, ...
-                @() document.callbackStates(componentId, app.Registry), ...
+                @() document.callbackStates(componentId), ...
                 @(name, action, handler) app.callbackActionRequested(componentId, name, action, handler), ...
                 @() app.Document == document && ~isempty(document.getComponent(componentId)), ...
                 true, @() app.reloadSourceRequested(), ...
-                @(name) document.callbackTargets(componentId, name, app.Registry), ...
-                @(name) yamada.source.CallbackMethodTargets.defaultName(document, componentId, name, app.Registry), ...
-                @yamada.ui.CallbackManagerDialog.promptName, @() document.callbackRevision(app.Registry));
+                @(name) document.callbackTargets(componentId, name), ...
+                @(name) yamada.source.CallbackMethodTargets.defaultName(document, componentId, name), ...
+                @yamada.ui.CallbackManagerDialog.promptName, @() document.callbackRevision());
         end
 
         function closeCallbackDialog(app)
@@ -1321,7 +1324,7 @@ classdef yamada < handle
             end
             message = "";
             try
-                app.Document.applyCallbackAction(componentId, name, action, app.Registry, handler);
+                app.Document.applyCallbackAction(componentId, name, action, handler);
                 if app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)
                     app.refreshSourceViews(false);
                 else
@@ -1705,8 +1708,7 @@ classdef yamada < handle
             rootEditable = root.IsEditable && ~isempty(rootPosition) && ...
                 rootPosition.IsEditable && rootPosition.ValueKind == "literal" && ...
                 isnumeric(rootPosition.LiteralValue) && numel(rootPosition.LiteralValue) == 4;
-            [dragSource, reparentTargets] = yamada.ui.ReparentOverlayDataBuilder.build(app.Document, ...
-                app.Registry, app.PreviewHandles, app.PreviewCanvas, app.SelectedComponentId, ...
+            [dragSource, reparentTargets] = yamada.ui.ReparentOverlayDataBuilder.build(app.Document, app.PreviewHandles, app.PreviewCanvas, app.SelectedComponentId, ...
                 revision, @(id) app.isVisibleInSelectedTab(id), ...
                 @(id) app.gridOverlayData(id, revision), @(id) app.previewBounds(id), app.PreviewGeometry.Stamp);
             % A newer callback owns publication if layout reentered this update.
@@ -1835,27 +1837,27 @@ classdef yamada < handle
             end
             if strlength(id) == 0
                 data = app.GridLayoutOverlayDataBuilder.build(app.Document, app.PreviewHandles, ...
-                    app.PreviewCanvas, id, app.SelectedComponentId, revision, app.Registry, app.PreviewGeometry.Stamp);
+                    app.PreviewCanvas, id, app.SelectedComponentId, revision, true, app.PreviewGeometry.Stamp);
                 return
             end
             present = isfield(app.PreviewGeometry, "Grids") && isKey(app.PreviewGeometry.Grids, id);
             saved = struct();
             if present, saved = app.PreviewGeometry.Grids(id); end
-            [token, tracked] = app.Document.evaluationContext(app.Registry).revisionToken();
+            [token, tracked] = app.Document.evaluationContext().revisionToken();
             cached = present && isfield(saved, "Data") && tracked && isequaln(saved.Token, token);
             if cached
                 inputs = saved.Inputs;
                 safe = true;
             else
                 % Compare resolved dependencies after any semantic write; mutable inputs never reuse results.
-                [inputs, safe] = app.GridLayoutOverlayDataBuilder.cacheInputs(app.Document, app.Registry, id);
+                [inputs, safe] = app.GridLayoutOverlayDataBuilder.cacheInputs(app.Document, id);
                 cached = present && isfield(saved, "Data") && safe && isequaln(saved.Inputs, inputs);
             end
             if cached
                 data = saved.Data;
             else
                 data = app.GridLayoutOverlayDataBuilder.build(app.Document, app.PreviewHandles, ...
-                    app.PreviewCanvas, id, app.SelectedComponentId, revision, app.Registry, app.PreviewGeometry.Stamp);
+                    app.PreviewCanvas, id, app.SelectedComponentId, revision, true, app.PreviewGeometry.Stamp);
             end
             % Each native snapshot owns one result per grid, including pending or read-only geometry.
             if isfield(app.PreviewGeometry, "Grids")
@@ -2019,7 +2021,7 @@ classdef yamada < handle
                 if strlength(parentId) == 0
                     error("yamada:yamada:InvalidDrop", "No valid destination is available at this point.");
                 end
-                app.Document.reparentSubtree(id, parentId, app.Registry, app.clipboardPosition(id), ...
+                app.Document.reparentSubtree(id, parentId, app.clipboardPosition(id), ...
                     double(data.targetCell), double(data.targetPosition));
                 app.SelectedComponentId = id;
                 app.refreshShell(false, id);
@@ -2100,7 +2102,7 @@ classdef yamada < handle
                     error("yamada:yamada:ReadOnlyGridTrack", ...
                         "%s is source-backed and cannot be edited safely.", path);
                 end
-                states = app.Document.getEffectivePropertyStates(app.Registry, gridId);
+                states = app.Document.getEffectivePropertyStates(gridId);
                 state = states(arrayfun(@(item) item.Definition.Path == path, states));
                 if isempty(state) || ~state.Resolution.IsKnown
                     error("yamada:yamada:ReadOnlyGridTrack", "%s depends on unresolved grid placement.", path);
@@ -2117,7 +2119,7 @@ classdef yamada < handle
                     changes = yamada.model.GridLayoutStructuralEditPlanner.delete( ...
                         app.Document, gridId, axis, double(data.index), value);
                 end
-                app.Document.applyGridLayoutEdit(gridId, changes, app.Registry);
+                app.Document.applyGridLayoutEdit(gridId, changes);
                 app.setStatus("Updated " + path + ".");
                 app.refreshViews(yamada.ui.RefreshRequest.forChanges(changes));
             catch exception
@@ -2187,7 +2189,7 @@ classdef yamada < handle
             try
                 overlay = app.GridLayoutOverlayDataBuilder.build(app.Document, ...
                     app.PreviewHandles, app.PreviewCanvas, gridId, childId, ...
-                    app.InteractionOverlayRevision, app.Registry);
+                    app.InteractionOverlayRevision, true);
                 if ~overlay.geometryAvailable || ~overlay.editable
                     return
                 end
@@ -2213,7 +2215,7 @@ classdef yamada < handle
                         double(values(3)), double(values(4)), rowCount, columnCount);
                     message = "Resized grid child span.";
                 end
-                app.Document.applyGridLayoutEdit(gridId, changes, app.Registry);
+                app.Document.applyGridLayoutEdit(gridId, changes);
                 app.setStatus(message);
                 app.refreshViews(yamada.ui.RefreshRequest.forChanges(changes));
             catch exception
@@ -3398,15 +3400,15 @@ classdef yamada < handle
             batch = app.unitsGeometryChanges(component, transaction.changes());
             batch = app.manualModeValueChanges(component, batch);
             try
-                batch = app.Document.restateDependentChanges(component.Id, batch, app.Registry);
-                app.Document.setPropertyBatch(component.Id, batch, app.Registry);
+                batch = app.Document.restateDependentChanges(component.Id, batch);
+                app.Document.setPropertyBatch(component.Id, batch);
             catch exception
                 message = string(exception.message);
                 app.setStatus(message);
                 return
             end
             % Revalidate the accepted property impact; callers refresh without rebuilding the shell.
-            app.Document.validatePropertyCommit(app.Registry);
+            app.Document.validatePropertyCommit();
             paths = string({batch.Path});
         end
 
@@ -3508,7 +3510,7 @@ classdef yamada < handle
             end
             historyIndex = document.HistoryIndex;
             try
-                document.editAxesInspector(id,path,value,action,app.Registry);
+                document.editAxesInspector(id,path,value,action);
             catch exception
                 message = string(exception.message);
                 app.setStatus(message);
@@ -3864,7 +3866,7 @@ classdef yamada < handle
             end
 
             % Preserve unsupported source assignments without making them editable.
-            states = app.Document.getEffectivePropertyStates(app.Registry, component.Id);
+            states = app.Document.getEffectivePropertyStates(component.Id);
             if ~component.isReleaseUnavailable()
                 definition = app.Registry.get(component.Factory, component.CreationArguments);
                 style = definition.styleFor(component.CreationArguments);
@@ -4083,7 +4085,7 @@ classdef yamada < handle
                 if path == "Units" && resolved.IsKnown
                     % Mark non-pixel Units inside a container that resizes its children.
                     members(index).Warning = yamada.validation.ModelValidator.nonPixelUnitsWarning( ...
-                        component, resolved, app.Document, app.Registry);
+                        component, resolved, app.Document);
                 end
                 if path == "AxisStyle" && any(component.Factory == ["axes","uiaxes"])
                     % Show the last call's keyword and whether later settings override its effects.
@@ -4335,9 +4337,9 @@ classdef yamada < handle
             if strlength(targetClassName) == 0
                 targetClassName = app.Document.ClassName;
             end
-            app.Document.initializeSource(app.Registry);
+            app.Document.initializeSource();
             source = app.Document.CurrentText;
-            diagnostics = app.Document.validatePropertyCommit(app.Registry);
+            diagnostics = app.Document.validatePropertyCommit();
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 return
             end
@@ -4428,7 +4430,10 @@ classdef yamada < handle
 
             % Reparse exact output before I/O, keeping saved and editable source epochs separate.
             try
-                checkpoint = yamada.model.SavedSourceCheckpoint(app.Document, source, filePath, app.Registry);
+                % Saving validates the exact output by reparsing it, which is not a load.
+                shown = app.ParseProgress.show("Saving", "Validating source..."); %#ok<NASGU>
+                checkpoint = yamada.model.SavedSourceCheckpoint(app.Document, source, filePath);
+                clear shown
                 source = checkpoint.SourceText;
             catch exception
                 app.setStatus("Save is blocked: " + string(exception.message));
@@ -4445,7 +4450,7 @@ classdef yamada < handle
 
             % Commit confirmed metadata only after the complete write succeeds.
             try
-                app.Document.confirmSavedSource(checkpoint, app.Registry);
+                app.Document.confirmSavedSource(checkpoint);
             catch exception
                 app.setStatus("File written, but the document changed while saving: " + string(exception.message));
                 return
@@ -4569,7 +4574,9 @@ classdef yamada < handle
 
                 % Detect concurrent file changes across parsing without executing source.
                 before = app.Lifecycle.readSourceBytes(targetPath);
-                [document, diagnostics] = yamada.source.AppSourceParser.parseFile(targetPath, app.Registry);
+                shown = app.ParseProgress.show("Loading", "Loading source...");
+                [document, diagnostics] = yamada.source.AppSourceParser.parseFile(targetPath);
+                clear shown
                 after = app.Lifecycle.readSourceBytes(targetPath);
                 if ~isequal(before, after) || document.OriginalText ~= app.reloadText(before)
                     app.setStatus("Reload failed; the file changed while it was being read. Retry.");

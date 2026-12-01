@@ -138,7 +138,7 @@ classdef EditorInspectorInteractionTest < matlab.unittest.TestCase
             overlay = findall(figure, "Tag", "yamada-interaction-overlay");
             actual = overlay.Data.gridEditor;
             expected = yamada.ui.GridLayoutOverlayDataBuilder().build(app.Document, handles, canvas, ...
-                grid.Id, field.Id, actual.revision, yamada.model.ComponentRegistry.createDefault());
+                grid.Id, field.Id, actual.revision, true);
             testCase.verifyTrue(actual.geometryAvailable);
             testCase.verifyEqual(actual, expected);
             testCase.verifyEqual(nativeField.Value, 3);

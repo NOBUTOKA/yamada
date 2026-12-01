@@ -8,7 +8,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
     methods (TestClassSetup)
         function loadRegistry(testCase)
             % loadRegistry Use the production catalog for every local proof.
-            testCase.Registry = yamada.model.ComponentRegistry.createDefault();
+            testCase.Registry = yamada.model.ComponentRegistry.current();
         end
     end
     methods (Test)
@@ -20,21 +20,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
                 document = testCase.fixture(layout);
                 button = document.getComponentByName("Button");
                 field = document.getComponentByName("Field");
-                document.setProperty(button.Id, "FontSize", 14, testCase.Registry);
+                document.setProperty(button.Id, "FontSize", 14);
                 parent = document.getComponent(field.ParentId);
-                document.insertComponent(testCase.Registry, "uilabel", parent.Id);
-                plan = yamada.source.PropertySourcePlan.combined(document, parent, testCase.Registry);
+                document.insertComponent("uilabel", parent.Id);
+                plan = yamada.source.PropertySourcePlan.combined(document, parent);
                 original = document.OriginalText;
-                document.setProperty(field.Id, "Value", 2, testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
+                document.setProperty(field.Id, "Value", 2);
+                document.validatePropertyCommit();
                 testCase.verifyEqual(field.getProperty("Value").LiteralValue, 2);
                 testCase.verifyEqual(plan.Document.getComponentByName("Field").getProperty("Value").LiteralValue, 1);
                 older = plan;
                 testCase.verifyEqual(older.Document.getComponentByName("Field").getProperty("Value").LiteralValue, 1);
                 testCase.verifyEqual(document.OriginalText, original);
                 document.undo(); document.redo();
-                source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
-                parsed = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
+                source = yamada.source.RoundTripGenerator().generate(document);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 testCase.verifyEqual(parsed.getComponentByName("Field").getProperty("Value").LiteralValue, 2);
                 testCase.verifyEqual(numel(parsed.Components), numel(document.Components));
             end
@@ -46,18 +46,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
                 document = testCase.fixture(layout);
                 button = document.getComponentByName("Button");
                 field = document.getComponentByName("Field");
-                document.setProperty(button.Id, "FontSize", 14, testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
+                document.setProperty(button.Id, "FontSize", 14);
+                document.validatePropertyCommit();
                 ids = [button.Id, button.Id, button.Id, field.Id, field.Id];
                 paths = ["Text", "FontColor", "Enable", "BackgroundColor", "HorizontalAlignment"];
                 values = {"quoted ""text""; % untouched", [0.2 0.3 0.4], "off", [0.8 0.7 0.6], "center"};
                 original = document.OriginalText;
                 for index = 1:numel(paths)
-                    document.setProperty(ids(index), paths(index), values{index}, testCase.Registry);
-                    document.validatePropertyCommit(testCase.Registry);
+                    document.setProperty(ids(index), paths(index), values{index});
+                    document.validatePropertyCommit();
                 end
-                source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
-                parsed = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
+                source = yamada.source.RoundTripGenerator().generate(document);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 for index = 1:numel(paths)
                     owner = document.getComponent(ids(index));
                     testCase.verifyEqual(parsed.getComponentByName(owner.Name).getProperty(paths(index)).LiteralValue, values{index});
@@ -74,11 +74,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
                 document = testCase.fixture("flat", factory);
                 field = document.getComponentByName("Field");
                 parent = document.getComponent(field.ParentId);
-                yamada.source.PropertySourcePlan.combined(document, parent, testCase.Registry);
-                document.setProperty(field.Id, "Value", 2.5, testCase.Registry);
-                document.validatePropertyCommit(testCase.Registry);
-                source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
-                parsed = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
+                yamada.source.PropertySourcePlan.combined(document, parent);
+                document.setProperty(field.Id, "Value", 2.5);
+                document.validatePropertyCommit();
+                source = yamada.source.RoundTripGenerator().generate(document);
+                parsed = yamada.source.AppSourceParser.parseText(source);
                 testCase.verifyEqual(parsed.getComponentByName("Field").getProperty("Value").LiteralValue, 2.5);
             end
         end
@@ -90,10 +90,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             document = testCase.fixture("flat");
             field = document.getComponentByName("Field");
             parent = document.getComponent(field.ParentId);
-            yamada.source.PropertySourcePlan.combined(document, parent, testCase.Registry);
+            yamada.source.PropertySourcePlan.combined(document, parent);
             document.Metadata.AdditionalInput = "changed after shared proof";
-            document.setProperty(field.Id, "Value", 2, testCase.Registry);
-            document.validatePropertyCommit(testCase.Registry);
+            document.setProperty(field.Id, "Value", 2);
+            document.validatePropertyCommit();
             testCase.verifyEqual(field.getProperty("Value").LiteralValue, 2);
         end
 
@@ -102,17 +102,17 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             document = testCase.fixture("flat");
             button = document.getComponentByName("Button");
             parent = document.getComponent(button.ParentId);
-            plan = yamada.source.PropertySourcePlan.combined(document, parent, testCase.Registry);
+            plan = yamada.source.PropertySourcePlan.combined(document, parent);
             plan.Document.getComponentByName("Button").setProperty("Text", "Foreign mutation");
             before = document.OriginalText;
-            testCase.verifyError(@() document.setProperty(button.Id, "FontColor", [2 0 0], testCase.Registry), ...
+            testCase.verifyError(@() document.setProperty(button.Id, "FontColor", [2 0 0]), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.HistoryIndex, 0);
             testCase.verifyEqual(button.getProperty("FontColor").LiteralValue, [0 0 0]);
-            document.setProperty(button.Id, "Text", "Accepted", testCase.Registry);
+            document.setProperty(button.Id, "Text", "Accepted");
             testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Accepted");
             testCase.verifyEqual(document.OriginalText, before);
-            source = yamada.source.RoundTripGenerator(testCase.Registry).generate(document);
+            source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyFalse(contains(source, "Foreign mutation"));
         end
 
@@ -120,9 +120,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             % descendantGeometryKeepsCompletePreflight Retain full validation for layout-changing container inputs.
             document = testCase.fixture("flat");
             root = document.getComponent(document.RootComponentId);
-            yamada.source.PropertySourcePlan.combined(document, root, testCase.Registry);
-            document.setProperty(root.Id, "AutoResizeChildren", "on", testCase.Registry);
-            document.validatePropertyCommit(testCase.Registry);
+            yamada.source.PropertySourcePlan.combined(document, root);
+            document.setProperty(root.Id, "AutoResizeChildren", "on");
+            document.validatePropertyCommit();
             testCase.verifyEqual(root.getProperty("AutoResizeChildren").LiteralValue, "on");
         end
     end
@@ -165,7 +165,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             source = strjoin(["classdef SharedPropertyFixture < handle", "properties", declarations, "end", ...
                 "methods", "function app = SharedPropertyFixture", "createComponents(app);", "end", ...
                 "function createComponents(app)", body, "end", "end", "end"], sprintf("\r\n"));
-            document = yamada.source.AppSourceParser.parseText(source, testCase.Registry);
+            document = yamada.source.AppSourceParser.parseText(source);
         end
     end
     methods (Static, Access = private)

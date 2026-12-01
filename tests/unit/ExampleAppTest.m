@@ -71,10 +71,9 @@ classdef (TestTags = {'lifecycle'}) ExampleAppTest < matlab.unittest.TestCase
         % Failure mode: parsing creates the app window or reports errors on a project-owned example.
         function includedExampleIsEditableWithoutExecution(testCase)
             % includedExampleIsEditableWithoutExecution Parse the owned tutorial app without creating its window.
-            registry = yamada.model.ComponentRegistry.createDefault();
             before = findall(0, "Type", "figure");
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile( ...
-                fullfile(testCase.ProjectRoot, "examples", "WelcomeApp.m"), registry);
+                fullfile(testCase.ProjectRoot, "examples", "WelcomeApp.m"));
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifyEqual(document.ClassName, "WelcomeApp");
             testCase.verifyNotEmpty(document.getComponentByName("GreetingLabel"));
@@ -84,10 +83,9 @@ classdef (TestTags = {'lifecycle'}) ExampleAppTest < matlab.unittest.TestCase
 
         function showcaseExampleIsEditableWithoutExecution(testCase)
             % showcaseExampleIsEditableWithoutExecution Parse the owned showcase app without creating its window.
-            registry = yamada.model.ComponentRegistry.createDefault();
             before = findall(0, "Type", "figure");
             [document, diagnostics] = yamada.source.AppSourceParser.parseFile( ...
-                fullfile(testCase.ProjectRoot, "examples", "SignalExplorer.m"), registry);
+                fullfile(testCase.ProjectRoot, "examples", "SignalExplorer.m"));
             testCase.verifyEmpty(diagnostics);
             testCase.verifyEqual(document.ClassName, "SignalExplorer");
             for name = ["MainGrid", "SettingsGrid", "WaveformDropDown", "AmplitudeSlider", "PlotButton", "SignalAxes"]

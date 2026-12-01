@@ -16,18 +16,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEligibilityCarryTe
             % Failure mode: every literal edit reinspects source to answer Copy and Delete availability, slowing editing.
             [document, registry, source] = fixture(Scenario.Depth);
             Setting = Scenario.Setting;
-            document.validatePropertyCommit(registry);
+            document.validatePropertyCommit();
             [copy, deletion] = conditions(document, source.Id, registry);
             testCase.assertEmpty(source.getProperty(string(Setting)));
             value = "Updated setting";
             if Setting == "FontSize", value = 17; end
             if Setting == "FontColor", value = [0.1 0.2 0.3]; end
-            document.setProperty(source.Id, string(Setting), value, registry);
-            document.validatePropertyCommit(registry);
+            document.setProperty(source.Id, string(Setting), value);
+            document.validatePropertyCommit();
             [actualCopy, actualDelete] = conditions(document, source.Id, registry);
             testCase.verifyEqual(actualCopy, copy);
             testCase.verifyEqual(actualDelete, deletion);
-            independent = document.structuralCandidate(registry);
+            independent = document.structuralCandidate();
             [expectedCopy, expectedDelete] = conditions(independent, source.Id, registry);
             testCase.verifyEqual(actualCopy, expectedCopy);
             testCase.verifyEqual(actualDelete, expectedDelete);
@@ -47,8 +47,8 @@ arguments (Output)
     copy (1, 1) struct
     deletion (1, 1) struct
 end
-copy = yamada.model.DocumentEditAvailability.copying(document, id, registry);
-deletion = yamada.model.DocumentEditAvailability.deletion(document, id, registry);
+copy = yamada.model.DocumentEditAvailability.copying(document, id);
+deletion = yamada.model.DocumentEditAvailability.deletion(document, id);
 end
 
 function [document, registry, source] = fixture(depth)
@@ -61,21 +61,21 @@ arguments (Output)
     registry (1, 1) yamada.model.ComponentRegistry
     source (1, 1) yamada.model.ComponentRecord
 end
-registry = yamada.model.ComponentRegistry.createDefault();
-document = yamada.model.NewAppFactory.createEmpty("EligibilityCarryFixture", registry);
-left = document.insertComponent(registry, "uipanel", document.RootComponentId);
-right = document.insertComponent(registry, "uipanel", document.RootComponentId);
-destination = document.insertComponent(registry, "uigridlayout", right.Id);
+registry = yamada.model.ComponentRegistry.current();
+document = yamada.model.NewAppFactory.createEmpty("EligibilityCarryFixture");
+left = document.insertComponent("uipanel", document.RootComponentId);
+right = document.insertComponent("uipanel", document.RootComponentId);
+destination = document.insertComponent("uigridlayout", right.Id);
 destination.setProperty("RowHeight", {"1x", "1x"});
 destination.setProperty("ColumnWidth", {"1x", "1x"});
 parent = left.Id;
 for index = 1:depth
-    grid = document.insertComponent(registry, "uigridlayout", parent);
+    grid = document.insertComponent("uigridlayout", parent);
     grid.setProperty("RowHeight", {"1x", "1x"});
     grid.setProperty("ColumnWidth", {"1x", "1x"});
     parent = grid.Id;
 end
-source = document.insertComponent(registry, "uilabel", parent);
+source = document.insertComponent("uilabel", parent);
 if depth > 0
     source.setProperty("Layout.Row", 1);
     source.setProperty("Layout.Column", 1);
@@ -83,8 +83,8 @@ else
     source.setProperty("Position", [10 10 80 22]);
 end
 name = source.Name;
-text = yamada.source.NewAppGenerator(registry).generate(document);
-document = yamada.source.AppSourceParser.parseText(text, registry);
+text = yamada.source.NewAppGenerator().generate(document);
+document = yamada.source.AppSourceParser.parseText(text);
 source = document.getComponentByName(name);
 end
 

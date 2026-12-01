@@ -4,12 +4,11 @@ classdef DocumentEditAvailability
     %   clone a document, generate candidate source or edit history. Actual commands
     %   validate their chosen edit atomically before publishing it.
     methods (Static)
-        function state = deletion(document, id, registry)
+        function state = deletion(document, id)
             % deletion Enable deletion for any selected non-root component.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 state (1, 1) struct
@@ -24,33 +23,32 @@ classdef DocumentEditAvailability
             end
         end
 
-        function state = copying(document, id, registry)
+        function state = copying(document, id)
             % copying Apply the same selection rule as deletion.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 state (1, 1) struct
             end
-            state = yamada.model.DocumentEditAvailability.deletion(document, id, registry);
+            state = yamada.model.DocumentEditAvailability.deletion(document, id);
         end
     end
 
     methods (Static, Access = ?yamada.model.DocumentModel)
-        function result = canInheritProperties(document, prepared, id, paths, registry)
+        function result = canInheritProperties(document, prepared, id, paths)
             % canInheritProperties Prove accepted literal changes preserve command and placement conditions.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 prepared (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
                 paths (1, :) string
-                registry (1, 1) yamada.model.ComponentRegistry
             end
             arguments (Output)
                 result (1, 1) logical
             end
+            registry = yamada.model.ComponentRegistry.current();
             result = false;
             source = document.getComponent(id);
             target = prepared.getComponentByName(source.Name);

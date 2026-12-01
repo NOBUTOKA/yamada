@@ -11,13 +11,10 @@ classdef RoundTripGenerator
     end
 
     methods
-        function obj = RoundTripGenerator(registry)
+        function obj = RoundTripGenerator()
             % RoundTripGenerator Create a source-preserving generator.
-            arguments (Input)
-                registry (1, 1) yamada.model.ComponentRegistry = ...
-                    yamada.model.ComponentRegistry.createDefault()
-            end
 
+            registry = yamada.model.ComponentRegistry.current();
             obj.Registry = registry;
         end
 
@@ -37,9 +34,9 @@ classdef RoundTripGenerator
 
             edits = struct("Start", {}, "End", {}, "Text", {});
             % New documents keep the canonical generator as their source owner.
-            evaluationScope = document.evaluationContext(obj.Registry).readScope(); %#ok<NASGU>
+            evaluationScope = document.evaluationContext().readScope(); %#ok<NASGU>
             if strlength(document.CurrentText) == 0
-                [source, diagnostics] = yamada.source.NewAppGenerator(obj.Registry).generate(document);
+                [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
                 return
             end
             if isfield(document.Metadata, "SourceSnapshotText") && ...
@@ -54,7 +51,7 @@ classdef RoundTripGenerator
             diagnostics = yamada.model.Diagnostic.empty;
             % Only the insertion planner may defer validation until its complete source is parsed.
             if isempty(obj.PreparedInsertions)
-                diagnostics = document.generationDiagnostics(obj.Registry, obj.PropertyValidationNames);
+                diagnostics = document.generationDiagnostics(obj.PropertyValidationNames);
             end
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 return
@@ -62,9 +59,9 @@ classdef RoundTripGenerator
 
             % A validated batch may already have emitted every statement for these exact inputs.
             if isempty(obj.PreparedInsertions)
-                context = document.evaluationContext(obj.Registry);
+                context = document.evaluationContext();
                 [emitted, found] = context.lookup("complete-insertion-source");
-                if found && context.matches(document, obj.Registry)
+                if found && context.matches(document)
                     source = emitted;
                     document.GeneratedText = source;
                     document.Diagnostics = diagnostics;
@@ -97,7 +94,7 @@ classdef RoundTripGenerator
             % Relocate source-owned subtree initialization before ordinary property rewrites.
             relocationAnchor = 0;
             try
-                [relocations, movedIds] = yamada.source.SubtreeReparentSourceEdits.build(document, obj.Registry);
+                [relocations, movedIds] = yamada.source.SubtreeReparentSourceEdits.build(document);
                 edits = [edits relocations];
                 insertion = relocations([relocations.Start] > [relocations.End]);
                 if ~isempty(insertion), relocationAnchor = max([insertion.End]); end
@@ -111,10 +108,10 @@ classdef RoundTripGenerator
             for index = 1:numel(document.Components)
                 component = document.Components(index);
                 if component.isReleaseUnavailable() || any(movedIds == component.Id), continue, end
-                if yamada.source.PropertyInsertionPlanner.needsPlan(document, component, obj.Registry)
+                if yamada.source.PropertyInsertionPlanner.needsPlan(document, component)
                     try
                         if isempty(obj.PreparedInsertions)
-                            insertionEdits = yamada.source.PropertyInsertionPlanner.generationEdits(document, component, obj.Registry);
+                            insertionEdits = yamada.source.PropertyInsertionPlanner.generationEdits(document, component);
                         else
                             match = find(string({obj.PreparedInsertions.ComponentId}) == component.Id);
                             if ~isscalar(match)
@@ -164,7 +161,7 @@ classdef RoundTripGenerator
                                 whole = extractBetween(source, span.StartOffset, span.EndOffset);
                                 if ~isempty(existing), whole = edits(existing).Text; end
                                 [text, valid] = yamada.source.AxesSettingPlacement.callValueText( ...
-                                    whole, component.Factory, entry.Path, entry.LiteralValue, obj.Registry);
+                                    whole, component.Factory, entry.Path, entry.LiteralValue);
                                 if ~valid
                                     diagnostics(end + 1) = obj.error("invalid-call-value", component, ...
                                         "The value of " + entry.Path + " does not fit its call argument."); %#ok<AGROW>
@@ -361,7 +358,7 @@ classdef RoundTripGenerator
                     end
                 end
                 entries = yamada.model.PropertyApplicationPlanner.forComponent( ...
-                    component, document, obj.Registry);
+                    component, document);
                 for propertyIndex = 1:numel(entries)
                     entry = entries(propertyIndex);
                     if obj.Registry.isReadOnlyProperty(component.Factory, entry.Path, component.CreationArguments)
@@ -375,7 +372,7 @@ classdef RoundTripGenerator
                     end
                     assignment = eol + obj.indent(source, creationOffset) + ...
                         obj.assignmentText(component, entry, source, creationOffset);
-                    if yamada.model.ButtonSelectionPolicy.deferValue(component, entry.Path, obj.Registry)
+                    if yamada.model.ButtonSelectionPolicy.deferValue(component, entry.Path)
                         deferredSelection = deferredSelection + assignment;
                     else
                         creationText = creationText + assignment;
@@ -388,7 +385,7 @@ classdef RoundTripGenerator
                 creationText = prefix + strjoin(fragments, prefix);
             elseif ~initializationEmitted
                 try
-                    references = yamada.model.SubtreeReferencePolicy.assignments(document, components, obj.Registry);
+                    references = yamada.model.SubtreeReferencePolicy.assignments(document, components);
                     for reference = references
                         creationText = creationText + eol + obj.indent(source, creationOffset) + reference;
                     end
