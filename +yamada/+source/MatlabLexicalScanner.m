@@ -137,8 +137,12 @@ classdef MatlabLexicalScanner
                 % A top-level newline completes a statement after continuation cleanup.
                 if character == newline && ~inCharacterVector && ~inString && ...
                         parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
+                    % The CR of a CRLF line ending belongs to the line break, not the statement,
+                    % so a setting inserted at the end of the line stays outside this span.
+                    endOffset = index - 1;
+                    if endOffset >= 1 && text(endOffset) == char(13), endOffset = endOffset - 1; end
                     statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
-                        statements, buffer, startOffset, index - 1, codeOffsets);
+                        statements, buffer, startOffset, endOffset, codeOffsets);
                     buffer = '';
                     codeOffsets = zeros(1, 0);
                     startOffset = 0;

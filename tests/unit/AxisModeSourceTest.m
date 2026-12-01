@@ -531,6 +531,21 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
         end
 
+        % Guarantee: A call that ends its line without a semicolon, such as axis("equal"), is superseded by an Inspector edit like a terminated call: a new explicit call follows on its own line, and Undo restores the source.
+        % Failure mode: The edit is rejected as unverifiable because the new call is attributed to the unterminated statement before it.
+        function unterminatedCallIsSupersededOnItsOwnLine(testCase)
+            % unterminatedCallIsSupersededOnItsOwnLine Insert an explicit axis call after an unterminated inferred-target call.
+            [document, registry, control] = testCase.fixture([ ...
+                "app.Control = uiaxes(app.UIFigure);", "axis(""equal"") % aspect"]);
+            document.editAxesInspector(control.Id, "AxisStyle", "square", "set", registry);
+            testCase.verifySubstring(document.CurrentText, "axis(""equal"") % aspect" + sprintf('\r\n') + ...
+                "axis(app.Control, ""square"");" + sprintf('\r\n'));
+            style = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
+            testCase.verifyEqual(style, "square");
+            document.undo();
+            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+        end
+
         % Guarantee: Editing a setting that only shapes an automatic value, such as XLimitMethod or a tick label format, also turns that value's Auto on with one call placed after the manual setting, and Undo restores both.
         % Failure mode: The edit keeps the manual Mode so the choice has no visible effect, writes a separate Mode statement or a call before the manual setting that the setting then overrides, or Undo leaves the Mode changed.
         % pendingModeIsAddedAfterExistingConstructorValue edits a Mode directly; this test detects a parameter edit that must request the Mode itself.
