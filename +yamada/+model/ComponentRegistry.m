@@ -112,7 +112,7 @@ classdef ComponentRegistry < handle
         end
 
         function attachAxesDefinition(obj)
-            % attachAxesDefinition Add the code-defined axes attachment to the running catalog once.
+            % attachAxesDefinition Add the code-defined axes attachment before the registry is shared.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentRegistry
             end

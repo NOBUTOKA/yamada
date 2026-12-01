@@ -69,8 +69,8 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             testCase.verifyCatalogFailure(root);
         end
 
-        % Guarantee: loads of unchanged files share one registry that no consumer can change or delete, and changed files are revalidated.
-        % Failure mode: one consumer changes or deletes a registry that every other consumer shares, or an invalid edit is hidden by the cache.
+        % Guarantee: loads of unchanged files share one registry that no consumer can change or delete, a later load does not change a registry read earlier for reference, and changed files are revalidated.
+        % Failure mode: one consumer changes or deletes a registry that every other consumer shares, load completes a shared registry after a reference caller has read it, or an invalid edit is hidden by the cache.
         function reusedLoadsShareOneFrozenRegistry(testCase)
             % reusedLoadsShareOneFrozenRegistry Return the same unchangeable registry for unchanged files.
             root = testCase.createCatalog();
@@ -82,6 +82,13 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             testCase.verifyError(@() first.register(first.getById("uilabel")), "MATLAB:class:MethodRestricted");
             testCase.verifyError(@() delete(first), ?MException);
             testCase.verifyTrue(isvalid(first));
+
+            % A reference read is complete before load makes the same release current.
+            reference = yamada.catalog.ComponentCatalogLoader.loadReference("R2023a");
+            testCase.verifyTrue(reference.contains("colorbar"));
+            running = useCatalogRelease(testCase, "R2023a");
+            testCase.verifySameHandle(running, reference);
+            testCase.verifyTrue(reference.contains("colorbar"));
         end
 
         function changedFilesAreRevalidatedAfterReuse(testCase)

@@ -29,8 +29,6 @@ classdef ComponentCatalogLoader
             end
             registry = yamada.catalog.ComponentCatalogLoader.validatedLoad(fullfile( ...
                 yamada.catalog.ComponentCatalogLoader.catalogsFolder(), release));
-            % The running catalog also carries the code-defined axes attachment.
-            registry.attachAxesDefinition();
             yamada.catalog.ComponentCatalogLoader.currentStore("set", registry);
         end
 
@@ -133,6 +131,9 @@ classdef ComponentCatalogLoader
             registry = yamada.catalog.ComponentCatalogLoader.loadUncached(catalogRoot);
             yamada.catalog.ComponentCatalogLoader.loadSourceAvailability(registry, catalogRoot);
             registry.loadAxesSettingCatalog();
+            % Complete every definition before sharing, so a later load never changes a registry
+            % that reference callers already hold.
+            registry.attachAxesDefinition();
             if strlength(fingerprint) > 0
                 yamada.catalog.ComponentCatalogLoader.validatedCache( ...
                     "set", catalogRoot, fingerprint, registry);
