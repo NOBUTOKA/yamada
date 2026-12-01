@@ -46,6 +46,14 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
             testCase.verifyEqual(numel(statements), 2);
             testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = 1"));
+
+            % A top-level comma separates statements, also in command syntax, and stays in the span;
+            % commas inside brackets, parentheses, or text do not.
+            source = "app.Value = [1, 2], app.Text = 'a, b', axis equal, max(1, 2)";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual([statements.Text], ...
+                ["app.Value = [1, 2]", "app.Text = 'a, b'", "axis equal", "max(1, 2)"]);
+            testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = [1, 2],"));
         end
 
         function scannerKeepsBalancedContinuationAsOneStatement(testCase)

@@ -350,7 +350,7 @@ Subsequent palette insertion asks the registry for the selected variant and allo
 
 **Explanation**
 
-`MatlabLexicalScanner` first identifies safe statement boundaries around strings, comments, continuations, and balanced delimiters. The parser then recognizes the supported handle-class subset:
+`MatlabLexicalScanner` first identifies safe statement boundaries around strings, comments, continuations, and balanced delimiters. As in MATLAB, a semicolon, a comma, or a line break outside text and outside brackets, parentheses, and braces ends a statement, also in command syntax; a semicolon is not required. A statement's span includes its semicolon or comma but not the line break, including the CR of a CRLF break. An ellipsis outside text continues the statement on the next line, the rest of its line is ignored, and the ellipsis reads as one space. The parser then recognizes the supported handle-class subset:
 
 - class inheritance;
 - component property declarations;

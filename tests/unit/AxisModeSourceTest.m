@@ -546,6 +546,22 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
         end
 
+        % Guarantee: Calls separated by commas on one line, such as axis equal, grid on, are read as separate calls, and an Inspector edit of one of them adds an explicit call on its own line after that line.
+        % Failure mode: The line is read as one unrecognized statement, so its axes effects are dropped, or the new call is written inside the line.
+        function commaSeparatedCallsAreReadAndSuperseded(testCase)
+            % commaSeparatedCallsAreReadAndSuperseded Read command calls separated by a comma and supersede the first.
+            [document, registry, control] = testCase.fixture([ ...
+                "app.Control = uiaxes(app.UIFigure);", "axis equal, grid on"]);
+            style = yamada.model.AxesInspectorProperties.axisKeywordState(control.getSettings("AxisStyle"));
+            testCase.verifyEqual(style, "equal");
+            testCase.verifyEqual(string(control.getSettings("XGrid").LiteralValue), "on");
+            document.editAxesInspector(control.Id, "AxisStyle", "square", "set", registry);
+            testCase.verifySubstring(document.CurrentText, "axis equal, grid on" + sprintf('\r\n') + ...
+                "axis(app.Control, ""square"");" + sprintf('\r\n'));
+            document.undo();
+            testCase.verifyEqual(yamada.source.RoundTripGenerator(registry).generate(document), document.OriginalText);
+        end
+
         % Guarantee: Editing a setting that only shapes an automatic value, such as XLimitMethod or a tick label format, also turns that value's Auto on with one call placed after the manual setting, and Undo restores both.
         % Failure mode: The edit keeps the manual Mode so the choice has no visible effect, writes a separate Mode statement or a call before the manual setting that the setting then overrides, or Undo leaves the Mode changed.
         % pendingModeIsAddedAfterExistingConstructorValue edits a Mode directly; this test detects a parameter edit that must request the Mode itself.
