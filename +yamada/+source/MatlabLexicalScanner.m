@@ -56,6 +56,20 @@ classdef MatlabLexicalScanner
                     continue
                 end
 
+                % An ellipsis continues the statement: MATLAB ignores the rest of its line,
+                % including any text after it, and reads the ellipsis as one space.
+                if ~inCharacterVector && ~inString && character == '.' && ...
+                        index + 2 <= numel(text) && all(text(index + 1:index + 2) == '.')
+                    if startOffset == 0, startOffset = index; end
+                    buffer = [buffer ' ']; %#ok<AGROW>
+                    codeOffsets(end + 1) = index; %#ok<AGROW>
+                    while index <= numel(text) && text(index) ~= newline
+                        index = index + 1;
+                    end
+                    index = index + 1;
+                    continue
+                end
+
                 % Ignore line comments while allowing the newline to finish code.
                 if ~inCharacterVector && ~inString && character == '%'
                     while index <= numel(text) && text(index) ~= newline
@@ -121,24 +135,15 @@ classdef MatlabLexicalScanner
                     continue
                 end
 
-                % Remove continuation markers before considering statement boundaries.
-                if character == newline && ~inCharacterVector && ~inString
-                    trimmed = strtrim(buffer);
-                    if endsWith(string(trimmed), "...")
-                        first = find(~isspace(buffer), 1);
-                        last = find(~isspace(buffer), 1, "last") - 3;
-                        codeOffsets = [codeOffsets(first:last) index];
-                        buffer = [extractBefore(trimmed, strlength(trimmed) - 2) ' '];
-                        index = index + 1;
-                        continue
-                    end
-                end
-
-                % A top-level newline completes a statement after continuation cleanup.
+                % A top-level newline completes a statement.
                 if character == newline && ~inCharacterVector && ~inString && ...
                         parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
+                    % The CR of a CRLF line ending belongs to the line break, not the statement,
+                    % so a setting inserted at the end of the line stays outside this span.
+                    endOffset = index - 1;
+                    if endOffset >= 1 && text(endOffset) == char(13), endOffset = endOffset - 1; end
                     statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
-                        statements, buffer, startOffset, index - 1, codeOffsets);
+                        statements, buffer, startOffset, endOffset, codeOffsets);
                     buffer = '';
                     codeOffsets = zeros(1, 0);
                     startOffset = 0;
