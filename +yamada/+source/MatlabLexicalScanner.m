@@ -123,8 +123,10 @@ classdef MatlabLexicalScanner
                     end
                 end
 
-                % A top-level semicolon always completes the current statement.
-                if character == ';' && ~inCharacterVector && ~inString && ...
+                % A top-level semicolon or comma always completes the current statement, also in
+                % command syntax such as "axis equal, grid on". Like the semicolon, the comma
+                % stays in the span, so a setting inserted after the statement follows it.
+                if (character == ';' || character == ',') && ~inCharacterVector && ~inString && ...
                         parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
                     statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
                         statements, buffer, startOffset, index, codeOffsets);
