@@ -8,7 +8,7 @@ classdef ValidationReuse
     %
     %   Example:
     %       reuse = yamada.model.ValidationReuse(document, context, diagnostics);
-    %       if reuse.isComplete(document, registry), diagnostics = reuse.Diagnostics; end
+    %       if reuse.isComplete(document), diagnostics = reuse.Diagnostics; end
 
     properties (GetAccess = ?yamada.model.DocumentModel, SetAccess = private)
         % Context - Evaluation context whose input token certifies these results.

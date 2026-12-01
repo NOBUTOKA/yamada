@@ -6,9 +6,7 @@ classdef AppSourceParser
     %   source-backed and are reported rather than evaluated or discarded.
     %
     %   Example:
-    %       registry = yamada.model.ComponentRegistry.current();
-    %       document = yamada.source.AppSourceParser.parseFile( ...
-    %           "ExampleApp.m", registry);
+    %       document = yamada.source.AppSourceParser.parseFile("ExampleApp.m");
 
     %#ok<*AGROW> Parsed source findings are intentionally accumulated in source order.
 

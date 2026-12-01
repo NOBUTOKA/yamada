@@ -10,7 +10,7 @@ classdef AxesSettingPlacement
     %
     %   Example:
     %       form = yamada.source.AxesSettingPlacement.callForm( ...
-    %           "uiaxes", "XLim", [0 1], registry);
+    %           "uiaxes", "XLim", [0 1]);
 
     methods (Static)
         function call = recognizeCall(statement, blockedNames)

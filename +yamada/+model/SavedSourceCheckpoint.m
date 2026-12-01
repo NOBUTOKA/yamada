@@ -5,7 +5,7 @@ classdef SavedSourceCheckpoint
     %   from the immutable edit baseline used by existing Undo/Redo intentions.
     %
     %   Example:
-    %       checkpoint = yamada.model.SavedSourceCheckpoint(document, source, path, registry);
+    %       checkpoint = yamada.model.SavedSourceCheckpoint(document, source, path);
 
     properties (SetAccess = private)
         % SourceText - Normalized text whose offsets describe the saved file.

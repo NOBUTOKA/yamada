@@ -5,7 +5,7 @@ classdef EvaluationContext < handle
     %   Internal state reads return immutable values without copying the document.
     %
     %   Example:
-    %       context = document.evaluationContext(registry);
+    %       context = document.evaluationContext();
     properties (Access = private)
         InputClock yamada.model.InputChangeClock
         InputRevision uint64

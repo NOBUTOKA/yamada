@@ -9,7 +9,7 @@ classdef DefaultValueProvider < handle
 
     methods
         function obj = DefaultValueProvider()
-            % DefaultValueProvider Create a resolver for one allowlisted registry.
+            % DefaultValueProvider Create a resolver backed by the current catalog.
             registry = yamada.model.ComponentRegistry.current();
             obj.Registry = registry;
         end

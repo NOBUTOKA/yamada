@@ -14,7 +14,7 @@ classdef NewAppGenerator
 
     methods
         function obj = NewAppGenerator()
-            % NewAppGenerator Create a generator backed by a component registry.
+            % NewAppGenerator Create a generator backed by the current catalog.
             arguments (Output)
                 obj (1, 1) yamada.source.NewAppGenerator
             end

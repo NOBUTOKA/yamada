@@ -6,7 +6,7 @@ classdef PropertyApplicationPlanner
     %
     %   Example:
     %       entries = yamada.model.PropertyApplicationPlanner.forComponent( ...
-    %           component, document, registry);
+    %           component, document);
 
     methods (Static)
         function first = nameValueStart(definition, values)

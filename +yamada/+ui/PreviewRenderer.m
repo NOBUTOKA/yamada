@@ -5,7 +5,7 @@ classdef PreviewRenderer < handle
     %   class, invoke callbacks, or evaluate source expressions.
     %
     %   Example:
-    %       renderer = yamada.ui.PreviewRenderer(registry);
+    %       renderer = yamada.ui.PreviewRenderer();
     %       [handles, diagnostics] = renderer.render(document, previewPanel);
 
     properties (Access = private)
@@ -321,7 +321,7 @@ classdef PreviewRenderer < handle
         end
 
         function obj = PreviewRenderer()
-            % PreviewRenderer Create a renderer backed by one component registry.
+            % PreviewRenderer Create a renderer backed by the current catalog.
             arguments (Output)
                 obj (1, 1) yamada.ui.PreviewRenderer
             end
