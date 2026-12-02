@@ -53,7 +53,7 @@ classdef PropertyBatchValidator
             message = "";
             schema = definition.ValueSchema;
             if isempty(value) && isfield(schema, "allowsEmpty") && schema.allowsEmpty
-                if definition.Application.EffectPolicy == "numericValue" && ...
+                if definition.Application.ValuePolicy == "numericValue" && ...
                         (~transaction.hasValue("AllowEmpty") || ~yamada.model.OnOffState.isOn(transaction.value("AllowEmpty")))
                     message = "An empty Value requires AllowEmpty on.";
                 end

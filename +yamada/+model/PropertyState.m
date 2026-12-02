@@ -7,8 +7,8 @@ classdef PropertyState
     properties (SetAccess = private)
         % Path - Property represented by this state.
         Path string = ""
-        % EffectPolicy - Audited application family selected by the property definition.
-        EffectPolicy string = "none"
+        % ValuePolicy - Audited value rule selected by the property definition.
+        ValuePolicy string = "none"
         % EffectStatus - Review status; unknown literals use a stored-input assumption.
         EffectStatus string = "unknown"
         % LastSettingId - Last original occurrence or pending-setting identity.
@@ -57,7 +57,7 @@ classdef PropertyState
 
             % Seed from inert audited data without materializing an explicit property.
             obj.Path = definition.Path;
-            obj.EffectPolicy = definition.Application.EffectPolicy;
+            obj.ValuePolicy = definition.Application.ValuePolicy;
             obj.EffectStatus = definition.Application.EffectStatus;
             obj.IsEditable = definition.IsEditable && definition.AuditDisposition == "editable";
             if ~obj.IsEditable, obj.ReadOnlyReason = "The catalog marks this property as read-only."; end

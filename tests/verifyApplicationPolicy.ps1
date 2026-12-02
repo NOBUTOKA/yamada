@@ -34,7 +34,7 @@ function Assert-PolicyFailure {
 
 # Cover normalization and invalid symbols independently of the generator.
 $emptyPolicy = ConvertTo-ApplicationPolicy ([pscustomobject]@{})
-Assert-Condition ($null -eq $emptyPolicy.PSObject.Properties['nameValue'] -and $emptyPolicy.effectPolicy -ceq 'none' -and
+Assert-Condition ($null -eq $emptyPolicy.PSObject.Properties['nameValue'] -and $emptyPolicy.valuePolicy -ceq 'none' -and
     $emptyPolicy.affectedPaths -ceq 'all' -and $emptyPolicy.effectStatus -ceq 'unknown') 'An empty optional policy did not retain conservative defaults.'
 $reviewedNone = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unsupported'; affectedPaths = @() })
 Assert-Condition ($reviewedNone.affectedPaths.Count -eq 0) 'An explicit empty range was widened.'
@@ -50,21 +50,21 @@ Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{
 $seedPolicy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ defaultLiteral = '[-Inf Inf]' })
 Assert-Condition ($seedPolicy.defaultLiteral -ceq '[-Inf Inf]') 'A default literal was lost in normalization.'
 # Value/Mode pairs are relations now, so the former mode policies are no longer identifiers.
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectPolicy = 'valueMode' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ valuePolicy = 'valueMode' }) }
 foreach ($identifier in @('axisWidth','positionAlias','squarePositionAlias')) {
-    $reviewed = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectPolicy = $identifier })
-    Assert-Condition ($reviewed.effectPolicy -ceq $identifier) 'A reviewed rendering policy was lost.'
+    $reviewed = ConvertTo-ApplicationPolicy ([pscustomobject]@{ valuePolicy = $identifier })
+    Assert-Condition ($reviewed.valuePolicy -ceq $identifier) 'A reviewed rendering policy was lost.'
 }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ defaultLiteral = 0 }) }
 $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{
-    affectedPaths = @([pscustomobject]@{ path = 'ItemsData'; applyAfter = $false }, 'Items'); effectPolicy = 'itemSelection'
+    affectedPaths = @([pscustomobject]@{ path = 'ItemsData'; applyAfter = $false }, 'Items'); valuePolicy = 'itemSelection'
 })
 Assert-Condition (($policy.affectedPaths -join ',') -ceq 'Items,ItemsData') 'Policy normalization is unstable.'
 $ordered = ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Value', [pscustomobject]@{ path = 'Items'; applyAfter = $true }) })
 Assert-Condition ($ordered.affectedPaths[0].path -ceq 'Items' -and $ordered.affectedPaths[0].applyAfter -and
     $ordered.affectedPaths[1] -ceq 'Value') 'An ordered relation lost its flag during normalization.'
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ nameValue = 'supported' }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectPolicy = 'execute' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ valuePolicy = 'execute' }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ applyAfter = @('Items') }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = 'some' }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; effect = 'arbitrary' }) }) }
@@ -115,7 +115,7 @@ try {
     $promoted = $entries | Where-Object { $_.path -ceq 'Value' }
     Assert-Condition ($null -eq $promoted.metadata.application.PSObject.Properties['nameValue']) 'Removed constructor support flag was promoted.'
     Assert-Condition (($promoted.metadata.application.affectedPaths -join ',') -ceq 'Items,ItemsData') 'Application relations were lost during promotion.'
-    Assert-Condition ($promoted.metadata.application.effectPolicy -ceq 'itemSelection') 'Effect policy was lost during promotion.'
+    Assert-Condition ($promoted.metadata.application.valuePolicy -ceq 'itemSelection') 'Effect policy was lost during promotion.'
     Assert-Condition ($null -eq $promoted.metadata.PSObject.Properties['applicationEvidence']) 'Evidence leaked into runtime metadata.'
     $gauge = Get-Content -Raw -LiteralPath (Join-Path $catalogRoot 'components/uigauge-circular.json') | ConvertFrom-Json
     Assert-Condition ($gauge.capabilities.overlayShapesByStyle.ninetydegree -ceq 'quarterCircle' -and

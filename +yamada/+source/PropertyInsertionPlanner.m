@@ -619,7 +619,7 @@ classdef PropertyInsertionPlanner
                 settings yamada.model.PropertySetting
             end
             settings = yamada.model.PropertySetting.empty;
-            if definition.Application.EffectPolicy ~= "axisWidth", return, end
+            if definition.Application.ValuePolicy ~= "axisWidth", return, end
             modes = strings(1, 0);
             if path == "LineWidth", modes = ["GridLineWidthMode", "MinorGridLineWidthMode"]; end
             if path == "GridLineWidth", modes = "MinorGridLineWidthMode"; end

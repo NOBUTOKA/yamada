@@ -14,8 +14,8 @@ classdef PropertyApplicationPolicy
     end
 
     properties (SetAccess = private)
-        % EffectPolicy - Allowlisted policy for resolving implicit setter effects.
-        EffectPolicy string = "none"
+        % ValuePolicy - Allowlisted rule for the property's own value, such as its validation family.
+        ValuePolicy string = "none"
         % EffectStatus - Unknown, independent, modeled, or explicitly unsupported setter semantics.
         EffectStatus string = "unknown"
         % AffectedPaths - Targets whose state a write of this property can change.
@@ -52,16 +52,16 @@ classdef PropertyApplicationPolicy
                 obj.fail(context, "Expected one application policy object.");
             end
             unknown = setdiff(string(fieldnames(data)), ...
-                ["effectPolicy", "defaultLiteral", "effectStatus", "affectedPaths", "effectReason"]);
+                ["valuePolicy", "defaultLiteral", "effectStatus", "affectedPaths", "effectReason"]);
             if ~isempty(unknown)
                 obj.fail(context + "." + unknown(1), "Unknown application policy field.");
             end
-            if isfield(data, "effectPolicy")
-                obj.EffectPolicy = obj.identifier(data.effectPolicy, ...
+            if isfield(data, "valuePolicy")
+                obj.ValuePolicy = obj.identifier(data.valuePolicy, ...
                     ["none", "itemSelection", "boundedValue", "numericValue", ...
                     "axisWidth", "positionAlias", "squarePositionAlias", ...
                     "textValue", "componentReference", "layout", "gridTracks", "buttonSelection", "positionInput", "sliderPosition", "squarePosition", "switchPosition", "semicircularPosition", "linearPosition", ...
-                    "autoParameter"], context + ".effectPolicy");
+                    "autoParameter"], context + ".valuePolicy");
             end
             if isfield(data, "effectStatus")
                 obj.EffectStatus = obj.identifier(data.effectStatus, ...
@@ -155,7 +155,7 @@ classdef PropertyApplicationPolicy
             paths = string({definitions.Path});
             value = find(paths == path, 1);
             mode = find(paths == path + "Mode", 1);
-            if isempty(value) || isempty(mode) || definitions(value).Application.EffectPolicy == "axisWidth" || ...
+            if isempty(value) || isempty(mode) || definitions(value).Application.ValuePolicy == "axisWidth" || ...
                     ~any(definitions(value).Application.effectTargets("setManualMode") == path + "Mode")
                 return
             end

@@ -202,7 +202,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             ordinary = ordinary.withEffective({100, 200}, true);
             testCase.verifyFalse(yamada.model.PropertyStateResolver.matchesRequested(ordinary, [100 200]));
             definition = yamada.model.PropertyDefinition("ColumnWidth", [], false, true, ...
-                struct("application", struct("effectPolicy", "gridTracks")));
+                struct("application", struct("valuePolicy", "gridTracks")));
             audited = yamada.model.PropertyState(definition).withEffective({100, 200}, true);
             testCase.verifyTrue(yamada.model.PropertyStateResolver.matchesRequested(audited, [100 200]));
         end

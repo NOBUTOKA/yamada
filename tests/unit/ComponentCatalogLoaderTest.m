@@ -153,7 +153,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
             component.properties{2}.metadata.application = struct( ...
-                "affectedPaths", {{struct("path", "Visible", "applyAfter", true)}}, "effectPolicy", "none");
+                "affectedPaths", {{struct("path", "Visible", "applyAfter", true)}}, "valuePolicy", "none");
             testCase.writeJson(root, "components/uilabel.json", component);
             definition = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
             testCase.verifyEqual(string({definition.Properties.Path}), ...
@@ -210,11 +210,11 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
 
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
-            component.properties{2}.metadata.application = struct("effectPolicy", "executeUserCode");
+            component.properties{2}.metadata.application = struct("valuePolicy", "executeUserCode");
             testCase.writeJson(root, "components/uilabel.json", component);
             exception = testCase.verifyCatalogFailure(root);
             testCase.verifySubstring(string(exception.message), "components/uilabel.json");
-            testCase.verifySubstring(string(exception.message), "application.effectPolicy");
+            testCase.verifySubstring(string(exception.message), "application.valuePolicy");
         end
 
         function loadsOrderedGroupsAndStyleOverrides(testCase)

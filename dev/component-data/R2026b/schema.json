@@ -560,7 +560,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "effectPolicy": {
+        "valuePolicy": {
           "enum": [
             "none",
             "itemSelection",

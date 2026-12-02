@@ -2762,7 +2762,7 @@ classdef yamada < handle
             component = app.Document.getComponent(componentId);
             definition = app.Registry.get(component.Factory, component.CreationArguments);
             property = definition.getProperty("Position");
-            if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.EffectPolicy)
+            if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.ValuePolicy)
                 return
             end
             constraint = definition.resizeConstraintFor(component.CreationArguments);
@@ -3007,7 +3007,7 @@ classdef yamada < handle
             position = requested;
             definition = app.Registry.get(component.Factory, component.CreationArguments);
             property = definition.getProperty("Position");
-            if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.EffectPolicy) && ...
+            if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.ValuePolicy) && ...
                     component.Id ~= app.Document.RootComponentId && app.previewHandleCount() > 0 && ...
                     isKey(app.PreviewHandles, component.Id)
                 position = double(app.PreviewHandles(component.Id).Position);
@@ -3078,13 +3078,13 @@ classdef yamada < handle
             end
             constraint = definition.resizeConstraintFor(component.CreationArguments);
             property = definition.getProperty("Position");
-            if isempty(property) || ~yamada.model.PositionGeometry.applies(property.Application.EffectPolicy), return, end
+            if isempty(property) || ~yamada.model.PositionGeometry.applies(property.Application.ValuePolicy), return, end
             orientation = "";
             if app.previewHandleCount() > 0 && isKey(app.PreviewHandles, component.Id)
                 target = app.PreviewHandles(component.Id);
                 if isprop(target, "Orientation"), orientation = string(target.Orientation); end
             end
-            spec = yamada.model.PositionGeometry.constraint(property.Application.EffectPolicy, orientation, strlength(orientation) > 0);
+            spec = yamada.model.PositionGeometry.constraint(property.Application.ValuePolicy, orientation, strlength(orientation) > 0);
             if ~spec.Known, return, end
             constraint = "free";
             if ~isnan(spec.Ratio), constraint = "aspectRatio"; end
@@ -3111,13 +3111,13 @@ classdef yamada < handle
             end
             definition = app.Registry.get(component.Factory, component.CreationArguments);
             property = definition.getProperty("Position");
-            if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.EffectPolicy)
+            if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.ValuePolicy)
                 orientation = "";
                 if app.previewHandleCount() > 0 && isKey(app.PreviewHandles, component.Id)
                     target = app.PreviewHandles(component.Id);
                     if isprop(target, "Orientation"), orientation = string(target.Orientation); end
                 end
-                spec = yamada.model.PositionGeometry.constraint(property.Application.EffectPolicy, ...
+                spec = yamada.model.PositionGeometry.constraint(property.Application.ValuePolicy, ...
                     orientation, strlength(orientation) > 0);
                 position = yamada.model.PositionGeometry.resize(position, startPosition, kind, spec);
                 return

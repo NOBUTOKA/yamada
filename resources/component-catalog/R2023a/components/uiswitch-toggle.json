@@ -39,7 +39,7 @@
       "entries": [
         {
           "path": "Value",
-          "groupId": "exact.switch.ed7e3a3adb8b",
+          "groupId": "exact.switch.20b8d99223bd",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Value",
@@ -47,7 +47,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 1,
-            "groupId": "exact.switch.ed7e3a3adb8b",
+            "groupId": "exact.switch.20b8d99223bd",
             "editor": "itemSelection",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -63,7 +63,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "itemSelection",
+              "valuePolicy": "itemSelection",
               "defaultLiteral": "'Off'",
               "effectStatus": "modeled",
               "affectedPaths": [],
@@ -73,7 +73,7 @@
         },
         {
           "path": "Items",
-          "groupId": "exact.switch.ed7e3a3adb8b",
+          "groupId": "exact.switch.20b8d99223bd",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Items",
@@ -81,7 +81,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 2,
-            "groupId": "exact.switch.ed7e3a3adb8b",
+            "groupId": "exact.switch.20b8d99223bd",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -101,7 +101,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "itemSelection",
+              "valuePolicy": "itemSelection",
               "defaultLiteral": "{'Off','On'}",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -122,7 +122,7 @@
         },
         {
           "path": "ItemsData",
-          "groupId": "exact.switch.ed7e3a3adb8b",
+          "groupId": "exact.switch.20b8d99223bd",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ItemsData",
@@ -130,7 +130,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 3,
-            "groupId": "exact.switch.ed7e3a3adb8b",
+            "groupId": "exact.switch.20b8d99223bd",
             "editor": "structuredData",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -151,7 +151,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "itemSelection",
+              "valuePolicy": "itemSelection",
               "defaultLiteral": "[]",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -167,7 +167,7 @@
         },
         {
           "path": "Orientation",
-          "groupId": "exact.switch.ed7e3a3adb8b",
+          "groupId": "exact.switch.20b8d99223bd",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Orientation",
@@ -175,7 +175,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 4,
-            "groupId": "exact.switch.ed7e3a3adb8b",
+            "groupId": "exact.switch.20b8d99223bd",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -196,7 +196,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'vertical'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -227,7 +227,7 @@
       "entries": [
         {
           "path": "FontName",
-          "groupId": "exact.font.89866ad0e5d6",
+          "groupId": "exact.font.e179888273a3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontName",
@@ -235,7 +235,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 1,
-            "groupId": "exact.font.89866ad0e5d6",
+            "groupId": "exact.font.e179888273a3",
             "editor": "text",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -252,7 +252,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -261,7 +261,7 @@
         },
         {
           "path": "FontSize",
-          "groupId": "exact.font.89866ad0e5d6",
+          "groupId": "exact.font.e179888273a3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontSize",
@@ -269,7 +269,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 2,
-            "groupId": "exact.font.89866ad0e5d6",
+            "groupId": "exact.font.e179888273a3",
             "editor": "number",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -288,7 +288,7 @@
               "integer": false
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -297,7 +297,7 @@
         },
         {
           "path": "FontWeight",
-          "groupId": "exact.font.89866ad0e5d6",
+          "groupId": "exact.font.e179888273a3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontWeight",
@@ -305,7 +305,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 3,
-            "groupId": "exact.font.89866ad0e5d6",
+            "groupId": "exact.font.e179888273a3",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -326,7 +326,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -335,7 +335,7 @@
         },
         {
           "path": "FontAngle",
-          "groupId": "exact.font.89866ad0e5d6",
+          "groupId": "exact.font.e179888273a3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontAngle",
@@ -343,7 +343,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 4,
-            "groupId": "exact.font.89866ad0e5d6",
+            "groupId": "exact.font.e179888273a3",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "fit",
@@ -364,7 +364,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -373,7 +373,7 @@
         },
         {
           "path": "FontColor",
-          "groupId": "exact.font.89866ad0e5d6",
+          "groupId": "exact.font.e179888273a3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "FontColor",
@@ -381,7 +381,7 @@
             "categoryId": "font",
             "category": "Font",
             "order": 5,
-            "groupId": "exact.font.89866ad0e5d6",
+            "groupId": "exact.font.e179888273a3",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -399,7 +399,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -441,7 +441,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -476,7 +476,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -512,7 +512,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -545,7 +545,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -585,7 +585,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "switchPosition",
+              "valuePolicy": "switchPosition",
               "defaultLiteral": "[100 100 20 45]",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -632,7 +632,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "InnerPosition",
@@ -669,7 +669,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "InnerPosition",
@@ -706,7 +706,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -748,7 +748,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -790,7 +790,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
@@ -832,7 +832,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
@@ -881,7 +881,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -919,7 +919,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -952,7 +952,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -992,7 +992,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -1026,7 +1026,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -1066,7 +1066,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -1100,7 +1100,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -1133,7 +1133,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."

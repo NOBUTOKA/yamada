@@ -10,7 +10,7 @@
         "uieditfield-text"
       ],
       "path": "Value",
-      "effectPolicy": "textValue",
+      "valuePolicy": "textValue",
       "kind": "inference",
       "detail": "Establish character limits before assigning nonempty text. Empty text is permitted even when below the lower character limit."
     },
@@ -19,7 +19,7 @@
         "uieditfield-text"
       ],
       "path": "CharacterLimits",
-      "effectPolicy": "textValue",
+      "valuePolicy": "textValue",
       "kind": "documentation",
       "detail": "Changing CharacterLimits resets an out-of-range Value to empty text. This is an implicit effect rather than an explicit source write."
     },
@@ -33,7 +33,7 @@
         "uiswitch-toggle"
       ],
       "path": "Items",
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "documentation",
       "detail": "Items defines the labels available to the control. It participates in selection state, including the association with ItemsData; it is not independent of the current Value."
     },
@@ -47,7 +47,7 @@
         "uiswitch-toggle"
       ],
       "path": "ItemsData",
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Establish item labels before their associated data. Both setters can change selection; the explicit Value is applied last. This is a canonical generation order, not a claim that the reverse setter order is forbidden."
     },
@@ -59,7 +59,7 @@
         "uiswitch-toggle"
       ],
       "path": "Value",
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Value must belong to Items, or to ItemsData when nonempty. Establish its domain before assigning a requested selection."
     },
@@ -68,7 +68,7 @@
         "uidropdown"
       ],
       "path": "Value",
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Value uses Items or nonempty ItemsData; Editable on additionally permits arbitrary scalar text. Apply the domain and Editable before Value."
     },
@@ -77,7 +77,7 @@
         "uilistbox"
       ],
       "path": "Value",
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Value uses Items or nonempty ItemsData. Multiselect controls whether multiple elements may be selected. Establish both before assigning Value."
     },
@@ -88,7 +88,7 @@
         "uiknob-continuous"
       ],
       "path": "Value",
-      "effectPolicy": "boundedValue",
+      "valuePolicy": "boundedValue",
       "kind": "inference",
       "detail": "Each Value element must be within Limits. Changing Limits clamps out-of-range Value elements, so canonical initialization establishes Limits before explicit Value. Gauges intentionally do not share this rule."
     },
@@ -99,7 +99,7 @@
         "uiknob-continuous"
       ],
       "path": "Limits",
-      "effectPolicy": "boundedValue",
+      "valuePolicy": "boundedValue",
       "kind": "documentation",
       "detail": "Changing Limits clamps out-of-range Value elements to the nearest bound. This is an implicit setter effect, not another explicit Value occurrence."
     },
@@ -109,7 +109,7 @@
         "uispinner"
       ],
       "path": "Value",
-      "effectPolicy": "numericValue",
+      "valuePolicy": "numericValue",
       "kind": "inference",
       "detail": "Limits, inclusive bounds, integer rounding, and AllowEmpty constrain accepted Value. Set them before Value for newly generated controls. Existing setter sequences still require intermediate-state validation."
     },
@@ -119,7 +119,7 @@
         "uispinner"
       ],
       "path": "Limits",
-      "effectPolicy": "numericValue",
+      "valuePolicy": "numericValue",
       "kind": "documentation",
       "detail": "Changing Limits moves an out-of-range Value to an allowed bound, taking inclusive limits into account."
     },
@@ -129,7 +129,7 @@
         "uispinner"
       ],
       "path": "RoundFractionalValues",
-      "effectPolicy": "numericValue",
+      "valuePolicy": "numericValue",
       "kind": "inference",
       "detail": "Changing rounding from off to on rounds the existing Value within the configured limits and fails if no integer is allowed. Establish the range before enabling rounding."
     },
@@ -154,7 +154,7 @@
         "uifigure"
       ],
       "path": "Position",
-      "effectPolicy": "positionInput",
+      "valuePolicy": "positionInput",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -168,7 +168,7 @@
         "uitabgroup"
       ],
       "path": "Position",
-      "effectPolicy": "layout",
+      "valuePolicy": "layout",
       "kind": "inference",
       "detail": "Position is interpreted in Units. Establish coordinate units before explicit numeric coordinates, rather than converting coordinates assigned in the old units."
     },
@@ -179,7 +179,7 @@
         "uitable"
       ],
       "path": "Position",
-      "effectPolicy": "positionInput",
+      "valuePolicy": "positionInput",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -621,7 +621,7 @@
         "uiaxes"
       ],
       "path": "XLimitMethod",
-      "effectPolicy": "autoParameter",
+      "valuePolicy": "autoParameter",
       "kind": "inference",
       "detail": "The method selects how automatic XLim is computed and is ignored while XLimMode is manual. Editing it therefore also selects automatic XLim, as the xlim method syntax does. This is an editor policy; the setter itself does not change the mode."
     },
@@ -631,7 +631,7 @@
         "uiaxes"
       ],
       "path": "YLimitMethod",
-      "effectPolicy": "autoParameter",
+      "valuePolicy": "autoParameter",
       "kind": "inference",
       "detail": "The method selects how automatic YLim is computed and is ignored while YLimMode is manual. Editing it therefore also selects automatic YLim, as the ylim method syntax does. This is an editor policy; the setter itself does not change the mode."
     },
@@ -641,7 +641,7 @@
         "uiaxes"
       ],
       "path": "ZLimitMethod",
-      "effectPolicy": "autoParameter",
+      "valuePolicy": "autoParameter",
       "kind": "inference",
       "detail": "The method selects how automatic ZLim is computed and is ignored while ZLimMode is manual. Editing it therefore also selects automatic ZLim, as the zlim method syntax does. This is an editor policy; the setter itself does not change the mode."
     },
@@ -1030,7 +1030,7 @@
         "uiaxes"
       ],
       "path": "LineWidth",
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1040,7 +1040,7 @@
         "uiaxes"
       ],
       "path": "GridLineWidth",
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1050,7 +1050,7 @@
         "uiaxes"
       ],
       "path": "MinorGridLineWidth",
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1060,7 +1060,7 @@
         "uiaxes"
       ],
       "path": "GridLineWidthMode",
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1070,7 +1070,7 @@
         "uiaxes"
       ],
       "path": "MinorGridLineWidthMode",
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1091,7 +1091,7 @@
         "uitree-checkbox"
       ],
       "path": "Position",
-      "effectPolicy": "positionAlias",
+      "valuePolicy": "positionAlias",
       "kind": "documentation",
       "detail": "These simple UI controls document identical Position, InnerPosition, and OuterPosition getters. Public Position/InnerPosition setters change the shared geometry in source order; OuterPosition stays read-only. This family excludes decorated containers and axes. Grid-managed geometry is not inferred from explicit alias literals."
     },
@@ -1100,7 +1100,7 @@
         "uilamp"
       ],
       "path": "Position",
-      "effectPolicy": "squarePositionAlias",
+      "valuePolicy": "squarePositionAlias",
       "kind": "inference",
       "detail": "The Lamp documentation states identical position getters and coupled width/height. Owned R2024a fixtures supplement that contract: finite nonnegative dimensions become a square using the smaller dimension, including zero and fractional sizes. Keep explicit vectors unchanged and resolve the coerced getter separately."
     },
@@ -1121,7 +1121,7 @@
         "uitree-checkbox"
       ],
       "path": "InnerPosition",
-      "effectPolicy": "positionAlias",
+      "valuePolicy": "positionAlias",
       "kind": "documentation",
       "detail": "These simple UI controls document identical Position, InnerPosition, and OuterPosition getters. Public Position/InnerPosition setters change the shared geometry in source order; OuterPosition stays read-only. This family excludes decorated containers and axes. Grid-managed geometry is not inferred from explicit alias literals."
     },
@@ -1130,7 +1130,7 @@
         "uilamp"
       ],
       "path": "InnerPosition",
-      "effectPolicy": "squarePositionAlias",
+      "valuePolicy": "squarePositionAlias",
       "kind": "inference",
       "detail": "The Lamp documentation states identical position getters and coupled width/height. Owned R2024a fixtures supplement that contract: finite nonnegative dimensions become a square using the smaller dimension, including zero and fractional sizes. Keep explicit vectors unchanged and resolve the coerced getter separately."
     },
@@ -1151,7 +1151,7 @@
         "uitree-checkbox"
       ],
       "path": "OuterPosition",
-      "effectPolicy": "positionAlias",
+      "valuePolicy": "positionAlias",
       "kind": "documentation",
       "detail": "These simple UI controls document identical Position, InnerPosition, and OuterPosition getters. Public Position/InnerPosition setters change the shared geometry in source order; OuterPosition stays read-only. This family excludes decorated containers and axes. Grid-managed geometry is not inferred from explicit alias literals."
     },
@@ -1160,7 +1160,7 @@
         "uilamp"
       ],
       "path": "OuterPosition",
-      "effectPolicy": "squarePositionAlias",
+      "valuePolicy": "squarePositionAlias",
       "kind": "inference",
       "detail": "The Lamp documentation states identical position getters and coupled width/height. Owned R2024a fixtures supplement that contract: finite nonnegative dimensions become a square using the smaller dimension, including zero and fractional sizes. Keep explicit vectors unchanged and resolve the coerced getter separately."
     },
@@ -1169,7 +1169,7 @@
         "uigridlayout"
       ],
       "path": "RowHeight",
-      "effectPolicy": "gridTracks",
+      "valuePolicy": "gridTracks",
       "kind": "documentation",
       "detail": "Requested track lists determine the baseline grid size. Direct-child creation and Layout.Row/Layout.Column affect stored track getters; occupied tracks cannot be removed. The finite grid policy keeps 1x occupancy padding separate from explicit source settings. Supplemental owned R2024a fixtures establish padding release and default placement order."
     },
@@ -1178,7 +1178,7 @@
         "uigridlayout"
       ],
       "path": "ColumnWidth",
-      "effectPolicy": "gridTracks",
+      "valuePolicy": "gridTracks",
       "kind": "documentation",
       "detail": "Requested track lists determine the baseline grid size. Direct-child creation and Layout.Row/Layout.Column affect stored track getters; occupied tracks cannot be removed. The finite grid policy keeps 1x occupancy padding separate from explicit source settings. Supplemental owned R2024a fixtures establish padding release and default placement order."
     },
@@ -1188,7 +1188,7 @@
         "uitogglebutton"
       ],
       "path": "Value",
-      "effectPolicy": "buttonSelection",
+      "valuePolicy": "buttonSelection",
       "kind": "documentation",
       "detail": "Only one radio/toggle child is selected. Creation order determines the default and zero-value fallback; selecting one child clears the others and updates the parent SelectedObject."
     },
@@ -1197,7 +1197,7 @@
         "uibuttongroup"
       ],
       "path": "SelectedObject",
-      "effectPolicy": "buttonSelection",
+      "valuePolicy": "buttonSelection",
       "kind": "documentation",
       "detail": "A simple owned child reference determines group selection. Unresolved handle expressions remain unknown and are never executed."
     },
@@ -1211,7 +1211,7 @@
         "uispinner"
       ],
       "path": "Position",
-      "effectPolicy": "positionInput",
+      "valuePolicy": "positionInput",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -1223,7 +1223,7 @@
         "uigauge-ninetydegree"
       ],
       "path": "Position",
-      "effectPolicy": "squarePosition",
+      "valuePolicy": "squarePosition",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -1233,7 +1233,7 @@
         "uislider-range"
       ],
       "path": "Position",
-      "effectPolicy": "sliderPosition",
+      "valuePolicy": "sliderPosition",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -1251,7 +1251,7 @@
         "uibutton-push"
       ],
       "path": "ContextMenu",
-      "effectPolicy": "componentReference",
+      "valuePolicy": "componentReference",
       "kind": "inference",
       "detail": "ContextMenu registration is bounded to the stored handle on the reviewed push-button surface. Owned pushButtonContextMenuRegistrationKeepsStoredInputs verifies setter access, unchanged other getters, clearing, and deferred opening callbacks. Existing subtree reference mapping handles source-owned references; constructor support remains unknown."
     },
@@ -1262,7 +1262,7 @@
         "uiswitch-toggle"
       ],
       "path": "Position",
-      "effectPolicy": "switchPosition",
+      "valuePolicy": "switchPosition",
       "kind": "inference",
       "detail": "Owned R2024a PositionGeometryRuntimeTest verifies fixed-ratio bounding-box normalization, orientation size exchange, and constructor argument order. Native decorated aliases remain unresolved."
     },
@@ -1271,7 +1271,7 @@
         "uigauge-semicircular"
       ],
       "path": "Position",
-      "effectPolicy": "semicircularPosition",
+      "valuePolicy": "semicircularPosition",
       "kind": "inference",
       "detail": "Owned R2024a PositionGeometryRuntimeTest verifies the 120:65 north/south and 65:120 east/west size constraints, orientation exchange, and constructor order. Native aliases remain outside this finite stored-input policy."
     },
@@ -1291,7 +1291,7 @@
         "uigauge-linear"
       ],
       "path": "Position",
-      "effectPolicy": "linearPosition",
+      "valuePolicy": "linearPosition",
       "kind": "inference",
       "detail": "Owned R2024a PositionGeometryRuntimeTest verifies independent width and height, free Preview resizing, and orientation size exchange in actual constructor/setter order. No fixed aspect ratio applies."
     },

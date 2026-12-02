@@ -49,7 +49,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -82,7 +82,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -126,7 +126,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -170,7 +170,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -208,7 +208,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -241,7 +241,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -274,7 +274,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -312,7 +312,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -350,7 +350,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -391,7 +391,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'pixels'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -414,7 +414,7 @@
       "entries": [
         {
           "path": "XTick",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTick",
@@ -422,7 +422,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 1,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -438,7 +438,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -458,7 +458,7 @@
         },
         {
           "path": "YTick",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTick",
@@ -466,7 +466,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 2,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -482,7 +482,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -502,7 +502,7 @@
         },
         {
           "path": "ZTick",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTick",
@@ -510,7 +510,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 3,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -526,7 +526,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -546,7 +546,7 @@
         },
         {
           "path": "XTickMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickMode",
@@ -554,7 +554,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 4,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -575,7 +575,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -590,7 +590,7 @@
         },
         {
           "path": "YTickMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickMode",
@@ -598,7 +598,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 5,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -619,7 +619,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -634,7 +634,7 @@
         },
         {
           "path": "ZTickMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickMode",
@@ -642,7 +642,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 6,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -663,7 +663,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -678,7 +678,7 @@
         },
         {
           "path": "XTickLabel",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabel",
@@ -686,7 +686,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 7,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -705,7 +705,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -720,7 +720,7 @@
         },
         {
           "path": "YTickLabel",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabel",
@@ -728,7 +728,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 8,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -747,7 +747,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -762,7 +762,7 @@
         },
         {
           "path": "ZTickLabel",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabel",
@@ -770,7 +770,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 9,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -789,7 +789,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -804,7 +804,7 @@
         },
         {
           "path": "XTickLabelMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabelMode",
@@ -812,7 +812,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 10,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -833,7 +833,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -848,7 +848,7 @@
         },
         {
           "path": "YTickLabelMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabelMode",
@@ -856,7 +856,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 11,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -877,7 +877,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -892,7 +892,7 @@
         },
         {
           "path": "ZTickLabelMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabelMode",
@@ -900,7 +900,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 12,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -921,7 +921,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -936,7 +936,7 @@
         },
         {
           "path": "TickLabelInterpreter",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickLabelInterpreter",
@@ -944,7 +944,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 13,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -966,7 +966,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -975,7 +975,7 @@
         },
         {
           "path": "XTickLabelRotation",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabelRotation",
@@ -983,7 +983,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 14,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -999,7 +999,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1014,7 +1014,7 @@
         },
         {
           "path": "YTickLabelRotation",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabelRotation",
@@ -1022,7 +1022,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 15,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1038,7 +1038,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1053,7 +1053,7 @@
         },
         {
           "path": "ZTickLabelRotation",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabelRotation",
@@ -1061,7 +1061,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 16,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "number",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1077,7 +1077,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1092,7 +1092,7 @@
         },
         {
           "path": "XTickLabelRotationMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabelRotationMode",
@@ -1100,7 +1100,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 17,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1121,7 +1121,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -1136,7 +1136,7 @@
         },
         {
           "path": "YTickLabelRotationMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabelRotationMode",
@@ -1144,7 +1144,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 18,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1165,7 +1165,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -1180,7 +1180,7 @@
         },
         {
           "path": "ZTickLabelRotationMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabelRotationMode",
@@ -1188,7 +1188,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 19,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1209,7 +1209,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -1224,7 +1224,7 @@
         },
         {
           "path": "XMinorTick",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XMinorTick",
@@ -1232,7 +1232,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 20,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "onOff",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1250,7 +1250,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -1259,7 +1259,7 @@
         },
         {
           "path": "YMinorTick",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YMinorTick",
@@ -1267,7 +1267,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 21,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "onOff",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1285,7 +1285,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -1294,7 +1294,7 @@
         },
         {
           "path": "ZMinorTick",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZMinorTick",
@@ -1302,7 +1302,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 22,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "onOff",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1320,7 +1320,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -1329,7 +1329,7 @@
         },
         {
           "path": "TickDir",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickDir",
@@ -1337,7 +1337,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 23,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1360,7 +1360,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1375,7 +1375,7 @@
         },
         {
           "path": "TickDirMode",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickDirMode",
@@ -1383,7 +1383,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 24,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1404,7 +1404,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -1419,7 +1419,7 @@
         },
         {
           "path": "TickLength",
-          "groupId": "exact.ticks.db6ce7cc1942",
+          "groupId": "exact.ticks.42d60554caae",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickLength",
@@ -1427,7 +1427,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 25,
-            "groupId": "exact.ticks.db6ce7cc1942",
+            "groupId": "exact.ticks.42d60554caae",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1444,7 +1444,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -1460,7 +1460,7 @@
       "entries": [
         {
           "path": "XLim",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XLim",
@@ -1468,7 +1468,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 1,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1484,7 +1484,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1504,7 +1504,7 @@
         },
         {
           "path": "YLim",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YLim",
@@ -1512,7 +1512,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 2,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1528,7 +1528,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1548,7 +1548,7 @@
         },
         {
           "path": "ZLim",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZLim",
@@ -1556,7 +1556,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 3,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1573,7 +1573,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1593,7 +1593,7 @@
         },
         {
           "path": "XLimMode",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XLimMode",
@@ -1601,7 +1601,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 4,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1622,7 +1622,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -1637,7 +1637,7 @@
         },
         {
           "path": "YLimMode",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YLimMode",
@@ -1645,7 +1645,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 5,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1666,7 +1666,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -1681,7 +1681,7 @@
         },
         {
           "path": "ZLimMode",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZLimMode",
@@ -1689,7 +1689,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 6,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1710,7 +1710,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -1725,7 +1725,7 @@
         },
         {
           "path": "XLimitMethod",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XLimitMethod",
@@ -1733,7 +1733,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 7,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1755,7 +1755,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "autoParameter",
+              "valuePolicy": "autoParameter",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1769,7 +1769,7 @@
         },
         {
           "path": "YLimitMethod",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YLimitMethod",
@@ -1777,7 +1777,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 8,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1799,7 +1799,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "autoParameter",
+              "valuePolicy": "autoParameter",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1813,7 +1813,7 @@
         },
         {
           "path": "ZLimitMethod",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZLimitMethod",
@@ -1821,7 +1821,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 9,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1843,7 +1843,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "autoParameter",
+              "valuePolicy": "autoParameter",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1857,7 +1857,7 @@
         },
         {
           "path": "XAxis",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XAxis",
@@ -1865,7 +1865,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 10,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -1881,7 +1881,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -1890,7 +1890,7 @@
         },
         {
           "path": "YAxis",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "restricted",
           "metadata": {
             "displayName": "YAxis",
@@ -1898,7 +1898,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 11,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -1914,7 +1914,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -1923,7 +1923,7 @@
         },
         {
           "path": "ZAxis",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZAxis",
@@ -1931,7 +1931,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 12,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -1947,7 +1947,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -1956,7 +1956,7 @@
         },
         {
           "path": "XAxisLocation",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XAxisLocation",
@@ -1964,7 +1964,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 13,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1986,7 +1986,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -1995,7 +1995,7 @@
         },
         {
           "path": "YAxisLocation",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YAxisLocation",
@@ -2003,7 +2003,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 14,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2025,7 +2025,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -2034,7 +2034,7 @@
         },
         {
           "path": "XColor",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XColor",
@@ -2042,7 +2042,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 15,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -2060,7 +2060,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2075,7 +2075,7 @@
         },
         {
           "path": "YColor",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YColor",
@@ -2083,7 +2083,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 16,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -2101,7 +2101,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2116,7 +2116,7 @@
         },
         {
           "path": "ZColor",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZColor",
@@ -2124,7 +2124,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 17,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -2142,7 +2142,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2157,7 +2157,7 @@
         },
         {
           "path": "XColorMode",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XColorMode",
@@ -2165,7 +2165,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 18,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2186,7 +2186,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -2201,7 +2201,7 @@
         },
         {
           "path": "YColorMode",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YColorMode",
@@ -2209,7 +2209,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 19,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2230,7 +2230,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -2245,7 +2245,7 @@
         },
         {
           "path": "ZColorMode",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZColorMode",
@@ -2253,7 +2253,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 20,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2274,7 +2274,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -2289,7 +2289,7 @@
         },
         {
           "path": "XDir",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XDir",
@@ -2297,7 +2297,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 21,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2318,7 +2318,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2327,7 +2327,7 @@
         },
         {
           "path": "YDir",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YDir",
@@ -2335,7 +2335,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 22,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2356,7 +2356,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2365,7 +2365,7 @@
         },
         {
           "path": "ZDir",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZDir",
@@ -2373,7 +2373,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 23,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2394,7 +2394,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2403,7 +2403,7 @@
         },
         {
           "path": "XScale",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XScale",
@@ -2411,7 +2411,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 24,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2432,7 +2432,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -2441,7 +2441,7 @@
         },
         {
           "path": "YScale",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YScale",
@@ -2449,7 +2449,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 25,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2470,7 +2470,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -2479,7 +2479,7 @@
         },
         {
           "path": "ZScale",
-          "groupId": "exact.rulers.b2a7dec6041e",
+          "groupId": "exact.rulers.683080cb9dec",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZScale",
@@ -2487,7 +2487,7 @@
             "categoryId": "rulers",
             "category": "Rulers",
             "order": 26,
-            "groupId": "exact.rulers.b2a7dec6041e",
+            "groupId": "exact.rulers.683080cb9dec",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2508,7 +2508,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -2550,7 +2550,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2585,7 +2585,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2620,7 +2620,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2658,7 +2658,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2699,7 +2699,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -2734,7 +2734,7 @@
               "exclusiveMinimum": true
             },
             "application": {
-              "effectPolicy": "axisWidth",
+              "valuePolicy": "axisWidth",
               "defaultLiteral": "0.5",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -2779,7 +2779,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "axisWidth",
+              "valuePolicy": "axisWidth",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -2821,7 +2821,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2865,7 +2865,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -2906,7 +2906,7 @@
               "maximum": 1
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2950,7 +2950,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -2991,7 +2991,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3026,7 +3026,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3061,7 +3061,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3102,7 +3102,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3137,7 +3137,7 @@
               "exclusiveMinimum": true
             },
             "application": {
-              "effectPolicy": "axisWidth",
+              "valuePolicy": "axisWidth",
               "defaultLiteral": "0.5",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -3177,7 +3177,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "axisWidth",
+              "valuePolicy": "axisWidth",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [],
@@ -3213,7 +3213,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -3257,7 +3257,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -3298,7 +3298,7 @@
               "maximum": 1
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -3342,7 +3342,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -3364,7 +3364,7 @@
       "entries": [
         {
           "path": "Title",
-          "groupId": "exact.labels.d9f0fa3408f8",
+          "groupId": "exact.labels.36459c3362c6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Title",
@@ -3372,7 +3372,7 @@
             "categoryId": "labels",
             "category": "Labels",
             "order": 1,
-            "groupId": "exact.labels.d9f0fa3408f8",
+            "groupId": "exact.labels.36459c3362c6",
             "editor": "text",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3389,7 +3389,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3398,7 +3398,7 @@
         },
         {
           "path": "Subtitle",
-          "groupId": "exact.labels.d9f0fa3408f8",
+          "groupId": "exact.labels.36459c3362c6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Subtitle",
@@ -3406,7 +3406,7 @@
             "categoryId": "labels",
             "category": "Labels",
             "order": 2,
-            "groupId": "exact.labels.d9f0fa3408f8",
+            "groupId": "exact.labels.36459c3362c6",
             "editor": "text",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3423,7 +3423,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3432,7 +3432,7 @@
         },
         {
           "path": "TitleHorizontalAlignment",
-          "groupId": "exact.labels.d9f0fa3408f8",
+          "groupId": "exact.labels.36459c3362c6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TitleHorizontalAlignment",
@@ -3440,7 +3440,7 @@
             "categoryId": "labels",
             "category": "Labels",
             "order": 3,
-            "groupId": "exact.labels.d9f0fa3408f8",
+            "groupId": "exact.labels.36459c3362c6",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3462,7 +3462,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -3471,7 +3471,7 @@
         },
         {
           "path": "XLabel",
-          "groupId": "exact.labels.d9f0fa3408f8",
+          "groupId": "exact.labels.36459c3362c6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XLabel",
@@ -3479,7 +3479,7 @@
             "categoryId": "labels",
             "category": "Labels",
             "order": 4,
-            "groupId": "exact.labels.d9f0fa3408f8",
+            "groupId": "exact.labels.36459c3362c6",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -3495,7 +3495,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3504,7 +3504,7 @@
         },
         {
           "path": "YLabel",
-          "groupId": "exact.labels.d9f0fa3408f8",
+          "groupId": "exact.labels.36459c3362c6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YLabel",
@@ -3512,7 +3512,7 @@
             "categoryId": "labels",
             "category": "Labels",
             "order": 5,
-            "groupId": "exact.labels.d9f0fa3408f8",
+            "groupId": "exact.labels.36459c3362c6",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -3528,7 +3528,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3537,7 +3537,7 @@
         },
         {
           "path": "ZLabel",
-          "groupId": "exact.labels.d9f0fa3408f8",
+          "groupId": "exact.labels.36459c3362c6",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZLabel",
@@ -3545,7 +3545,7 @@
             "categoryId": "labels",
             "category": "Labels",
             "order": 6,
-            "groupId": "exact.labels.d9f0fa3408f8",
+            "groupId": "exact.labels.36459c3362c6",
             "editor": "text",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3562,7 +3562,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3571,7 +3571,7 @@
         },
         {
           "path": "Legend",
-          "groupId": "exact.labels.d9f0fa3408f8",
+          "groupId": "exact.labels.36459c3362c6",
           "runtimeSetAccess": "restricted",
           "metadata": {
             "displayName": "Legend",
@@ -3579,7 +3579,7 @@
             "categoryId": "labels",
             "category": "Labels",
             "order": 7,
-            "groupId": "exact.labels.d9f0fa3408f8",
+            "groupId": "exact.labels.36459c3362c6",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -3595,7 +3595,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -3637,7 +3637,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3670,7 +3670,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -3706,7 +3706,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3739,7 +3739,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3772,7 +3772,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -3812,7 +3812,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3850,7 +3850,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3883,7 +3883,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -3899,7 +3899,7 @@
       "entries": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Colormap",
@@ -3907,7 +3907,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 1,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3925,7 +3925,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -3934,7 +3934,7 @@
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ColorScale",
@@ -3942,7 +3942,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 2,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3963,7 +3963,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -3972,7 +3972,7 @@
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLim",
@@ -3980,7 +3980,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 3,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3997,7 +3997,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -4012,7 +4012,7 @@
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLimMode",
@@ -4020,7 +4020,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 4,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4041,7 +4041,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -4056,7 +4056,7 @@
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Alphamap",
@@ -4064,7 +4064,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 5,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4082,7 +4082,7 @@
               "maximum": 1
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4091,7 +4091,7 @@
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "AlphaScale",
@@ -4099,7 +4099,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 6,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4120,7 +4120,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -4129,7 +4129,7 @@
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALim",
@@ -4137,7 +4137,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 7,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4154,7 +4154,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -4169,7 +4169,7 @@
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+          "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALimMode",
@@ -4177,7 +4177,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 8,
-            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
+            "groupId": "exact.colorandtransparencymaps.010ec946d2ad",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4198,7 +4198,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -4246,7 +4246,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4281,7 +4281,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4316,7 +4316,7 @@
               "exclusiveMinimum": true
             },
             "application": {
-              "effectPolicy": "axisWidth",
+              "valuePolicy": "axisWidth",
               "defaultLiteral": "0.5",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -4358,7 +4358,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4396,7 +4396,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4431,7 +4431,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4469,7 +4469,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4504,7 +4504,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -4544,7 +4544,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "layout",
+              "valuePolicy": "layout",
               "effectStatus": "modeled",
               "affectedPaths": [],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -4577,7 +4577,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "InnerPosition",
@@ -4615,7 +4615,7 @@
               "fixedLength": 4
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "InnerPosition",
@@ -4652,7 +4652,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -4685,7 +4685,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -4727,7 +4727,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'pixels'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -4776,7 +4776,7 @@
               "fixedLength": 3
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -4820,7 +4820,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -4860,7 +4860,7 @@
               "fixedLength": 3
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -4904,7 +4904,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -4943,7 +4943,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -4959,7 +4959,7 @@
       "entries": [
         {
           "path": "View",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "View",
@@ -4967,7 +4967,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 1,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4984,7 +4984,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5014,7 +5014,7 @@
         },
         {
           "path": "Projection",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Projection",
@@ -5022,7 +5022,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 2,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5043,7 +5043,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5073,7 +5073,7 @@
         },
         {
           "path": "CameraPosition",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraPosition",
@@ -5081,7 +5081,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 3,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5098,7 +5098,7 @@
               "fixedLength": 3
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5128,7 +5128,7 @@
         },
         {
           "path": "CameraPositionMode",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraPositionMode",
@@ -5136,7 +5136,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 4,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5157,7 +5157,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5187,7 +5187,7 @@
         },
         {
           "path": "CameraTarget",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraTarget",
@@ -5195,7 +5195,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 5,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5212,7 +5212,7 @@
               "fixedLength": 3
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5242,7 +5242,7 @@
         },
         {
           "path": "CameraTargetMode",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraTargetMode",
@@ -5250,7 +5250,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 6,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5271,7 +5271,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5301,7 +5301,7 @@
         },
         {
           "path": "CameraUpVector",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraUpVector",
@@ -5309,7 +5309,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 7,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5326,7 +5326,7 @@
               "fixedLength": 3
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5356,7 +5356,7 @@
         },
         {
           "path": "CameraUpVectorMode",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraUpVectorMode",
@@ -5364,7 +5364,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 8,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5385,7 +5385,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5415,7 +5415,7 @@
         },
         {
           "path": "CameraViewAngle",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraViewAngle",
@@ -5423,7 +5423,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 9,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "number",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5442,7 +5442,7 @@
               "exclusiveMaximum": true
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5472,7 +5472,7 @@
         },
         {
           "path": "CameraViewAngleMode",
-          "groupId": "exact.view.798ee2f93aa8",
+          "groupId": "exact.view.eae0a7f42bf5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CameraViewAngleMode",
@@ -5480,7 +5480,7 @@
             "categoryId": "view",
             "category": "View",
             "order": 10,
-            "groupId": "exact.view.798ee2f93aa8",
+            "groupId": "exact.view.eae0a7f42bf5",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -5501,7 +5501,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": [
                 "CameraPosition",
@@ -5562,7 +5562,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -5595,7 +5595,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -5634,7 +5634,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -5678,7 +5678,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
@@ -5717,7 +5717,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -5752,7 +5752,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -5785,7 +5785,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -5818,7 +5818,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -5853,7 +5853,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -5888,7 +5888,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -5930,7 +5930,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -5972,7 +5972,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
@@ -6014,7 +6014,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unsupported",
               "affectedPaths": "all",
               "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
@@ -6063,7 +6063,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -6101,7 +6101,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -6140,7 +6140,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -6175,7 +6175,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -6208,7 +6208,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -6248,7 +6248,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -6281,7 +6281,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -6315,7 +6315,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -6355,7 +6355,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "unknown",
               "affectedPaths": "all",
               "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
@@ -6389,7 +6389,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -6422,7 +6422,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "none",
+              "valuePolicy": "none",
               "effectStatus": "independent",
               "affectedPaths": [],
               "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."

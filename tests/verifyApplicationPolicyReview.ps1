@@ -68,7 +68,7 @@ try {
     $width = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidth'
     $widthMode = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidthMode'
     $color = $axes.properties | Where-Object path -CEQ 'GridAlpha'
-    Assert-Condition ($width.application.effectPolicy -ceq 'axisWidth') 'Width follower semantics were lost.'
+    Assert-Condition ($width.application.valuePolicy -ceq 'axisWidth') 'Width follower semantics were lost.'
     $widthWriters = @($axes.properties | Where-Object {
         $_.application.affectedPaths -isnot [string] -and
         @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and $null -ne $_.PSObject.Properties['applyAfter'] -and $_.applyAfter -and $_.path -ceq 'MinorGridLineWidthMode' }).Count -gt 0
@@ -98,11 +98,11 @@ try {
     Assert-Condition ($inner.runtimeSetAccess -ceq 'public' -and $inner.disposition.kind -ceq 'omitted') 'A source alias was confused with inspector editability.'
     Assert-Condition ($outer.runtimeSetAccess -ceq 'restricted' -and $outer.disposition.kind -ceq 'omitted') 'A read-only alias gained a public setter.'
     Assert-Condition ($inner.runtimeObservations.Count -eq 1) 'Runtime setter evidence is missing or duplicated.'
-    Assert-Condition ($inner.application.effectPolicy -ceq 'positionAlias') 'The documented position alias policy was lost.'
+    Assert-Condition ($inner.application.valuePolicy -ceq 'positionAlias') 'The documented position alias policy was lost.'
     Assert-Condition ($null -eq $outer.application.PSObject.Properties['nameValue']) 'A read-only alias retained a constructor-support flag.'
     $lamp = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/uilamp.json') -Raw | ConvertFrom-Json
     $lampPosition = $lamp.properties | Where-Object path -CEQ 'Position'
-    Assert-Condition ($lampPosition.application.effectPolicy -ceq 'squarePositionAlias') 'Lamp square coercion was generalized to ordinary aliases.'
+    Assert-Condition ($lampPosition.application.valuePolicy -ceq 'squarePositionAlias') 'Lamp square coercion was generalized to ordinary aliases.'
     $audit = Get-Content -LiteralPath $auditPath -Raw | ConvertFrom-Json
     $treeAudit = $audit.variants | Where-Object id -CEQ 'uitree-checkbox'
     Assert-Condition ($treeAudit.policyReviewStatus -ceq 'partial' -and $treeAudit.runtimeVerificationStatus -ceq 'partial' -and
@@ -166,7 +166,7 @@ try {
     # A late invalid rule must not partially rewrite earlier validated components.
     $reviewPath = Join-Path $releaseRoot 'APPLICATION_POLICY_REVIEW.json'
     $review = Get-Content -LiteralPath $reviewPath -Raw | ConvertFrom-Json
-    $review.rules[-1] | Add-Member -NotePropertyName effectPolicy -NotePropertyValue 'execute' -Force
+    $review.rules[-1] | Add-Member -NotePropertyName valuePolicy -NotePropertyValue 'execute' -Force
     [IO.File]::WriteAllText($reviewPath, ($review | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
     $failed = $false
     try { & $apply -ReleaseDirectory $releaseRoot | Out-Null } catch { $failed = $true }

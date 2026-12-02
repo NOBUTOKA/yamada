@@ -43,7 +43,7 @@ classdef PositionAliasPolicy
             arguments (Output)
                 result (1, 1) logical
             end
-            result = any(definition.Application.EffectPolicy == ["positionAlias", "squarePositionAlias"]);
+            result = any(definition.Application.ValuePolicy == ["positionAlias", "squarePositionAlias"]);
         end
 
         function [states, message] = apply(states, definitions, path, id)
@@ -82,7 +82,7 @@ classdef PositionAliasPolicy
                     code = "constraint";
                 else
                     value = reshape(double(value), 1, 4);
-                    if definitions(index).Application.EffectPolicy == "squarePositionAlias"
+                    if definitions(index).Application.ValuePolicy == "squarePositionAlias"
                         value = yamada.model.PositionGeometry.normalize(value, ...
                             yamada.model.PositionGeometry.constraint("squarePositionAlias"));
                     end

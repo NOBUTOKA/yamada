@@ -21,21 +21,21 @@ function ConvertTo-ApplicationPolicy {
         throw "$Context must be an application policy object."
     }
     foreach ($field in @($Policy.PSObject.Properties | ForEach-Object Name)) {
-        if ($field -notin @('effectPolicy', 'defaultLiteral', 'effectStatus', 'affectedPaths', 'effectReason')) {
+        if ($field -notin @('valuePolicy', 'defaultLiteral', 'effectStatus', 'affectedPaths', 'effectReason')) {
             throw "$Context contains unknown field '$field'."
         }
     }
     $effect = 'none'
-    if ($null -ne $Policy.PSObject.Properties['effectPolicy']) {
-        $effect = $Policy.effectPolicy
+    if ($null -ne $Policy.PSObject.Properties['valuePolicy']) {
+        $effect = $Policy.valuePolicy
     }
     if ($effect -isnot [string] -or $effect -cnotin @('none', 'itemSelection', 'boundedValue',
             'numericValue', 'axisWidth', 'positionAlias', 'squarePositionAlias',
             'textValue', 'componentReference', 'layout', 'gridTracks', 'buttonSelection', 'positionInput', 'sliderPosition', 'squarePosition', 'switchPosition', 'semicircularPosition', 'linearPosition', 'autoParameter')) {
-        throw "$Context.effectPolicy has an unknown effect policy."
+        throw "$Context.valuePolicy has an unknown effect policy."
     }
     $result = [ordered]@{
-        effectPolicy = $effect
+        valuePolicy = $effect
     }
     if ($null -ne $Policy.PSObject.Properties['defaultLiteral']) {
         if ($Policy.defaultLiteral -isnot [string] -or [string]::IsNullOrWhiteSpace($Policy.defaultLiteral)) {

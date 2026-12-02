@@ -1,16 +1,16 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "bf8b16668d9640e1dde062ee32f602f2bc930ef3ae9985362a7927fda6439aa0",
+  "inputSha256": "43e7af33bd87f9908e23d2bdf891a338fa0caf25ac00185cb969a9fa02445f59",
   "selectionRule": "Complete exact category surfaces with reuseCount >= 2. Candidate IDs are temporary until Step 9 assigns reviewed stable identifiers.",
   "candidates": [
     {
-      "candidateId": "candidate.callbackexecutioncontrol.28c78e13d33d",
+      "candidateId": "candidate.callbackexecutioncontrol.11eb4a22dd74",
       "categoryId": "callbackexecutioncontrol",
       "categoryDisplayName": "Callback Execution Control",
       "sharingScope": "crossCutting",
       "scopeRationale": "Execution behavior is shared across unrelated UI families.",
-      "capabilitySha256": "28c78e13d33dc5ddc9e29cce96957bc2050b473b964e33fadf13878140a3eaeb",
+      "capabilitySha256": "11eb4a22dd7474ed842aef4decfe832fdbc2f5d787d628548946b3aa2b02b646",
       "propertyPaths": [
         "Interruptible",
         "BusyAction",
@@ -18,10 +18,10 @@
         "HitTest"
       ],
       "propertyCapabilitySha256": [
-        "1499a430e8777e1be734f0810553440655961a5e62f6ecbfd1275aad58918db6",
-        "c1f4e619ad2943dc16ff5cdb112a9440b74128fef836a4f4e38c263635766768",
-        "8c3e75c55d09c090cd4ecfca31edb0e87471ca611b64dec838fc5d16b7d0f5ce",
-        "f85f5d63c31d30c55813fae93a8d8de151a0830093b517afe8e631ef2378da9d"
+        "1316d1298c75c588595f2ad49d7052475373d120d987fb6982636102d659319c",
+        "719093d43b7e368be7da9732b37ea8aea3c6fe4b9622d3311d5467224fe96026",
+        "a5f45966a3be434866eba4d3dad2eadd6e0c0a74034226d53ded1749785d597a",
+        "25f50216d8865fa54be27374a0434171627c8087f773cf49ed89b0af95b46fd9"
       ],
       "memberVariantIds": [
         "uibuttongroup",
@@ -34,21 +34,21 @@
       ]
     },
     {
-      "candidateId": "candidate.callbackexecutioncontrol.5b4534434795",
+      "candidateId": "candidate.callbackexecutioncontrol.6d51957b0191",
       "categoryId": "callbackexecutioncontrol",
       "categoryDisplayName": "Callback Execution Control",
       "sharingScope": "crossCutting",
       "scopeRationale": "Execution behavior is shared across unrelated UI families.",
-      "capabilitySha256": "5b453443479586e7a769d0a9dbf134b40f3f9e7e7dfc02a044e05538cd6d08fe",
+      "capabilitySha256": "6d51957b0191ff14a5d384f6d142cd03419c966ce52cee33f8da0c7e879c7c7a",
       "propertyPaths": [
         "Interruptible",
         "BusyAction",
         "BeingDeleted"
       ],
       "propertyCapabilitySha256": [
-        "8990d9d65451ebae892e950961f7b815e66444f795505668ca16a6d9a16758bf",
-        "1e11e9de55ad701c3709ced2d37071b96fe9a20185dacd6d372c60f1c3ca1c53",
-        "8378d315f0cad4f0216ef525149b7e3f7913bad63bef3a9ca9a2f9ce42664606"
+        "c4a51e76cc0ff24013ceb47213257707309c870efcd305e3b2e0ad9e72dc292c",
+        "3ebd82b4dd7e076cad497a844126c283d2560fc9f72323f6348ad523834538bc",
+        "711e53e674a8e96111fa0a8784ee66d97112328e26c9dd2b085a300c15af61c8"
       ],
       "memberVariantIds": [
         "uicontextmenu",
@@ -61,12 +61,12 @@
       ]
     },
     {
-      "candidateId": "candidate.callbackexecutioncontrol.5d62b8cd90d2",
+      "candidateId": "candidate.callbackexecutioncontrol.a6ba10072492",
       "categoryId": "callbackexecutioncontrol",
       "categoryDisplayName": "Callback Execution Control",
       "sharingScope": "crossCutting",
       "scopeRationale": "Execution behavior is shared across unrelated UI families.",
-      "capabilitySha256": "5d62b8cd90d2e1122f0cea55d33b87efe7c9b5a77b9257f5596c78057070e843",
+      "capabilitySha256": "a6ba10072492316fabb6378ad154aa42f9750942f6ad2f8c7b0c9dd28ba52f5f",
       "propertyPaths": [
         "Interruptible",
         "BusyAction",
@@ -74,10 +74,10 @@
         "HitTest"
       ],
       "propertyCapabilitySha256": [
-        "8990d9d65451ebae892e950961f7b815e66444f795505668ca16a6d9a16758bf",
-        "1e11e9de55ad701c3709ced2d37071b96fe9a20185dacd6d372c60f1c3ca1c53",
-        "8378d315f0cad4f0216ef525149b7e3f7913bad63bef3a9ca9a2f9ce42664606",
-        "9ddb45cc64c3444f4d1bc8664a3ae12d8361f887e82d972b149ed360d180d3fb"
+        "c4a51e76cc0ff24013ceb47213257707309c870efcd305e3b2e0ad9e72dc292c",
+        "3ebd82b4dd7e076cad497a844126c283d2560fc9f72323f6348ad523834538bc",
+        "711e53e674a8e96111fa0a8784ee66d97112328e26c9dd2b085a300c15af61c8",
+        "a8623610ee7bf21c5d835233a0f6b0d11471f26777ca33d137805e1eaa271b09"
       ],
       "memberVariantIds": [
         "uipushtool",
@@ -91,21 +91,21 @@
       ]
     },
     {
-      "candidateId": "candidate.callbackexecutioncontrol.6dee4c7ab370",
+      "candidateId": "candidate.callbackexecutioncontrol.c12e5663054f",
       "categoryId": "callbackexecutioncontrol",
       "categoryDisplayName": "Callback Execution Control",
       "sharingScope": "crossCutting",
       "scopeRationale": "Execution behavior is shared across unrelated UI families.",
-      "capabilitySha256": "6dee4c7ab370ef64a230fa5f625dc2bf35a5288cc1bd33fb2991fe72300a53eb",
+      "capabilitySha256": "c12e5663054fe24144ae84e00e7f0cd1ca87f7876aa55893f7f043a37ee15feb",
       "propertyPaths": [
         "Interruptible",
         "BusyAction",
         "BeingDeleted"
       ],
       "propertyCapabilitySha256": [
-        "1499a430e8777e1be734f0810553440655961a5e62f6ecbfd1275aad58918db6",
-        "c1f4e619ad2943dc16ff5cdb112a9440b74128fef836a4f4e38c263635766768",
-        "8c3e75c55d09c090cd4ecfca31edb0e87471ca611b64dec838fc5d16b7d0f5ce"
+        "1316d1298c75c588595f2ad49d7052475373d120d987fb6982636102d659319c",
+        "719093d43b7e368be7da9732b37ea8aea3c6fe4b9622d3311d5467224fe96026",
+        "a5f45966a3be434866eba4d3dad2eadd6e0c0a74034226d53ded1749785d597a"
       ],
       "memberVariantIds": [
         "uibutton-push",
@@ -155,12 +155,12 @@
       ]
     },
     {
-      "candidateId": "candidate.callbackexecutioncontrol.ebd326a044b5",
+      "candidateId": "candidate.callbackexecutioncontrol.cc10458643c1",
       "categoryId": "callbackexecutioncontrol",
       "categoryDisplayName": "Callback Execution Control",
       "sharingScope": "crossCutting",
       "scopeRationale": "Execution behavior is shared across unrelated UI families.",
-      "capabilitySha256": "ebd326a044b5fa850132bc194c5d5cba6f4dcacc7a60e27902abf490c9637062",
+      "capabilitySha256": "cc10458643c14f2c6915afaf7798e79aa27ebb19b4edb33e463248ed61a61fff",
       "propertyPaths": [
         "Interruptible",
         "BusyAction",
@@ -169,11 +169,11 @@
         "BeingDeleted"
       ],
       "propertyCapabilitySha256": [
-        "1499a430e8777e1be734f0810553440655961a5e62f6ecbfd1275aad58918db6",
-        "c1f4e619ad2943dc16ff5cdb112a9440b74128fef836a4f4e38c263635766768",
-        "cc34f43fdb2e84a90e0f4bf23c9f3ac41afcfba8b00cf3990c1e6991a8722d3c",
-        "f85f5d63c31d30c55813fae93a8d8de151a0830093b517afe8e631ef2378da9d",
-        "8c3e75c55d09c090cd4ecfca31edb0e87471ca611b64dec838fc5d16b7d0f5ce"
+        "1316d1298c75c588595f2ad49d7052475373d120d987fb6982636102d659319c",
+        "719093d43b7e368be7da9732b37ea8aea3c6fe4b9622d3311d5467224fe96026",
+        "e5caaa6f23e630bee6745d18d47bd0413b898a775cf20d9761d91c17b6907d0a",
+        "25f50216d8865fa54be27374a0434171627c8087f773cf49ed89b0af95b46fd9",
+        "a5f45966a3be434866eba4d3dad2eadd6e0c0a74034226d53ded1749785d597a"
       ],
       "memberVariantIds": [
         "axes",
@@ -188,52 +188,110 @@
       ]
     },
     {
-      "candidateId": "candidate.callbacks.082df162cec8",
+      "candidateId": "candidate.callbacks.0053820b9ddd",
       "categoryId": "callbacks",
       "categoryDisplayName": "Callbacks",
       "sharingScope": "familyScoped",
       "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
-      "capabilitySha256": "082df162cec8ac10f2cd395ee4f0161c498e6f94ecbe8182837d28f6445d0b64",
+      "capabilitySha256": "0053820b9ddd03abf93eb4a194cfb31a43b34ff6ccd21fa259a4c004932d1eb4",
       "propertyPaths": [
-        "ValueChangedFcn",
+        "SizeChangedFcn",
+        "ButtonDownFcn",
         "CreateFcn",
         "DeleteFcn"
       ],
       "propertyCapabilitySha256": [
-        "41ed3a2d9c141821d629d454a51f379c3ab86ed1bad6b706cee6f974a96c8b4f",
-        "c179be8974c79de68d1b5102ad24436d5a82939822c1e20b2503ae8585f3eca6",
-        "97b47bebcae566eddd411c704fbab0d8290037469875b884526fe60c2b43a3bb"
+        "4095111b09f5e07d507da54cd247c9368ba7d4814e4c5ea3f29d231cb6c08f89",
+        "7046871616495fa3bd99982b4c190d4f303e9a2178395ff901023554b2518a96",
+        "4ed0046982e84ec411d196d8f336275af8b561484a1f8f81f5c1659f3aba878c",
+        "a3c68e9a25aebb26c1ea39afb5a5eea2f488d9468a5f99f722908c9a8320ffe3"
       ],
       "memberVariantIds": [
-        "uibutton-state",
-        "uicheckbox",
-        "uicolorpicker",
-        "uidatepicker",
-        "uieditfield-numeric",
-        "uiknob-discrete",
-        "uiswitch-rocker",
-        "uiswitch-slider",
-        "uiswitch-toggle"
+        "uipanel",
+        "uitab"
       ],
-      "reuseCount": 9,
+      "reuseCount": 2,
       "documentedCategoryOrders": [
-        5
+        4,
+        6
       ]
     },
     {
-      "candidateId": "candidate.callbacks.1b5f1f3ba917",
+      "candidateId": "candidate.callbacks.32345ccdb868",
       "categoryId": "callbacks",
       "categoryDisplayName": "Callbacks",
       "sharingScope": "familyScoped",
       "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
-      "capabilitySha256": "1b5f1f3ba91716dd4634d63714797d40fad4d6743cca288d0c7ae2a0e2e9737d",
+      "capabilitySha256": "32345ccdb868603333f5df550647ffd69621d172e84eab32f798d5a2172d8d36",
+      "propertyPaths": [
+        "ValueChangedFcn",
+        "ValueChangingFcn",
+        "CreateFcn",
+        "DeleteFcn"
+      ],
+      "propertyCapabilitySha256": [
+        "f25b52cfc1a416788944f96ce27180549cf66b7c03bdd06858d6f9d2af76076b",
+        "6974c7344386c8cd86ca32b43ade8b5505008bf6746b491f18b2c86206d6aff4",
+        "4ed0046982e84ec411d196d8f336275af8b561484a1f8f81f5c1659f3aba878c",
+        "a3c68e9a25aebb26c1ea39afb5a5eea2f488d9468a5f99f722908c9a8320ffe3"
+      ],
+      "memberVariantIds": [
+        "uieditfield-text",
+        "uiknob-continuous",
+        "uislider-range",
+        "uislider-slider",
+        "uispinner",
+        "uitextarea"
+      ],
+      "reuseCount": 6,
+      "documentedCategoryOrders": [
+        5,
+        6
+      ]
+    },
+    {
+      "candidateId": "candidate.callbacks.3902b2640a6e",
+      "categoryId": "callbacks",
+      "categoryDisplayName": "Callbacks",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
+      "capabilitySha256": "3902b2640a6e9e22cd949046a47269716c522de6c344b34d3e4e363c3a22ebce",
+      "propertyPaths": [
+        "ButtonDownFcn",
+        "CreateFcn",
+        "DeleteFcn"
+      ],
+      "propertyCapabilitySha256": [
+        "7046871616495fa3bd99982b4c190d4f303e9a2178395ff901023554b2518a96",
+        "4ed0046982e84ec411d196d8f336275af8b561484a1f8f81f5c1659f3aba878c",
+        "a3c68e9a25aebb26c1ea39afb5a5eea2f488d9468a5f99f722908c9a8320ffe3"
+      ],
+      "memberVariantIds": [
+        "axes",
+        "geoaxes",
+        "polaraxes",
+        "uiaxes"
+      ],
+      "reuseCount": 4,
+      "documentedCategoryOrders": [
+        11,
+        12
+      ]
+    },
+    {
+      "candidateId": "candidate.callbacks.3b3608cc9c6b",
+      "categoryId": "callbacks",
+      "categoryDisplayName": "Callbacks",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
+      "capabilitySha256": "3b3608cc9c6b0f80910ffde7af38ad33ea47746ceb49b4ce574704c3da8e282a",
       "propertyPaths": [
         "CreateFcn",
         "DeleteFcn"
       ],
       "propertyCapabilitySha256": [
-        "c179be8974c79de68d1b5102ad24436d5a82939822c1e20b2503ae8585f3eca6",
-        "97b47bebcae566eddd411c704fbab0d8290037469875b884526fe60c2b43a3bb"
+        "4ed0046982e84ec411d196d8f336275af8b561484a1f8f81f5c1659f3aba878c",
+        "a3c68e9a25aebb26c1ea39afb5a5eea2f488d9468a5f99f722908c9a8320ffe3"
       ],
       "memberVariantIds": [
         "uigauge-circular",
@@ -256,70 +314,12 @@
       ]
     },
     {
-      "candidateId": "candidate.callbacks.1df329faa023",
+      "candidateId": "candidate.callbacks.3e7eaf26fb45",
       "categoryId": "callbacks",
       "categoryDisplayName": "Callbacks",
       "sharingScope": "familyScoped",
       "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
-      "capabilitySha256": "1df329faa02362ebe177b6d971c92a03d7d70029c9152d20f1dd475e428d1f1b",
-      "propertyPaths": [
-        "SizeChangedFcn",
-        "ButtonDownFcn",
-        "CreateFcn",
-        "DeleteFcn"
-      ],
-      "propertyCapabilitySha256": [
-        "ef1929bf1d34a31212b709410e95f018569108fe2e74b9f88551a2ef231ad0e4",
-        "0c4ca50053e12a4423cefcffe7e7bffd5363b9d044134eb193af77f4386fe005",
-        "c179be8974c79de68d1b5102ad24436d5a82939822c1e20b2503ae8585f3eca6",
-        "97b47bebcae566eddd411c704fbab0d8290037469875b884526fe60c2b43a3bb"
-      ],
-      "memberVariantIds": [
-        "uipanel",
-        "uitab"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        4,
-        6
-      ]
-    },
-    {
-      "candidateId": "candidate.callbacks.58bae3083e63",
-      "categoryId": "callbacks",
-      "categoryDisplayName": "Callbacks",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
-      "capabilitySha256": "58bae3083e63471a313851305a0b2998f80206768e495e761eac7a7279e3a419",
-      "propertyPaths": [
-        "ButtonDownFcn",
-        "CreateFcn",
-        "DeleteFcn"
-      ],
-      "propertyCapabilitySha256": [
-        "0c4ca50053e12a4423cefcffe7e7bffd5363b9d044134eb193af77f4386fe005",
-        "c179be8974c79de68d1b5102ad24436d5a82939822c1e20b2503ae8585f3eca6",
-        "97b47bebcae566eddd411c704fbab0d8290037469875b884526fe60c2b43a3bb"
-      ],
-      "memberVariantIds": [
-        "axes",
-        "geoaxes",
-        "polaraxes",
-        "uiaxes"
-      ],
-      "reuseCount": 4,
-      "documentedCategoryOrders": [
-        11,
-        12
-      ]
-    },
-    {
-      "candidateId": "candidate.callbacks.96ff5bb1410f",
-      "categoryId": "callbacks",
-      "categoryDisplayName": "Callbacks",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
-      "capabilitySha256": "96ff5bb1410f1c75b5898e7e4fbe3b9d5892b5a79dab367eec95c6fb3886e132",
+      "capabilitySha256": "3e7eaf26fb4562b0a2503d8966eadd873a44d457548307ee85c69e38a0bcbe25",
       "propertyPaths": [
         "SelectionChangedFcn",
         "SizeChangedFcn",
@@ -328,11 +328,11 @@
         "DeleteFcn"
       ],
       "propertyCapabilitySha256": [
-        "11e2d18404cef592397a4faa22a9c52c9dd2b9f361af4e9291aae15aedea6d89",
-        "ef1929bf1d34a31212b709410e95f018569108fe2e74b9f88551a2ef231ad0e4",
-        "0c4ca50053e12a4423cefcffe7e7bffd5363b9d044134eb193af77f4386fe005",
-        "c179be8974c79de68d1b5102ad24436d5a82939822c1e20b2503ae8585f3eca6",
-        "97b47bebcae566eddd411c704fbab0d8290037469875b884526fe60c2b43a3bb"
+        "eb21e8aea323a1da5459a3fb4cb57777f302a73e4c2507099decf6f5a7297aa7",
+        "4095111b09f5e07d507da54cd247c9368ba7d4814e4c5ea3f29d231cb6c08f89",
+        "7046871616495fa3bd99982b4c190d4f303e9a2178395ff901023554b2518a96",
+        "4ed0046982e84ec411d196d8f336275af8b561484a1f8f81f5c1659f3aba878c",
+        "a3c68e9a25aebb26c1ea39afb5a5eea2f488d9468a5f99f722908c9a8320ffe3"
       ],
       "memberVariantIds": [
         "uibuttongroup",
@@ -345,50 +345,50 @@
       ]
     },
     {
-      "candidateId": "candidate.callbacks.a97add4a0bba",
+      "candidateId": "candidate.callbacks.54efa06067ac",
       "categoryId": "callbacks",
       "categoryDisplayName": "Callbacks",
       "sharingScope": "familyScoped",
       "scopeRationale": "Callback surfaces differ substantially by component family and are not inspector-editable in the current product scope.",
-      "capabilitySha256": "a97add4a0bba8554b959281edd7da10ea0647a7321f3c38c3c70c1b0d53a5da9",
+      "capabilitySha256": "54efa06067acfb64b2e635a48e37270fc4e79013a1ac942c2432aa7d93eaec2d",
       "propertyPaths": [
         "ValueChangedFcn",
-        "ValueChangingFcn",
         "CreateFcn",
         "DeleteFcn"
       ],
       "propertyCapabilitySha256": [
-        "41ed3a2d9c141821d629d454a51f379c3ab86ed1bad6b706cee6f974a96c8b4f",
-        "c6361102e31f84a307c9ad04ff444d509b457c465680f623bb751d4758f809cd",
-        "c179be8974c79de68d1b5102ad24436d5a82939822c1e20b2503ae8585f3eca6",
-        "97b47bebcae566eddd411c704fbab0d8290037469875b884526fe60c2b43a3bb"
+        "f25b52cfc1a416788944f96ce27180549cf66b7c03bdd06858d6f9d2af76076b",
+        "4ed0046982e84ec411d196d8f336275af8b561484a1f8f81f5c1659f3aba878c",
+        "a3c68e9a25aebb26c1ea39afb5a5eea2f488d9468a5f99f722908c9a8320ffe3"
       ],
       "memberVariantIds": [
-        "uieditfield-text",
-        "uiknob-continuous",
-        "uislider-range",
-        "uislider-slider",
-        "uispinner",
-        "uitextarea"
+        "uibutton-state",
+        "uicheckbox",
+        "uicolorpicker",
+        "uidatepicker",
+        "uieditfield-numeric",
+        "uiknob-discrete",
+        "uiswitch-rocker",
+        "uiswitch-slider",
+        "uiswitch-toggle"
       ],
-      "reuseCount": 6,
+      "reuseCount": 9,
       "documentedCategoryOrders": [
-        5,
-        6
+        5
       ]
     },
     {
-      "candidateId": "candidate.color.2ece7fb3d5f4",
+      "candidateId": "candidate.color.9e4c06b5d1df",
       "categoryId": "color",
       "categoryDisplayName": "Color",
       "sharingScope": "familyScoped",
       "scopeRationale": "The same heading names unrelated Color Picker, lamp, image, and layout surfaces.",
-      "capabilitySha256": "2ece7fb3d5f4a0db6390f7f21e2cc0d86b39090df6aa14828c987c0748103ed6",
+      "capabilitySha256": "9e4c06b5d1dfeaeee92cafeb3014cc3dcce107022424a45bc2655229d5277aea",
       "propertyPaths": [
         "BackgroundColor"
       ],
       "propertyCapabilitySha256": [
-        "2ece7fb3d5f4a0db6390f7f21e2cc0d86b39090df6aa14828c987c0748103ed6"
+        "9e4c06b5d1dfeaeee92cafeb3014cc3dcce107022424a45bc2655229d5277aea"
       ],
       "memberVariantIds": [
         "uicolorpicker",
@@ -401,12 +401,12 @@
       ]
     },
     {
-      "candidateId": "candidate.colorandstyling.77a914509d55",
+      "candidateId": "candidate.colorandstyling.1e6e87d291af",
       "categoryId": "colorandstyling",
       "categoryDisplayName": "Color and Styling",
       "sharingScope": "familyScoped",
       "scopeRationale": "Container-family styling.",
-      "capabilitySha256": "77a914509d550fefceef3952107ae3b98286b63082f43958196ecc104492a112",
+      "capabilitySha256": "1e6e87d291afbdbe13e01794b7eebcca91ab2aa39dec97577348ee805a80b4c8",
       "propertyPaths": [
         "ForegroundColor",
         "BackgroundColor",
@@ -415,11 +415,11 @@
         "BorderColor"
       ],
       "propertyCapabilitySha256": [
-        "ad273d729afb8c5c4ba94bd5f6e3560306facf4b25317e990f35c1c51b9d47a7",
-        "2ece7fb3d5f4a0db6390f7f21e2cc0d86b39090df6aa14828c987c0748103ed6",
-        "b220967e9eb3485a55771de46c99ec583303d62e683d0cd5553939eeb379586f",
-        "018730f7c11455f1ec68c9e87c51f593d76d9e9327496f84bced4f6a49e0ad94",
-        "43d6a1b9f5d871c00954828ee7d39834cbe21e3ecc06ff02f1943712368b6129"
+        "fcdc1e4f8498280bb07e246e33977c28a32cc772042862db74152a774987f27b",
+        "9e4c06b5d1dfeaeee92cafeb3014cc3dcce107022424a45bc2655229d5277aea",
+        "55e094b518ead5ca96e9b9ace3eb1664a0dd44292cd090c7acc316f01fc565c4",
+        "64bc403dc9d41e9ea014187a91097966e6c6d317f2f0127ae7fd57e42bc0e7fe",
+        "3d452297ceab23a4f16d3f98d3aea35298c746a644747b981ea8fc26c60390e7"
       ],
       "memberVariantIds": [
         "uibuttongroup",
@@ -431,12 +431,12 @@
       ]
     },
     {
-      "candidateId": "candidate.colorandtransparencymaps.bbf61193810a",
+      "candidateId": "candidate.colorandtransparencymaps.010ec946d2ad",
       "categoryId": "colorandtransparencymaps",
       "categoryDisplayName": "Color and Transparency Maps",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family map configuration.",
-      "capabilitySha256": "bbf61193810a1acba9c414f8214ba91c8340691b447581a4f7bbdf67e908152f",
+      "capabilitySha256": "010ec946d2add29ec7ee163c041e578c04609f0694d59a1bc18c859325801938",
       "propertyPaths": [
         "Colormap",
         "ColorScale",
@@ -448,14 +448,14 @@
         "ALimMode"
       ],
       "propertyCapabilitySha256": [
-        "ebc42cd67b08baf97f08a5eb98ec6db66f8cb02f9efc8641a45e825ff59423f4",
-        "236522403a16474396b9f2ebe4881ade660aad9e6136330628c251b68b9cfa6a",
-        "90cd0868b49091760925f6d1de3c381739201d1dd4770cc5ca8e8cf9bd9618fa",
-        "511e8979d40e493f643d32d1584c5dfd755441d631c908f0af7073f92daf56e9",
-        "f14a813635bf52db5509a6b57ad8d18e107212bbc607454a539909367ee10bae",
-        "ccdd79597cc4dff209e873989700d0f569fc26bdbe9094a0b09474e2a877039f",
-        "937a88b6181bc67f8409ed19a5956a37821739f11c248778608156597e137dd5",
-        "905edfa75ddf13f54bac76d2cabe5bc68cc343e4df9fb87ba8cdc56788093f7b"
+        "e0c022964b6cc183e9baa64daf7f310ffa6f01e8ad6a093560a46bba8100ee0a",
+        "abdf9b086ac75b6e814764048e0135d60d4fc3ce5f4f167dddd632d6a42b97ba",
+        "4023a6585da69a168b8b7507dbc5dc54e7a5fa01ad042c04186854812abd57d8",
+        "9a0a6a6b5ec4f6d1bbe2ffc8b86ba1175c6d9021d896bb00a5c60cc6dbad06ad",
+        "3d9e3860fd5d360bb6c6764753de8a9f2edbd01be581de3af26b56bc227919ee",
+        "0f0714b62d9429036ea246ab62e8286da34586daaad7e32d30cbd2b61ab33417",
+        "b8a62e73da980e82730442905d314bf959fa7d964f0392de6e713badafead2e3",
+        "cba7564058067bf87084c6bb9385f0249f3de3935729fe55e129870a78080951"
       ],
       "memberVariantIds": [
         "axes",
@@ -470,12 +470,12 @@
       ]
     },
     {
-      "candidateId": "candidate.font.416e5f1b2832",
+      "candidateId": "candidate.font.68ae854ec025",
       "categoryId": "font",
       "categoryDisplayName": "Font",
       "sharingScope": "familyScoped",
       "scopeRationale": "Font capabilities vary substantially by component family.",
-      "capabilitySha256": "416e5f1b28327c465a940dc80b89ec8f48412f0d92ef86c88da24e2f5270429f",
+      "capabilitySha256": "68ae854ec025f2c68adeae14972d26a2ffeea67e72d0e72faf225f98eec5af67",
       "propertyPaths": [
         "FontName",
         "FontSize",
@@ -484,11 +484,11 @@
         "FontUnits"
       ],
       "propertyCapabilitySha256": [
-        "f5205848f09b7cb4f5dd5b59284792ace34f94b49cfbbabb4810b474b3f863af",
-        "6214a11b56fd31eed0524ff90b6ffc80c8a456cf47021e94a59f78f70c322fee",
-        "482dc999177b46b9256d1d2419e7394dec009406b6cb6a3ff45c78762f9674ee",
-        "b85e0881fdd9312b75e498ccc9378b2e745f0277cff55325a449a49f6ad57f69",
-        "3515c3a1f0d2215c7c4e732abf7ecabb4f685a23124a1b6c88cd7f328ed073dc"
+        "8269c755db42fb4a92457e4166f512d04d3a7bf20b8b914ce03a2ea842c92fa2",
+        "58cd651c508607a494bc215d284e1a5f00a1bfb58ff084d3e806d90a54412ec4",
+        "8f1a95c65fdc8c505a13c2fb3b793745856cb9fd961358859aad9cfc26f83a3c",
+        "9e4442aa8014e87b4ee17c82c3ac0d9e92da3f7ff36e84cfaf8caf79491ffaa2",
+        "3921f47bfaf60be83b9bcff257d3c383066296facdfa083f8e3815bf14a2202c"
       ],
       "memberVariantIds": [
         "uibuttongroup",
@@ -500,12 +500,12 @@
       ]
     },
     {
-      "candidateId": "candidate.font.89866ad0e5d6",
+      "candidateId": "candidate.font.e179888273a3",
       "categoryId": "font",
       "categoryDisplayName": "Font",
       "sharingScope": "familyScoped",
       "scopeRationale": "Font capabilities vary substantially by component family.",
-      "capabilitySha256": "89866ad0e5d6b0dcbef6a86d9fd4b7c780c4a8099a9cc93dc9bfecd570d406eb",
+      "capabilitySha256": "e179888273a3c74a0d097e8aeb9a8a8a92a8a42fe82e03590054820fffff0fbd",
       "propertyPaths": [
         "FontName",
         "FontSize",
@@ -514,11 +514,11 @@
         "FontColor"
       ],
       "propertyCapabilitySha256": [
-        "32a7c8102206839e639a4c5abcc0aa43df381ed3ab0bf8ca5aa45073a6fbcec8",
-        "bf8aa3be3264d358f846176685b14511045681e9d8a81e6002fe944e98b8bbb2",
-        "f3d1aa3a8c92050a0821573be469abc557ef939cdda3424b02bd7b926f0fd629",
-        "4320396488b96ece1ae2ff01bf95b62db4c81d8d51d23e1fd89cbdf3cbbdf58e",
-        "b0c5bb2a364f1945178bb4d017d6d0d022723d283f592bc8258894c6e826d3e0"
+        "02cc4b2d8c1fa943dfa1c59868c97993d729cc101eb64dec7ffefd10e1588763",
+        "b4be7d0ef6be9ff804b0d5bc5f567461060a625a3d3b40b1f61c0e409d1c00f1",
+        "a6476a8b9f9c765a92e49d18bb6a0f0a2859afdcfb607aad554543265d970dc8",
+        "dc73cf176579177509c0f71b4daf346b30a066525ff03de25dfecae83d944420",
+        "58aa29a2472078abef301f72eb8bfeb9f00d52f4a42fef14f56c2243627f7e5a"
       ],
       "memberVariantIds": [
         "uiknob-continuous",
@@ -537,12 +537,12 @@
       ]
     },
     {
-      "candidateId": "candidate.fontandcolor.0f67d1e00d98",
+      "candidateId": "candidate.fontandcolor.ceadf0c9b626",
       "categoryId": "fontandcolor",
       "categoryDisplayName": "Font and Color",
       "sharingScope": "familyScoped",
       "scopeRationale": "Combined font and color capabilities vary substantially by component family.",
-      "capabilitySha256": "0f67d1e00d9837f4d059196c4d0b82123c401af546f5a8fd9900f62bc12d1f1e",
+      "capabilitySha256": "ceadf0c9b626d2c162c7dc15f9c23efbe3ff54fe62f9d187d05378b1c0554a04",
       "propertyPaths": [
         "FontName",
         "FontSize",
@@ -552,12 +552,12 @@
         "BackgroundColor"
       ],
       "propertyCapabilitySha256": [
-        "32a7c8102206839e639a4c5abcc0aa43df381ed3ab0bf8ca5aa45073a6fbcec8",
-        "bf8aa3be3264d358f846176685b14511045681e9d8a81e6002fe944e98b8bbb2",
-        "f3d1aa3a8c92050a0821573be469abc557ef939cdda3424b02bd7b926f0fd629",
-        "4320396488b96ece1ae2ff01bf95b62db4c81d8d51d23e1fd89cbdf3cbbdf58e",
-        "b0c5bb2a364f1945178bb4d017d6d0d022723d283f592bc8258894c6e826d3e0",
-        "2ece7fb3d5f4a0db6390f7f21e2cc0d86b39090df6aa14828c987c0748103ed6"
+        "02cc4b2d8c1fa943dfa1c59868c97993d729cc101eb64dec7ffefd10e1588763",
+        "b4be7d0ef6be9ff804b0d5bc5f567461060a625a3d3b40b1f61c0e409d1c00f1",
+        "a6476a8b9f9c765a92e49d18bb6a0f0a2859afdcfb607aad554543265d970dc8",
+        "dc73cf176579177509c0f71b4daf346b30a066525ff03de25dfecae83d944420",
+        "58aa29a2472078abef301f72eb8bfeb9f00d52f4a42fef14f56c2243627f7e5a",
+        "9e4c06b5d1dfeaeee92cafeb3014cc3dcce107022424a45bc2655229d5277aea"
       ],
       "memberVariantIds": [
         "uibutton-push",
@@ -581,12 +581,12 @@
       ]
     },
     {
-      "candidateId": "candidate.fontandcolor.9b3a17340612",
+      "candidateId": "candidate.fontandcolor.fe1541572a66",
       "categoryId": "fontandcolor",
       "categoryDisplayName": "Font and Color",
       "sharingScope": "familyScoped",
       "scopeRationale": "Combined font and color capabilities vary substantially by component family.",
-      "capabilitySha256": "9b3a1734061275eba14be87ae80600a798ffee20a67cd421a18422fdc5ca9d48",
+      "capabilitySha256": "fe1541572a6623e5e2f3478aea485b24d6cbc4953d81f768ce45d67a4c074787",
       "propertyPaths": [
         "FontName",
         "FontSize",
@@ -597,13 +597,13 @@
         "StyleConfigurations"
       ],
       "propertyCapabilitySha256": [
-        "32a7c8102206839e639a4c5abcc0aa43df381ed3ab0bf8ca5aa45073a6fbcec8",
-        "bf8aa3be3264d358f846176685b14511045681e9d8a81e6002fe944e98b8bbb2",
-        "f3d1aa3a8c92050a0821573be469abc557ef939cdda3424b02bd7b926f0fd629",
-        "4320396488b96ece1ae2ff01bf95b62db4c81d8d51d23e1fd89cbdf3cbbdf58e",
-        "b0c5bb2a364f1945178bb4d017d6d0d022723d283f592bc8258894c6e826d3e0",
-        "2ece7fb3d5f4a0db6390f7f21e2cc0d86b39090df6aa14828c987c0748103ed6",
-        "caf7b60bf0c2664354fd356a983a260370c74f07d07d2794f53d93b7d16ae711"
+        "02cc4b2d8c1fa943dfa1c59868c97993d729cc101eb64dec7ffefd10e1588763",
+        "b4be7d0ef6be9ff804b0d5bc5f567461060a625a3d3b40b1f61c0e409d1c00f1",
+        "a6476a8b9f9c765a92e49d18bb6a0f0a2859afdcfb607aad554543265d970dc8",
+        "dc73cf176579177509c0f71b4daf346b30a066525ff03de25dfecae83d944420",
+        "58aa29a2472078abef301f72eb8bfeb9f00d52f4a42fef14f56c2243627f7e5a",
+        "9e4c06b5d1dfeaeee92cafeb3014cc3dcce107022424a45bc2655229d5277aea",
+        "f7f7e04774ffa8a6a5cf8a26131962f5cb41f74bc1735ab19474233a0154320e"
       ],
       "memberVariantIds": [
         "uidropdown",
@@ -617,21 +617,21 @@
       ]
     },
     {
-      "candidateId": "candidate.identifiers.38e759bed236",
+      "candidateId": "candidate.identifiers.03a6ab577458",
       "categoryId": "identifiers",
       "categoryDisplayName": "Identifiers",
       "sharingScope": "familyScoped",
       "scopeRationale": "Identifier metadata remains variant-local at runtime; the only broadly shared editable path, Tag, is intentionally omitted.",
-      "capabilitySha256": "38e759bed236b8ada8e5799d9da39444a9c71d340cef37cc9c277345c7df3533",
+      "capabilitySha256": "03a6ab5774584ab18fbdb480e138330f95b9fdd67856131a0b2c3b87980af6a4",
       "propertyPaths": [
         "Type",
         "Tag",
         "UserData"
       ],
       "propertyCapabilitySha256": [
-        "8b8c70ea1a71a2e298164acf2193a080cfcc49cec56e541719c8f996e291ad20",
-        "f6ed0afe1476309de71c721a37db375f47c50d568075e6630ad7e105143e9806",
-        "d9bde143b6bb9006b7424220107df900919e5b57ca0d72b5ffaed9169afdc4bf"
+        "8e9fddbd6d90afe972b8d855828f36293cf4b7c6fc54899986ff8f7f09409652",
+        "bdca442086c0cce12c2efd665466d3a99e727a9e0c7edf6e9478081762f7f479",
+        "00a5e8b59af6de3b426116513a1d91c478be1f78b5c2f2298dc8f2120e176af0"
       ],
       "memberVariantIds": [
         "uicontextmenu",
@@ -648,21 +648,21 @@
       ]
     },
     {
-      "candidateId": "candidate.identifiers.c2690af3ec0b",
+      "candidateId": "candidate.identifiers.77386e888f41",
       "categoryId": "identifiers",
       "categoryDisplayName": "Identifiers",
       "sharingScope": "familyScoped",
       "scopeRationale": "Identifier metadata remains variant-local at runtime; the only broadly shared editable path, Tag, is intentionally omitted.",
-      "capabilitySha256": "c2690af3ec0bcff0fc9a4feb6323931436c6b1f4a3268cf1bf88aba14a2c9b12",
+      "capabilitySha256": "77386e888f4147f8935067d0c4d62beb3840d7ec5942462b91b9682608916775",
       "propertyPaths": [
         "Type",
         "Tag",
         "UserData"
       ],
       "propertyCapabilitySha256": [
-        "0855b2ccb4145a3a578b1c739e21d0dc49f1fe79564d8cbc650f3eb674c37d6f",
-        "f6ed0afe1476309de71c721a37db375f47c50d568075e6630ad7e105143e9806",
-        "ca857b663c71f74e33dc977e3ca14fd88b2945bf83a8b33e3fdaf81b36f9ab75"
+        "0c4cdeb96727bfbedddc7df72f65d7c2b4c950dc416f42fc5ed575b01902400a",
+        "bdca442086c0cce12c2efd665466d3a99e727a9e0c7edf6e9478081762f7f479",
+        "16845a8519814a0309448936b05e353bfd5ba8fbe324008a2ff2675fb92e95ce"
       ],
       "memberVariantIds": [
         "axes",
@@ -719,176 +719,12 @@
       ]
     },
     {
-      "candidateId": "candidate.interactivity.27154b6f2e6e",
+      "candidateId": "candidate.interactivity.114fb90143c7",
       "categoryId": "interactivity",
       "categoryDisplayName": "Interactivity",
       "sharingScope": "crossCutting",
       "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
-      "capabilitySha256": "27154b6f2e6e1c9cbb6173b45a339864eb1a7e38fab82f59e6dcba7dd0430e74",
-      "propertyPaths": [
-        "Visible",
-        "Enable",
-        "Tooltip",
-        "ContextMenu",
-        "TooltipString"
-      ],
-      "propertyCapabilitySha256": [
-        "a6e4703603b5d1f6ace8ed58a2ae47c51deeaff1e41c85caa25de4025d1e34d6",
-        "6157dba6987047a7addf8414800643524f60c3cee563710c679974c2e075d2b2",
-        "5011d932bd57ba02f9404667d6545fcf17deeb6d060a5aa1fdc964a596473b45",
-        "e800f3caba061ea85c254ef934e5fabb6c4c813d39b7ee80eaac49d600847f27",
-        "2c46c7031490027e297b9193fe4fd53d406a91fa43a6afe018710f5060df5541"
-      ],
-      "memberVariantIds": [
-        "uipushtool",
-        "uitoggletool"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        2
-      ]
-    },
-    {
-      "candidateId": "candidate.interactivity.6866c9704a49",
-      "categoryId": "interactivity",
-      "categoryDisplayName": "Interactivity",
-      "sharingScope": "crossCutting",
-      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
-      "capabilitySha256": "6866c9704a49af1fe15371326171d85820872eef21a8c2e4fb9694760f2cfeb9",
-      "propertyPaths": [
-        "Visible",
-        "Enable",
-        "Tooltip",
-        "ContextMenu"
-      ],
-      "propertyCapabilitySha256": [
-        "816479e3778b0b93bf6e047a0773671442c72409331dcf473c7e05fb9e44fe0d",
-        "69d9e2d1d3c5d16123806c5ab664ba6257991c785d7c34a145b9b26b0ab2e937",
-        "9cb35f9fd89ac631a8ca8626c418fea911bb352ae51439a15e642632ee9b8dd7",
-        "8403fc084bbbcc679509a0967a7a85a084d42dda67334c458fd0b5eb32aa5918"
-      ],
-      "memberVariantIds": [
-        "uigauge-circular",
-        "uigauge-linear",
-        "uigauge-ninetydegree",
-        "uigauge-semicircular",
-        "uilabel",
-        "uislider-range",
-        "uislider-slider"
-      ],
-      "reuseCount": 7,
-      "documentedCategoryOrders": [
-        3,
-        4
-      ]
-    },
-    {
-      "candidateId": "candidate.interactivity.aef0a209397a",
-      "categoryId": "interactivity",
-      "categoryDisplayName": "Interactivity",
-      "sharingScope": "crossCutting",
-      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
-      "capabilitySha256": "aef0a209397a72e707f2fd271db20e81f2442fffe842fd5632d4c11f017b2e03",
-      "propertyPaths": [
-        "Visible",
-        "ContextMenu"
-      ],
-      "propertyCapabilitySha256": [
-        "816479e3778b0b93bf6e047a0773671442c72409331dcf473c7e05fb9e44fe0d",
-        "8403fc084bbbcc679509a0967a7a85a084d42dda67334c458fd0b5eb32aa5918"
-      ],
-      "memberVariantIds": [
-        "uipanel",
-        "uitabgroup"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        2,
-        4
-      ]
-    },
-    {
-      "candidateId": "candidate.interactivity.e1093a4b286a",
-      "categoryId": "interactivity",
-      "categoryDisplayName": "Interactivity",
-      "sharingScope": "crossCutting",
-      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
-      "capabilitySha256": "e1093a4b286a7f717c998c65d9a824b57b5c0ace0c0712b48bdb1a9df7761612",
-      "propertyPaths": [
-        "InteractionOptions",
-        "Toolbar",
-        "ToolbarLocation",
-        "ToolbarLocationMode",
-        "Interactions",
-        "Visible",
-        "CurrentPoint",
-        "ContextMenu",
-        "Selected",
-        "SelectionHighlight"
-      ],
-      "propertyCapabilitySha256": [
-        "c1412ed9f2c548fad7bd4544e68121f2f78133bd69f6a63d13e4d2e439fabee6",
-        "adb0536faa8993e8b6f5499c392df72abcb0960d257b231c548f6c3b836de554",
-        "990447a38aecbe0bb96929342f25cf5f21f3146aab77ad1e72ba5f79d5168846",
-        "ff514382e1835c901f7d47553f845a1c8503b4acf5c63d426dd573e2d3529f08",
-        "8057c7149f0efa2f6d82c6bca5d6458c22a51ea295454fd670f29bc024628d28",
-        "816479e3778b0b93bf6e047a0773671442c72409331dcf473c7e05fb9e44fe0d",
-        "593cd3dd59edd031731e6fc0587eb2041c67aa9d5dee391fabcd54525f1a8b02",
-        "8403fc084bbbcc679509a0967a7a85a084d42dda67334c458fd0b5eb32aa5918",
-        "658c7c3ab0ebb240d2d3e7ff48eb2b68d3fd3492087953ee272e4f0ad69285f4",
-        "96f32655c7d32f954cb0ce6c197606038db36adce6c778b8148d1c8750f3766b"
-      ],
-      "memberVariantIds": [
-        "axes",
-        "geoaxes"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        11
-      ]
-    },
-    {
-      "candidateId": "candidate.interactivity.f1c8ed612833",
-      "categoryId": "interactivity",
-      "categoryDisplayName": "Interactivity",
-      "sharingScope": "crossCutting",
-      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
-      "capabilitySha256": "f1c8ed612833e7f0add55901dac830f15263990cbed07c6b49e2c02db276684f",
-      "propertyPaths": [
-        "Visible",
-        "Editable",
-        "Enable",
-        "Tooltip",
-        "Label",
-        "ContextMenu"
-      ],
-      "propertyCapabilitySha256": [
-        "816479e3778b0b93bf6e047a0773671442c72409331dcf473c7e05fb9e44fe0d",
-        "c8802ec45a9d6629c7c76fe2985e948ce3271211c2575bd5f749844f1dcccaa1",
-        "69d9e2d1d3c5d16123806c5ab664ba6257991c785d7c34a145b9b26b0ab2e937",
-        "9cb35f9fd89ac631a8ca8626c418fea911bb352ae51439a15e642632ee9b8dd7",
-        "6d1f934bdc315fc9d6746f3c9ab4425b825bc1cd83854c61a35bf6d6111c5972",
-        "8403fc084bbbcc679509a0967a7a85a084d42dda67334c458fd0b5eb32aa5918"
-      ],
-      "memberVariantIds": [
-        "uidatepicker",
-        "uieditfield-numeric",
-        "uieditfield-text",
-        "uispinner",
-        "uitextarea"
-      ],
-      "reuseCount": 5,
-      "documentedCategoryOrders": [
-        3
-      ]
-    },
-    {
-      "candidateId": "candidate.interactivity.ffe850b98b9f",
-      "categoryId": "interactivity",
-      "categoryDisplayName": "Interactivity",
-      "sharingScope": "crossCutting",
-      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
-      "capabilitySha256": "ffe850b98b9fb90a5cdfa5db3a0c6b2109b1fd0620dd2c9cc2bd972fa5f07b0c",
+      "capabilitySha256": "114fb90143c7207ad70333162d4cdeb6a21d37da0b78474349354a05de98b75a",
       "propertyPaths": [
         "Visible",
         "Enable",
@@ -897,11 +733,11 @@
         "ContextMenu"
       ],
       "propertyCapabilitySha256": [
-        "816479e3778b0b93bf6e047a0773671442c72409331dcf473c7e05fb9e44fe0d",
-        "69d9e2d1d3c5d16123806c5ab664ba6257991c785d7c34a145b9b26b0ab2e937",
-        "9cb35f9fd89ac631a8ca8626c418fea911bb352ae51439a15e642632ee9b8dd7",
-        "6d1f934bdc315fc9d6746f3c9ab4425b825bc1cd83854c61a35bf6d6111c5972",
-        "8403fc084bbbcc679509a0967a7a85a084d42dda67334c458fd0b5eb32aa5918"
+        "6653c1b6cb21883695b147b5aaa0b4ba932b03030116deb51f5da3b68f596232",
+        "b5d9592f183590c849a6658f2d11bba959c06c0e31e460438ab2a8a499ba7810",
+        "a44cae5d6b8e30783bc4b25ddc371271a43d7a186df1d112efdb60f71096b562",
+        "1433e014abb8a61d656d9ab874bf1744e8788e64a3731b95fead0c5c190610ce",
+        "60625db1bf1f7d8be26f577063db90bc9779659031a63e49cc455b31739dea9d"
       ],
       "memberVariantIds": [
         "uibutton-state",
@@ -920,12 +756,176 @@
       ]
     },
     {
-      "candidateId": "candidate.labels.d9f0fa3408f8",
+      "candidateId": "candidate.interactivity.5a6dfc9009db",
+      "categoryId": "interactivity",
+      "categoryDisplayName": "Interactivity",
+      "sharingScope": "crossCutting",
+      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
+      "capabilitySha256": "5a6dfc9009dbb50c5830c3595bd9eca6040d5f2d6d76065f8050a16b00f8ad7b",
+      "propertyPaths": [
+        "Visible",
+        "Editable",
+        "Enable",
+        "Tooltip",
+        "Label",
+        "ContextMenu"
+      ],
+      "propertyCapabilitySha256": [
+        "6653c1b6cb21883695b147b5aaa0b4ba932b03030116deb51f5da3b68f596232",
+        "e4d600894b1f6e0d0d35b1db46f77032116c7c0b24d9780f6ca714a9ea78512e",
+        "b5d9592f183590c849a6658f2d11bba959c06c0e31e460438ab2a8a499ba7810",
+        "a44cae5d6b8e30783bc4b25ddc371271a43d7a186df1d112efdb60f71096b562",
+        "1433e014abb8a61d656d9ab874bf1744e8788e64a3731b95fead0c5c190610ce",
+        "60625db1bf1f7d8be26f577063db90bc9779659031a63e49cc455b31739dea9d"
+      ],
+      "memberVariantIds": [
+        "uidatepicker",
+        "uieditfield-numeric",
+        "uieditfield-text",
+        "uispinner",
+        "uitextarea"
+      ],
+      "reuseCount": 5,
+      "documentedCategoryOrders": [
+        3
+      ]
+    },
+    {
+      "candidateId": "candidate.interactivity.723320595351",
+      "categoryId": "interactivity",
+      "categoryDisplayName": "Interactivity",
+      "sharingScope": "crossCutting",
+      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
+      "capabilitySha256": "72332059535183c32d537e19fd7f425f45ec52efc0bcda4ca35df835a9c52d56",
+      "propertyPaths": [
+        "Visible",
+        "ContextMenu"
+      ],
+      "propertyCapabilitySha256": [
+        "6653c1b6cb21883695b147b5aaa0b4ba932b03030116deb51f5da3b68f596232",
+        "60625db1bf1f7d8be26f577063db90bc9779659031a63e49cc455b31739dea9d"
+      ],
+      "memberVariantIds": [
+        "uipanel",
+        "uitabgroup"
+      ],
+      "reuseCount": 2,
+      "documentedCategoryOrders": [
+        2,
+        4
+      ]
+    },
+    {
+      "candidateId": "candidate.interactivity.9469989ec89a",
+      "categoryId": "interactivity",
+      "categoryDisplayName": "Interactivity",
+      "sharingScope": "crossCutting",
+      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
+      "capabilitySha256": "9469989ec89ad4694e3154554f2e3f6cb549ac722d40ccc9dd9a5b53da32d4ae",
+      "propertyPaths": [
+        "Visible",
+        "Enable",
+        "Tooltip",
+        "ContextMenu",
+        "TooltipString"
+      ],
+      "propertyCapabilitySha256": [
+        "cf1c02581c57d962e9be7ac77202a865ec0dcba9039c608004d0b1e6cff14a8f",
+        "da07cd46e28edbef370449925dc407a8972de4b975c8bcb55e32830e51bc0150",
+        "9d36c1477bd3a220070b677d2f91667f2cba60c178d49ab7a6eb0ac94da957df",
+        "1fa378e4ea2011225ba993ec86c04af014ddc49b58cc568eee15e68ab5deb536",
+        "686c30cbc6b73d8d576537264e373ba66a911688dbf8559e2ee3babf722b4807"
+      ],
+      "memberVariantIds": [
+        "uipushtool",
+        "uitoggletool"
+      ],
+      "reuseCount": 2,
+      "documentedCategoryOrders": [
+        2
+      ]
+    },
+    {
+      "candidateId": "candidate.interactivity.be039a98d468",
+      "categoryId": "interactivity",
+      "categoryDisplayName": "Interactivity",
+      "sharingScope": "crossCutting",
+      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
+      "capabilitySha256": "be039a98d468658beeba2920a90e1ebd00730ea2333b3ec831d2c5b924d26dcd",
+      "propertyPaths": [
+        "InteractionOptions",
+        "Toolbar",
+        "ToolbarLocation",
+        "ToolbarLocationMode",
+        "Interactions",
+        "Visible",
+        "CurrentPoint",
+        "ContextMenu",
+        "Selected",
+        "SelectionHighlight"
+      ],
+      "propertyCapabilitySha256": [
+        "8db223ed4fed7638305188332b76c1aaf2b4b7486022cbfc6bf14a6c1c617c6b",
+        "e8308a6e8d2739483dbf6189f2c3572f2ab40b11c965646c467dd1dbbc92f838",
+        "26ada136dc8836f20137fdff6658ec249fc5cdfa3de05f152def8133ea9c7bf6",
+        "50bcafa8a411bb270495f77eacfd74a2ffa4b8fca05cfc0183cf9a9f3c2e7ed9",
+        "433a99525f7a318bcf7c4ef7bfea628fec9ba76700e0ffd84aeb36dded3a88ec",
+        "6653c1b6cb21883695b147b5aaa0b4ba932b03030116deb51f5da3b68f596232",
+        "2075651210d8def2d9009eec26fa0afab769a8b0e9daa73a421d61537e5a6186",
+        "60625db1bf1f7d8be26f577063db90bc9779659031a63e49cc455b31739dea9d",
+        "cc77d9b0fea3c58acc456c47c89c67cde05d6a4372429c4aa98720b1e6056d3b",
+        "f1ba291692e7776c1b9ffcd4fa163b0d1d14f002eeb83cd88868a5b3fbcd22cf"
+      ],
+      "memberVariantIds": [
+        "axes",
+        "geoaxes"
+      ],
+      "reuseCount": 2,
+      "documentedCategoryOrders": [
+        11
+      ]
+    },
+    {
+      "candidateId": "candidate.interactivity.e183415c4791",
+      "categoryId": "interactivity",
+      "categoryDisplayName": "Interactivity",
+      "sharingScope": "crossCutting",
+      "scopeRationale": "Visibility, enablement, tooltip, and context-menu capabilities recur across unrelated UI families.",
+      "capabilitySha256": "e183415c479149f5d618052cf060b9ad7aea6e585fad9b2be79243ee42cc4089",
+      "propertyPaths": [
+        "Visible",
+        "Enable",
+        "Tooltip",
+        "ContextMenu"
+      ],
+      "propertyCapabilitySha256": [
+        "6653c1b6cb21883695b147b5aaa0b4ba932b03030116deb51f5da3b68f596232",
+        "b5d9592f183590c849a6658f2d11bba959c06c0e31e460438ab2a8a499ba7810",
+        "a44cae5d6b8e30783bc4b25ddc371271a43d7a186df1d112efdb60f71096b562",
+        "60625db1bf1f7d8be26f577063db90bc9779659031a63e49cc455b31739dea9d"
+      ],
+      "memberVariantIds": [
+        "uigauge-circular",
+        "uigauge-linear",
+        "uigauge-ninetydegree",
+        "uigauge-semicircular",
+        "uilabel",
+        "uislider-range",
+        "uislider-slider"
+      ],
+      "reuseCount": 7,
+      "documentedCategoryOrders": [
+        3,
+        4
+      ]
+    },
+    {
+      "candidateId": "candidate.labels.36459c3362c6",
       "categoryId": "labels",
       "categoryDisplayName": "Labels",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family labels.",
-      "capabilitySha256": "d9f0fa3408f835abe44a7f711be715e3810123c56e95148bbf90dabb88da447c",
+      "capabilitySha256": "36459c3362c6ec540f47c811d66d16ea8b5a3f70ce5528090ee9486133482438",
       "propertyPaths": [
         "Title",
         "Subtitle",
@@ -936,13 +936,13 @@
         "Legend"
       ],
       "propertyCapabilitySha256": [
-        "2b2e2a97125fcbeeeb84240ad665b3df95c257a591f6dd43fc0b76947db59fb9",
-        "b8e0cc6733c1ab3d26b1b4cebd3fcd4eeab6dfbc6c076bc7ce5e46f6d730e90e",
-        "b4da97ab8e88739b425388917af8a1eb9d39af6d28a81ef24aa6855133dd181a",
-        "974a2fe0fc9582fa4d58f1326d110b86f9b726c57e5f61c489ce445fef78bb6e",
-        "408064130c95f364eca5bcc8821004b55a1f59c95708f3b3ce0310e0e7d672a5",
-        "a36845aeadba712a492fff2490c6422e020cf1f16053f423197c0d882e5f7c90",
-        "ed54d6a6eeea443212bebed488e51fe93ecdade0b668ef36aff14985f6a36541"
+        "670888df121b6a8e8478dc69d7927532624923de8e90c7039224b25d36f04994",
+        "d87de957cb62502c6bd2273a4517d48ed09c94e72fe9b6a79b5bb0718dc35019",
+        "b20e33daf51e5aefecc18534fcf4200a85cdd6b93cf152e2eb6e7018868115a9",
+        "9afa3f54e3cc3ec926fc7ef98067a24aa01f02d624c86c3adac34a59078a1d15",
+        "c9c1fc4b7fe37939996e9e7d696ee269a416ac40f4dc780c6194eac409f6e092",
+        "2b007738f2e7be01a6964338598e68eddac94e1f61d628cad57253303564bae0",
+        "10481e223c5e59203744b817abdfc57a3e69c60d4a6ed767e6377d379c39d501"
       ],
       "memberVariantIds": [
         "axes",
@@ -954,12 +954,12 @@
       ]
     },
     {
-      "candidateId": "candidate.multipleplots.ebce25636a8e",
+      "candidateId": "candidate.multipleplots.23c19d10e250",
       "categoryId": "multipleplots",
       "categoryDisplayName": "Multiple Plots",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family plotting-cycle settings.",
-      "capabilitySha256": "ebce25636a8e9fca24e8a4a6833ef5c15690296e144d5fb0103dae39d1468f52",
+      "capabilitySha256": "23c19d10e25081ba2b32a65b44f9b8e521905e23203c122864ac4fd379bc961d",
       "propertyPaths": [
         "ColorOrder",
         "LineStyleOrder",
@@ -971,14 +971,14 @@
         "LineStyleOrderIndex"
       ],
       "propertyCapabilitySha256": [
-        "fd292c2b46cde7b545cfd01084b8426815f9914a7a3317ea174b794764568ed0",
-        "80e84a28c084cfcbd0df585f72276e9be4b0f79390023857782c15d9ce09648a",
-        "53def3afd298c4a06cd88a794cfe17bd2d16f33841f1e8e2635602a2c7a08369",
-        "a0360f91fb5949af1bd59e89958a349f55c842577c8d420ad09cf46d4387558f",
-        "056919354762301b327c1d97bd46c1f6d2384d96ee0d36f628e4a2649d60d6dd",
-        "75b2a8a4525c22d35ea95962a70063db6d0bb54b2b680caaaa307039866fa277",
-        "a8a59fb7edb3c1645af49851632c92a2d46f178e5868ace4e092c3735640d41c",
-        "769922ae55b4b68195de3551795075c592a208f7b230240582074e3e7b41cb94"
+        "fb67e05ed37ff9297be456b1b0695c70c25a942a6e30ecff803313f32afc562e",
+        "e297c232ffa4eaab72655fb704d99574a868fd942cb7f32459b4d99b98c3dc0b",
+        "b9f59e632e0cd4d8f0d90db7b94cc6ebff98128d66dbd128c733d69de382b01c",
+        "acc93ea50c721657a2163c2ad30b8f8c064afd65c38ea473528001abfc5785aa",
+        "d3e447794415611a0e09b17fc92545132eb2c1f8764c5b12d67baa56bc28741d",
+        "fe47b9ff6b1636100c9af1e6a49256c7ff886a5c2103eff2d68bf33b0587423b",
+        "d697208c881e31d86dd384de2d73b34bbdb67acec8c290069fd65b740c8631bb",
+        "6b3eddc80c5bed198f03299bc0dfa8a8b56c68c84a3e19395280b0d12c14016a"
       ],
       "memberVariantIds": [
         "axes",
@@ -991,19 +991,61 @@
       ]
     },
     {
-      "candidateId": "candidate.parentchild.4122b585c42b",
+      "candidateId": "candidate.parentchild.0b1c0e3a9162",
       "categoryId": "parentchild",
       "categoryDisplayName": "Parent/Child",
       "sharingScope": "familyScoped",
       "scopeRationale": "Hierarchy metadata remains variant-local at runtime; Parent, Children, and HandleVisibility are intentionally omitted.",
-      "capabilitySha256": "4122b585c42bbd7b58303ad7f32f54718837738043204afb3a000bfc2752f406",
+      "capabilitySha256": "0b1c0e3a91626dfe7284a36de314a2f26716078139340619339107d85cc6d9cb",
+      "propertyPaths": [
+        "Parent",
+        "Children",
+        "HandleVisibility"
+      ],
+      "propertyCapabilitySha256": [
+        "e0ad0533cc8c163489c45d6389578113ecb4d29f758e66951fa775222fc07a41",
+        "c05d5d8a456097baac80c459fd2bb1aadaef16f04ef005288ffe6078b8b53535",
+        "a729fcb9501d37d719c3aa65de9cfd9b38a82f46219dbd252e9c3f96341ad19c"
+      ],
+      "memberVariantIds": [
+        "axes",
+        "geoaxes",
+        "polaraxes",
+        "uiaxes",
+        "uibuttongroup",
+        "uigridlayout",
+        "uipanel",
+        "uitab",
+        "uitabgroup",
+        "uitable",
+        "uitree",
+        "uitree-checkbox",
+        "uitreenode"
+      ],
+      "reuseCount": 13,
+      "documentedCategoryOrders": [
+        5,
+        6,
+        7,
+        8,
+        13,
+        14
+      ]
+    },
+    {
+      "candidateId": "candidate.parentchild.19ea7bbde931",
+      "categoryId": "parentchild",
+      "categoryDisplayName": "Parent/Child",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Hierarchy metadata remains variant-local at runtime; Parent, Children, and HandleVisibility are intentionally omitted.",
+      "capabilitySha256": "19ea7bbde931ff71069a1b3b410fb4d17d59ea957a9e1013270642f1a15ab6cb",
       "propertyPaths": [
         "Parent",
         "HandleVisibility"
       ],
       "propertyCapabilitySha256": [
-        "eb683d0b3e75271e4f3f6f65380df5558d509c8b3d946b6c61c4701b5933e133",
-        "7c32ecf21e47669dcfd30eafe2614149a063d0bcf0508bc25cfe23db37f9ee6a"
+        "e0ad0533cc8c163489c45d6389578113ecb4d29f758e66951fa775222fc07a41",
+        "a729fcb9501d37d719c3aa65de9cfd9b38a82f46219dbd252e9c3f96341ad19c"
       ],
       "memberVariantIds": [
         "uibutton-push",
@@ -1044,21 +1086,21 @@
       ]
     },
     {
-      "candidateId": "candidate.parentchild.8bebff7fe152",
+      "candidateId": "candidate.parentchild.89a35ba96719",
       "categoryId": "parentchild",
       "categoryDisplayName": "Parent/Child",
       "sharingScope": "familyScoped",
       "scopeRationale": "Hierarchy metadata remains variant-local at runtime; Parent, Children, and HandleVisibility are intentionally omitted.",
-      "capabilitySha256": "8bebff7fe1525aa6a7f859ee4998eb2b6e816f85651cb86ce936ec9381c33f22",
+      "capabilitySha256": "89a35ba967198a977d6f74d1c450758c4c27757700fa0d46dcb7c1863a26793d",
       "propertyPaths": [
         "Parent",
         "Children",
         "HandleVisibility"
       ],
       "propertyCapabilitySha256": [
-        "6b242bc8990c2001e8df974db23739e9e1558b3e8edd6ec4dce71f161d3263cb",
-        "6a6e7d4554834870a5ac507716a00529c9e4bf143e2cb6444c8dee1cdd8a69b0",
-        "a1d6e960d2a7056946ca65dc3cd238a7f10a34d106fefc7324b280204014169e"
+        "c123a16f91e832e3b79204b7e659ec542f4a787940d4782b86d924e6df70b3f6",
+        "b31f7bee391d8fc3609ec44dec1f49ebcd77c532d8c6a4c240b95cc988f5894e",
+        "f86279b50c39069e32f0a3c8a97369d56d375eceb30080fc09d7e5029544eca3"
       ],
       "memberVariantIds": [
         "uicontextmenu",
@@ -1073,61 +1115,19 @@
       ]
     },
     {
-      "candidateId": "candidate.parentchild.91bccbe5c758",
+      "candidateId": "candidate.parentchild.ad4f29c15076",
       "categoryId": "parentchild",
       "categoryDisplayName": "Parent/Child",
       "sharingScope": "familyScoped",
       "scopeRationale": "Hierarchy metadata remains variant-local at runtime; Parent, Children, and HandleVisibility are intentionally omitted.",
-      "capabilitySha256": "91bccbe5c758812f429da85e3c4150be3cee983b22513ce17e68e87fdc8c4f46",
-      "propertyPaths": [
-        "Parent",
-        "Children",
-        "HandleVisibility"
-      ],
-      "propertyCapabilitySha256": [
-        "eb683d0b3e75271e4f3f6f65380df5558d509c8b3d946b6c61c4701b5933e133",
-        "c9216a00da40b8d81ab5f46eb8b80afd987d03b67bb31f5727a0a9fa94b8d337",
-        "7c32ecf21e47669dcfd30eafe2614149a063d0bcf0508bc25cfe23db37f9ee6a"
-      ],
-      "memberVariantIds": [
-        "axes",
-        "geoaxes",
-        "polaraxes",
-        "uiaxes",
-        "uibuttongroup",
-        "uigridlayout",
-        "uipanel",
-        "uitab",
-        "uitabgroup",
-        "uitable",
-        "uitree",
-        "uitree-checkbox",
-        "uitreenode"
-      ],
-      "reuseCount": 13,
-      "documentedCategoryOrders": [
-        5,
-        6,
-        7,
-        8,
-        13,
-        14
-      ]
-    },
-    {
-      "candidateId": "candidate.parentchild.9734b3dd4253",
-      "categoryId": "parentchild",
-      "categoryDisplayName": "Parent/Child",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Hierarchy metadata remains variant-local at runtime; Parent, Children, and HandleVisibility are intentionally omitted.",
-      "capabilitySha256": "9734b3dd42536d087f4603826fa70337c83c3cc0873d907bb0f29d07306b3034",
+      "capabilitySha256": "ad4f29c15076eadcec3d112aadfc03e93a30bc9b217cfe264cf278a2959a6168",
       "propertyPaths": [
         "Parent",
         "HandleVisibility"
       ],
       "propertyCapabilitySha256": [
-        "6b242bc8990c2001e8df974db23739e9e1558b3e8edd6ec4dce71f161d3263cb",
-        "a1d6e960d2a7056946ca65dc3cd238a7f10a34d106fefc7324b280204014169e"
+        "c123a16f91e832e3b79204b7e659ec542f4a787940d4782b86d924e6df70b3f6",
+        "f86279b50c39069e32f0a3c8a97369d56d375eceb30080fc09d7e5029544eca3"
       ],
       "memberVariantIds": [
         "uipushtool",
@@ -1139,12 +1139,47 @@
       ]
     },
     {
-      "candidateId": "candidate.position.013a658d3cd5",
+      "candidateId": "candidate.position.0e385de930f3",
       "categoryId": "position",
       "categoryDisplayName": "Position",
       "sharingScope": "familyScoped",
       "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "013a658d3cd5157fecf5f2b3c571d0b36a3d00b934abbe45beb23a97a9d2f595",
+      "capabilitySha256": "0e385de930f397d14a826efdb6c84d5222c5a2ee062f9c4508e3c0a39017810e",
+      "propertyPaths": [
+        "OuterPosition",
+        "InnerPosition",
+        "Position",
+        "TightInset",
+        "PositionConstraint",
+        "Units",
+        "Layout"
+      ],
+      "propertyCapabilitySha256": [
+        "0c28bb1583306d79a7c16803ae15b368dace9fdec632faa0d42f7c8585d4249b",
+        "a0b52d1be22e7fb4d39ce17f3c73844cdcb8c110a01b293a14217c29f5c74fa7",
+        "33dc963e22dbbfd696fe4f82177198cd5e6e8bafeea7242747b71d117046b3bb",
+        "baa6616476f0875688d9a57c75022ec4f5229badad45825890b5998c770b246c",
+        "c6c7f59bfc2c8de7a7c0956b91834974bee90febcc5525090d8c2923e9cee475",
+        "fce2e179a2407b347136a4b218ed52f7b5dc5b5214977968eb86a28267c73c5f",
+        "750b734df905c46769522410cd4047745300e05bed9aaa028e44f9d57a04e4cc"
+      ],
+      "memberVariantIds": [
+        "geoaxes",
+        "polaraxes"
+      ],
+      "reuseCount": 2,
+      "documentedCategoryOrders": [
+        9,
+        10
+      ]
+    },
+    {
+      "candidateId": "candidate.position.200e9e0f0c14",
+      "categoryId": "position",
+      "categoryDisplayName": "Position",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
+      "capabilitySha256": "200e9e0f0c14ff0b064b3023ce5ba77c8b144a1c5d8cdac355b634b0890848ac",
       "propertyPaths": [
         "Position",
         "InnerPosition",
@@ -1152,10 +1187,66 @@
         "Layout"
       ],
       "propertyCapabilitySha256": [
-        "1fde1ecfdf32eada040b704caec9d73fe4d357d2e50e6b5afea19fc898ca9f11",
-        "c91e3ceb79d384b253abaa50521eb181260eaf2827c583df3978f28267ddfd92",
-        "f93f3eba5b8f1449db04ef2d7f804bf4cdb0b08c7f7d243950f68fd27e1e03a3",
-        "1c25866d7d0b5e173ecbbcdec59916a7acefad9189399f399eaa337c7a89ef00"
+        "4d8ef2962d9f336897336ace1e9c4413646626ce097f84c4b93b3d1c1cbbe54c",
+        "d84143d7652dec93c61079aa6242f181fd1bc9f14512c9bff53b7acc1a231c81",
+        "acc99e1d03b826b6b7edf9ea5c8677d28ac9aa203345a09fe188418f22d135c7",
+        "750b734df905c46769522410cd4047745300e05bed9aaa028e44f9d57a04e4cc"
+      ],
+      "memberVariantIds": [
+        "uislider-range",
+        "uislider-slider"
+      ],
+      "reuseCount": 2,
+      "documentedCategoryOrders": [
+        5
+      ]
+    },
+    {
+      "candidateId": "candidate.position.a23a2215da9d",
+      "categoryId": "position",
+      "categoryDisplayName": "Position",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
+      "capabilitySha256": "a23a2215da9d6eae141feb79d39b3b333df2e029cf485bfdf5a5e7d18cfda5f3",
+      "propertyPaths": [
+        "Position",
+        "InnerPosition",
+        "OuterPosition",
+        "Units"
+      ],
+      "propertyCapabilitySha256": [
+        "fb0c3a2f60c1d604ba6a833409319956c9a86a333c3f964b3cc1b13c65924a5c",
+        "d84143d7652dec93c61079aa6242f181fd1bc9f14512c9bff53b7acc1a231c81",
+        "cb1a5b198674c998e4975f21f6374c0b1813b4cc35cfabf779fef1278225c483",
+        "4693e810dcd946f20bd9b43859af8653b1540c18c70c387f981086d1e8535da0"
+      ],
+      "memberVariantIds": [
+        "uibuttongroup",
+        "uipanel"
+      ],
+      "reuseCount": 2,
+      "documentedCategoryOrders": [
+        5
+      ]
+    },
+    {
+      "candidateId": "candidate.position.b3ee968acae5",
+      "categoryId": "position",
+      "categoryDisplayName": "Position",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
+      "capabilitySha256": "b3ee968acae5aac1c1f5760bbb6ba05591a6ee8733ad7e841f843f0c3afdd7a3",
+      "propertyPaths": [
+        "Position",
+        "InnerPosition",
+        "OuterPosition",
+        "Layout"
+      ],
+      "propertyCapabilitySha256": [
+        "fb0c3a2f60c1d604ba6a833409319956c9a86a333c3f964b3cc1b13c65924a5c",
+        "d84143d7652dec93c61079aa6242f181fd1bc9f14512c9bff53b7acc1a231c81",
+        "acc99e1d03b826b6b7edf9ea5c8677d28ac9aa203345a09fe188418f22d135c7",
+        "750b734df905c46769522410cd4047745300e05bed9aaa028e44f9d57a04e4cc"
       ],
       "memberVariantIds": [
         "uidropdown",
@@ -1170,12 +1261,12 @@
       ]
     },
     {
-      "candidateId": "candidate.position.0d5d433dcd7c",
+      "candidateId": "candidate.position.d2260de6d1bb",
       "categoryId": "position",
       "categoryDisplayName": "Position",
       "sharingScope": "familyScoped",
       "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "0d5d433dcd7cd13314d2bb30c10296690942407fa0574d2968d1feda79310b74",
+      "capabilitySha256": "d2260de6d1bb6fa7c7982873423e0ad29365a1e4d61b13cad512534957385cd0",
       "propertyPaths": [
         "Position",
         "InnerPosition",
@@ -1183,10 +1274,10 @@
         "Layout"
       ],
       "propertyCapabilitySha256": [
-        "f59c9c69e1baeee946776251c7c1b2ee2fdf30f7e28408808bad5e1f4984d050",
-        "c91e3ceb79d384b253abaa50521eb181260eaf2827c583df3978f28267ddfd92",
-        "f93f3eba5b8f1449db04ef2d7f804bf4cdb0b08c7f7d243950f68fd27e1e03a3",
-        "1c25866d7d0b5e173ecbbcdec59916a7acefad9189399f399eaa337c7a89ef00"
+        "a4d4fc098c298b28b99e6263ea346269edc401752aab69b5aabe1045f777f018",
+        "d84143d7652dec93c61079aa6242f181fd1bc9f14512c9bff53b7acc1a231c81",
+        "acc99e1d03b826b6b7edf9ea5c8677d28ac9aa203345a09fe188418f22d135c7",
+        "750b734df905c46769522410cd4047745300e05bed9aaa028e44f9d57a04e4cc"
       ],
       "memberVariantIds": [
         "uiswitch-rocker",
@@ -1198,12 +1289,46 @@
       ]
     },
     {
-      "candidateId": "candidate.position.15f58dd6cc69",
+      "candidateId": "candidate.position.d51619ff52db",
       "categoryId": "position",
       "categoryDisplayName": "Position",
       "sharingScope": "familyScoped",
       "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "15f58dd6cc69802efc3bc42ac48f29b1e9deefdf43dfbf8bb6eae5c9a0ead0ac",
+      "capabilitySha256": "d51619ff52db861c8c2d34d9f2ee52257891805d9e2f67f076d88eacee6d7f1f",
+      "propertyPaths": [
+        "Position",
+        "InnerPosition",
+        "OuterPosition",
+        "HorizontalAlignment",
+        "VerticalAlignment",
+        "IconAlignment",
+        "Layout"
+      ],
+      "propertyCapabilitySha256": [
+        "2e71d2a91ed530cc65f6a66ec404a2cf6be51929c145b134fbb67307b22da8a1",
+        "f7756fdf29686d510fd72092a298d1dff37cec68278ebe6becb97e451e5b0944",
+        "0e7c17113e84b5f1038a72c7a93db3c219c9c7ee9c56b0ecd3afb4fe027b68bf",
+        "da40571ab86f21fa3bce8f5cd70b1bdfa8886e446c0cf2ad52cdc2c8bb860293",
+        "8950adefda216563d72a24e0acc6914fae880d5e748d76cc87daf323144c58c8",
+        "07a284d2557388fd3c24a166b02dbd594469bf2ccd0c112843d8538c1bd168a0",
+        "750b734df905c46769522410cd4047745300e05bed9aaa028e44f9d57a04e4cc"
+      ],
+      "memberVariantIds": [
+        "uibutton-push",
+        "uibutton-state"
+      ],
+      "reuseCount": 2,
+      "documentedCategoryOrders": [
+        4
+      ]
+    },
+    {
+      "candidateId": "candidate.position.eac76f26cff2",
+      "categoryId": "position",
+      "categoryDisplayName": "Position",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
+      "capabilitySha256": "eac76f26cff2428c2bb5a33398fffe9eb64426e14452e8ffff87c6dc0fb097f5",
       "propertyPaths": [
         "Position",
         "InnerPosition",
@@ -1211,10 +1336,10 @@
         "Layout"
       ],
       "propertyCapabilitySha256": [
-        "7721fcf64c026067702a35edecaa97f8620fb097c910f15fd9ebdd1cff2d6010",
-        "27f7a65e5a76e55082d2ca74492f163aa6b5ab336298e1eaaf9ef80934ab0652",
-        "e77ddbb575393414ff192cb89640c4417c629ba79845b1f98898be36d20594ea",
-        "1c25866d7d0b5e173ecbbcdec59916a7acefad9189399f399eaa337c7a89ef00"
+        "2e71d2a91ed530cc65f6a66ec404a2cf6be51929c145b134fbb67307b22da8a1",
+        "f7756fdf29686d510fd72092a298d1dff37cec68278ebe6becb97e451e5b0944",
+        "0e7c17113e84b5f1038a72c7a93db3c219c9c7ee9c56b0ecd3afb4fe027b68bf",
+        "750b734df905c46769522410cd4047745300e05bed9aaa028e44f9d57a04e4cc"
       ],
       "memberVariantIds": [
         "uicheckbox",
@@ -1233,47 +1358,12 @@
       ]
     },
     {
-      "candidateId": "candidate.position.205ea0fa2a9f",
+      "candidateId": "candidate.position.eb31f1a13dec",
       "categoryId": "position",
       "categoryDisplayName": "Position",
       "sharingScope": "familyScoped",
       "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "205ea0fa2a9fb4fa2c3788af5036746002a89e79bd7dc268cb21ac25d4e2a4f0",
-      "propertyPaths": [
-        "OuterPosition",
-        "InnerPosition",
-        "Position",
-        "TightInset",
-        "PositionConstraint",
-        "Units",
-        "Layout"
-      ],
-      "propertyCapabilitySha256": [
-        "1f13378155b11d075a8e8c2c9de7b92ec350155a11f909b21c2324c27f190f45",
-        "6ec850f07a0d46aab91272906e685d66be45d8cbbb8960e77476f3021c191132",
-        "e789ae2d4d1c8bdf850d0334b0b7f5b7d473d8fa35342a9051a9827a8b612b81",
-        "56963d49334fba39e74df1829287f93b386ffb01193416b3ffa98101e8076c63",
-        "1794af85b524206f84ffafd95f84803dfaf2589fc3ae9103951561c896208e67",
-        "74333723f93d3715851418825f20e50da6cfe8994e8ac5c49133b086877dfda5",
-        "1c25866d7d0b5e173ecbbcdec59916a7acefad9189399f399eaa337c7a89ef00"
-      ],
-      "memberVariantIds": [
-        "geoaxes",
-        "polaraxes"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        9,
-        10
-      ]
-    },
-    {
-      "candidateId": "candidate.position.4b9fb88622cd",
-      "categoryId": "position",
-      "categoryDisplayName": "Position",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "4b9fb88622cd3597e6bb36ed4fc7a61d12dd407c279f678e3cbdbaf3ec43a7ca",
+      "capabilitySha256": "eb31f1a13decadeb3def40bf14d196b6aaac86a967456dce57bf6781cb30a3d1",
       "propertyPaths": [
         "Position",
         "InnerPosition",
@@ -1281,38 +1371,10 @@
         "Layout"
       ],
       "propertyCapabilitySha256": [
-        "cddbaa60b7f38f7ba8b1e7e1a4612c79ca8907ee0a28fcdfa44de04291c857a4",
-        "c91e3ceb79d384b253abaa50521eb181260eaf2827c583df3978f28267ddfd92",
-        "f93f3eba5b8f1449db04ef2d7f804bf4cdb0b08c7f7d243950f68fd27e1e03a3",
-        "1c25866d7d0b5e173ecbbcdec59916a7acefad9189399f399eaa337c7a89ef00"
-      ],
-      "memberVariantIds": [
-        "uislider-range",
-        "uislider-slider"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        5
-      ]
-    },
-    {
-      "candidateId": "candidate.position.4bfd4cecc899",
-      "categoryId": "position",
-      "categoryDisplayName": "Position",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "4bfd4cecc89926857976e446802ec8d570a07af7d9cb8d3c7b2d6f4fb78c2fe8",
-      "propertyPaths": [
-        "Position",
-        "InnerPosition",
-        "OuterPosition",
-        "Layout"
-      ],
-      "propertyCapabilitySha256": [
-        "40b69cdae7c57617dbebfa7e0c4f84c07513d48b1a7077c1129dd3c7aee7c8bb",
-        "c91e3ceb79d384b253abaa50521eb181260eaf2827c583df3978f28267ddfd92",
-        "f93f3eba5b8f1449db04ef2d7f804bf4cdb0b08c7f7d243950f68fd27e1e03a3",
-        "1c25866d7d0b5e173ecbbcdec59916a7acefad9189399f399eaa337c7a89ef00"
+        "78c72562e137dfba3cd466ac807910fda3f6b69a83334d67e3f062605fa79796",
+        "d84143d7652dec93c61079aa6242f181fd1bc9f14512c9bff53b7acc1a231c81",
+        "acc99e1d03b826b6b7edf9ea5c8677d28ac9aa203345a09fe188418f22d135c7",
+        "750b734df905c46769522410cd4047745300e05bed9aaa028e44f9d57a04e4cc"
       ],
       "memberVariantIds": [
         "uigauge-circular",
@@ -1327,74 +1389,12 @@
       ]
     },
     {
-      "candidateId": "candidate.position.dd5797b3fd71",
-      "categoryId": "position",
-      "categoryDisplayName": "Position",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "dd5797b3fd71498dbcff275c71f1549976a0385385b9d9aba0ce9ca3cbcdd5eb",
-      "propertyPaths": [
-        "Position",
-        "InnerPosition",
-        "OuterPosition",
-        "HorizontalAlignment",
-        "VerticalAlignment",
-        "IconAlignment",
-        "Layout"
-      ],
-      "propertyCapabilitySha256": [
-        "7721fcf64c026067702a35edecaa97f8620fb097c910f15fd9ebdd1cff2d6010",
-        "27f7a65e5a76e55082d2ca74492f163aa6b5ab336298e1eaaf9ef80934ab0652",
-        "e77ddbb575393414ff192cb89640c4417c629ba79845b1f98898be36d20594ea",
-        "fabab304651007971e266e00d32b4670c57aa3c253d3ed0b736078cf14aa6fd4",
-        "b55f439cf196a2649e31af15430ca3802aa332a06f972b21a5478b37291eeaed",
-        "7981654d904623f63dd5f5e0b44c4c5f13a07b364e37b2cd14bed80938411459",
-        "1c25866d7d0b5e173ecbbcdec59916a7acefad9189399f399eaa337c7a89ef00"
-      ],
-      "memberVariantIds": [
-        "uibutton-push",
-        "uibutton-state"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        4
-      ]
-    },
-    {
-      "candidateId": "candidate.position.ed92376528d3",
-      "categoryId": "position",
-      "categoryDisplayName": "Position",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Absolute geometry remains family-local; parent-contributed grid placement is defined separately, while Button-family alignment is a distinct reusable surface.",
-      "capabilitySha256": "ed92376528d38b128b6cde5dc95cd06f50d50792b26bd32639f5ef1eeff8318a",
-      "propertyPaths": [
-        "Position",
-        "InnerPosition",
-        "OuterPosition",
-        "Units"
-      ],
-      "propertyCapabilitySha256": [
-        "1fde1ecfdf32eada040b704caec9d73fe4d357d2e50e6b5afea19fc898ca9f11",
-        "c91e3ceb79d384b253abaa50521eb181260eaf2827c583df3978f28267ddfd92",
-        "1af2cc4f24a6b265c87cd8c99b31bf243eed47ae01d3bd8c1eb22818b0c6596d",
-        "be68531c9aab60786e92339c3485315b794fda5fb2746ff1aab6999d74023f32"
-      ],
-      "memberVariantIds": [
-        "uibuttongroup",
-        "uipanel"
-      ],
-      "reuseCount": 2,
-      "documentedCategoryOrders": [
-        5
-      ]
-    },
-    {
-      "candidateId": "candidate.rulers.b2a7dec6041e",
+      "candidateId": "candidate.rulers.683080cb9dec",
       "categoryId": "rulers",
       "categoryDisplayName": "Rulers",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family ruler settings.",
-      "capabilitySha256": "b2a7dec6041e0f538f714467c43e0145b64515706250612f6b5c82b89d77a6f0",
+      "capabilitySha256": "683080cb9deca9cc62798611e5c15350fd9783e336ab52b053ae042d86afc5ec",
       "propertyPaths": [
         "XLim",
         "YLim",
@@ -1424,32 +1424,32 @@
         "ZScale"
       ],
       "propertyCapabilitySha256": [
-        "adb8e5cdc4dd922bafb4e0bdf92c8a1ecda9b411858f4e7e7bdc69c7ea05cc33",
-        "b33d9b5fd6eb92643df3173bbdda4b834fde2e4bad487ad8843c2a3875d9129b",
-        "08489a7c81ba60d232f3773ff3df6261db4543c357f44d1d81d35bae9438c381",
-        "612aab293e6c90cd41b1f1f5734841fb774826b7af57200fe94a79ee8e32d598",
-        "5477aba86fdd427b205b904a2ac308d3a1ab3e93ea4473735e6a07f48c81470a",
-        "573660db67b758be80e942488d50b30078c6c6198d73d9d690eaeed64e408949",
-        "7b3054eb486ee9d3cb1877739c7aea8c02ca96f3213f725b729cdb8990bdbca5",
-        "6930c1bbcb8d47d7f16d9abf058fd067564eebda9c0bcdf028d5935e3285486b",
-        "e24cd569d8c97edf0846212efc607477f71db9d46d42b88e908a4db50f84988e",
-        "d062d6bfc034bcf2d376fbb24fe7cc9f16364be967a4a017952b2eb966620fff",
-        "50f0256c8bcb3ae7941df7535597a8550a99ff4c1bed0263ae4c70428630db9a",
-        "685c3b5d17d566b1ee3b5f27ade887ddc00c822aa9710657c1b43dd305ab3943",
-        "bc319f95bf6e223df09c958c9045cfeaebbf044df00aaa6b86efaa8a828ba2a9",
-        "fb1d0181a5b9ab3b4e234784616a60924f83af53e0e6e7c9ef0d75877fb9193d",
-        "5d3bfac87ba0cfb355faf8c576da4dce93dc9d374483bee00d7324480fa3fa98",
-        "483d32a6d4a95ac91d12cb7bfb8c50fad8cefc1d774f740dbaa68752578e253b",
-        "fa93cb97d7d10ad6eb447201f789e34576300d2473bf12d9f8b94b3f91f3dfc2",
-        "55bc3eab4cc707ad78796ed2fca3301618d7acf75ef517f8210b38546239b31d",
-        "97821a7f18d2cf5bb7d85e7bdd6071bc4ab4f1cab2fc32f22741d247548833e5",
-        "cffcc295aee7d636b6148894f0ca154e86fcbcef962a8b8ec9645ba611aee8e7",
-        "f77cf6aaa976d5527f362f734e592b2c4d4651bec05b36ce017b15ba32989667",
-        "cb281d33e001e822916d059407f1f91fdd82e2cfc78e8fd244b8badc3bd3f748",
-        "d1ab2743d85d43d0adfa3ae737b7c3b3c70df192cad2b64464ad2ddeb9aa9a83",
-        "a276089ef2a8ee3890332b34c6461778b26af0e991959a7fd2e1efc79cd5c602",
-        "3f447961fc24ee7d6de60dcc7ff0ea7fe7196a1c68a468d9591b7ebfc730f014",
-        "c0f026e3680de3d4945ee7489d69fec0767e66ddb89196c0d8bd6d39f924b960"
+        "8b46fd8d6e5fa14fab7f07d6781e14c8ced730f4ea41b4e0293168bae55b7d79",
+        "f341d02cf26ac00181e3fb58e30e4bb6fb1f22f0998aa61d42ae07d96b2f50fe",
+        "4b554ec4dc4d3f86cb96192c487682ceeac87b4154fe9f15b9f8a43283e66ff6",
+        "ab2054c0df842224e5f85dab9e0046d2ec32cf63084487b430516a06d61a898d",
+        "6ae2bdb36031940a99c8ffa8b40a4ea7375059e7b0087a5771b8f347a11c5e31",
+        "16c4f84c9dbcd4a03e14c2564850ae6b569d6f10e65fdeec17e32bf5dada5cd4",
+        "72ab53caf0bd273acce8bfdd16d4f2faa45911d65ced49fcf7a30a861f62d47e",
+        "bae565e87d17652c4b722dc0f576a98b0bc2dec0bc52f2467f964898bafe39d5",
+        "e97b2a59ebe00b4e6b98ba32117a07a3ca87c24389eb758e1b50ba6eea05e396",
+        "640c9d973136acc8a980157d369ec20ad72137e294f9da016886f21d545ec869",
+        "4e70189cc56fb7033abe32275454615aed2a4cffc4940eee7611555fc40ab9ee",
+        "31ec53ab1f40ba70bbda001e669a70ac7127606a4a0ab82dfc95920a05fe747b",
+        "97920ae4de9bafac50e8854be3e8daf8ebecda6dd19611d7cefecbde0adf6b50",
+        "3a889bc7cf3106374373405b6dab3685383f1aeccd992a1d758200af7868795e",
+        "f04ae8f60cc5e33edd204d25d74dd92c44fe271be91a2c1868aa3ddef9a04bfe",
+        "92ce9ddd97e0f7ed9cdebda547a4bb184a07e736450cf810d3e1cfab11298ab2",
+        "34890c3004c5bfbb4998729387cd125bdcba69ec46a5cf0a389b002665977934",
+        "836d2860d69089d78389764cb267d7329750187c0c38694cb57bf68f3a42665c",
+        "af6138d503fe29dd9c091c7211441bea19d846c3cd7511d2cc035b0b0f994c94",
+        "edc99206dd718cf625f23851e91226d25a7783e0df8bfba9d5750200a3b00cb3",
+        "d63fbb1fa27ff82b5378bd416b229a243a985154bfbeeb82032864763e36dd2f",
+        "0be3d79082cff0c89692c47bb659b6d0a137c2b896e6ab41f451ecdeeabd92c7",
+        "e6c8f522fcd0ce89df17c0e56deb2d17696964fc545a5ed90bc3239b76c25445",
+        "dd0c4f543395db5f2ce414eac09f73f92f933aac2e49f319aeb167f1c9d83785",
+        "3dfbfa5a99ffc027bf348cbe2dc5afc55592fbf46eeae7b754eb0463e02fd9e5",
+        "0837d633ab88f36ee520e2370ad2eb52df30c2088a07694431e28f6a73921a44"
       ],
       "memberVariantIds": [
         "axes",
@@ -1461,12 +1461,12 @@
       ]
     },
     {
-      "candidateId": "candidate.switch.0f279f7b4c25",
+      "candidateId": "candidate.switch.da73b9ca3875",
       "categoryId": "switch",
       "categoryDisplayName": "Switch",
       "sharingScope": "familyScoped",
       "scopeRationale": "Switch-style settings.",
-      "capabilitySha256": "0f279f7b4c25884b5b0fb0a507754faf7fe6d2d1d3f727419bf3cad9a072b720",
+      "capabilitySha256": "da73b9ca387546c553e99ebb0421de5bf6105c6748d79ac8d727db517025b30e",
       "propertyPaths": [
         "Value",
         "Items",
@@ -1475,11 +1475,11 @@
         "Orientation"
       ],
       "propertyCapabilitySha256": [
-        "de2829348fb6d57575101539a300a55cb4c829fa003937871182335944c9c30b",
-        "b63c4492ffe94b9668d2068940374be331e565a81a2b44689fb76cced0dd6c5d",
-        "685508e574f25e872f4b1620e1ca6d7524530a91c965ad6da69f0b6cc0d39751",
-        "47eb1dd287945e268a0360a7ef0dd334f5713193863d4a58dbf826091742b0ce",
-        "b497fb3fd2c28aa1f2c48782bd4918e191e592c220935c5fa04ee3f2e775ab9f"
+        "a6d3492553c4b1dc456124cce0b00ed1e31a847ec5f35268766b01e9ebeb64a0",
+        "addc1652d48d64017a37bd5fcddf63c06bd66b45faa470b4a88519cf04abd42c",
+        "8b4a3a388a9df250c531ca8728819a3ea92bc512b83481a0c92d4791381e8b8c",
+        "dab7b6999b7c068ad049fba643669a191c2a15419bf753d2d00ed55592212efa",
+        "a188e64581620b43d4973168d6a87dfa52e2bea382fce31da920e72027779754"
       ],
       "memberVariantIds": [
         "uiswitch-rocker",
@@ -1491,49 +1491,12 @@
       ]
     },
     {
-      "candidateId": "candidate.ticks.a12a329e3bb9",
+      "candidateId": "candidate.ticks.42d60554caae",
       "categoryId": "ticks",
       "categoryDisplayName": "Ticks",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
-      "capabilitySha256": "a12a329e3bb9bd626099bbfd3bf147ba5f1fdb8c664ccebd9f1a1ed34d37c2b1",
-      "propertyPaths": [
-        "MajorTicks",
-        "MajorTicksMode",
-        "MajorTickLabels",
-        "MajorTickLabelsMode",
-        "MinorTicks",
-        "MinorTicksMode"
-      ],
-      "propertyCapabilitySha256": [
-        "3df12ca96959f88f7bd74249ceb037c48de8cf4b5cbb8df94162304770d5646a",
-        "19c5c8934e9768ab68a8de0203190494167de39672c8cdee277d386487cf0f46",
-        "68522f81193491534bcf0689f48bbeb2d8deee7fdc99850794f99ae335d4a1e7",
-        "752a6a92907f5905f2d784a579696156cb342a858f24f63f5fe8b731668a7ffd",
-        "8b43e8f97e940b8e52666a559195ef44d764c41e1c951ccb1c4e5afe18b7419a",
-        "fc7701c96d316be233358c51d81af53b56fe4db98bd0c7bad60df0ca4f5585af"
-      ],
-      "memberVariantIds": [
-        "uigauge-circular",
-        "uigauge-linear",
-        "uigauge-ninetydegree",
-        "uigauge-semicircular",
-        "uiknob-continuous",
-        "uislider-range",
-        "uislider-slider"
-      ],
-      "reuseCount": 7,
-      "documentedCategoryOrders": [
-        2
-      ]
-    },
-    {
-      "candidateId": "candidate.ticks.db6ce7cc1942",
-      "categoryId": "ticks",
-      "categoryDisplayName": "Ticks",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
-      "capabilitySha256": "db6ce7cc19429f2e7d5ca17d9c940e6ff3a9ba437611a436f7e0b193f09a72b4",
+      "capabilitySha256": "42d60554caae2ca688ac596118e1d8ad9f1c4b92c726a28f35f07888db61ad23",
       "propertyPaths": [
         "XTick",
         "YTick",
@@ -1562,31 +1525,31 @@
         "TickLength"
       ],
       "propertyCapabilitySha256": [
-        "8116ee6d633387cdb43ece6ab33877137fb39018788bc5f4ed87081a4e436dd9",
-        "9dfd789bc702221763e2d23f8cf5bf8cf5044ccd2c69da8063e25f08228d0b24",
-        "6787db6379e539214179aa124f0fbc878f33224b5b5702528e98296d4007fa25",
-        "dc45eeabc754eaaa09f82ca2a42c3347e979e882c7df0c7d8e572f4412765622",
-        "b15b3500b882a99390f3e42331f1faf4cccbb6640c2ac76ab79918d9da78dcbe",
-        "5ccb0893711d4dbb39914326ef0f5478a2a0daa1a226c0aad3ae5c47e7ef654c",
-        "1f43e4da476d537d16ee2614ce3c1cf54692d32f84c589fb6ac36b35dc8b9329",
-        "7a1b60d32cb92d63aa3225487687662564538e87ca337a93d1339323309d0312",
-        "261cc2518031eea5eb32da5139c8fcbb90d4c34c981f5c7cfea85344d4bc8bb6",
-        "0a6a78bf1495a3c0ad8799f1edce526002da04c7de9c7693766829bce7b5215b",
-        "45b1f911822e94ca4b9f941177e7c69b051ae87e2de8a71a373561f6daa4e263",
-        "446fd53ae2d2a0d5463a1628267881f0f0852f8900c82982902967387beea52f",
-        "4b40e6f7c096ec8bdb52f679ade6c0ef5ff0091206c8e1cdc6b2363f66408766",
-        "7b8be8e07a13466d3b76e27de39590f91911419d995eff51fd75c6b2d9ab9849",
-        "c7c4969e846e9f6fa5cfa6486e2fe71977543951d963305973b1d796888ce5a7",
-        "1db1434e3a06071da527052b6b6b50685e6af1436b13bf233caeecd9a155a207",
-        "5603baf99a2fc6f4178246e6957c10d9df292cc71fc341f7c063b8b057f98dd5",
-        "19ec0d5e7ba938f89c565d04159a31c9e960bd9bffa6808d3db33418da36f98a",
-        "a856ead0b91f637f0e2e9563b136ed49cc437a169950e475e67b11a62d499efd",
-        "e3b3052607aee350c241f7ad5876d096fd06200c2fdd83c216e344b6ec97a25c",
-        "ea449e5dac2111453c1e850841577734a5b82e5793e72b431f7f091912a4ec7c",
-        "93e774a588d26a5a7355e75c710da927ff7881eb070732cefcd8056b7630985f",
-        "82e40e608ac926df93050f1f7190424a2b274a5d4b22feeb2804213c2771d911",
-        "8b3d46c666edd380288dce7f4466cd5368eaf63654c12e01d2ca23aa1e90ead2",
-        "3545a3651b77dbf58c02519170119598665aaa18bfb57b59cbd75a7b270381d7"
+        "58e8f6b817b46bd7a94faf20e5c8dd5eb68bf82ae93d095135ae4a2557a3681b",
+        "7dc3b2bdf0a1ba0c8815aa5c0f1c00407e2b14e5b026d1cf9b601f3d505b0c9c",
+        "09ffbba759897943238bb70bddd59c0e0e050ba75c03c59b6a24c301075ced4e",
+        "1806641198ea5da40532ebb5afe76b74b35ed731d35a2e5da5e591058ceaaad1",
+        "3dafa7ed027cd018babff758cfe3444ec557f4af33977b82405ad642b87f377c",
+        "7f70e82be0b98b01046ffa04715117de66c6ba0cad98d60e9edb987bab5fb1ec",
+        "95d300d690337ece57f966f5297f04ef628f194d521460acf0d8e6ca2018223d",
+        "f003ea936248881eebae589dc4fa553c4d488d44d0d73f20fee9cea46e9ca752",
+        "ba83cca296ce6b0407d363796bdc6bfccb9e503467d64000f1ae5840ce844b13",
+        "a15dd2a2b9ae6516fe3ab5acd693baaa474a26c3dd119dc71a80dedbc4c60e26",
+        "80b9516ee3bf77d88101f481bd95eff6c32de1049bb1d9740ffb512e82c2436d",
+        "751adb0b0151580cb5bc77dcf24af56d38aa7f03d97eaba256be3f0ef7019aff",
+        "f996f6dc1e0f7bb69a23087662361f3480b366d740e67b3efc2d8728a49c6d71",
+        "62a57cf00f835e7b24305da16ebe1408f40886a1086968ff6d9e8b7d0ada7ed3",
+        "4178a18073a11b3ef36beee3df89594168b4356dbd0ea80244348c8e5fe2f4c8",
+        "9a58aeeb851740ead1f49468d447315906e919c1e508f826053e4d0eeb450a14",
+        "79e149ba4d2e617591cbcdfb7cb85c42e7115f73de210d017d692f1bed6d9851",
+        "717e57b4163b173cfecbdefb6fb0d80ec772d64ee2795fff800d97358993eb58",
+        "e25908266c0823fef92054b2c2769d0796013c1c63d1977725b6d7be232c1877",
+        "8cfdace6dcd73f1fe8859849bd4250ebd5225c54b427256c254776e5d3916b3c",
+        "51d774b0e465f1870341b2c991be5aae550fa91ac8cfbaad804379672c69c55b",
+        "b73c11a589f219d8ef7d6d8459a00a43e525b7bbc7cee3038492623c8e2dc6be",
+        "288634ac6b739f8183d6b07d505a877378883e8a5f3a068b325f670cbb7292b5",
+        "024374c0fdbdebd1a44fb3ee2a317396d7d6fd6360ff8e0ee09d67b5103df209",
+        "0348c0cec76e73ccdb1547194e2e9451366e4d2c2f23317206a36fe039d6a169"
       ],
       "memberVariantIds": [
         "axes",
@@ -1598,19 +1561,56 @@
       ]
     },
     {
-      "candidateId": "candidate.title.932b0ba1853e",
+      "candidateId": "candidate.ticks.d1bfff203b73",
+      "categoryId": "ticks",
+      "categoryDisplayName": "Ticks",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
+      "capabilitySha256": "d1bfff203b730079189d32e6271e19d276fd79ece9f471c60da31d0f8695b506",
+      "propertyPaths": [
+        "MajorTicks",
+        "MajorTicksMode",
+        "MajorTickLabels",
+        "MajorTickLabelsMode",
+        "MinorTicks",
+        "MinorTicksMode"
+      ],
+      "propertyCapabilitySha256": [
+        "23627684bceca217e8e1951fbb9b0e0f6198d9574438514ce6c8fbef6278ee00",
+        "5533d435f58fbf380c42b0fae108435501c5522e3d049784d7e17090119050ea",
+        "3391a252112aea975dd727c37d0c9b5ce1954531cdd0e3171c6fae76c4121bff",
+        "9358753a4a9255b27c99c68264923d157e5b514e1c48aba821fea544b21d5abc",
+        "80df11a36c261e68c7c6731b17e90ee3d412731487a24607fe4fbeb2041c1894",
+        "0c02820d138b6e1d30559f656b4f9c994f71faf881b43c44a8096aba72488d1d"
+      ],
+      "memberVariantIds": [
+        "uigauge-circular",
+        "uigauge-linear",
+        "uigauge-ninetydegree",
+        "uigauge-semicircular",
+        "uiknob-continuous",
+        "uislider-range",
+        "uislider-slider"
+      ],
+      "reuseCount": 7,
+      "documentedCategoryOrders": [
+        2
+      ]
+    },
+    {
+      "candidateId": "candidate.title.1ab85f62880b",
       "categoryId": "title",
       "categoryDisplayName": "Title",
       "sharingScope": "familyScoped",
       "scopeRationale": "Container-family title settings.",
-      "capabilitySha256": "932b0ba1853e03fb70dab536aa03eb07d3dd28e69b802b41e76e0f4c7a2c2c70",
+      "capabilitySha256": "1ab85f62880ba6d9f0bd4605d710ef5948c527fef2b98e9ea4c600e2078411a5",
       "propertyPaths": [
         "Title",
         "TitlePosition"
       ],
       "propertyCapabilitySha256": [
-        "bcbefaebf9335fba238fbfd7b45f523b051f18565f96fbb3f54defcaaf47dbf0",
-        "89686aa9944df5b3d5c8cc629ff812a961da33b6ee0c9c66749bd1d7a00557ee"
+        "5b0c56463bddddce272297775d1daea3ec64ed87039084c0eb88d74bf547f956",
+        "00dc16b217c513dab1ebe56db7fdd84fc45ea403eafdd8b8b79047bafdb8c266"
       ],
       "memberVariantIds": [
         "uibuttongroup",
@@ -1622,12 +1622,12 @@
       ]
     },
     {
-      "candidateId": "candidate.view.798ee2f93aa8",
+      "candidateId": "candidate.view.eae0a7f42bf5",
       "categoryId": "view",
       "categoryDisplayName": "View",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family view settings.",
-      "capabilitySha256": "798ee2f93aa8ac0f4e67524524f361f10924cea564a14ac65f824880d31c9817",
+      "capabilitySha256": "eae0a7f42bf5f6c61806334dfa459169565bd4878c90f64b167ad73167329f49",
       "propertyPaths": [
         "View",
         "Projection",
@@ -1641,16 +1641,16 @@
         "CameraViewAngleMode"
       ],
       "propertyCapabilitySha256": [
-        "25396740a77d1ab2720899cc454a240cad016d061d0a876a3fe212d485c5d5aa",
-        "6a61cdc4abdd7aa5f8707b2b1efbd9b63cd1623c486a42e0333b5a3231a4d4bc",
-        "831e9a82e999df73ca248ccd8138fa5f3c2b30d374eda5871434574e869f612f",
-        "c7f6eabfc7048f639e753bbfeef81da8709bf2128d18c44599e7e729d0700ed1",
-        "3fb5bacdee157c5a8ddefb638342f70bb66c9cfb5239d076c1f3d3bee31943c0",
-        "a5e729797523742d6999cf427d8830b04f9bbf9f3b0460c95a40fd310cce037a",
-        "e6cc3934ea651650a310742888172ecf60a7f7c31144ac8dbfb6ca04780a83b7",
-        "01d5538b419e85d235b498fbdb70f71c695487d102ea8a0f094ed63f97b54aea",
-        "33364f1945869b9f37c1c359dd7b820c501ab6e3ea2f2f7a4e6a0199d7c1679c",
-        "2191659f784662ea07de9b594cd0a35b2f5510fba908f517fbf8deb2c164cdb2"
+        "a913a763ec291c8d604b8b0b3c5fff9f585e0cb48d2604bb8e0734496d96d81f",
+        "d27c3542499540d9ace2919100ad2037c8ed028ec9f1b90535daa1e62d81e77c",
+        "c30e34ea8ed9eeb803160f2aadad28a12bc227e77c0004a0945d37372b24a26e",
+        "bf9543b37c6891e82da0b100ee08bc77948c0e6091ee870ceecf06abe589ee93",
+        "8d23617ef0d5af509044e2b211f897cd7d93bb8350893bca0a4f352ca291b1e6",
+        "3ab099ab94e533bf6f2f345310008c845aef874d7ac39388bcf3bb1143f015ca",
+        "25951ba5fe2ea6e97d8c8ebe1b2f9735a9c8882493c8df778a77168ca6bd77c8",
+        "690e77ada59646ce82877f1050b894f06a9e4bd6fed0062ddcbe2dfda60d828b",
+        "cd0f95c236d8069dce451612d89bfc43e74ec5f25b05fab5394833c172dc1e03",
+        "80bc6ec7dce7f80909d088cd5c7eac3eebe79fa0e3d9cd0ee3da00f2b1e4a276"
       ],
       "memberVariantIds": [
         "axes",

@@ -52,7 +52,7 @@ foreach ($rule in $review.rules) {
         $property = @($ledger.properties | Where-Object path -CEQ $rule.path)
         if ($property.Count -ne 1) { throw "Expected one $id.$($rule.path) in the ledger." }
         $raw = [ordered]@{}
-        if ($null -ne $rule.PSObject.Properties['effectPolicy']) { $raw.effectPolicy = $rule.effectPolicy }
+        if ($null -ne $rule.PSObject.Properties['valuePolicy']) { $raw.valuePolicy = $rule.valuePolicy }
         $policy = ConvertTo-ApplicationPolicy ([pscustomobject]$raw) "$id.$($rule.path)"
         $source = @($ledger.sources | Where-Object scope -CEQ 'Public properties.')
         $collected = @($audit.variants | Where-Object id -CEQ $id)
@@ -210,7 +210,7 @@ foreach ($id in $documents.Keys) {
             }
         })
         $count = @($documents[$id].properties | Where-Object {
-            $_.application.effectPolicy -cne 'none' -or $followers -ccontains $_.path -or
+            $_.application.valuePolicy -cne 'none' -or $followers -ccontains $_.path -or
             $null -ne $_.application.PSObject.Properties['defaultLiteral']
         }).Count
         $variant | Add-Member -NotePropertyName reviewedPolicyCount -NotePropertyValue $count -Force

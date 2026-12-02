@@ -1448,7 +1448,7 @@ classdef DocumentModel < handle
                 old = yamada.model.DocumentModel.pathState(before, path);
                 new = yamada.model.DocumentModel.pathState(after, path);
                 if isempty(old) || isempty(new) || ~old.IsKnown || ~new.IsKnown || ...
-                        ~any(old.EffectPolicy == ["boundedValue", "numericValue"]) || isequaln(old.EffectiveValue, new.EffectiveValue)
+                        ~any(old.ValuePolicy == ["boundedValue", "numericValue"]) || isequaln(old.EffectiveValue, new.EffectiveValue)
                     continue
                 end
                 kept = [changes struct("Path", path, "Value", {old.EffectiveValue})];
@@ -4389,7 +4389,7 @@ classdef DocumentModel < handle
             modes = strings(1, 0);
             for path = paths
                 definition = definitions(definitionPaths == path);
-                if ~isscalar(definition) || definition.Application.EffectPolicy ~= "autoParameter", continue, end
+                if ~isscalar(definition) || definition.Application.ValuePolicy ~= "autoParameter", continue, end
                 % Text sizes and weights have no public Mode; their parameters become read-only instead.
                 affected = definition.Application.AffectedPaths;
                 affected = affected(ismember(affected + "Mode", definitionPaths));
@@ -4537,7 +4537,7 @@ classdef DocumentModel < handle
             for path = candidates(candidates == "Value")
                 state = yamada.model.DocumentModel.pathState(states, path);
                 if isempty(state) || ~state.IsKnown || ~isnumeric(state.EffectiveValue) || ...
-                        ~any(state.EffectPolicy == ["boundedValue", "numericValue"])
+                        ~any(state.ValuePolicy == ["boundedValue", "numericValue"])
                     continue
                 end
                 value = min(max(double(state.EffectiveValue), double(limits(1))), double(limits(2)));
