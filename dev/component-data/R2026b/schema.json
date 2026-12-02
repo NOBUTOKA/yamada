@@ -566,10 +566,6 @@
             "itemSelection",
             "boundedValue",
             "numericValue",
-            "tickMode",
-            "valueMode",
-            "modeFlag",
-            "setterModeFlag",
             "axisWidth",
             "positionAlias",
             "squarePositionAlias",
@@ -634,6 +630,7 @@
                           "deriveIfAutomatic",
                           "copyIfAutomatic",
                           "applyMode",
+                          "applyModeInConstructor",
                           "syncGeometry",
                           "reference"
                         ]

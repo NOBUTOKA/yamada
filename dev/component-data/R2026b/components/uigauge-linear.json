@@ -386,7 +386,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -526,7 +526,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -661,7 +661,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {

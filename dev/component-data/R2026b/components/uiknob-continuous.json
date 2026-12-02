@@ -247,7 +247,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -387,7 +387,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -521,7 +521,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1143,7 +1143,16 @@
       "application": {
         "effectPolicy": "squarePosition",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "InnerPosition",
+            "effect": "syncGeometry"
+          },
+          {
+            "path": "OuterPosition",
+            "effect": "syncGeometry"
+          }
+        ],
         "effectReason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
       },
       "gridGeometryImpact": "required",

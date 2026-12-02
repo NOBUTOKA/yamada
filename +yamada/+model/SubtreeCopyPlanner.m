@@ -215,8 +215,9 @@ classdef SubtreeCopyPlanner
                 result (1, 1) logical
             end
             result = false;
-            if state.Resolution.ReasonCode ~= "automatic" || ...
-                    ~any(state.Definition.Application.EffectPolicy == ["tickMode", "valueMode"]), return, end
+            definitions = [states.Definition];
+            if state.Resolution.ReasonCode ~= "automatic" || yamada.model.PropertyApplicationPolicy.modeEffect( ...
+                    definitions, state.Definition.Path) ~= "applyMode", return, end
             mode = find(arrayfun(@(item) item.Definition.Path == state.Definition.Path + "Mode", states), 1);
             if isempty(mode) || ~states(mode).Resolution.IsKnown, return, end
             value = states(mode).Resolution.EffectiveValue;

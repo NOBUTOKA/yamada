@@ -604,7 +604,7 @@
       "entries": [
         {
           "path": "Position",
-          "groupId": "exact.position.cdb0d26e57a5",
+          "groupId": "exact.position.ed92376528d3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Position",
@@ -612,7 +612,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 1,
-            "groupId": "exact.position.cdb0d26e57a5",
+            "groupId": "exact.position.ed92376528d3",
             "editor": "position",
             "previewPolicy": "adapt",
             "gridGeometryImpact": "required",
@@ -630,14 +630,23 @@
             "application": {
               "effectPolicy": "positionInput",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "InnerPosition",
+                  "effect": "syncGeometry"
+                },
+                {
+                  "path": "OuterPosition",
+                  "effect": "syncGeometry"
+                }
+              ],
               "effectReason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
             }
           }
         },
         {
           "path": "InnerPosition",
-          "groupId": "exact.position.cdb0d26e57a5",
+          "groupId": "exact.position.ed92376528d3",
           "runtimeSetAccess": "restricted",
           "metadata": {
             "displayName": "InnerPosition",
@@ -645,7 +654,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 2,
-            "groupId": "exact.position.cdb0d26e57a5",
+            "groupId": "exact.position.ed92376528d3",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -674,7 +683,7 @@
         },
         {
           "path": "OuterPosition",
-          "groupId": "exact.position.cdb0d26e57a5",
+          "groupId": "exact.position.ed92376528d3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "OuterPosition",
@@ -682,7 +691,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 3,
-            "groupId": "exact.position.cdb0d26e57a5",
+            "groupId": "exact.position.ed92376528d3",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -711,7 +720,7 @@
         },
         {
           "path": "Units",
-          "groupId": "exact.position.cdb0d26e57a5",
+          "groupId": "exact.position.ed92376528d3",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Units",
@@ -719,7 +728,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 4,
-            "groupId": "exact.position.cdb0d26e57a5",
+            "groupId": "exact.position.ed92376528d3",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",

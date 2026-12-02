@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2025b",
-  "inputSha256": "fef4fe9f0890e983c3d714082f89858f2a3b6119d01742c1900cfd869e40444f",
+  "inputSha256": "bbb7aef74a4d7ea5a772f0dc3efceded9e1e16416e4b8a79e7114f158233a96d",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -482,7 +482,7 @@
       ]
     },
     {
-      "id": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+      "id": "exact.colorandtransparencymaps.bbf61193810a",
       "kind": "exactCategory",
       "categoryId": "colorandtransparencymaps",
       "entries": [
@@ -2123,7 +2123,7 @@
       ]
     },
     {
-      "id": "exact.position.cdb0d26e57a5",
+      "id": "exact.position.ed92376528d3",
       "kind": "exactCategory",
       "categoryId": "position",
       "entries": [
@@ -2355,7 +2355,7 @@
       ]
     },
     {
-      "id": "exact.ticks.a1a2f93331f3",
+      "id": "exact.ticks.a12a329e3bb9",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [
@@ -2506,7 +2506,7 @@
       ]
     },
     {
-      "id": "exact.ticks.db6ce7e97c1d",
+      "id": "exact.ticks.db6ce7cc1942",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [

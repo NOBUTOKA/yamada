@@ -174,7 +174,12 @@
             "application": {
               "effectPolicy": "positionInput",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "InnerPosition",
+                  "effect": "syncGeometry"
+                }
+              ],
               "effectReason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
             }
           }

@@ -683,8 +683,8 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 [document, registry, control] = testCase.fixture("app.Control = " + factory + ...
                     "(app.UIFigure, GridColor=[0.3 0.5 0.7], GridColorMode='auto');", factory);
                 definition = registry.get(factory);
-                policy = definition.Properties([definition.Properties.Path] == "GridColor").Application.EffectPolicy;
-                if policy ~= "modeFlag"
+                policy = yamada.model.PropertyApplicationPolicy.modeEffect(definition.Properties, "GridColor");
+                if policy ~= "none"
                     testCase.verifyError(@() document.setProperty(control.Id, "GridColor", [0.6 0.2 0.1]), ...
                         "yamada:DocumentModel:UnsafePropertyEdit", factory);
                     continue

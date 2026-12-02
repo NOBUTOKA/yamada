@@ -92,7 +92,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -450,7 +450,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -541,7 +541,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -624,7 +624,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -715,7 +715,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -798,7 +798,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -998,7 +998,7 @@
               ]
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1162,7 +1162,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1251,7 +1251,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1405,7 +1405,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1490,7 +1490,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "modeFlag",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1537,12 +1537,7 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [
-                {
-                  "path": "RColor",
-                  "effect": "applyMode"
-                }
-              ],
+              "affectedPaths": [],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -1575,7 +1570,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "modeFlag",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1622,12 +1617,7 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [
-                {
-                  "path": "ThetaColor",
-                  "effect": "applyMode"
-                }
-              ],
+              "affectedPaths": [],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -1930,7 +1920,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "modeFlag",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -1977,12 +1967,7 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [
-                {
-                  "path": "GridColor",
-                  "effect": "applyMode"
-                }
-              ],
+              "affectedPaths": [],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -2015,7 +2000,7 @@
               "maximum": 1
             },
             "application": {
-              "effectPolicy": "modeFlag",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2206,7 +2191,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "modeFlag",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2253,12 +2238,7 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [
-                {
-                  "path": "MinorGridColor",
-                  "effect": "applyMode"
-                }
-              ],
+              "affectedPaths": [],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -2291,7 +2271,7 @@
               "maximum": 1
             },
             "application": {
-              "effectPolicy": "modeFlag",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2787,7 +2767,7 @@
       "entries": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Colormap",
@@ -2795,7 +2775,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 1,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2822,7 +2802,7 @@
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ColorScale",
@@ -2830,7 +2810,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 2,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2860,7 +2840,7 @@
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLim",
@@ -2868,7 +2848,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 3,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2885,7 +2865,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -2900,7 +2880,7 @@
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLimMode",
@@ -2908,7 +2888,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 4,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2944,7 +2924,7 @@
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Alphamap",
@@ -2952,7 +2932,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 5,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2979,7 +2959,7 @@
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "AlphaScale",
@@ -2987,7 +2967,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 6,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3017,7 +2997,7 @@
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALim",
@@ -3025,7 +3005,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 7,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3042,7 +3022,7 @@
               "fixedLength": 2
             },
             "application": {
-              "effectPolicy": "valueMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -3057,7 +3037,7 @@
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+          "groupId": "exact.colorandtransparencymaps.bbf61193810a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALimMode",
@@ -3065,7 +3045,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 8,
-            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+            "groupId": "exact.colorandtransparencymaps.bbf61193810a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",

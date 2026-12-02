@@ -278,8 +278,8 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PropertyStateRes
                 states = yamada.model.PropertyStateResolver.resolve(component, definitions);
 
                 % A value-mode color, as catalogs record from R2026a, is computed once auto is restored.
-                color = definitions([definitions.Path] == "GridColor").Application.EffectPolicy;
-                if color == "valueMode"
+                color = yamada.model.PropertyApplicationPolicy.modeEffect(definitions, "GridColor");
+                if color == "applyMode"
                     testCase.verifyFalse(testCase.state(states, "GridColor").IsKnown, id);
                     testCase.verifyEqual(testCase.state(states, "GridColor").ReasonCode, "automatic", id);
                 else
@@ -296,8 +296,8 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PropertyStateRes
             % setterModeFlagsDeriveConstructorAutoValues Distinguish assignments from constructors that restore auto last.
             % Guarantee and failure mode: shared with constructorUsesFinalDomainInsteadOfTextualSetterValidation.
             definition = testCase.Registry.getById("uiaxes");
-            alpha = definition.Properties([definition.Properties.Path] == "GridAlpha");
-            testCase.assumeEqual(alpha.Application.EffectPolicy, "setterModeFlag", ...
+            testCase.assumeEqual(yamada.model.PropertyApplicationPolicy.modeEffect(definition.Properties, "GridAlpha"), ...
+                "applyModeInConstructor", ...
                 "The loaded catalog keeps uiaxes GridAlpha as a plain mode flag.");
             writes = {"GridAlpha", 0.4; "GridAlphaMode", "auto"};
 

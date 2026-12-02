@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026a",
-  "inputSha256": "20dd6fcfae96076df6b690a4aa12f7b62edc21e12e3c0ca2b9adfada4d66b6be",
+  "inputSha256": "1cd1f54c4db4d496b671e42aa2c7c434724d0c359a0bb14966e1887ec30dcdd3",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -482,7 +482,7 @@
       ]
     },
     {
-      "id": "exact.colorandtransparencymaps.2c25dfb0fa2a",
+      "id": "exact.colorandtransparencymaps.bbf61193810a",
       "kind": "exactCategory",
       "categoryId": "colorandtransparencymaps",
       "entries": [
@@ -1392,7 +1392,7 @@
       ]
     },
     {
-      "id": "exact.interactivity.84ca8e7c1f49",
+      "id": "exact.interactivity.e1093a4b286a",
       "kind": "exactCategory",
       "categoryId": "interactivity",
       "entries": [
@@ -2176,7 +2176,7 @@
       ]
     },
     {
-      "id": "exact.position.cdb0d26e57a5",
+      "id": "exact.position.ed92376528d3",
       "kind": "exactCategory",
       "categoryId": "position",
       "entries": [
@@ -2280,7 +2280,7 @@
       ]
     },
     {
-      "id": "exact.rulers.946f2f9d628d",
+      "id": "exact.rulers.b2a7dec6041e",
       "kind": "exactCategory",
       "categoryId": "rulers",
       "entries": [
@@ -3064,7 +3064,7 @@
       ]
     },
     {
-      "id": "exact.ticks.a1a2f93331f3",
+      "id": "exact.ticks.a12a329e3bb9",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [
@@ -3215,7 +3215,7 @@
       ]
     },
     {
-      "id": "exact.ticks.db6ce7e97c1d",
+      "id": "exact.ticks.db6ce7cc1942",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [

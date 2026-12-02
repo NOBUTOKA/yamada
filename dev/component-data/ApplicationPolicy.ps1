@@ -12,7 +12,7 @@ capability identity without conflating them with validation or display order.
 
 # What a write does to an affected path; MATLAB's PropertyApplicationPolicy.EffectKinds must match.
 $script:EffectKinds = @('invalidate', 'setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits',
-    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'applyMode', 'syncGeometry', 'reference')
+    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'applyMode', 'applyModeInConstructor', 'syncGeometry', 'reference')
 
 function ConvertTo-ApplicationPolicy {
     param([object]$Policy, [string]$Context = 'application')
@@ -30,7 +30,7 @@ function ConvertTo-ApplicationPolicy {
         $effect = $Policy.effectPolicy
     }
     if ($effect -isnot [string] -or $effect -cnotin @('none', 'itemSelection', 'boundedValue',
-            'numericValue', 'tickMode', 'valueMode', 'modeFlag', 'setterModeFlag', 'axisWidth', 'positionAlias', 'squarePositionAlias',
+            'numericValue', 'axisWidth', 'positionAlias', 'squarePositionAlias',
             'textValue', 'componentReference', 'layout', 'gridTracks', 'buttonSelection', 'positionInput', 'sliderPosition', 'squarePosition', 'switchPosition', 'semicircularPosition', 'linearPosition', 'autoParameter')) {
         throw "$Context.effectPolicy has an unknown effect policy."
     }

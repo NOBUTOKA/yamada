@@ -251,7 +251,7 @@
       "application": {
         "effectPolicy": "none",
         "defaultLiteral": "'horizontal'",
-        "effectStatus": "independent",
+        "effectStatus": "modeled",
         "affectedPaths": [
           {
             "path": "InnerPosition",
@@ -260,9 +260,13 @@
           {
             "path": "OuterPosition",
             "effect": "reorient"
+          },
+          {
+            "path": "Position",
+            "effect": "reorient"
           }
         ],
-        "effectReason": "The stored orientation is a documented enum. A later orientation write invalidates prior slider geometry."
+        "effectReason": "Orientation swaps the slider's width and height; the resolver reorients Position and its derived rectangles."
       },
       "gridGeometryImpact": "required",
       "absoluteGeometryImpact": true,
@@ -439,7 +443,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -579,7 +583,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -714,7 +718,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "tickMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1275,7 +1279,16 @@
       "application": {
         "effectPolicy": "sliderPosition",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "InnerPosition",
+            "effect": "syncGeometry"
+          },
+          {
+            "path": "OuterPosition",
+            "effect": "syncGeometry"
+          }
+        ],
         "effectReason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
       },
       "gridGeometryImpact": "required",

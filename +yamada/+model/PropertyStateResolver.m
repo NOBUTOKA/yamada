@@ -275,10 +275,12 @@ classdef PropertyStateResolver
             if isempty(definitions), paths = strings(1, 0); return, end
             applications = [definitions.Application];
             policies = [applications.EffectPolicy]; statuses = [applications.EffectStatus];
-            localPolicies = ["itemSelection", "boundedValue", "numericValue", "textValue", ...
-                "tickMode", "valueMode", "modeFlag", "setterModeFlag", "axisWidth", "autoParameter"];
+            localPolicies = ["itemSelection", "boundedValue", "numericValue", "textValue", "axisWidth", "autoParameter"];
+            % A value whose writes set its Mode to manual is resolved with that Mode on the owner.
+            modeValues = arrayfun(@(definition) any(definition.Application.effectTargets("setManualMode") == ...
+                definition.Path + "Mode"), reshape(definitions, 1, []));
             local = (statuses == "independent" & policies == "none") | ...
-                (statuses == "modeled" & ismember(policies, localPolicies));
+                (statuses == "modeled" & (ismember(policies, localPolicies) | modeValues));
             companions = statuses == "modeled" & policies == "none";
             % Mode companions use their reviewed value policy; native units and geometry retain wider proof.
             modes = companions & endsWith(paths, "Mode");
@@ -557,7 +559,7 @@ classdef PropertyStateResolver
                 [states, message] = yamada.model.PositionAliasPolicy.apply(states, definitions, path, id);
             end
             if any(policy.EffectPolicy == ["positionInput", "sliderPosition", "squarePosition", "switchPosition", "semicircularPosition", "linearPosition"])
-                for alias = yamada.model.PositionGeometry.DerivedRectanglePaths
+                for alias = policy.effectTargets("syncGeometry")
                     states = setUnknown(states, alias, id, "This getter depends on native decoration or container layout.", "native-geometry");
                 end
                 if known && (~isnumeric(value) || ~isreal(value) || numel(value) ~= 4 || ...
@@ -581,15 +583,16 @@ classdef PropertyStateResolver
             family = "none";
             if ~isempty(valueIndex), family = definitions(valueIndex).Application.EffectPolicy; end
 
-            % Each family implements only reviewed semantics, never arbitrary setters.
-            if family == "boundedValue" && any(path == ["Value", "Limits"])
+            % Each family implements only reviewed semantics, never arbitrary setters. A write
+            % revalidates Value when it is Value or declares that it constrains Value.
+            constrainsValue = path == "Value" || any(policy.effectTargets("constrain") == "Value");
+            if constrainsValue && family == "boundedValue"
                 [states, message] = yamada.model.PropertyStateResolver.bounded(states, definitions(valueIndex), path, id);
-            elseif family == "numericValue" && any(path == ["Value", "Limits", ...
-                    "LowerLimitInclusive", "UpperLimitInclusive", "RoundFractionalValues", "AllowEmpty"])
+            elseif constrainsValue && family == "numericValue"
                 [states, message] = yamada.model.PropertyStateResolver.numeric(states, path, id);
-            elseif family == "itemSelection" && any(path == ["Value", "Items", "ItemsData", "Editable", "Multiselect"])
+            elseif constrainsValue && family == "itemSelection"
                 [states, message] = yamada.model.PropertyStateResolver.items(states, previous, path, id);
-            elseif family == "textValue" && any(path == ["Value", "CharacterLimits"])
+            elseif constrainsValue && family == "textValue"
                 [states, message] = yamada.model.PropertyStateResolver.text(states, path, id);
             end
 
@@ -609,30 +612,29 @@ classdef PropertyStateResolver
             % Audited value setters force manual mode; auto values remain runtime-derived.
             % A setter mode flag keeps the stored value only when assignments restore auto;
             % a constructor that restores auto after the value derives it at runtime.
-            modePolicies = ["tickMode", "valueMode"];
-            if constructor, modePolicies(end + 1) = "setterModeFlag"; end
-            if any(definitions(index).Application.EffectPolicy == [modePolicies, "modeFlag", "setterModeFlag"])
-                target = find(paths == path + "Mode", 1);
-                if ~isempty(target)
+            % The width family resolves its own Modes above.
+            if policy.EffectPolicy ~= "axisWidth"
+                for target = find(ismember(paths, policy.effectTargets("setManualMode")))
                     reason = "";
                     if ~known, reason = "An uncertain value setter may change this mode."; end
                     states(target) = states(target).withEffective("manual", known, id, reason);
                 end
-            elseif endsWith(path, "Mode")
-                base = extractBefore(path, strlength(path) - 3);
-                target = find(paths == base, 1);
-                if ~isempty(target) && any(definitions(target).Application.EffectPolicy == modePolicies)
-                    if ~known
-                        states(target) = states(target).withEffective([], false, id, ...
-                            "An uncertain mode may compute this value at runtime.", "uncertain-mode");
-                    elseif ((ischar(value) && isrow(value)) || (isstring(value) && isscalar(value))) && string(value) == "auto"
-                        % The Inspector's Auto button presents this state, so no reason text is attached.
-                        states(target) = states(target).withEffective([], false, id, "", "automatic");
-                    end
+            end
+            % A written Mode decides whether its value keeps the stored input or becomes automatic;
+            % some values become automatic only when constructor arguments restore auto last.
+            applied = policy.effectTargets("applyMode");
+            if constructor, applied = [applied policy.effectTargets("applyModeInConstructor")]; end
+            for target = find(ismember(paths, applied))
+                if ~known
+                    states(target) = states(target).withEffective([], false, id, ...
+                        "An uncertain mode may compute this value at runtime.", "uncertain-mode");
+                elseif ((ischar(value) && isrow(value)) || (isstring(value) && isscalar(value))) && string(value) == "auto"
+                    % The Inspector's Auto button presents this state, so no reason text is attached.
+                    states(target) = states(target).withEffective([], false, id, "", "automatic");
                 end
             end
 
-            if path == "Orientation"
+            if ~isempty(policy.effectTargets("reorient"))
                 position = find(paths == "Position", 1);
                 if ~isempty(position) && any(definitions(position).Application.EffectPolicy == ...
                         ["switchPosition", "semicircularPosition", "linearPosition", "sliderPosition"])
@@ -659,22 +661,22 @@ classdef PropertyStateResolver
                     else
                         states = setUnknown(states, "Position", id, "Orientation requires known prior geometry.", "native-geometry");
                     end
-                    for alias = yamada.model.PositionGeometry.DerivedRectanglePaths
+                    reoriented = policy.effectTargets("reorient");
+                    for alias = reoriented(reoriented ~= "Position")
                         states = setUnknown(states, alias, id, "This getter depends on native decoration or container layout.", "native-geometry");
                     end
                 end
             end
             % Infinite endpoints request native data-dependent axis-limit calculation.
-            if definitions(index).Application.EffectPolicy == "valueMode" && ...
+            if yamada.model.PropertyApplicationPolicy.modeEffect(definitions, path) == "applyMode" && ...
                     endsWith(path, "Lim") && known && isnumeric(value) && any(~isfinite(value), "all")
                 states(index) = states(index).withEffective([], false, id, ...
                     "Automatic limit endpoints depend on native axes data and layout.", "automatic-limits");
             end
 
             % Unit conversion depends on native parent geometry and display metrics.
-            if any(path == ["Units", "FontUnits"])
-                targetPaths = yamada.model.PositionGeometry.RectanglePaths;
-                if path == "FontUnits", targetPaths = "FontSize"; end
+            targetPaths = policy.effectTargets("convertUnits");
+            if ~isempty(targetPaths)
                 same = known && previous(index).IsKnown && ...
                     yamada.model.PropertyStateResolver.equivalent(value, previous(index).EffectiveValue);
                 if ~same

@@ -204,7 +204,6 @@
         "uigauge-semicircular"
       ],
       "path": "MajorTicks",
-      "effectPolicy": "tickMode",
       "kind": "inference",
       "detail": "Establish the scale before explicit tick locations. Setting MajorTicks changes MajorTicksMode to manual."
     },
@@ -219,7 +218,6 @@
         "uigauge-semicircular"
       ],
       "path": "MinorTicks",
-      "effectPolicy": "tickMode",
       "kind": "inference",
       "detail": "Establish the scale before explicit minor tick locations. Setting MinorTicks changes MinorTicksMode to manual."
     },
@@ -234,7 +232,6 @@
         "uigauge-semicircular"
       ],
       "path": "MajorTickLabels",
-      "effectPolicy": "tickMode",
       "kind": "inference",
       "detail": "Set explicit tick locations before matching labels. MajorTicks sets MajorTicksMode to manual; the documentation warns about labels while ticks are automatic. Setting labels changes MajorTickLabelsMode to manual. Mode-only cases need state-aware handling, not a universal opposite edge."
     },
@@ -288,7 +285,6 @@
         "geoaxes"
       ],
       "path": "FontSize",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -311,7 +307,6 @@
         "geoaxes"
       ],
       "path": "CLim",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -334,7 +329,6 @@
         "geoaxes"
       ],
       "path": "ALim",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -356,7 +350,6 @@
         "polaraxes"
       ],
       "path": "TickDir",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -376,7 +369,6 @@
         "uiaxes"
       ],
       "path": "XTick",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -395,7 +387,6 @@
         "uiaxes"
       ],
       "path": "YTick",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -414,7 +405,6 @@
         "uiaxes"
       ],
       "path": "ZTick",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -433,7 +423,6 @@
         "uiaxes"
       ],
       "path": "XTickLabel",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -452,7 +441,6 @@
         "uiaxes"
       ],
       "path": "YTickLabel",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -471,7 +459,6 @@
         "uiaxes"
       ],
       "path": "ZTickLabel",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -490,7 +477,6 @@
         "uiaxes"
       ],
       "path": "XTickLabelRotation",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -509,7 +495,6 @@
         "uiaxes"
       ],
       "path": "YTickLabelRotation",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -528,7 +513,6 @@
         "uiaxes"
       ],
       "path": "ZTickLabelRotation",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -547,7 +531,6 @@
         "uiaxes"
       ],
       "path": "DataAspectRatio",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes. Specifying the ratio sets its mode to manual (daspect, pbaspect). A manual plot box ratio is overridden when the data aspect ratio and two or more axis limits are also manual; the editor marks that state rather than resolving the overridden getter."
     },
@@ -566,7 +549,6 @@
         "uiaxes"
       ],
       "path": "PlotBoxAspectRatio",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes. Specifying the ratio sets its mode to manual (daspect, pbaspect). A manual plot box ratio is overridden when the data aspect ratio and two or more axis limits are also manual; the editor marks that state rather than resolving the overridden getter."
     },
@@ -585,7 +567,6 @@
         "uiaxes"
       ],
       "path": "XLim",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -604,7 +585,6 @@
         "uiaxes"
       ],
       "path": "YLim",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -623,7 +603,6 @@
         "uiaxes"
       ],
       "path": "ZLim",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -671,7 +650,6 @@
         "polaraxes"
       ],
       "path": "RTick",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -688,7 +666,6 @@
         "polaraxes"
       ],
       "path": "ThetaTick",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -705,7 +682,6 @@
         "polaraxes"
       ],
       "path": "RTickLabel",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -722,7 +698,6 @@
         "polaraxes"
       ],
       "path": "ThetaTickLabel",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -739,7 +714,6 @@
         "polaraxes"
       ],
       "path": "RTickLabelRotation",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -756,7 +730,6 @@
         "polaraxes"
       ],
       "path": "RLim",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -773,7 +746,6 @@
         "polaraxes"
       ],
       "path": "ThetaLim",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -790,7 +762,6 @@
         "polaraxes"
       ],
       "path": "RAxisLocation",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -807,7 +778,6 @@
         "geoaxes"
       ],
       "path": "MapCenter",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -824,7 +794,6 @@
         "geoaxes"
       ],
       "path": "ZoomLevel",
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -843,7 +812,6 @@
         "geoaxes"
       ],
       "path": "GridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -852,7 +820,6 @@
         "uiaxes"
       ],
       "path": "GridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -874,7 +841,6 @@
         "geoaxes"
       ],
       "path": "GridAlpha",
-      "effectPolicy": "modeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures."
     },
@@ -883,7 +849,6 @@
         "uiaxes"
       ],
       "path": "GridAlpha",
-      "effectPolicy": "setterModeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures. From R2025a, uiaxes name-value arguments that restore auto after the value derive it from the theme, as observed in owned R2025a fixtures."
     },
@@ -903,7 +868,6 @@
         "axes"
       ],
       "path": "XColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -912,7 +876,6 @@
         "uiaxes"
       ],
       "path": "XColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -930,7 +893,6 @@
         "axes"
       ],
       "path": "YColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -939,7 +901,6 @@
         "uiaxes"
       ],
       "path": "YColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -957,7 +918,6 @@
         "axes"
       ],
       "path": "ZColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -966,7 +926,6 @@
         "uiaxes"
       ],
       "path": "ZColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -985,7 +944,6 @@
         "polaraxes"
       ],
       "path": "MinorGridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -994,7 +952,6 @@
         "uiaxes"
       ],
       "path": "MinorGridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1014,7 +971,6 @@
         "polaraxes"
       ],
       "path": "MinorGridAlpha",
-      "effectPolicy": "modeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures."
     },
@@ -1023,7 +979,6 @@
         "uiaxes"
       ],
       "path": "MinorGridAlpha",
-      "effectPolicy": "setterModeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures. From R2025a, uiaxes name-value arguments that restore auto after the value derive it from the theme, as observed in owned R2025a fixtures."
     },
@@ -1042,7 +997,6 @@
         "polaraxes"
       ],
       "path": "RColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1059,7 +1013,6 @@
         "polaraxes"
       ],
       "path": "ThetaColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },

@@ -175,7 +175,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -710,7 +710,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -771,7 +771,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -836,7 +836,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1110,7 +1110,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1169,7 +1169,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1234,7 +1234,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1549,7 +1549,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1605,7 +1605,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1665,7 +1665,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2068,7 +2068,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2237,7 +2237,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2298,7 +2298,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2364,7 +2364,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -3051,7 +3051,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -3069,43 +3069,6 @@
           "kind": "inference",
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Paint, alignment within an assigned rectangle, or hover text does not change the assigned rectangle."
-        }
-      ],
-      "overrides": [
-        {
-          "releases": {
-            "before": "R2025a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
-              "detail": "Both constructor orders and assignments keep the stored XColor when auto is restored after the value."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "since": "R2025a",
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "setterModeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit XColor keep the stored color."
-            }
-          ]
         }
       ]
     },
@@ -3156,7 +3119,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -3174,43 +3137,6 @@
           "kind": "inference",
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Paint, alignment within an assigned rectangle, or hover text does not change the assigned rectangle."
-        }
-      ],
-      "overrides": [
-        {
-          "releases": {
-            "before": "R2025a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
-              "detail": "Both constructor orders and assignments keep the stored YColor when auto is restored after the value."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "since": "R2025a",
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "setterModeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit YColor keep the stored color."
-            }
-          ]
         }
       ]
     },
@@ -3268,7 +3194,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -3311,41 +3237,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default ZColor differs from [0.15 0.15 0.15]."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2025a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
-              "detail": "Both constructor orders and assignments keep the stored ZColor when auto is restored after the value."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "since": "R2025a",
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "setterModeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit ZColor keep the stored color."
             }
           ]
         }
@@ -3419,6 +3310,48 @@
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
         }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2025a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
+              "detail": "Both constructor orders and assignments keep the stored XColor when auto is restored after the value."
+            }
+          ]
+        },
+        {
+          "releases": {
+            "since": "R2025a",
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": [
+                {
+                  "path": "XColor",
+                  "effect": "applyModeInConstructor"
+                }
+              ]
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit XColor keep the stored color."
+            }
+          ]
+        }
       ]
     },
     {
@@ -3489,6 +3422,48 @@
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
         }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2025a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
+              "detail": "Both constructor orders and assignments keep the stored YColor when auto is restored after the value."
+            }
+          ]
+        },
+        {
+          "releases": {
+            "since": "R2025a",
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": [
+                {
+                  "path": "YColor",
+                  "effect": "applyModeInConstructor"
+                }
+              ]
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit YColor keep the stored color."
+            }
+          ]
+        }
       ]
     },
     {
@@ -3558,6 +3533,48 @@
           "kind": "inference",
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
+        }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2025a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
+              "detail": "Both constructor orders and assignments keep the stored ZColor when auto is restored after the value."
+            }
+          ]
+        },
+        {
+          "releases": {
+            "since": "R2025a",
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": [
+                {
+                  "path": "ZColor",
+                  "effect": "applyModeInConstructor"
+                }
+              ]
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit ZColor keep the stored color."
+            }
+          ]
         }
       ]
     },
@@ -4262,7 +4279,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -4305,41 +4322,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default GridColor differs from [0.15 0.15 0.15]."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2025a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
-              "detail": "Both constructor orders and assignments keep the stored GridColor when auto is restored after the value."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "since": "R2025a",
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "setterModeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit GridColor keep the stored color."
             }
           ]
         }
@@ -4413,6 +4395,48 @@
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
         }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2025a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
+              "detail": "Both constructor orders and assignments keep the stored GridColor when auto is restored after the value."
+            }
+          ]
+        },
+        {
+          "releases": {
+            "since": "R2025a",
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": [
+                {
+                  "path": "GridColor",
+                  "effect": "applyModeInConstructor"
+                }
+              ]
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit GridColor keep the stored color."
+            }
+          ]
+        }
       ]
     },
     {
@@ -4460,7 +4484,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "setterModeFlag",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -4493,23 +4517,6 @@
               "kind": "mathworksDocumentation",
               "source": "https://www.mathworks.com/help/releases/R2025a/matlab/ref/matlab.ui.control.uiaxes-properties.html",
               "detail": "The R2025a page states no default for GridAlpha; the R2024a page states 0.15."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2025a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
-              "detail": "Both constructor orders and assignments keep the stored GridAlpha when auto is restored after the value."
             }
           ]
         }
@@ -4567,7 +4574,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "GridAlpha",
+            "effect": "applyModeInConstructor"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -4577,6 +4589,25 @@
           "kind": "inference",
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
+        }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2025a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
+              "detail": "Both constructor orders and assignments keep the stored GridAlpha when auto is restored after the value."
+            }
+          ]
         }
       ]
     },
@@ -4941,7 +4972,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -4984,41 +5015,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default MinorGridColor differs from [0.1 0.1 0.1]."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2025a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
-              "detail": "Both constructor orders and assignments keep the stored MinorGridColor when auto is restored after the value."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "since": "R2025a",
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "setterModeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit MinorGridColor keep the stored color."
             }
           ]
         }
@@ -5092,6 +5088,48 @@
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
         }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2025a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
+              "detail": "Both constructor orders and assignments keep the stored MinorGridColor when auto is restored after the value."
+            }
+          ]
+        },
+        {
+          "releases": {
+            "since": "R2025a",
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": [
+                {
+                  "path": "MinorGridColor",
+                  "effect": "applyModeInConstructor"
+                }
+              ]
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit MinorGridColor keep the stored color."
+            }
+          ]
+        }
       ]
     },
     {
@@ -5139,7 +5177,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "setterModeFlag",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -5182,23 +5220,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default MinorGridAlpha differs from 0.25."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2025a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
-              "detail": "Both constructor orders and assignments keep the stored MinorGridAlpha when auto is restored after the value."
             }
           ]
         }
@@ -5256,7 +5277,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "MinorGridAlpha",
+            "effect": "applyModeInConstructor"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -5266,6 +5292,25 @@
           "kind": "inference",
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
+        }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2025a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 24.2.0.3361896 (R2024b) Update 10 owned uiaxes",
+              "detail": "Both constructor orders and assignments keep the stored MinorGridAlpha when auto is restored after the value."
+            }
+          ]
         }
       ]
     },
@@ -6092,7 +6137,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -6314,7 +6359,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -7169,7 +7214,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -7299,7 +7344,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -8223,7 +8268,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {

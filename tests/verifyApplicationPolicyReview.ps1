@@ -57,7 +57,12 @@ try {
     $axes = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/uiaxes.json') -Raw | ConvertFrom-Json
     $ticks = $axes.properties | Where-Object path -CEQ 'XTick'
     $mode = $axes.properties | Where-Object path -CEQ 'XTickMode'
-    Assert-Condition ($ticks.application.effectPolicy -ceq 'valueMode') 'Audited axes mode effects were lost.'
+    $modeEffect = {
+        param($Mode, $Value)
+        $relation = @($Mode.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.path -ceq $Value })
+        if ($relation.Count -eq 1 -and $null -ne $relation[0].PSObject.Properties['effect']) { $relation[0].effect } else { 'none' }
+    }
+    Assert-Condition ((& $modeEffect $mode 'XTick') -ceq 'applyMode') 'Audited axes mode effects were lost.'
     Assert-Condition (@($ticks.application.affectedPaths | Where-Object { $_ -isnot [string] -and $null -ne $_.PSObject.Properties['applyAfter'] -and $_.applyAfter -and $_.path -ceq 'XTickMode' }).Count -eq 1) 'A final axes mode must follow its value.'
     Assert-Condition ($mode.application.defaultLiteral -ceq "'auto'") 'The documented automatic mode seed was lost.'
     $width = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidth'
@@ -70,11 +75,14 @@ try {
     } | ForEach-Object path | Sort-Object)
     Assert-Condition (($widthWriters -join ',') -ceq 'GridLineWidthMode,MinorGridLineWidth') 'Final width mode ordering was lost.'
     Assert-Condition ($width.application.defaultLiteral -ceq '0.5') 'The audited width seed was lost.'
-    Assert-Condition ($color.application.effectPolicy -cin @('modeFlag', 'setterModeFlag')) 'Stored color semantics were confused with computed auto values.'
+    $colorMode = $axes.properties | Where-Object path -CEQ 'GridAlphaMode'
+    Assert-Condition ((& $modeEffect $colorMode 'GridAlpha') -cin @('none', 'applyModeInConstructor')) 'Stored color semantics were confused with computed auto values.'
     $geographic = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/geoaxes.json') -Raw | ConvertFrom-Json
     $direction = $geographic.properties | Where-Object path -CEQ 'TickDir'
-    Assert-Condition ($null -eq $direction.PSObject.Properties['application'] -or
-        $direction.application.effectPolicy -cne 'valueMode') 'Unresolved geographic direction behavior was generalized.'
+    $directionMode = $geographic.properties | Where-Object path -CEQ 'TickDirMode'
+    Assert-Condition ($null -eq $directionMode -or $null -eq $directionMode.PSObject.Properties['application'] -or
+        $directionMode.application.affectedPaths -is [string] -or
+        (& $modeEffect $directionMode 'TickDir') -cne 'applyMode') 'Unresolved geographic direction behavior was generalized.'
     foreach ($style in @('circular', 'linear', 'ninetydegree', 'semicircular')) {
         $gauge = Get-Content -LiteralPath (Join-Path $releaseRoot "components/uigauge-$style.json") -Raw | ConvertFrom-Json
         $gaugeValue = $gauge.properties | Where-Object path -CEQ 'Value'

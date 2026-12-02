@@ -10,7 +10,7 @@ classdef PropertyApplicationPolicy
     properties (Constant)
         % EffectKinds - What a write does to an affected path; the default is invalidate.
         EffectKinds string = ["invalidate", "setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
-            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "applyMode", "syncGeometry", "reference"]
+            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "applyMode", "applyModeInConstructor", "syncGeometry", "reference"]
     end
 
     properties (SetAccess = private)
@@ -59,7 +59,7 @@ classdef PropertyApplicationPolicy
             if isfield(data, "effectPolicy")
                 obj.EffectPolicy = obj.identifier(data.effectPolicy, ...
                     ["none", "itemSelection", "boundedValue", "numericValue", ...
-                    "tickMode", "valueMode", "modeFlag", "setterModeFlag", "axisWidth", "positionAlias", "squarePositionAlias", ...
+                    "axisWidth", "positionAlias", "squarePositionAlias", ...
                     "textValue", "componentReference", "layout", "gridTracks", "buttonSelection", "positionInput", "sliderPosition", "squarePosition", "switchPosition", "semicircularPosition", "linearPosition", ...
                     "autoParameter"], context + ".effectPolicy");
             end
@@ -138,6 +138,33 @@ classdef PropertyApplicationPolicy
     end
 
     methods (Static)
+        function effect = modeEffect(definitions, path)
+            % modeEffect Return what restoring auto on the Mode of one value does to that value.
+            %   "applyMode" returns the value to automatic, "applyModeInConstructor" does so only
+            %   in constructor arguments, "none" keeps the stored value, and "" means the value has
+            %   no Mode that its writes set to manual. The width family resolves its own Modes.
+            arguments (Input)
+                definitions yamada.model.PropertyDefinition
+                path (1, 1) string
+            end
+            arguments (Output)
+                effect (1, 1) string
+            end
+
+            effect = "";
+            paths = string({definitions.Path});
+            value = find(paths == path, 1);
+            mode = find(paths == path + "Mode", 1);
+            if isempty(value) || isempty(mode) || definitions(value).Application.EffectPolicy == "axisWidth" || ...
+                    ~any(definitions(value).Application.effectTargets("setManualMode") == path + "Mode")
+                return
+            end
+            effect = "none";
+            for candidate = ["applyMode", "applyModeInConstructor"]
+                if any(definitions(mode).Application.effectTargets(candidate) == path), effect = candidate; end
+            end
+        end
+
         function edges = prerequisites(definitions)
             % prerequisites Return direct ordering edges, where edges(S, T) applies T after S.
             %   Only relations flagged applyAfter on the writer contribute; targets outside

@@ -171,7 +171,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -666,7 +666,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -806,7 +806,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -936,7 +936,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1076,7 +1076,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1206,7 +1206,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1511,7 +1511,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1734,7 +1734,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -1870,7 +1870,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2087,7 +2087,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2227,7 +2227,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2270,23 +2270,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default RColor differs from [0.15 0.15 0.15]."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit RColor keep the stored color."
             }
           ]
         }
@@ -2360,6 +2343,25 @@
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
         }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit RColor keep the stored color."
+            }
+          ]
+        }
       ]
     },
     {
@@ -2411,7 +2413,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2454,23 +2456,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default ThetaColor differs from [0.15 0.15 0.15]."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit ThetaColor keep the stored color."
             }
           ]
         }
@@ -2543,6 +2528,25 @@
           "kind": "inference",
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
+        }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit ThetaColor keep the stored color."
+            }
+          ]
         }
       ]
     },
@@ -2924,7 +2928,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -2967,23 +2971,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default GridColor differs from [0.15 0.15 0.15]."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit GridColor keep the stored color."
             }
           ]
         }
@@ -3057,6 +3044,25 @@
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
         }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit GridColor keep the stored color."
+            }
+          ]
+        }
       ]
     },
     {
@@ -3099,7 +3105,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "modeFlag",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -3392,7 +3398,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -3435,23 +3441,6 @@
               "kind": "nativeObservation",
               "source": "dev/component-data/ProbeReleaseSurface.m, MATLAB 25.1.0.2973910 (R2025a) Update 1",
               "detail": "The default MinorGridColor differs from [0.1 0.1 0.1]."
-            }
-          ]
-        },
-        {
-          "releases": {
-            "before": "R2026a"
-          },
-          "patch": {
-            "application": {
-              "effectPolicy": "modeFlag"
-            }
-          },
-          "evidence": [
-            {
-              "kind": "nativeObservation",
-              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
-              "detail": "Assignments that restore auto after an explicit MinorGridColor keep the stored color."
             }
           ]
         }
@@ -3525,6 +3514,25 @@
           "source": "PROPERTY_AUDIT_GUIDELINES.md#geometry-impact",
           "detail": "Unproven geometry or interaction effect: retain full refresh."
         }
+      ],
+      "overrides": [
+        {
+          "releases": {
+            "before": "R2026a"
+          },
+          "patch": {
+            "application": {
+              "affectedPaths": []
+            }
+          },
+          "evidence": [
+            {
+              "kind": "nativeObservation",
+              "source": "MATLAB 25.2.0.3360999 (R2025b) Update 7 owned axes (.local-notes probe_alpha.m)",
+              "detail": "Assignments that restore auto after an explicit MinorGridColor keep the stored color."
+            }
+          ]
+        }
       ]
     },
     {
@@ -3567,7 +3575,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "modeFlag",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -4381,7 +4389,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -4603,7 +4611,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {
@@ -5395,7 +5403,7 @@
         }
       ],
       "application": {
-        "effectPolicy": "valueMode",
+        "effectPolicy": "none",
         "effectStatus": "modeled",
         "affectedPaths": [
           {

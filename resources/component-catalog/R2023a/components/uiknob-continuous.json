@@ -140,7 +140,7 @@
       "entries": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a1a2f93331f3",
+          "groupId": "exact.ticks.a12a329e3bb9",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTicks",
@@ -148,7 +148,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 1,
-            "groupId": "exact.ticks.a1a2f93331f3",
+            "groupId": "exact.ticks.a12a329e3bb9",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -164,7 +164,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "tickMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -184,7 +184,7 @@
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a1a2f93331f3",
+          "groupId": "exact.ticks.a12a329e3bb9",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTicksMode",
@@ -192,7 +192,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 2,
-            "groupId": "exact.ticks.a1a2f93331f3",
+            "groupId": "exact.ticks.a12a329e3bb9",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -228,7 +228,7 @@
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a1a2f93331f3",
+          "groupId": "exact.ticks.a12a329e3bb9",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTickLabels",
@@ -236,7 +236,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 3,
-            "groupId": "exact.ticks.a1a2f93331f3",
+            "groupId": "exact.ticks.a12a329e3bb9",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -255,7 +255,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "tickMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -274,7 +274,7 @@
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a1a2f93331f3",
+          "groupId": "exact.ticks.a12a329e3bb9",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTickLabelsMode",
@@ -282,7 +282,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 4,
-            "groupId": "exact.ticks.a1a2f93331f3",
+            "groupId": "exact.ticks.a12a329e3bb9",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -318,7 +318,7 @@
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a1a2f93331f3",
+          "groupId": "exact.ticks.a12a329e3bb9",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MinorTicks",
@@ -326,7 +326,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 5,
-            "groupId": "exact.ticks.a1a2f93331f3",
+            "groupId": "exact.ticks.a12a329e3bb9",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -342,7 +342,7 @@
               "constraints": []
             },
             "application": {
-              "effectPolicy": "tickMode",
+              "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
@@ -357,7 +357,7 @@
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a1a2f93331f3",
+          "groupId": "exact.ticks.a12a329e3bb9",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MinorTicksMode",
@@ -365,7 +365,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 6,
-            "groupId": "exact.ticks.a1a2f93331f3",
+            "groupId": "exact.ticks.a12a329e3bb9",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -768,7 +768,16 @@
             "application": {
               "effectPolicy": "squarePosition",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "InnerPosition",
+                  "effect": "syncGeometry"
+                },
+                {
+                  "path": "OuterPosition",
+                  "effect": "syncGeometry"
+                }
+              ],
               "effectReason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
             }
           }

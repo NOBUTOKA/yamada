@@ -3832,7 +3832,12 @@
         {
           "path": "GridAlphaMode",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "GridAlpha",
+              "effect": "applyModeInConstructor"
+            }
+          ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
         },
         {
@@ -3915,7 +3920,12 @@
         {
           "path": "MinorGridAlphaMode",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "MinorGridAlpha",
+              "effect": "applyModeInConstructor"
+            }
+          ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
         },
         {
@@ -5196,7 +5206,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -5890,7 +5909,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -6125,7 +6153,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -6412,7 +6449,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -6624,7 +6670,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -6779,7 +6834,12 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -7247,7 +7307,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -7843,7 +7912,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -9077,7 +9155,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -9288,7 +9375,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -9817,7 +9913,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -10155,7 +10260,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -10648,7 +10762,7 @@
         },
         {
           "path": "Orientation",
-          "status": "independent",
+          "status": "modeled",
           "affectedPaths": [
             {
               "path": "InnerPosition",
@@ -10657,9 +10771,13 @@
             {
               "path": "OuterPosition",
               "effect": "reorient"
+            },
+            {
+              "path": "Position",
+              "effect": "reorient"
             }
           ],
-          "reason": "The stored orientation is a documented enum. A later orientation write invalidates prior slider geometry."
+          "reason": "Orientation swaps the slider's width and height; the resolver reorients Position and its derived rectangles."
         },
         {
           "path": "Step",
@@ -10808,7 +10926,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -10945,7 +11072,7 @@
         },
         {
           "path": "Orientation",
-          "status": "independent",
+          "status": "modeled",
           "affectedPaths": [
             {
               "path": "InnerPosition",
@@ -10954,9 +11081,13 @@
             {
               "path": "OuterPosition",
               "effect": "reorient"
+            },
+            {
+              "path": "Position",
+              "effect": "reorient"
             }
           ],
-          "reason": "The stored orientation is a documented enum. A later orientation write invalidates prior slider geometry."
+          "reason": "Orientation swaps the slider's width and height; the resolver reorients Position and its derived rectangles."
         },
         {
           "path": "Step",
@@ -11105,7 +11236,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -11392,7 +11532,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
@@ -12688,7 +12837,16 @@
         {
           "path": "Position",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            {
+              "path": "InnerPosition",
+              "effect": "syncGeometry"
+            },
+            {
+              "path": "OuterPosition",
+              "effect": "syncGeometry"
+            }
+          ],
           "reason": "Finite stored Position behavior verified by the owned R2024a probe. InnerPosition and OuterPosition are not assumed equivalent."
         },
         {
