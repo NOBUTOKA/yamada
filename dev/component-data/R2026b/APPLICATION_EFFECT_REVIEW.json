@@ -6669,11 +6669,11 @@
           "affectedPaths": [
             {
               "path": "Position",
-              "effect": "documentedOrder"
+              "orderRequiredBy": "documentation"
             },
             {
               "path": "Resize",
-              "effect": "documentedOrder"
+              "orderRequiredBy": "documentation"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7040,7 +7040,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "effect": "deriveIfAutomatic"
+              "effect": "deriveIfAutomatic",
+              "orderRequiredBy": "documentation"
             },
             {
               "path": "MajorTicksMode",
@@ -7053,10 +7054,6 @@
           "path": "MajorTicksMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MajorTickLabels",
-              "effect": "documentedOrder"
-            },
             {
               "path": "MajorTicks",
               "effect": "applyMode"
@@ -7071,6 +7068,10 @@
             {
               "path": "MajorTickLabelsMode",
               "effect": "setManualMode"
+            },
+            {
+              "path": "MajorTicksMode",
+              "orderRequiredBy": "documentation"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7333,7 +7334,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "effect": "deriveIfAutomatic"
+              "effect": "deriveIfAutomatic",
+              "orderRequiredBy": "documentation"
             },
             {
               "path": "MajorTicksMode",
@@ -7346,10 +7348,6 @@
           "path": "MajorTicksMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MajorTickLabels",
-              "effect": "documentedOrder"
-            },
             {
               "path": "MajorTicks",
               "effect": "applyMode"
@@ -7364,6 +7362,10 @@
             {
               "path": "MajorTickLabelsMode",
               "effect": "setManualMode"
+            },
+            {
+              "path": "MajorTicksMode",
+              "orderRequiredBy": "documentation"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7632,7 +7634,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "effect": "deriveIfAutomatic"
+              "effect": "deriveIfAutomatic",
+              "orderRequiredBy": "documentation"
             },
             {
               "path": "MajorTicksMode",
@@ -7645,10 +7648,6 @@
           "path": "MajorTicksMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MajorTickLabels",
-              "effect": "documentedOrder"
-            },
             {
               "path": "MajorTicks",
               "effect": "applyMode"
@@ -7663,6 +7662,10 @@
             {
               "path": "MajorTickLabelsMode",
               "effect": "setManualMode"
+            },
+            {
+              "path": "MajorTicksMode",
+              "orderRequiredBy": "documentation"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -7931,7 +7934,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "effect": "deriveIfAutomatic"
+              "effect": "deriveIfAutomatic",
+              "orderRequiredBy": "documentation"
             },
             {
               "path": "MajorTicksMode",
@@ -7944,10 +7948,6 @@
           "path": "MajorTicksMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MajorTickLabels",
-              "effect": "documentedOrder"
-            },
             {
               "path": "MajorTicks",
               "effect": "applyMode"
@@ -7962,6 +7962,10 @@
             {
               "path": "MajorTickLabelsMode",
               "effect": "setManualMode"
+            },
+            {
+              "path": "MajorTicksMode",
+              "orderRequiredBy": "documentation"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10618,7 +10622,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "effect": "deriveIfAutomatic"
+              "effect": "deriveIfAutomatic",
+              "orderRequiredBy": "documentation"
             },
             {
               "path": "MajorTicksMode",
@@ -10631,10 +10636,6 @@
           "path": "MajorTicksMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MajorTickLabels",
-              "effect": "documentedOrder"
-            },
             {
               "path": "MajorTicks",
               "effect": "applyMode"
@@ -10649,6 +10650,10 @@
             {
               "path": "MajorTickLabelsMode",
               "effect": "setManualMode"
+            },
+            {
+              "path": "MajorTicksMode",
+              "orderRequiredBy": "documentation"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -10921,7 +10926,8 @@
           "affectedPaths": [
             {
               "path": "MajorTickLabels",
-              "effect": "deriveIfAutomatic"
+              "effect": "deriveIfAutomatic",
+              "orderRequiredBy": "documentation"
             },
             {
               "path": "MajorTicksMode",
@@ -10934,10 +10940,6 @@
           "path": "MajorTicksMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MajorTickLabels",
-              "effect": "documentedOrder"
-            },
             {
               "path": "MajorTicks",
               "effect": "applyMode"
@@ -10952,6 +10954,10 @@
             {
               "path": "MajorTickLabelsMode",
               "effect": "setManualMode"
+            },
+            {
+              "path": "MajorTicksMode",
+              "orderRequiredBy": "documentation"
             }
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."

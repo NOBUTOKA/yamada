@@ -177,11 +177,11 @@
         "affectedPaths": [
           {
             "path": "Position",
-            "effect": "documentedOrder"
+            "orderRequiredBy": "documentation"
           },
           {
             "path": "Resize",
-            "effect": "documentedOrder"
+            "orderRequiredBy": "documentation"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."

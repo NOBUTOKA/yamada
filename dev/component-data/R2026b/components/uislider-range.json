@@ -445,7 +445,8 @@
         "affectedPaths": [
           {
             "path": "MajorTickLabels",
-            "effect": "deriveIfAutomatic"
+            "effect": "deriveIfAutomatic",
+            "orderRequiredBy": "documentation"
           },
           {
             "path": "MajorTicksMode",
@@ -518,10 +519,6 @@
         "effectStatus": "modeled",
         "affectedPaths": [
           {
-            "path": "MajorTickLabels",
-            "effect": "documentedOrder"
-          },
-          {
             "path": "MajorTicks",
             "effect": "applyMode"
           }
@@ -588,6 +585,10 @@
           {
             "path": "MajorTickLabelsMode",
             "effect": "setManualMode"
+          },
+          {
+            "path": "MajorTicksMode",
+            "orderRequiredBy": "documentation"
           }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."

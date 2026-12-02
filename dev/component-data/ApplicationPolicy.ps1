@@ -13,10 +13,12 @@ capability identity without conflating them with validation or display order.
 # What a write does to an affected path; MATLAB's PropertyApplicationPolicy.EffectKinds must match.
 $script:EffectKinds = @('invalidate', 'setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits',
     'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'applyMode', 'applyModeInConstructor', 'syncGeometry',
-    'reference', 'documentedOrder')
+    'reference')
 # Effect kinds whose target is applied after the writer; MATLAB's PropertyApplicationPolicy.OrderingEffects must match.
 $script:OrderingEffects = @('setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits', 'reorient',
-    'copyIfAutomatic', 'syncGeometry', 'reference', 'documentedOrder')
+    'copyIfAutomatic', 'syncGeometry', 'reference')
+# Sources that may require an order regardless of the effect kind; MATLAB's OrderRequirements must match.
+$script:OrderRequirements = @('documentation')
 
 function ConvertTo-ApplicationPolicy {
     param([object]$Policy, [string]$Context = 'application')
@@ -70,10 +72,11 @@ function ConvertTo-ApplicationPolicy {
             foreach ($item in $Policy.affectedPaths) {
                 $path = $item
                 $effect = 'invalidate'
+                $requiredBy = $null
                 if ($item -is [Collections.IDictionary]) { $item = [pscustomobject]$item }
                 if ($item -isnot [string] -and $item -is [pscustomobject]) {
                     foreach ($field in @($item.PSObject.Properties | ForEach-Object Name)) {
-                        if ($field -cnotin @('path', 'effect')) { throw "$Context.affectedPaths has unknown field '$field'." }
+                        if ($field -cnotin @('path', 'effect', 'orderRequiredBy')) { throw "$Context.affectedPaths has unknown field '$field'." }
                     }
                     $path = $item.path
                     if ($null -ne $item.PSObject.Properties['effect']) {
@@ -82,14 +85,23 @@ function ConvertTo-ApplicationPolicy {
                             throw "$Context.affectedPaths.effect has an unknown effect kind."
                         }
                     }
+                    if ($null -ne $item.PSObject.Properties['orderRequiredBy']) {
+                        $requiredBy = $item.orderRequiredBy
+                        if ($requiredBy -isnot [string] -or $requiredBy -cnotin $script:OrderRequirements) {
+                            throw "$Context.affectedPaths.orderRequiredBy names an unknown source."
+                        }
+                    }
                 }
                 if ($path -isnot [string] -or $path -cnotmatch '^[A-Za-z]\w*(\.[A-Za-z]\w*)*$' -or $paths -ccontains $path) {
                     throw "$Context.affectedPaths must contain unique property paths."
                 }
                 $paths += $path
-                # The plain path form means the default invalidate effect.
-                if ($effect -cne 'invalidate') {
-                    $relations += [pscustomobject][ordered]@{ path = $path; effect = $effect }
+                # The plain path form means the default invalidate effect without a required order.
+                if ($effect -cne 'invalidate' -or $null -ne $requiredBy) {
+                    $relation = [ordered]@{ path = $path }
+                    if ($effect -cne 'invalidate') { $relation.effect = $effect }
+                    if ($null -ne $requiredBy) { $relation.orderRequiredBy = $requiredBy }
+                    $relations += [pscustomobject]$relation
                 } else {
                     $relations += $path
                 }
@@ -114,9 +126,10 @@ function ConvertTo-ApplicationPolicy {
 function Test-OrderedRelation {
     param([object]$Relation)
 
-    # Plain paths invalidate, which gives no ordering basis.
-    return $Relation -isnot [string] -and $null -ne $Relation.PSObject.Properties['effect'] -and
-        $Relation.effect -cin $script:OrderingEffects
+    # Plain paths invalidate without a required order, which gives no ordering basis.
+    if ($Relation -is [string]) { return $false }
+    if ($null -ne $Relation.PSObject.Properties['orderRequiredBy']) { return $true }
+    return $null -ne $Relation.PSObject.Properties['effect'] -and $Relation.effect -cin $script:OrderingEffects
 }
 
 function Get-ApplicationRelationPaths {

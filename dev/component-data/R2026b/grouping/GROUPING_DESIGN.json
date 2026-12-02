@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "44bada065c770251f0699909bafc81b43a75cfcd92747794361f13ad756822fc",
+  "inputSha256": "3b51e5a59dc23f20ad53d62d31bab5c006e062de7aa98d6560b846878d1ae7ab",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -4140,242 +4140,6 @@
       ]
     },
     {
-      "id": "exact.ticks.a96aef0240b3",
-      "kind": "exactCategory",
-      "categoryId": "ticks",
-      "capabilities": [
-        {
-          "path": "MajorTicks",
-          "valueContract": {
-            "kind": "numericArray",
-            "matlabClasses": [
-              "double"
-            ],
-            "shape": "vector",
-            "allowsEmpty": true,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "apply",
-          "requiredEditor": "numericVector",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          },
-          "application": {
-            "valuePolicy": "none",
-            "effectStatus": "modeled",
-            "affectedPaths": [
-              {
-                "path": "MajorTickLabels",
-                "effect": "deriveIfAutomatic"
-              },
-              {
-                "path": "MajorTicksMode",
-                "effect": "setManualMode"
-              }
-            ],
-            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
-          }
-        },
-        {
-          "path": "MajorTicksMode",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "auto",
-              "manual"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          },
-          "application": {
-            "valuePolicy": "none",
-            "defaultLiteral": "'auto'",
-            "effectStatus": "modeled",
-            "affectedPaths": [
-              {
-                "path": "MajorTickLabels",
-                "effect": "documentedOrder"
-              },
-              {
-                "path": "MajorTicks",
-                "effect": "applyMode"
-              }
-            ],
-            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
-          }
-        },
-        {
-          "path": "MajorTickLabels",
-          "valueContract": {
-            "kind": "stringList",
-            "matlabClasses": [
-              "categorical",
-              "cell",
-              "char",
-              "string"
-            ],
-            "shape": "vector",
-            "allowsEmpty": true,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "apply",
-          "requiredEditor": "stringList",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          },
-          "application": {
-            "valuePolicy": "none",
-            "effectStatus": "modeled",
-            "affectedPaths": [
-              {
-                "path": "MajorTickLabelsMode",
-                "effect": "setManualMode"
-              }
-            ],
-            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
-          }
-        },
-        {
-          "path": "MajorTickLabelsMode",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "auto",
-              "manual"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          },
-          "application": {
-            "valuePolicy": "none",
-            "defaultLiteral": "'auto'",
-            "effectStatus": "modeled",
-            "affectedPaths": [
-              {
-                "path": "MajorTickLabels",
-                "effect": "applyMode"
-              }
-            ],
-            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
-          }
-        },
-        {
-          "path": "MinorTicks",
-          "valueContract": {
-            "kind": "numericArray",
-            "matlabClasses": [
-              "double"
-            ],
-            "shape": "vector",
-            "allowsEmpty": true,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "apply",
-          "requiredEditor": "numericVector",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          },
-          "application": {
-            "valuePolicy": "none",
-            "effectStatus": "modeled",
-            "affectedPaths": [
-              {
-                "path": "MinorTicksMode",
-                "effect": "setManualMode"
-              }
-            ],
-            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
-          }
-        },
-        {
-          "path": "MinorTicksMode",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "auto",
-              "manual"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          },
-          "application": {
-            "valuePolicy": "none",
-            "defaultLiteral": "'auto'",
-            "effectStatus": "modeled",
-            "affectedPaths": [
-              {
-                "path": "MinorTicks",
-                "effect": "applyMode"
-              }
-            ],
-            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
-          }
-        }
-      ],
-      "memberVariantIds": [
-        "uigauge-circular",
-        "uigauge-linear",
-        "uigauge-ninetydegree",
-        "uigauge-semicircular",
-        "uislider-range",
-        "uislider-slider"
-      ]
-    },
-    {
       "id": "exact.ticks.aacea59a1886",
       "kind": "exactCategory",
       "categoryId": "ticks",
@@ -5260,6 +5024,243 @@
       "memberVariantIds": [
         "axes",
         "uiaxes"
+      ]
+    },
+    {
+      "id": "exact.ticks.b09a9cb8e1da",
+      "kind": "exactCategory",
+      "categoryId": "ticks",
+      "capabilities": [
+        {
+          "path": "MajorTicks",
+          "valueContract": {
+            "kind": "numericArray",
+            "matlabClasses": [
+              "double"
+            ],
+            "shape": "vector",
+            "allowsEmpty": true,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "apply",
+          "requiredEditor": "numericVector",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          },
+          "application": {
+            "valuePolicy": "none",
+            "effectStatus": "modeled",
+            "affectedPaths": [
+              {
+                "path": "MajorTickLabels",
+                "effect": "deriveIfAutomatic",
+                "orderRequiredBy": "documentation"
+              },
+              {
+                "path": "MajorTicksMode",
+                "effect": "setManualMode"
+              }
+            ],
+            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
+          }
+        },
+        {
+          "path": "MajorTicksMode",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "auto",
+              "manual"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          },
+          "application": {
+            "valuePolicy": "none",
+            "defaultLiteral": "'auto'",
+            "effectStatus": "modeled",
+            "affectedPaths": [
+              {
+                "path": "MajorTicks",
+                "effect": "applyMode"
+              }
+            ],
+            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
+          }
+        },
+        {
+          "path": "MajorTickLabels",
+          "valueContract": {
+            "kind": "stringList",
+            "matlabClasses": [
+              "categorical",
+              "cell",
+              "char",
+              "string"
+            ],
+            "shape": "vector",
+            "allowsEmpty": true,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "apply",
+          "requiredEditor": "stringList",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          },
+          "application": {
+            "valuePolicy": "none",
+            "effectStatus": "modeled",
+            "affectedPaths": [
+              {
+                "path": "MajorTickLabelsMode",
+                "effect": "setManualMode"
+              },
+              {
+                "path": "MajorTicksMode",
+                "orderRequiredBy": "documentation"
+              }
+            ],
+            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
+          }
+        },
+        {
+          "path": "MajorTickLabelsMode",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "auto",
+              "manual"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          },
+          "application": {
+            "valuePolicy": "none",
+            "defaultLiteral": "'auto'",
+            "effectStatus": "modeled",
+            "affectedPaths": [
+              {
+                "path": "MajorTickLabels",
+                "effect": "applyMode"
+              }
+            ],
+            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
+          }
+        },
+        {
+          "path": "MinorTicks",
+          "valueContract": {
+            "kind": "numericArray",
+            "matlabClasses": [
+              "double"
+            ],
+            "shape": "vector",
+            "allowsEmpty": true,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "apply",
+          "requiredEditor": "numericVector",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          },
+          "application": {
+            "valuePolicy": "none",
+            "effectStatus": "modeled",
+            "affectedPaths": [
+              {
+                "path": "MinorTicksMode",
+                "effect": "setManualMode"
+              }
+            ],
+            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
+          }
+        },
+        {
+          "path": "MinorTicksMode",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "auto",
+              "manual"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          },
+          "application": {
+            "valuePolicy": "none",
+            "defaultLiteral": "'auto'",
+            "effectStatus": "modeled",
+            "affectedPaths": [
+              {
+                "path": "MinorTicks",
+                "effect": "applyMode"
+              }
+            ],
+            "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
+          }
+        }
+      ],
+      "memberVariantIds": [
+        "uigauge-circular",
+        "uigauge-linear",
+        "uigauge-ninetydegree",
+        "uigauge-semicircular",
+        "uislider-range",
+        "uislider-slider"
       ]
     },
     {
@@ -23172,11 +23173,11 @@
             "affectedPaths": [
               {
                 "path": "Position",
-                "effect": "documentedOrder"
+                "orderRequiredBy": "documentation"
               },
               {
                 "path": "Resize",
-                "effect": "documentedOrder"
+                "orderRequiredBy": "documentation"
               }
             ],
             "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -52328,32 +52329,32 @@
       "propertyOwners": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         }
       ]
@@ -52619,32 +52620,32 @@
       "propertyOwners": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         }
       ]
@@ -52916,32 +52917,32 @@
       "propertyOwners": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         }
       ]
@@ -53213,32 +53214,32 @@
       "propertyOwners": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         }
       ]
@@ -56546,32 +56547,32 @@
       "propertyOwners": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         }
       ]
@@ -56843,32 +56844,32 @@
       "propertyOwners": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public"
         }
       ]

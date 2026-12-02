@@ -49,7 +49,8 @@ classdef (TestTags = {'fast', 'catalog', 'model'}) PropertyApplicationPolicyTest
                 struct("effectStatus", "modeled", "nameValue", "supported"), ...
                 struct("effectStatus", "modeled", "valuePolicy", "arbitrary"), struct("effectStatus", "modeled", "execute", "system"), ...
                 struct("effectStatus", "approved"), struct("effectStatus", "modeled", "effectReason", ""), ...
-                struct("effectStatus", "modeled", "affectedPaths", {{"A", "A"}}), struct("effectStatus", "modeled", "affectedPaths", {{"bad path"}})};
+                struct("effectStatus", "modeled", "affectedPaths", {{"A", "A"}}), struct("effectStatus", "modeled", "affectedPaths", {{"bad path"}}), ...
+                struct("effectStatus", "modeled", "affectedPaths", {{struct("path", "Items", "orderRequiredBy", "convention")}})};
             for index = 1:numel(invalid)
                 testCase.verifyError(@() yamada.model.PropertyApplicationPolicy(invalid{index}), ...
                     "yamada:ComponentCatalogLoader:InvalidCatalog");
@@ -84,10 +85,11 @@ classdef (TestTags = {'fast', 'catalog', 'model'}) PropertyApplicationPolicyTest
         end
 
         function ordersOnlyByOrderingEffects(testCase)
-            % ordersOnlyByOrderingEffects Derive order from effect kinds and ignore self and unknown effects.
-            % Guarantee: only effects with an ordering basis order new settings, and a value/Mode pair orders
-            % through setManualMode even though its Mode declares applyMode back.
-            % Failure mode: an applyMode or invalidate relation reorders settings or rejects a valid cycle.
+            % ordersOnlyByOrderingEffects Derive order from effect kinds and required orders, ignoring self and unknown effects.
+            % Guarantee: only effects with an ordering basis or an orderRequiredBy source order new settings, and a
+            % value/Mode pair orders through setManualMode even though its Mode declares applyMode back.
+            % Failure mode: an applyMode or invalidate relation reorders settings, a documented order is dropped
+            % with its unknown effect, or a valid cycle is rejected.
 
             definitions = [ ...
                 yamada.model.PropertyDefinition("XLimMode", [], false, true, struct("application", struct( ...
@@ -96,8 +98,16 @@ classdef (TestTags = {'fast', 'catalog', 'model'}) PropertyApplicationPolicyTest
                     "effectStatus", "modeled", "affectedPaths", {{struct("path", "XLimMode", "effect", "setManualMode"), ...
                     struct("path", "XLim", "effect", "reference"), "Other"}}))), ...
                 yamada.model.PropertyDefinition("Other", [], false, true, struct("application", struct( ...
-                    "effectStatus", "modeled", "affectedPaths", {{"XLim"}})))];
-            testCase.verifyEqual(yamada.model.PropertyApplicationPolicy.orderDefinitions(definitions), [2 1 3]);
+                    "effectStatus", "modeled", "affectedPaths", {{"XLim"}}))), ...
+                yamada.model.PropertyDefinition("Documented", [], false, true, struct("application", struct( ...
+                    "effectStatus", "modeled", "affectedPaths", {{struct("path", "Other", "orderRequiredBy", "documentation")}})))];
+            testCase.verifyEqual(yamada.model.PropertyApplicationPolicy.orderDefinitions(definitions), [2 1 4 3]);
+
+            % The required order travels with the relation when the policy is encoded again.
+            documented = definitions(4).Application;
+            testCase.verifyEqual(documented.Effects, "invalidate");
+            encoded = documented.relationData();
+            testCase.verifyEqual(string(encoded{1}.orderRequiredBy), "documentation");
         end
 
         function rejectsSelfReferenceAndIndirectCycles(testCase)

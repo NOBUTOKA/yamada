@@ -11,14 +11,18 @@ classdef PropertyApplicationPolicy
         % EffectKinds - What a write does to an affected path; the default is invalidate.
         EffectKinds string = ["invalidate", "setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
             "reorient", "deriveIfAutomatic", "copyIfAutomatic", "applyMode", "applyModeInConstructor", "syncGeometry", ...
-            "reference", "documentedOrder"]
+            "reference"]
         % OrderingEffects - Effect kinds whose target new initialization applies after the writer.
         %   An unknown effect has no ordering basis, and deriveIfAutomatic was measured to give the
         %   same state in either order. A value/Mode pair orders through setManualMode
         %   rather than applyMode by choice; swapping them here reverses that order, while parsed
         %   source keeps its own order either way.
         OrderingEffects string = ["setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
-            "reorient", "copyIfAutomatic", "syncGeometry", "reference", "documentedOrder"]
+            "reorient", "copyIfAutomatic", "syncGeometry", "reference"]
+        % OrderRequirements - Sources that may require an order independently of the effect kind.
+        %   A relation names one in orderRequiredBy, such as documentation that prescribes an
+        %   order whose effect is not reproduced or is already described by another kind.
+        OrderRequirements string = "documentation"
     end
 
     properties (SetAccess = private)
@@ -28,10 +32,13 @@ classdef PropertyApplicationPolicy
         EffectStatus string = "unknown"
         % AffectedPaths - Targets whose state a write of this property can change.
         AffectedPaths string = strings(1, 0)
-        % OrderedPaths - Affected targets whose effect kind orders them after this property.
+        % OrderedPaths - Affected targets that new initialization applies after this property,
+        %   by their effect kind or by an orderRequiredBy source.
         OrderedPaths string = strings(1, 0)
         % Effects - Effect kind of each affected path, in AffectedPaths order.
         Effects string = strings(1, 0)
+        % OrderRequiredBy - Source requiring each affected path's order, or "" when none, in AffectedPaths order.
+        OrderRequiredBy string = strings(1, 0)
         % AffectsAll - Whether an unreviewed write invalidates every state of the owner.
         AffectsAll logical = false
         % EffectReason - Audited explanation of an unresolved setter boundary.
@@ -83,7 +90,7 @@ classdef PropertyApplicationPolicy
                 ["unknown", "independent", "modeled", "unsupported"], context + ".effectStatus");
             % Relations name affected targets; "all" marks an unreviewed whole-surface boundary.
             if isfield(data, "affectedPaths")
-                [obj.AffectedPaths, obj.OrderedPaths, obj.AffectsAll, obj.Effects] = ...
+                [obj.AffectedPaths, obj.OrderedPaths, obj.AffectsAll, obj.Effects, obj.OrderRequiredBy] = ...
                     obj.relations(data.affectedPaths, context + ".affectedPaths");
             elseif any(obj.EffectStatus == ["unknown", "unsupported"])
                 % An unreviewed write without a declared range conservatively affects every state.
@@ -132,8 +139,11 @@ classdef PropertyApplicationPolicy
             kept = obj.AffectedPaths(~ismember(obj.AffectedPaths, excluded));
             data = cell(1, numel(kept));
             for index = 1:numel(kept)
-                data{index} = struct("path", char(kept(index)), ...
-                    "effect", char(obj.Effects(obj.AffectedPaths == kept(index))));
+                at = obj.AffectedPaths == kept(index);
+                data{index} = struct("path", char(kept(index)), "effect", char(obj.Effects(at)));
+                if strlength(obj.OrderRequiredBy(at)) > 0
+                    data{index}.orderRequiredBy = char(obj.OrderRequiredBy(at));
+                end
             end
         end
 
@@ -260,8 +270,9 @@ classdef PropertyApplicationPolicy
     end
 
     methods (Static, Access = private)
-        function [paths, ordered, all, effects] = relations(raw, context)
-            % relations Parse affected-path relations and their effect kinds, which decide the order.
+        function [paths, ordered, all, effects, requiredBy] = relations(raw, context)
+            % relations Parse affected-path relations, their effect kinds, and order requirements.
+            %   A relation is ordered when its effect kind orders it or orderRequiredBy names a source.
             arguments (Input)
                 raw
                 context (1, 1) string
@@ -271,11 +282,13 @@ classdef PropertyApplicationPolicy
                 ordered (1, :) string
                 all (1, 1) logical
                 effects (1, :) string
+                requiredBy (1, :) string
             end
 
             paths = strings(1, 0);
             ordered = strings(1, 0);
             effects = strings(1, 0);
+            requiredBy = strings(1, 0);
             all = false;
             if (ischar(raw) && isrow(raw)) || (isstring(raw) && isscalar(raw))
                 if string(raw) ~= "all"
@@ -299,14 +312,20 @@ classdef PropertyApplicationPolicy
             for index = 1:numel(items)
                 item = items{index};
                 effect = "invalidate";
+                source = "";
                 if isstruct(item) && isscalar(item)
-                    unknown = setdiff(string(fieldnames(item)), ["path", "effect"]);
+                    unknown = setdiff(string(fieldnames(item)), ["path", "effect", "orderRequiredBy"]);
                     if ~isfield(item, "path") || ~isempty(unknown)
-                        yamada.model.PropertyApplicationPolicy.fail(context, "A relation needs a path and may only add an effect.");
+                        yamada.model.PropertyApplicationPolicy.fail(context, ...
+                            "A relation needs a path and may only add an effect and orderRequiredBy.");
                     end
                     if isfield(item, "effect")
                         effect = yamada.model.PropertyApplicationPolicy.identifier(item.effect, ...
                             yamada.model.PropertyApplicationPolicy.EffectKinds, context + ".effect");
+                    end
+                    if isfield(item, "orderRequiredBy")
+                        source = yamada.model.PropertyApplicationPolicy.identifier(item.orderRequiredBy, ...
+                            yamada.model.PropertyApplicationPolicy.OrderRequirements, context + ".orderRequiredBy");
                     end
                     item = item.path;
                 end
@@ -315,10 +334,11 @@ classdef PropertyApplicationPolicy
                     yamada.model.PropertyApplicationPolicy.fail(context, "Expected valid property paths.");
                 end
                 paths(end + 1) = string(item); %#ok<AGROW>
-                if any(yamada.model.PropertyApplicationPolicy.OrderingEffects == effect)
+                if any(yamada.model.PropertyApplicationPolicy.OrderingEffects == effect) || strlength(source) > 0
                     ordered(end + 1) = string(item); %#ok<AGROW>
                 end
                 effects(end + 1) = effect; %#ok<AGROW>
+                requiredBy(end + 1) = source; %#ok<AGROW>
             end
             if numel(unique(paths)) ~= numel(paths)
                 yamada.model.PropertyApplicationPolicy.fail(context, "Expected unique property paths.");

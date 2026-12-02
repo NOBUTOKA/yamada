@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "fa98049bcd4a75b81183400040fac9e259d4be4983eb63ec49834149983489ca",
+  "inputSha256": "abbe1d1b8e5a003d43207764ce9e7b72cdd7e6f5018835009a04d5e2e1c6fe01",
   "clusters": [
     {
       "candidateId": "candidate.boxstyling.4c1852057753",
@@ -4892,42 +4892,6 @@
       ]
     },
     {
-      "candidateId": "candidate.ticks.a96aef0240b3",
-      "categoryId": "ticks",
-      "categoryDisplayName": "Ticks",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
-      "capabilitySha256": "a96aef0240b3b760fdc259c30f31aa6d4e3c59a8118b5cba0622f6b78fa8eb97",
-      "propertyPaths": [
-        "MajorTicks",
-        "MajorTicksMode",
-        "MajorTickLabels",
-        "MajorTickLabelsMode",
-        "MinorTicks",
-        "MinorTicksMode"
-      ],
-      "propertyCapabilitySha256": [
-        "996b5f786ff38942b85bfc462ae21025adb4933d0adaa421102c99c751b03182",
-        "e5987c811b7d5fd7f6008e96d2fdf20bcbeca56382b1cef6b0dee2cf9512a3be",
-        "58ca3a7598916a81270233a61010802846ceb9f98435a543084da9c39754f8d5",
-        "9358753a4a9255b27c99c68264923d157e5b514e1c48aba821fea544b21d5abc",
-        "f1673c6496d60d9dd89fd8950c5462204d1ea13ec951eb01a2c1735d83b4766a",
-        "0c02820d138b6e1d30559f656b4f9c994f71faf881b43c44a8096aba72488d1d"
-      ],
-      "memberVariantIds": [
-        "uigauge-circular",
-        "uigauge-linear",
-        "uigauge-ninetydegree",
-        "uigauge-semicircular",
-        "uislider-range",
-        "uislider-slider"
-      ],
-      "reuseCount": 6,
-      "documentedCategoryOrders": [
-        2
-      ]
-    },
-    {
       "candidateId": "candidate.ticks.aacea59a1886",
       "categoryId": "ticks",
       "categoryDisplayName": "Ticks",
@@ -4993,6 +4957,42 @@
         "uiaxes"
       ],
       "reuseCount": 2,
+      "documentedCategoryOrders": [
+        2
+      ]
+    },
+    {
+      "candidateId": "candidate.ticks.b09a9cb8e1da",
+      "categoryId": "ticks",
+      "categoryDisplayName": "Ticks",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
+      "capabilitySha256": "b09a9cb8e1dabadbfaa15d465cc3d3c6e2f33148843d77a637160dcc6cd284d3",
+      "propertyPaths": [
+        "MajorTicks",
+        "MajorTicksMode",
+        "MajorTickLabels",
+        "MajorTickLabelsMode",
+        "MinorTicks",
+        "MinorTicksMode"
+      ],
+      "propertyCapabilitySha256": [
+        "6974463fe1efd2bdb9b1c35869b33927df517f32b33af30f4f31626f580c9fe1",
+        "5533d435f58fbf380c42b0fae108435501c5522e3d049784d7e17090119050ea",
+        "1d5ea0a5e22af30d6b6bf8002cdef2e9270a533a9d72b8310e012ffa6ed6be79",
+        "9358753a4a9255b27c99c68264923d157e5b514e1c48aba821fea544b21d5abc",
+        "f1673c6496d60d9dd89fd8950c5462204d1ea13ec951eb01a2c1735d83b4766a",
+        "0c02820d138b6e1d30559f656b4f9c994f71faf881b43c44a8096aba72488d1d"
+      ],
+      "memberVariantIds": [
+        "uigauge-circular",
+        "uigauge-linear",
+        "uigauge-ninetydegree",
+        "uigauge-semicircular",
+        "uislider-range",
+        "uislider-slider"
+      ],
+      "reuseCount": 6,
       "documentedCategoryOrders": [
         2
       ]
@@ -5383,12 +5383,12 @@
       ]
     },
     {
-      "candidateId": "candidate.windowappearance.56048ba9cc06",
+      "candidateId": "candidate.windowappearance.be9ba168ab65",
       "categoryId": "windowappearance",
       "categoryDisplayName": "Window Appearance",
       "sharingScope": "variantLocal",
       "scopeRationale": "uifigure-specific window appearance.",
-      "capabilitySha256": "56048ba9cc069a39fc1b4953384f02fa1a0a8ff656675781c90c681b7b0a13c0",
+      "capabilitySha256": "be9ba168ab65553c9f2ad70e43dcf159e97a03c45f4f054c83f47bc926b02404",
       "propertyPaths": [
         "Color",
         "WindowStyle",
@@ -5398,7 +5398,7 @@
       ],
       "propertyCapabilitySha256": [
         "0ac519275ddf630a74bf3c8ec16693aaf10bd9a9fd5e0d16c20ae416b2dbe4f2",
-        "e2aab3a2918266ba1e084a722f6a26bc241fbb811791ed9117f9db9a53179ef0",
+        "91b71e0ad4d89a06f99f864b8c70dc3851cef34da64072281e30db91fb16a315",
         "dcea5b4f5367311f7486c2c9d0895b7a158bf05d074d76677fcb8f46950bdc50",
         "1c3ca871768034a59d8789b2796aae2424781dada2223cabadb27c9d7f26e86c",
         "89f6aa1371c6052e3d279715c66a18d3a41193162a94d365fdc2aa7e0d2eed56"

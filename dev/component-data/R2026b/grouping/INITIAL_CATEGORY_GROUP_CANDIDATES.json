@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "fa98049bcd4a75b81183400040fac9e259d4be4983eb63ec49834149983489ca",
+  "inputSha256": "abbe1d1b8e5a003d43207764ce9e7b72cdd7e6f5018835009a04d5e2e1c6fe01",
   "selectionRule": "Complete exact category surfaces with reuseCount >= 2. Candidate IDs are temporary until Step 9 assigns reviewed stable identifiers.",
   "candidates": [
     {
@@ -1491,42 +1491,6 @@
       ]
     },
     {
-      "candidateId": "candidate.ticks.a96aef0240b3",
-      "categoryId": "ticks",
-      "categoryDisplayName": "Ticks",
-      "sharingScope": "familyScoped",
-      "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
-      "capabilitySha256": "a96aef0240b3b760fdc259c30f31aa6d4e3c59a8118b5cba0622f6b78fa8eb97",
-      "propertyPaths": [
-        "MajorTicks",
-        "MajorTicksMode",
-        "MajorTickLabels",
-        "MajorTickLabelsMode",
-        "MinorTicks",
-        "MinorTicksMode"
-      ],
-      "propertyCapabilitySha256": [
-        "996b5f786ff38942b85bfc462ae21025adb4933d0adaa421102c99c751b03182",
-        "e5987c811b7d5fd7f6008e96d2fdf20bcbeca56382b1cef6b0dee2cf9512a3be",
-        "58ca3a7598916a81270233a61010802846ceb9f98435a543084da9c39754f8d5",
-        "9358753a4a9255b27c99c68264923d157e5b514e1c48aba821fea544b21d5abc",
-        "f1673c6496d60d9dd89fd8950c5462204d1ea13ec951eb01a2c1735d83b4766a",
-        "0c02820d138b6e1d30559f656b4f9c994f71faf881b43c44a8096aba72488d1d"
-      ],
-      "memberVariantIds": [
-        "uigauge-circular",
-        "uigauge-linear",
-        "uigauge-ninetydegree",
-        "uigauge-semicircular",
-        "uislider-range",
-        "uislider-slider"
-      ],
-      "reuseCount": 6,
-      "documentedCategoryOrders": [
-        2
-      ]
-    },
-    {
       "candidateId": "candidate.ticks.aacea59a1886",
       "categoryId": "ticks",
       "categoryDisplayName": "Ticks",
@@ -1592,6 +1556,42 @@
         "uiaxes"
       ],
       "reuseCount": 2,
+      "documentedCategoryOrders": [
+        2
+      ]
+    },
+    {
+      "candidateId": "candidate.ticks.b09a9cb8e1da",
+      "categoryId": "ticks",
+      "categoryDisplayName": "Ticks",
+      "sharingScope": "familyScoped",
+      "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
+      "capabilitySha256": "b09a9cb8e1dabadbfaa15d465cc3d3c6e2f33148843d77a637160dcc6cd284d3",
+      "propertyPaths": [
+        "MajorTicks",
+        "MajorTicksMode",
+        "MajorTickLabels",
+        "MajorTickLabelsMode",
+        "MinorTicks",
+        "MinorTicksMode"
+      ],
+      "propertyCapabilitySha256": [
+        "6974463fe1efd2bdb9b1c35869b33927df517f32b33af30f4f31626f580c9fe1",
+        "5533d435f58fbf380c42b0fae108435501c5522e3d049784d7e17090119050ea",
+        "1d5ea0a5e22af30d6b6bf8002cdef2e9270a533a9d72b8310e012ffa6ed6be79",
+        "9358753a4a9255b27c99c68264923d157e5b514e1c48aba821fea544b21d5abc",
+        "f1673c6496d60d9dd89fd8950c5462204d1ea13ec951eb01a2c1735d83b4766a",
+        "0c02820d138b6e1d30559f656b4f9c994f71faf881b43c44a8096aba72488d1d"
+      ],
+      "memberVariantIds": [
+        "uigauge-circular",
+        "uigauge-linear",
+        "uigauge-ninetydegree",
+        "uigauge-semicircular",
+        "uislider-range",
+        "uislider-slider"
+      ],
+      "reuseCount": 6,
       "documentedCategoryOrders": [
         2
       ]

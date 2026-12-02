@@ -189,7 +189,7 @@
       "entries": [
         {
           "path": "MajorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTicks",
@@ -197,7 +197,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 1,
-            "groupId": "exact.ticks.a96aef0240b3",
+            "groupId": "exact.ticks.b09a9cb8e1da",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -218,7 +218,8 @@
               "affectedPaths": [
                 {
                   "path": "MajorTickLabels",
-                  "effect": "deriveIfAutomatic"
+                  "effect": "deriveIfAutomatic",
+                  "orderRequiredBy": "documentation"
                 },
                 {
                   "path": "MajorTicksMode",
@@ -231,7 +232,7 @@
         },
         {
           "path": "MajorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTicksMode",
@@ -239,7 +240,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 2,
-            "groupId": "exact.ticks.a96aef0240b3",
+            "groupId": "exact.ticks.b09a9cb8e1da",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -265,10 +266,6 @@
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
-                  "path": "MajorTickLabels",
-                  "effect": "documentedOrder"
-                },
-                {
                   "path": "MajorTicks",
                   "effect": "applyMode"
                 }
@@ -279,7 +276,7 @@
         },
         {
           "path": "MajorTickLabels",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTickLabels",
@@ -287,7 +284,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 3,
-            "groupId": "exact.ticks.a96aef0240b3",
+            "groupId": "exact.ticks.b09a9cb8e1da",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -312,6 +309,10 @@
                 {
                   "path": "MajorTickLabelsMode",
                   "effect": "setManualMode"
+                },
+                {
+                  "path": "MajorTicksMode",
+                  "orderRequiredBy": "documentation"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -320,7 +321,7 @@
         },
         {
           "path": "MajorTickLabelsMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MajorTickLabelsMode",
@@ -328,7 +329,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 4,
-            "groupId": "exact.ticks.a96aef0240b3",
+            "groupId": "exact.ticks.b09a9cb8e1da",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -364,7 +365,7 @@
         },
         {
           "path": "MinorTicks",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MinorTicks",
@@ -372,7 +373,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 5,
-            "groupId": "exact.ticks.a96aef0240b3",
+            "groupId": "exact.ticks.b09a9cb8e1da",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -402,7 +403,7 @@
         },
         {
           "path": "MinorTicksMode",
-          "groupId": "exact.ticks.a96aef0240b3",
+          "groupId": "exact.ticks.b09a9cb8e1da",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "MinorTicksMode",
@@ -410,7 +411,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 6,
-            "groupId": "exact.ticks.a96aef0240b3",
+            "groupId": "exact.ticks.b09a9cb8e1da",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",

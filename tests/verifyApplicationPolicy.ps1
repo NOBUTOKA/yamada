@@ -75,6 +75,14 @@ $labeled = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'model
 Assert-Condition ($labeled.affectedPaths[0] -ceq 'Text' -and $labeled.affectedPaths[1].effect -ceq 'constrain' -and
     $null -eq $labeled.affectedPaths[1].PSObject.Properties['applyAfter']) 'Effect kinds were not normalized.'
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @('Items', [pscustomobject]@{ path = 'Items' }) }) }
+# A required order keeps its source beside the effect and orders even an invalidate relation.
+$documented = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @(
+    [pscustomobject]@{ path = 'Position'; effect = 'invalidate'; orderRequiredBy = 'documentation' }) })
+Assert-Condition ($documented.affectedPaths[0].orderRequiredBy -ceq 'documentation' -and
+    $null -eq $documented.affectedPaths[0].PSObject.Properties['effect'] -and
+    (Test-OrderedRelation $documented.affectedPaths[0])) 'A documented order was lost during normalization.'
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @(
+    [pscustomobject]@{ path = 'Position'; orderRequiredBy = 'convention' }) }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = 'Items'; order = 1 }) }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = 'Items'; applyAfter = 'yes' }) }) }
 $after = { param($target) [pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = $target; effect = 'constrain' }) } }

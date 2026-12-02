@@ -630,8 +630,12 @@
                           "applyMode",
                           "applyModeInConstructor",
                           "syncGeometry",
-                          "reference",
-                          "documentedOrder"
+                          "reference"
+                        ]
+                      },
+                      "orderRequiredBy": {
+                        "enum": [
+                          "documentation"
                         ]
                       }
                     }
