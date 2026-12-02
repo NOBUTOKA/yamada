@@ -74,7 +74,8 @@ try {
         $_.application.affectedPaths -isnot [string] -and
         @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and (Test-OrderedRelation $_) -and $_.path -ceq 'MinorGridLineWidthMode' }).Count -gt 0
     } | ForEach-Object path | Sort-Object)
-    Assert-Condition (($widthWriters -join ',') -ceq 'GridLineWidthMode,MinorGridLineWidth') 'Final width mode ordering was lost.'
+    # Grid width modes do not reorder each other; only the minor width setter precedes its mode.
+    Assert-Condition (($widthWriters -join ',') -ceq 'MinorGridLineWidth') 'Final width mode ordering was lost.'
     Assert-Condition ($width.application.defaultLiteral -ceq '0.5') 'The audited width seed was lost.'
     $colorMode = $axes.properties | Where-Object path -CEQ 'GridAlphaMode'
     Assert-Condition ((& $modeEffect $colorMode 'GridAlpha') -cin @('none', 'applyModeInConstructor')) 'Stored color semantics were confused with computed auto values.'

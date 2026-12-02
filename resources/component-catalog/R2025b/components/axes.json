@@ -2742,10 +2742,8 @@
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
               "affectedPaths": [
-                {
-                  "path": "MinorGridLineWidthMode",
-                  "effect": "copyIfAutomatic"
-                }
+                "GridLineWidth",
+                "MinorGridLineWidth"
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
@@ -3125,7 +3123,9 @@
               "valuePolicy": "axisWidth",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                "MinorGridLineWidth"
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }

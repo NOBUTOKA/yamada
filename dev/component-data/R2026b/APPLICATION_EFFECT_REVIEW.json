@@ -642,10 +642,8 @@
           "path": "GridLineWidthMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MinorGridLineWidthMode",
-              "effect": "copyIfAutomatic"
-            }
+            "GridLineWidth",
+            "MinorGridLineWidth"
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
         },
@@ -726,7 +724,9 @@
         {
           "path": "MinorGridLineWidthMode",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            "MinorGridLineWidth"
+          ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
         },
         {
@@ -3686,10 +3686,8 @@
           "path": "GridLineWidthMode",
           "status": "modeled",
           "affectedPaths": [
-            {
-              "path": "MinorGridLineWidthMode",
-              "effect": "copyIfAutomatic"
-            }
+            "GridLineWidth",
+            "MinorGridLineWidth"
           ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
         },
@@ -3775,7 +3773,9 @@
         {
           "path": "MinorGridLineWidthMode",
           "status": "modeled",
-          "affectedPaths": [],
+          "affectedPaths": [
+            "MinorGridLineWidth"
+          ],
           "reason": "Covered by the explicit application-policy review and its finite resolver or value validator."
         },
         {

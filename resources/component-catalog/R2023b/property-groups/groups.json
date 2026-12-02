@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2023b",
-  "inputSha256": "e4c49d519501e3d15f9ed1c17fd8e6f7da5183fa282f70c6c2e75d5783e01d0e",
+  "inputSha256": "33bef216fcaed13c6f07e6739d2390da3bc9f93ef9ea3e8145f9af936ae2c44a",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -1274,7 +1274,7 @@
       ]
     },
     {
-      "id": "exact.grids.2da5712d45c0",
+      "id": "exact.grids.e7b10931d610",
       "kind": "exactCategory",
       "categoryId": "grids",
       "entries": [

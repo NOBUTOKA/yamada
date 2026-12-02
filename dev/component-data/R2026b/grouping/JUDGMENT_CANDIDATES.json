@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "a879729431df370544816ee1348b2d59996f33e46853c4eefd23eac7f1c51913",
+  "inputSha256": "ee21b482f43087f41ac3c5e48f39b331c147b1a23335b15e1dc503770045a9e4",
   "step4CrossCuttingConflicts": [
     {
       "categoryId": "callbackexecutioncontrol",
@@ -3765,6 +3765,67 @@
       ],
       "surfaces": [
         {
+          "candidateId": "candidate.grids.1074cd544a48",
+          "categoryId": "grids",
+          "categoryDisplayName": "Grids",
+          "sharingScope": "familyScoped",
+          "scopeRationale": "Axes-family grid settings.",
+          "capabilitySha256": "1074cd544a48bf9b08fa5dea1ef1de9e01c82ce6e63a06f0ec0f3c06ae390b87",
+          "propertyPaths": [
+            "XGrid",
+            "YGrid",
+            "ZGrid",
+            "Layer",
+            "GridLineStyle",
+            "GridLineWidth",
+            "GridLineWidthMode",
+            "GridColor",
+            "GridColorMode",
+            "GridAlpha",
+            "GridAlphaMode",
+            "XMinorGrid",
+            "YMinorGrid",
+            "ZMinorGrid",
+            "MinorGridLineStyle",
+            "MinorGridLineWidth",
+            "MinorGridLineWidthMode",
+            "MinorGridColor",
+            "MinorGridColorMode",
+            "MinorGridAlpha",
+            "MinorGridAlphaMode"
+          ],
+          "propertyCapabilitySha256": [
+            "071584af510db49ef5fcfff41d7d6f6f77c1d29deebd784ffc3da4540c368ceb",
+            "fd39c8138033ea0268769bd89434732fbc73968f4e2eda1c8333c20742375719",
+            "fa8a60636ceda3764fd2a9c37226fcf96db6c52b6492939004fdae6f7ca7d3de",
+            "1e8f0cae61121e7dbe9e7ba454eaeeca6ada7ccc6c47a9e9effb2f8db087427d",
+            "d38ea17dcc57f8c865aa13501fffbe03ccef22e58dff493b1dce5c5ad3482a87",
+            "594d9df2ccce6a560e2374f3cefcd10ac5332be6195bd72b346dcda3a7c7bd83",
+            "11fd0dcb8b1434b6d18bd21b6a9e6860d864581d60e55e32c94c5292bddae422",
+            "016e2228c8d9387915f96f0f45f60d314035644c7eeadf8928bf175c3b2e7498",
+            "81c1ad9ee55df6b788da86d015d0c59b26e8a7858dd8a2a41f50604d5dd735ac",
+            "d977788e5964377c8a5ddf4d497bbfd9adbf5e41405754144cf3700e47d88283",
+            "6412912ed8538a9b96db4f7ceb22e7b882aa38a344362fc161ca5063c4720f81",
+            "394e5f2c154921abd7fe2007aaff30f879fa7bb86ee9e21ad08720fcbf7772f6",
+            "6bcb542b01088f1a4e411d8f2493f098e6c81dff3702ad65c584a8e0766a7abd",
+            "b336c6f5aaaac5020172e360519d1d23f3ed78dacec4c9552d4b97bd1de43761",
+            "e7595a47cc3a6bfa8a15e4ec16cd1175a88ff0fdc15efcf6a3b868ff40db2245",
+            "134ccba590ad16ca603b416313f7f76f6715f94022194a0f13db9073e4a9b6c4",
+            "e030a2a0a2e9a714036c9731b9cb37e4873e4d6e9d3c247d3c708336003c0df1",
+            "3b44df38a1891459bcdffa6f85d539516f2384060ca4835cf3b6b7d7abd09e05",
+            "b624f783364def80a608134c8e5b07f701f1bba5f28f1e1907a4699130932bad",
+            "79ae8fd019478ae959177829719b99163188dca9d3ae1a7602510d052c0fcfb0",
+            "d1da50a7c4e6a9bd1dd33166ff02c545cffde61cf84cd7478da55916a2c141ef"
+          ],
+          "memberVariantIds": [
+            "axes"
+          ],
+          "reuseCount": 1,
+          "documentedCategoryOrders": [
+            4
+          ]
+        },
+        {
           "candidateId": "candidate.grids.6ee8f08765ba",
           "categoryId": "grids",
           "categoryDisplayName": "Grids",
@@ -3796,12 +3857,12 @@
           ]
         },
         {
-          "candidateId": "candidate.grids.afdeec0985eb",
+          "candidateId": "candidate.grids.7e6290274029",
           "categoryId": "grids",
           "categoryDisplayName": "Grids",
           "sharingScope": "familyScoped",
           "scopeRationale": "Axes-family grid settings.",
-          "capabilitySha256": "afdeec0985eb77b32ed80d5277c14b5396c131e91ff109c65445963c0397ad6d",
+          "capabilitySha256": "7e6290274029f9a404f27b2b3255d5e04aba845b329c716f5c4f423ff8a9b6d4",
           "propertyPaths": [
             "XGrid",
             "YGrid",
@@ -3832,68 +3893,7 @@
             "1e8f0cae61121e7dbe9e7ba454eaeeca6ada7ccc6c47a9e9effb2f8db087427d",
             "d38ea17dcc57f8c865aa13501fffbe03ccef22e58dff493b1dce5c5ad3482a87",
             "594d9df2ccce6a560e2374f3cefcd10ac5332be6195bd72b346dcda3a7c7bd83",
-            "6d8df24221be34b901b1f145a4c5dfee856ac2861fd624e4091289afd439b77d",
-            "016e2228c8d9387915f96f0f45f60d314035644c7eeadf8928bf175c3b2e7498",
-            "81c1ad9ee55df6b788da86d015d0c59b26e8a7858dd8a2a41f50604d5dd735ac",
-            "d977788e5964377c8a5ddf4d497bbfd9adbf5e41405754144cf3700e47d88283",
-            "6412912ed8538a9b96db4f7ceb22e7b882aa38a344362fc161ca5063c4720f81",
-            "394e5f2c154921abd7fe2007aaff30f879fa7bb86ee9e21ad08720fcbf7772f6",
-            "6bcb542b01088f1a4e411d8f2493f098e6c81dff3702ad65c584a8e0766a7abd",
-            "b336c6f5aaaac5020172e360519d1d23f3ed78dacec4c9552d4b97bd1de43761",
-            "e7595a47cc3a6bfa8a15e4ec16cd1175a88ff0fdc15efcf6a3b868ff40db2245",
-            "134ccba590ad16ca603b416313f7f76f6715f94022194a0f13db9073e4a9b6c4",
-            "229d033f1f7a109656ec78cae0788830ddac0531a66b29c48cd9016252118dc4",
-            "3b44df38a1891459bcdffa6f85d539516f2384060ca4835cf3b6b7d7abd09e05",
-            "b624f783364def80a608134c8e5b07f701f1bba5f28f1e1907a4699130932bad",
-            "79ae8fd019478ae959177829719b99163188dca9d3ae1a7602510d052c0fcfb0",
-            "d1da50a7c4e6a9bd1dd33166ff02c545cffde61cf84cd7478da55916a2c141ef"
-          ],
-          "memberVariantIds": [
-            "axes"
-          ],
-          "reuseCount": 1,
-          "documentedCategoryOrders": [
-            4
-          ]
-        },
-        {
-          "candidateId": "candidate.grids.f19984276048",
-          "categoryId": "grids",
-          "categoryDisplayName": "Grids",
-          "sharingScope": "familyScoped",
-          "scopeRationale": "Axes-family grid settings.",
-          "capabilitySha256": "f199842760486940b3846f041680837969eb9eacd74a6b1b9440aa935ed19c77",
-          "propertyPaths": [
-            "XGrid",
-            "YGrid",
-            "ZGrid",
-            "Layer",
-            "GridLineStyle",
-            "GridLineWidth",
-            "GridLineWidthMode",
-            "GridColor",
-            "GridColorMode",
-            "GridAlpha",
-            "GridAlphaMode",
-            "XMinorGrid",
-            "YMinorGrid",
-            "ZMinorGrid",
-            "MinorGridLineStyle",
-            "MinorGridLineWidth",
-            "MinorGridLineWidthMode",
-            "MinorGridColor",
-            "MinorGridColorMode",
-            "MinorGridAlpha",
-            "MinorGridAlphaMode"
-          ],
-          "propertyCapabilitySha256": [
-            "071584af510db49ef5fcfff41d7d6f6f77c1d29deebd784ffc3da4540c368ceb",
-            "fd39c8138033ea0268769bd89434732fbc73968f4e2eda1c8333c20742375719",
-            "fa8a60636ceda3764fd2a9c37226fcf96db6c52b6492939004fdae6f7ca7d3de",
-            "1e8f0cae61121e7dbe9e7ba454eaeeca6ada7ccc6c47a9e9effb2f8db087427d",
-            "d38ea17dcc57f8c865aa13501fffbe03ccef22e58dff493b1dce5c5ad3482a87",
-            "594d9df2ccce6a560e2374f3cefcd10ac5332be6195bd72b346dcda3a7c7bd83",
-            "6d8df24221be34b901b1f145a4c5dfee856ac2861fd624e4091289afd439b77d",
+            "11fd0dcb8b1434b6d18bd21b6a9e6860d864581d60e55e32c94c5292bddae422",
             "016e2228c8d9387915f96f0f45f60d314035644c7eeadf8928bf175c3b2e7498",
             "81c1ad9ee55df6b788da86d015d0c59b26e8a7858dd8a2a41f50604d5dd735ac",
             "d977788e5964377c8a5ddf4d497bbfd9adbf5e41405754144cf3700e47d88283",
@@ -3903,7 +3903,7 @@
             "b336c6f5aaaac5020172e360519d1d23f3ed78dacec4c9552d4b97bd1de43761",
             "e7595a47cc3a6bfa8a15e4ec16cd1175a88ff0fdc15efcf6a3b868ff40db2245",
             "134ccba590ad16ca603b416313f7f76f6715f94022194a0f13db9073e4a9b6c4",
-            "229d033f1f7a109656ec78cae0788830ddac0531a66b29c48cd9016252118dc4",
+            "e030a2a0a2e9a714036c9731b9cb37e4873e4d6e9d3c247d3c708336003c0df1",
             "3b44df38a1891459bcdffa6f85d539516f2384060ca4835cf3b6b7d7abd09e05",
             "b624f783364def80a608134c8e5b07f701f1bba5f28f1e1907a4699130932bad",
             "79ae8fd019478ae959177829719b99163188dca9d3ae1a7602510d052c0fcfb0",
@@ -3930,173 +3930,173 @@
           "path": "GridAlpha",
           "presentInSurfaceCount": 3,
           "presentInCandidateIds": [
+            "candidate.grids.1074cd544a48",
             "candidate.grids.6ee8f08765ba",
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "GridAlphaMode",
           "presentInSurfaceCount": 3,
           "presentInCandidateIds": [
+            "candidate.grids.1074cd544a48",
             "candidate.grids.6ee8f08765ba",
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "GridColor",
           "presentInSurfaceCount": 3,
           "presentInCandidateIds": [
+            "candidate.grids.1074cd544a48",
             "candidate.grids.6ee8f08765ba",
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "GridColorMode",
           "presentInSurfaceCount": 3,
           "presentInCandidateIds": [
+            "candidate.grids.1074cd544a48",
             "candidate.grids.6ee8f08765ba",
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "GridLineStyle",
           "presentInSurfaceCount": 3,
           "presentInCandidateIds": [
+            "candidate.grids.1074cd544a48",
             "candidate.grids.6ee8f08765ba",
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "GridLineWidth",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "GridLineWidthMode",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "Layer",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "MinorGridAlpha",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "MinorGridAlphaMode",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "MinorGridColor",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "MinorGridColorMode",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "MinorGridLineStyle",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "MinorGridLineWidth",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "MinorGridLineWidthMode",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "XGrid",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "XMinorGrid",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "YGrid",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "YMinorGrid",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "ZGrid",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         },
         {
           "path": "ZMinorGrid",
           "presentInSurfaceCount": 2,
           "presentInCandidateIds": [
-            "candidate.grids.afdeec0985eb",
-            "candidate.grids.f19984276048"
+            "candidate.grids.1074cd544a48",
+            "candidate.grids.7e6290274029"
           ]
         }
       ],
