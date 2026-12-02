@@ -724,6 +724,7 @@ classdef ComponentCatalogLoader
             capabilities = yamada.catalog.ComponentCatalogLoader.capabilities(document.capabilities, context + ".capabilities");
             capabilities.id = id;
             capabilities.profileId = profileId;
+            yamada.catalog.ComponentCatalogLoader.requireApplicationPolicies(properties, context);
             yamada.model.PropertyApplicationPolicy.orderDefinitions(properties, context);
             definition = yamada.model.ComponentDefinition.fromPaths(factory, declaredType, parents, ...
                 document.isRoot, yamada.catalog.ComponentCatalogLoader.creationArguments( ...
@@ -874,6 +875,7 @@ classdef ComponentCatalogLoader
                     document.styleOverrides, capabilities.SupportedStyles, ...
                     context + ".styleOverrides");
             end
+            yamada.catalog.ComponentCatalogLoader.requireApplicationPolicies(properties, context);
             yamada.model.PropertyApplicationPolicy.orderDefinitions(properties, context);
             definition = yamada.model.ComponentDefinition.fromPaths(factory, declaredType, ...
                 parents, document.isRoot, creationArguments, properties, capabilities);
@@ -1002,6 +1004,22 @@ classdef ComponentCatalogLoader
             end
             definition = yamada.model.PropertyDefinition(path, defaultValue, hasDefault, ...
                 isEditable, metadata);
+        end
+
+        function requireApplicationPolicies(properties, context)
+            % requireApplicationPolicies Require an explicit application policy on every catalog property.
+            %   An omitted policy would silently mean an unreviewed write that affects every state,
+            %   so the catalog must say so with effectStatus "unknown" instead.
+            arguments (Input)
+                properties yamada.model.PropertyDefinition
+                context (1, 1) string
+            end
+            for property = reshape(properties, 1, [])
+                if ~isfield(property.Metadata, "application")
+                    yamada.catalog.ComponentCatalogLoader.fail(context + ".properties." + property.Path + ...
+                        ".metadata.application", "Every catalog property must declare its application policy.");
+                end
+            end
         end
 
         function validatePropertyPresentationMetadata(metadata, context)

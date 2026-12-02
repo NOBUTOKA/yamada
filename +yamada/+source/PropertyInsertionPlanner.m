@@ -561,12 +561,7 @@ classdef PropertyInsertionPlanner
             arguments (Output)
                 reaches logical
             end
-            yamada.model.PropertyApplicationPolicy.orderDefinitions(definitions);
-            paths = string({definitions.Path});
-            count = numel(paths);
-            reaches = false(count, count);
-            for index = 1:count, reaches(ismember(paths, definitions(index).Application.ApplyAfter), index) = true; end
-            for index = 1:count, reaches = reaches | (reaches(:, index) & reaches(index, :)); end
+            reaches = yamada.model.PropertyApplicationPolicy.prerequisiteClosure(definitions);
         end
 
         function [edits, restated, rewritable] = dependentRewrites(states, sourceSettings, dependents)
@@ -624,7 +619,7 @@ classdef PropertyInsertionPlanner
                 settings yamada.model.PropertySetting
             end
             settings = yamada.model.PropertySetting.empty;
-            if definition.Application.EffectPolicy ~= "axisWidth", return, end
+            if definition.Application.ValuePolicy ~= "axisWidth", return, end
             modes = strings(1, 0);
             if path == "LineWidth", modes = ["GridLineWidthMode", "MinorGridLineWidthMode"]; end
             if path == "GridLineWidth", modes = "MinorGridLineWidthMode"; end

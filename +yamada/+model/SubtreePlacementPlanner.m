@@ -229,7 +229,7 @@ classdef SubtreePlacementPlanner
                         position = yamada.model.SubtreePlacementPlanner.literal(root.Properties, "Position", []);
                     end
                     if (yamada.model.PositionAliasPolicy.applies(definitions(find(paths == "Position", 1))) || ...
-                            any(definitions(find(paths == "Position", 1)).Application.EffectPolicy == ...
+                            any(definitions(find(paths == "Position", 1)).Application.ValuePolicy == ...
                             ["positionInput", "sliderPosition", "squarePosition", "switchPosition", "semicircularPosition", "linearPosition"])) && ...
                             ~sourcePaste && ~movingSourceOnly && ~wasGrid && ~hasGridPlacement && isempty(targetPosition)
                         if ~isempty(snapshot.CopyConfiguration)
@@ -260,7 +260,7 @@ classdef SubtreePlacementPlanner
                     end
                     position = reshape(double(position), 1, 4);
                     % Reject impossible native rectangles while planning, before emitting any placement code.
-                    policy = definitions(find(paths == "Position", 1)).Application.EffectPolicy;
+                    policy = definitions(find(paths == "Position", 1)).Application.ValuePolicy;
                     if yamada.model.PositionGeometry.applies(policy)
                         orientation = ""; known = false;
                         configuration = root.Properties;

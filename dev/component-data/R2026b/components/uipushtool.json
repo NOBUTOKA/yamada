@@ -81,8 +81,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -124,8 +123,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -169,8 +167,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -214,8 +211,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -259,8 +255,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -305,8 +300,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -350,10 +344,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -396,10 +389,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -446,8 +438,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -510,10 +501,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "unsupported",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
       },
       "gridGeometryImpact": "none",
@@ -574,10 +564,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "unsupported",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Lifecycle callbacks may execute arbitrary application code; their effects are not evaluated."
       },
       "gridGeometryImpact": "none",
@@ -633,8 +622,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -681,8 +669,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -726,10 +713,9 @@
       },
       "runtimeSetAccess": "restricted",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -771,8 +757,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -815,10 +800,9 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -862,8 +846,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -907,10 +890,9 @@
       },
       "runtimeSetAccess": "restricted",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "unknown",
-        "affectedPaths": [],
+        "affectedPaths": "all",
         "effectReason": "Setter interactions have not been reviewed; no independent effective state is asserted."
       },
       "gridGeometryImpact": "none",
@@ -954,8 +936,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
@@ -1000,8 +981,7 @@
       },
       "runtimeSetAccess": "public",
       "application": {
-        "applyAfter": [],
-        "effectPolicy": "none",
+        "valuePolicy": "none",
         "effectStatus": "independent",
         "affectedPaths": [],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."

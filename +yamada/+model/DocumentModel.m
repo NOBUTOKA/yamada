@@ -1381,7 +1381,7 @@ classdef DocumentModel < handle
 
         function changes = restateDependentChanges(obj, componentId, changes)
             % restateDependentChanges Add restatements for dependent literals that a batch would make diverge.
-            %   A dependent is any transitive applyAfter target of a changed path.
+            %   A dependent is any property ordered transitively after a changed path.
             %   A bounded dependent keeps its current effective value when the new
             %   domain still accepts it, as a running component would. Any other
             %   stored literal that the candidate leaves at a different effective
@@ -1408,11 +1408,7 @@ classdef DocumentModel < handle
 
             % Collect transitive dependents of the changed paths.
             paths = string({definitions.Path});
-            reaches = false(numel(paths));
-            for index = 1:numel(paths)
-                reaches(ismember(paths, definitions(index).Application.ApplyAfter), index) = true;
-            end
-            for index = 1:numel(paths), reaches = reaches | (reaches(:, index) & reaches(index, :)); end
+            reaches = yamada.model.PropertyApplicationPolicy.prerequisiteClosure(definitions);
             changed = string({changes.Path});
             dependents = paths(any(reaches(ismember(paths, changed), :), 1));
             dependents = dependents(~ismember(dependents, changed));
@@ -1452,7 +1448,7 @@ classdef DocumentModel < handle
                 old = yamada.model.DocumentModel.pathState(before, path);
                 new = yamada.model.DocumentModel.pathState(after, path);
                 if isempty(old) || isempty(new) || ~old.IsKnown || ~new.IsKnown || ...
-                        ~any(old.EffectPolicy == ["boundedValue", "numericValue"]) || isequaln(old.EffectiveValue, new.EffectiveValue)
+                        ~any(old.ValuePolicy == ["boundedValue", "numericValue"]) || isequaln(old.EffectiveValue, new.EffectiveValue)
                     continue
                 end
                 kept = [changes struct("Path", path, "Value", {old.EffectiveValue})];
@@ -4023,6 +4019,8 @@ classdef DocumentModel < handle
                 states (1, :) struct
                 changes (1, :) struct
             end
+            prerequisites = false(numel(states));
+            if ~isempty(states), prerequisites = yamada.model.PropertyApplicationPolicy.prerequisites([states.Definition]); end
             for change = changes
                 stateIndex = find(arrayfun(@(state) state.Definition.Path == string(change.Path), states), 1);
                 if isempty(stateIndex)
@@ -4039,7 +4037,7 @@ classdef DocumentModel < handle
                 end
                 valueIndex = find(arrayfun(@(state) state.Definition.Path == "Value", states), 1);
                 if ~isempty(valueIndex) && any(states(valueIndex).Resolution.ReasonCode == ["constraint", "adjustment"]) && ...
-                        any(states(valueIndex).Definition.Application.ApplyAfter == string(change.Path))
+                        prerequisites(stateIndex, valueIndex)
                     error("yamada:DocumentModel:UnsafePropertyEdit", ...
                         "Cannot confirm Value after changing %s: %s", change.Path, states(valueIndex).Resolution.Reason);
                 end
@@ -4391,7 +4389,7 @@ classdef DocumentModel < handle
             modes = strings(1, 0);
             for path = paths
                 definition = definitions(definitionPaths == path);
-                if ~isscalar(definition) || definition.Application.EffectPolicy ~= "autoParameter", continue, end
+                if ~isscalar(definition) || definition.Application.ValuePolicy ~= "autoParameter", continue, end
                 % Text sizes and weights have no public Mode; their parameters become read-only instead.
                 affected = definition.Application.AffectedPaths;
                 affected = affected(ismember(affected + "Mode", definitionPaths));
@@ -4539,7 +4537,7 @@ classdef DocumentModel < handle
             for path = candidates(candidates == "Value")
                 state = yamada.model.DocumentModel.pathState(states, path);
                 if isempty(state) || ~state.IsKnown || ~isnumeric(state.EffectiveValue) || ...
-                        ~any(state.EffectPolicy == ["boundedValue", "numericValue"])
+                        ~any(state.ValuePolicy == ["boundedValue", "numericValue"])
                     continue
                 end
                 value = min(max(double(state.EffectiveValue), double(limits(1))), double(limits(2)));

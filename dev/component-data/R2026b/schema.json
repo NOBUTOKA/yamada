@@ -246,7 +246,8 @@
         "disposition",
         "gridGeometryImpact",
         "absoluteGeometryImpact",
-        "geometryEvidence"
+        "geometryEvidence",
+        "application"
       ],
       "properties": {
         "path": {
@@ -560,24 +561,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "applyAfter": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
-          }
-        },
-        "effectPolicy": {
+        "valuePolicy": {
           "enum": [
             "none",
             "itemSelection",
             "boundedValue",
             "numericValue",
-            "tickMode",
-            "valueMode",
-            "modeFlag",
-            "setterModeFlag",
             "axisWidth",
             "positionAlias",
             "squarePositionAlias",
@@ -604,12 +593,57 @@
           ]
         },
         "affectedPaths": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
-          }
+          "oneOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "path"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
+                      },
+                      "effect": {
+                        "enum": [
+                          "invalidate",
+                          "setManualMode",
+                          "setAutomaticValue",
+                          "constrain",
+                          "convertUnits",
+                          "reorient",
+                          "deriveIfAutomatic",
+                          "copyIfAutomatic",
+                          "applyMode",
+                          "applyModeInConstructor",
+                          "syncGeometry",
+                          "reference"
+                        ]
+                      },
+                      "orderRequiredBy": {
+                        "enum": [
+                          "documentation"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
         },
         "effectReason": {
           "type": "string",
@@ -620,7 +654,10 @@
           "minLength": 1,
           "description": "Audited inert MATLAB literal, parsed without eval to seed effective-state resolution."
         }
-      }
+      },
+      "required": [
+        "effectStatus"
+      ]
     },
     "valueContract": {
       "type": "object",

@@ -346,14 +346,16 @@ foreach ($document in $components.Values) {
     $document.properties = @($document.properties | Where-Object { $removed -cnotcontains [string]$_.path })
     foreach ($property in @($document.properties)) {
         if (-not (Test-HasProperty $property 'application')) { continue }
-        foreach ($field in @('applyAfter', 'affectedPaths')) {
-            if (-not (Test-HasProperty $property.application $field)) { continue }
-            $before = @($property.application.$field)
-            $kept = @($before | Where-Object { $removed -cnotcontains [string]$_ })
-            if ($kept.Count -ne $before.Count) {
-                $property.application.$field = $kept
-                $report.derived.Add("Dropped unavailable paths from ``$id.$($property.path)`` application $field.")
-            }
+        # Relations name their target directly or in an object; the "all" boundary has no paths.
+        if (-not (Test-HasProperty $property.application 'affectedPaths') -or $property.application.affectedPaths -is [string]) { continue }
+        $before = @($property.application.affectedPaths)
+        $kept = @($before | Where-Object {
+            $target = if ($_ -is [string]) { $_ } else { [string]$_.path }
+            $removed -cnotcontains $target
+        })
+        if ($kept.Count -ne $before.Count) {
+            $property.application.affectedPaths = $kept
+            $report.derived.Add("Dropped unavailable paths from ``$id.$($property.path)`` application affectedPaths.")
         }
     }
     Assert-PathReferences $document @($removed)

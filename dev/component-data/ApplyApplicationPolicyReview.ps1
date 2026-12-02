@@ -36,6 +36,10 @@ foreach ($rule in $review.rules) {
         $rule.variants -isnot [array] -or $rule.variants.Count -eq 0) {
         throw 'A reviewed rule needs variants, a documentation/inference kind, and a rationale.'
     }
+    # Order relations belong to the writer's effect-review entry, not to the follower's rule.
+    if ($null -ne $rule.PSObject.Properties['applyAfter']) {
+        throw "Rule $($rule.path) names applyAfter; declare the order through an effect on the writer's affectedPaths instead."
+    }
     foreach ($id in $rule.variants) {
         if ($id -cnotmatch '^[a-z][a-z0-9-]*$' -or -not $targets.Add("$id.$($rule.path)")) {
             throw 'A reviewed property target must be unique and use a valid component ID.'
@@ -47,9 +51,9 @@ foreach ($rule in $review.rules) {
         $ledger = $documents[$id]
         $property = @($ledger.properties | Where-Object path -CEQ $rule.path)
         if ($property.Count -ne 1) { throw "Expected one $id.$($rule.path) in the ledger." }
-        $raw = [ordered]@{}
-        if ($null -ne $rule.PSObject.Properties['applyAfter']) { $raw.applyAfter = @($rule.applyAfter) }
-        if ($null -ne $rule.PSObject.Properties['effectPolicy']) { $raw.effectPolicy = $rule.effectPolicy }
+        # The effect review states the reviewed status later; until then the rule is unreviewed.
+        $raw = [ordered]@{ effectStatus = 'unknown' }
+        if ($null -ne $rule.PSObject.Properties['valuePolicy']) { $raw.valuePolicy = $rule.valuePolicy }
         $policy = ConvertTo-ApplicationPolicy ([pscustomobject]$raw) "$id.$($rule.path)"
         $source = @($ledger.sources | Where-Object scope -CEQ 'Public properties.')
         $collected = @($audit.variants | Where-Object id -CEQ $id)
@@ -96,7 +100,7 @@ foreach ($seed in $review.initialValues) {
             $property = @($ledger.properties | Where-Object path -CEQ $field.Name)
             if ($property.Count -ne 1) { throw "Missing initial-value target $id.$($field.Name)." }
             if ($null -eq $property[0].PSObject.Properties['application']) {
-                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{}) "$id.$($field.Name)"
+                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unknown' }) "$id.$($field.Name)"
                 $property[0] | Add-Member -NotePropertyName application -NotePropertyValue ([pscustomobject]$policy)
             }
             $property[0].application | Add-Member -NotePropertyName defaultLiteral -NotePropertyValue $field.Value -Force
@@ -172,7 +176,7 @@ foreach ($coverage in $runtime.coverage) {
             $property = @($ledger.properties | Where-Object path -CEQ $path)
             if ($property.Count -ne 1) { throw "Missing runtime review target $id.$path." }
             if ($null -eq $property[0].PSObject.Properties['application']) {
-                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{}) "$id.$path"
+                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unknown' }) "$id.$path"
                 $property[0] | Add-Member -NotePropertyName application -NotePropertyValue ([pscustomobject]$policy)
             }
             $evidence = @()
@@ -200,9 +204,15 @@ foreach ($id in $documents.Keys) {
     $variant = $audit.variants | Where-Object id -CEQ $id
     if ($id -cin $policyDocuments) {
         $variant.policyReviewStatus = 'partial'
+        # A property applied after another one counts as reviewed, as do effect adapters and seeds.
+        $followers = @($documents[$id].properties | ForEach-Object {
+            if ($_.application.affectedPaths -isnot [string]) {
+                @($_.application.affectedPaths | Where-Object { Test-OrderedRelation $_ } | ForEach-Object path)
+            }
+        })
         $count = @($documents[$id].properties | Where-Object {
-            $_.application.effectPolicy -cne 'none' -or
-            $_.application.applyAfter.Count -gt 0 -or $null -ne $_.application.PSObject.Properties['defaultLiteral']
+            $_.application.valuePolicy -cne 'none' -or $followers -ccontains $_.path -or
+            $null -ne $_.application.PSObject.Properties['defaultLiteral']
         }).Count
         $variant | Add-Member -NotePropertyName reviewedPolicyCount -NotePropertyValue $count -Force
     }

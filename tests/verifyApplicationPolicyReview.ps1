@@ -15,6 +15,7 @@ Set-StrictMode -Version Latest
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $toolRoot = Join-Path $projectRoot 'dev/component-data'
 $surface = [string]([IO.File]::ReadAllText((Join-Path $toolRoot 'releases.json')) | ConvertFrom-Json).surfaceRelease
+. (Join-Path $toolRoot 'ApplicationPolicy.ps1')
 $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ('yamada-policy-review-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
 
@@ -43,7 +44,11 @@ try {
     # Assert actual reviewed contracts rather than duplicating the graph algorithm.
     $dropdown = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/uidropdown.json') -Raw | ConvertFrom-Json
     $value = $dropdown.properties | Where-Object path -CEQ 'Value'
-    Assert-Condition (($value.application.applyAfter -join ',') -ceq 'Editable,Items,ItemsData') 'Dropdown domain prerequisites were lost.'
+    $writers = @($dropdown.properties | Where-Object {
+        $_.application.affectedPaths -isnot [string] -and
+        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and (Test-OrderedRelation $_) -and $_.path -ceq 'Value' }).Count -gt 0
+    } | ForEach-Object path | Sort-Object)
+    Assert-Condition (($writers -join ',') -ceq 'Editable,Items,ItemsData') 'Dropdown domain prerequisites were lost.'
     Assert-Condition ($null -eq $value.application.PSObject.Properties['nameValue']) 'Removed constructor support flag was restored.'
     Assert-Condition ($value.applicationEvidence[0].kind -ceq 'inference') 'An inferred ordering was misrepresented as an explicit documentation command.'
     Assert-Condition (@($value.applicationEvidence | Where-Object kind -CEQ 'runtime').Count -eq 1) 'Constructor evidence is missing or duplicated.'
@@ -53,20 +58,33 @@ try {
     $axes = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/uiaxes.json') -Raw | ConvertFrom-Json
     $ticks = $axes.properties | Where-Object path -CEQ 'XTick'
     $mode = $axes.properties | Where-Object path -CEQ 'XTickMode'
-    Assert-Condition ($ticks.application.effectPolicy -ceq 'valueMode') 'Audited axes mode effects were lost.'
-    Assert-Condition (($mode.application.applyAfter -join ',') -ceq 'XTick') 'A final axes mode must follow its value.'
+    $modeEffect = {
+        param($Mode, $Value)
+        $relation = @($Mode.application.affectedPaths | Where-Object { $_ -isnot [string] -and $_.path -ceq $Value })
+        if ($relation.Count -eq 1 -and $null -ne $relation[0].PSObject.Properties['effect']) { $relation[0].effect } else { 'none' }
+    }
+    Assert-Condition ((& $modeEffect $mode 'XTick') -ceq 'applyMode') 'Audited axes mode effects were lost.'
+    Assert-Condition (@($ticks.application.affectedPaths | Where-Object { $_ -isnot [string] -and (Test-OrderedRelation $_) -and $_.path -ceq 'XTickMode' }).Count -eq 1) 'A final axes mode must follow its value.'
     Assert-Condition ($mode.application.defaultLiteral -ceq "'auto'") 'The documented automatic mode seed was lost.'
     $width = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidth'
     $widthMode = $axes.properties | Where-Object path -CEQ 'MinorGridLineWidthMode'
     $color = $axes.properties | Where-Object path -CEQ 'GridAlpha'
-    Assert-Condition ($width.application.effectPolicy -ceq 'axisWidth') 'Width follower semantics were lost.'
-    Assert-Condition (($widthMode.application.applyAfter -join ',') -ceq 'GridLineWidthMode,MinorGridLineWidth') 'Final width mode ordering was lost.'
+    Assert-Condition ($width.application.valuePolicy -ceq 'axisWidth') 'Width follower semantics were lost.'
+    $widthWriters = @($axes.properties | Where-Object {
+        $_.application.affectedPaths -isnot [string] -and
+        @($_.application.affectedPaths | Where-Object { $_ -isnot [string] -and (Test-OrderedRelation $_) -and $_.path -ceq 'MinorGridLineWidthMode' }).Count -gt 0
+    } | ForEach-Object path | Sort-Object)
+    # Grid width modes do not reorder each other; only the minor width setter precedes its mode.
+    Assert-Condition (($widthWriters -join ',') -ceq 'MinorGridLineWidth') 'Final width mode ordering was lost.'
     Assert-Condition ($width.application.defaultLiteral -ceq '0.5') 'The audited width seed was lost.'
-    Assert-Condition ($color.application.effectPolicy -cin @('modeFlag', 'setterModeFlag')) 'Stored color semantics were confused with computed auto values.'
+    $colorMode = $axes.properties | Where-Object path -CEQ 'GridAlphaMode'
+    Assert-Condition ((& $modeEffect $colorMode 'GridAlpha') -cin @('none', 'applyModeInConstructor')) 'Stored color semantics were confused with computed auto values.'
     $geographic = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/geoaxes.json') -Raw | ConvertFrom-Json
     $direction = $geographic.properties | Where-Object path -CEQ 'TickDir'
-    Assert-Condition ($null -eq $direction.PSObject.Properties['application'] -or
-        $direction.application.effectPolicy -cne 'valueMode') 'Unresolved geographic direction behavior was generalized.'
+    $directionMode = $geographic.properties | Where-Object path -CEQ 'TickDirMode'
+    Assert-Condition ($null -eq $directionMode -or $null -eq $directionMode.PSObject.Properties['application'] -or
+        $directionMode.application.affectedPaths -is [string] -or
+        (& $modeEffect $directionMode 'TickDir') -cne 'applyMode') 'Unresolved geographic direction behavior was generalized.'
     foreach ($style in @('circular', 'linear', 'ninetydegree', 'semicircular')) {
         $gauge = Get-Content -LiteralPath (Join-Path $releaseRoot "components/uigauge-$style.json") -Raw | ConvertFrom-Json
         $gaugeValue = $gauge.properties | Where-Object path -CEQ 'Value'
@@ -82,11 +100,11 @@ try {
     Assert-Condition ($inner.runtimeSetAccess -ceq 'public' -and $inner.disposition.kind -ceq 'omitted') 'A source alias was confused with inspector editability.'
     Assert-Condition ($outer.runtimeSetAccess -ceq 'restricted' -and $outer.disposition.kind -ceq 'omitted') 'A read-only alias gained a public setter.'
     Assert-Condition ($inner.runtimeObservations.Count -eq 1) 'Runtime setter evidence is missing or duplicated.'
-    Assert-Condition ($inner.application.effectPolicy -ceq 'positionAlias') 'The documented position alias policy was lost.'
+    Assert-Condition ($inner.application.valuePolicy -ceq 'positionAlias') 'The documented position alias policy was lost.'
     Assert-Condition ($null -eq $outer.application.PSObject.Properties['nameValue']) 'A read-only alias retained a constructor-support flag.'
     $lamp = Get-Content -LiteralPath (Join-Path $releaseRoot 'components/uilamp.json') -Raw | ConvertFrom-Json
     $lampPosition = $lamp.properties | Where-Object path -CEQ 'Position'
-    Assert-Condition ($lampPosition.application.effectPolicy -ceq 'squarePositionAlias') 'Lamp square coercion was generalized to ordinary aliases.'
+    Assert-Condition ($lampPosition.application.valuePolicy -ceq 'squarePositionAlias') 'Lamp square coercion was generalized to ordinary aliases.'
     $audit = Get-Content -LiteralPath $auditPath -Raw | ConvertFrom-Json
     $treeAudit = $audit.variants | Where-Object id -CEQ 'uitree-checkbox'
     Assert-Condition ($treeAudit.policyReviewStatus -ceq 'partial' -and $treeAudit.runtimeVerificationStatus -ceq 'partial' -and
@@ -150,11 +168,11 @@ try {
     # A late invalid rule must not partially rewrite earlier validated components.
     $reviewPath = Join-Path $releaseRoot 'APPLICATION_POLICY_REVIEW.json'
     $review = Get-Content -LiteralPath $reviewPath -Raw | ConvertFrom-Json
-    $review.rules[-1] | Add-Member -NotePropertyName applyAfter -NotePropertyValue @('MissingDependency') -Force
+    $review.rules[-1] | Add-Member -NotePropertyName valuePolicy -NotePropertyValue 'execute' -Force
     [IO.File]::WriteAllText($reviewPath, ($review | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))
     $failed = $false
     try { & $apply -ReleaseDirectory $releaseRoot | Out-Null } catch { $failed = $true }
-    Assert-Condition $failed 'A missing dependency was accepted.'
+    Assert-Condition $failed 'An unknown effect policy was accepted.'
     Assert-Condition ($first -ceq (Get-LedgerHashes $releaseRoot)) 'Validation failure changed a ledger.'
     Assert-Condition ($auditHash -ceq (Get-FileHash -LiteralPath $auditPath -Algorithm SHA256).Hash) 'Validation failure changed the audit.'
     Write-Output 'APPLICATION_POLICY_REVIEW Passed: reviewed rules, native setter access, constructor regression evidence, gauge exception, reproducibility, atomic validation failures.'

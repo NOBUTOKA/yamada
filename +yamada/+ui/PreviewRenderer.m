@@ -136,7 +136,7 @@ classdef PreviewRenderer < handle
                     end
                     for index = indices
                         state = states(index);
-                        if state.Definition.Application.EffectPolicy == "buttonSelection", continue, end
+                        if state.Definition.Application.ValuePolicy == "buttonSelection", continue, end
                         value = state.Resolution.EffectiveValue;
                         if state.Definition.PreviewPolicy == "adapt" && state.Definition.Editor == "asset"
                             value = obj.resolveImageSource(value, document);
@@ -540,7 +540,7 @@ classdef PreviewRenderer < handle
             end
             prepared = false;
             paths = string(arrayfun(@(state) state.Definition.Path, states));
-            policies = string(arrayfun(@(state) state.Definition.Application.EffectPolicy, states(indices)));
+            policies = string(arrayfun(@(state) state.Definition.Application.ValuePolicy, states(indices)));
             % ItemsData must not constrain an intermediate replacement of Items.
             if any(policies == "itemSelection") && any(ismember(paths(indices), ["Items", "ItemsData"])) && isprop(target, "ItemsData")
                 target.ItemsData = [];
@@ -581,7 +581,7 @@ classdef PreviewRenderer < handle
                 handles dictionary
                 changed (1, :) struct
             end
-            policies = string(arrayfun(@(state) state.Definition.Application.EffectPolicy, changed));
+            policies = string(arrayfun(@(state) state.Definition.Application.ValuePolicy, changed));
             if any(policies == "buttonSelection")
                 group = document.getComponent(component.ParentId);
                 if isempty(group) || ~isKey(handles, group.Id), return, end
@@ -589,7 +589,7 @@ classdef PreviewRenderer < handle
                 for id = group.Children
                     states = document.getEffectivePropertyStates(id);
                     for state = states
-                        if state.Definition.Application.EffectPolicy == "buttonSelection" && state.Resolution.IsKnown && ...
+                        if state.Definition.Application.ValuePolicy == "buttonSelection" && state.Resolution.IsKnown && ...
                                 logical(state.Resolution.EffectiveValue) && isKey(handles, id)
                             nativeGroup.SelectedObject = handles(id);
                             break
@@ -603,7 +603,7 @@ classdef PreviewRenderer < handle
                     states = document.getEffectivePropertyStates(id);
                     child = document.getComponent(id);
                     for state = states
-                        if state.Definition.Application.EffectPolicy == "layout" && ...
+                        if state.Definition.Application.ValuePolicy == "layout" && ...
                                 state.Resolution.IsKnown && state.Resolution.IsEditable
                             obj.setProperty(handles(id), state.Definition.Path, state.Resolution.EffectiveValue, child);
                         end
@@ -1044,10 +1044,10 @@ classdef PreviewRenderer < handle
                 obj.usesPixelPosition(target)
                 definition = obj.Registry.get(component.Factory, component.CreationArguments);
                 property = definition.getProperty("Position");
-                if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.EffectPolicy)
+                if ~isempty(property) && yamada.model.PositionGeometry.applies(property.Application.ValuePolicy)
                     orientation = "";
                     if isprop(target, "Orientation"), orientation = string(target.Orientation); end
-                    spec = yamada.model.PositionGeometry.constraint(property.Application.EffectPolicy, ...
+                    spec = yamada.model.PositionGeometry.constraint(property.Application.ValuePolicy, ...
                         orientation, strlength(orientation) > 0);
                     target.Position = yamada.model.PositionGeometry.normalize(reshape(double(value), 1, 4), spec);
                     return

@@ -233,8 +233,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             for result = results
                 testCase.assertEqual(result.Error, "");
                 definition = registry.getById(result.Factory);
-                property = definition.Properties(string({definition.Properties.Path}) == result.Path);
-                if property.Application.EffectPolicy ~= "valueMode", continue, end
+                if yamada.model.PropertyApplicationPolicy.modeEffect(definition.Properties, result.Path) ~= "applyMode", continue, end
                 testCase.verifyEqual(result.DefaultMode, "auto");
                 testCase.verifyEqual(result.ManualMode, "manual");
                 testCase.verifyTrue(result.ManualMatches, result.Factory + "." + result.Path);
@@ -251,8 +250,8 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             end
 
             % Every reviewed pair is either a value mode or a stored rendering-mode flag.
-            testCase.verifyEqual(checked + PropertyApplicationRuntimeTest.countPolicies(registry, results, ...
-                ["modeFlag", "setterModeFlag"]), 75);
+            testCase.verifyEqual(checked + PropertyApplicationRuntimeTest.countModeEffects(registry, results, ...
+                ["none", "applyModeInConstructor"]), 75);
         end
 
         function axisStoredColorModesPreserveGetterValues(testCase)
@@ -268,9 +267,8 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             checked = 0;
             for result = results
                 definition = registry.getById(result.Factory);
-                property = definition.Properties(string({definition.Properties.Path}) == result.Path);
-                policy = property.Application.EffectPolicy;
-                if ~any(policy == ["modeFlag", "setterModeFlag"]), continue, end
+                policy = yamada.model.PropertyApplicationPolicy.modeEffect(definition.Properties, result.Path);
+                if ~any(policy == ["none", "applyModeInConstructor"]), continue, end
                 testCase.verifyEqual(result.Error, "");
                 testCase.verifyEqual(result.DefaultMode, "auto");
                 testCase.verifyEqual(result.ManualMode, "manual");
@@ -283,13 +281,13 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
                     yamada.model.PropertyEntry(result.Path, result.RequestedValue)];
                 creation = {};
                 if result.Factory == "geoaxes", creation = {"Basemap", "none"}; end
-                target = testCase.apply(figure, registry, result.Factory, creation, entries, policy == "modeFlag");
+                target = testCase.apply(figure, registry, result.Factory, creation, entries, policy == "none");
                 testCase.verifyEqual(target.(result.Path), result.RequestedValue);
                 testCase.verifyEqual(string(target.(result.Path + "Mode")), "auto");
                 delete(target);
 
                 % A setter mode flag derives the value when constructor arguments restore auto last.
-                if policy == "setterModeFlag"
+                if policy == "applyModeInConstructor"
                     constructed = feval(result.Factory, figure, creation{:}, ...
                         result.Path, result.RequestedValue, result.Path + "Mode", "auto");
                     testCase.verifyNotEqual(constructed.(result.Path), result.RequestedValue);
@@ -298,7 +296,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
                 end
                 checked = checked + 1;
             end
-            testCase.verifyEqual(checked + PropertyApplicationRuntimeTest.countPolicies(registry, results, "valueMode"), 75);
+            testCase.verifyEqual(checked + PropertyApplicationRuntimeTest.countModeEffects(registry, results, "applyMode"), 75);
         end
 
         function axisWidthFollowersAgreeWithEveryNativeStep(testCase)
@@ -444,12 +442,12 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             [states, diagnostics] = yamada.model.PropertyStateResolver.resolve(component, definition.Properties);
         end
 
-        function count = countPolicies(registry, results, policies)
-            % countPolicies Count probed axis mode pairs whose catalog policy is listed.
+        function count = countModeEffects(registry, results, effects)
+            % countModeEffects Count probed axis mode pairs whose declared mode effect is listed.
             arguments (Input)
                 registry (1, 1) yamada.model.ComponentRegistry
                 results (1, :) struct
-                policies (1, :) string
+                effects (1, :) string
             end
             arguments (Output)
                 count (1, 1) double
@@ -457,8 +455,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             count = 0;
             for result = results
                 definition = registry.getById(result.Factory);
-                property = definition.Properties(string({definition.Properties.Path}) == result.Path);
-                count = count + any(property.Application.EffectPolicy == policies);
+                count = count + any(yamada.model.PropertyApplicationPolicy.modeEffect(definition.Properties, result.Path) == effects);
             end
         end
 

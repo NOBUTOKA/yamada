@@ -50,7 +50,7 @@ classdef GridLayoutStatePolicy
             for grid = grids
                 definition = registry.get(grid.Factory, grid.CreationArguments);
                 property = definition.getProperty("RowHeight");
-                if isempty(property) || property.Application.EffectPolicy ~= "gridTracks", continue, end
+                if isempty(property) || property.Application.ValuePolicy ~= "gridTracks", continue, end
                 unresolved = yamada.model.GridLayoutStatePolicy.unresolvedGridEffect(grid, document);
                 if strlength(unresolved) > 0
                     for index = 1:numel(states)
@@ -116,14 +116,14 @@ classdef GridLayoutStatePolicy
             if component.Factory == "uigridlayout"
                 definition = registry.get(component.Factory, component.CreationArguments);
                 property = definition.getProperty("RowHeight");
-                if ~isempty(property) && property.Application.EffectPolicy == "gridTracks"
+                if ~isempty(property) && property.Application.ValuePolicy == "gridTracks"
                     paths = ["RowHeight", "ColumnWidth"];
                 end
             end
             if ~isempty(parent) && parent.Factory == "uigridlayout"
                 definition = registry.get(parent.Factory, parent.CreationArguments);
                 property = definition.getProperty("RowHeight");
-                if ~isempty(property) && property.Application.EffectPolicy == "gridTracks"
+                if ~isempty(property) && property.Application.ValuePolicy == "gridTracks"
                     paths = [paths "Layout.Row" "Layout.Column"];
                 end
             end
@@ -477,14 +477,15 @@ classdef GridLayoutStatePolicy
                 parentFactory = "";
                 if ~isempty(parent), parentFactory = parent.Factory; end
                 definitions = registry.getEffectiveProperties(member.Factory, parentFactory, member.CreationArguments);
+                paths = string({definitions.Path});
+                ordered = yamada.model.PropertyApplicationPolicy.prerequisites(definitions);
                 independent = true;
                 for entry = entries
                     definition = definitions(string({definitions.Path}) == entry.Path);
                     if numel(definition) ~= 1 || ~entry.IsEditable || ~definition.IsEditable || ...
                             definition.Application.EffectStatus ~= "independent" || ...
-                            definition.Application.EffectPolicy ~= "none" || ...
-                            ~isempty(definition.Application.ApplyAfter) || ...
-                            any(arrayfun(@(other) any(other.Application.ApplyAfter == entry.Path), definitions))
+                            definition.Application.ValuePolicy ~= "none" || ...
+                            any(ordered(:, paths == entry.Path)) || any(ordered(paths == entry.Path, :))
                         independent = false;
                         break
                     end

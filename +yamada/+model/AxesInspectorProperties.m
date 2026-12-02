@@ -180,10 +180,6 @@ classdef AxesInspectorProperties
                         case "FontSize"
                             metadata.editor = "number";
                             metadata.valueSchema = struct("minimum",0,"exclusiveMinimum",true);
-                            % Setting the axes FontSize returns axes text sizes to automatic.
-                            if group ~= "Label"
-                                metadata.application = struct("applyAfter","FontSize");
-                            end
                         case "FontWeight"
                             metadata.editor = "enum";
                             metadata.valueSchema = struct("values",["normal","bold"]);
@@ -198,14 +194,19 @@ classdef AxesInspectorProperties
                         seed,member=="String",true,metadata); %#ok<AGROW>
                 end
             end
-            % The axes FontSize declares the text sizes it returns to automatic as its affected paths,
-            % beside the applyAfter of those sizes above, so readers learn the effect from the definition.
+            % Setting the axes FontSize returns every axes text size to automatic, so the
+            % axes FontSize declares those sizes as affected and applied after itself.
+            % A FontSize that already affects every state already covers those sizes.
             sizes = groups(groups ~= "Label") + ".FontSize";
             fontIndex = find(string({definitionsOut.Path}) == "FontSize",1);
-            if ~isempty(sizes) && ~isempty(fontIndex)
+            if ~isempty(sizes) && ~isempty(fontIndex) && ~definitionsOut(fontIndex).Application.AffectsAll
                 font = definitionsOut(fontIndex);
                 metadata = font.Metadata;
-                metadata.application.affectedPaths = cellstr(union(font.Application.AffectedPaths,sizes,"stable"));
+                relations = font.Application.relationData(sizes);
+                for target = sizes
+                    relations{end+1} = struct("path",char(target),"effect","setAutomaticValue"); %#ok<AGROW>
+                end
+                metadata.application.affectedPaths = relations;
                 definitionsOut(fontIndex) = yamada.model.PropertyDefinition(font.Path, ...
                     font.DefaultValue,font.HasDefault,font.IsEditable,metadata);
             end

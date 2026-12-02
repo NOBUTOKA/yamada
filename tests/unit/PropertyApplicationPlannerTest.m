@@ -9,9 +9,9 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
         function projectsTransitiveEdgesWithoutChangingIndependentEntryOrder(testCase)
             % projectsTransitiveEdgesWithoutChangingIndependentEntryOrder Use graph closure without Inspector sorting.
             definitions = [ ...
-                yamada.model.PropertyDefinition("Prerequisite"), ...
-                testCase.dependent("Intermediate", "Prerequisite"), ...
-                testCase.dependent("Value", "Intermediate"), ...
+                testCase.writer("Prerequisite", "Intermediate"), ...
+                testCase.writer("Intermediate", "Value"), ...
+                yamada.model.PropertyDefinition("Value"), ...
                 yamada.model.PropertyDefinition("Text")];
             entries = [yamada.model.PropertyEntry("Value", 3), ...
                 yamada.model.PropertyEntry("UnknownProperty", 4), ...
@@ -41,7 +41,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
             testCase.verifyError(@() yamada.model.PropertyApplicationPlanner.order(entries, ...
                 yamada.model.PropertyDefinition("A")), "yamada:PropertyApplicationPlanner:DuplicateProperty");
             testCase.verifyError(@() yamada.model.PropertyApplicationPlanner.order( ...
-                yamada.model.PropertyEntry.empty, testCase.dependent("A", "Missing")), ...
+                yamada.model.PropertyEntry.empty, testCase.writer("A", "Missing")), ...
                 "yamada:ComponentCatalogLoader:InvalidCatalog");
         end
 
@@ -74,7 +74,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
             [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifySubstring(source, "app." + gauge.Name + ".Value = 150;");
-            testCase.verifyEmpty(registry.get("uigauge", {"circular"}).getProperty("Value").Application.ApplyAfter);
+            testCase.verifyFalse(any(registry.get("uigauge", {"circular"}).getProperty("Limits").Application.OrderedPaths == "Value"));
         end
 
         function preservesNoEditParsedSourceDespiteCanonicalPolicy(testCase)
@@ -101,17 +101,17 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
     end
 
     methods (Static, Access = private)
-        function definition = dependent(path, prerequisite)
-            % dependent Construct a small declarative graph fixture.
+        function definition = writer(path, follower)
+            % writer Construct a small declarative graph fixture whose follower is applied after it.
             arguments (Input)
                 path (1, 1) string
-                prerequisite (1, 1) string
+                follower (1, 1) string
             end
             arguments (Output)
                 definition (1, 1) yamada.model.PropertyDefinition
             end
             definition = yamada.model.PropertyDefinition(path, [], false, true, ...
-                struct("application", struct("applyAfter", {{prerequisite}})));
+                struct("application", struct("effectStatus", "modeled", "affectedPaths", {{struct("path", follower, "effect", "constrain")}})));
         end
     end
 end

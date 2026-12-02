@@ -10,10 +10,7 @@
         "uieditfield-text"
       ],
       "path": "Value",
-      "applyAfter": [
-        "CharacterLimits"
-      ],
-      "effectPolicy": "textValue",
+      "valuePolicy": "textValue",
       "kind": "inference",
       "detail": "Establish character limits before assigning nonempty text. Empty text is permitted even when below the lower character limit."
     },
@@ -22,7 +19,7 @@
         "uieditfield-text"
       ],
       "path": "CharacterLimits",
-      "effectPolicy": "textValue",
+      "valuePolicy": "textValue",
       "kind": "documentation",
       "detail": "Changing CharacterLimits resets an out-of-range Value to empty text. This is an implicit effect rather than an explicit source write."
     },
@@ -36,7 +33,7 @@
         "uiswitch-toggle"
       ],
       "path": "Items",
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "documentation",
       "detail": "Items defines the labels available to the control. It participates in selection state, including the association with ItemsData; it is not independent of the current Value."
     },
@@ -50,10 +47,7 @@
         "uiswitch-toggle"
       ],
       "path": "ItemsData",
-      "applyAfter": [
-        "Items"
-      ],
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Establish item labels before their associated data. Both setters can change selection; the explicit Value is applied last. This is a canonical generation order, not a claim that the reverse setter order is forbidden."
     },
@@ -65,11 +59,7 @@
         "uiswitch-toggle"
       ],
       "path": "Value",
-      "applyAfter": [
-        "Items",
-        "ItemsData"
-      ],
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Value must belong to Items, or to ItemsData when nonempty. Establish its domain before assigning a requested selection."
     },
@@ -78,12 +68,7 @@
         "uidropdown"
       ],
       "path": "Value",
-      "applyAfter": [
-        "Items",
-        "ItemsData",
-        "Editable"
-      ],
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Value uses Items or nonempty ItemsData; Editable on additionally permits arbitrary scalar text. Apply the domain and Editable before Value."
     },
@@ -92,12 +77,7 @@
         "uilistbox"
       ],
       "path": "Value",
-      "applyAfter": [
-        "Items",
-        "ItemsData",
-        "Multiselect"
-      ],
-      "effectPolicy": "itemSelection",
+      "valuePolicy": "itemSelection",
       "kind": "inference",
       "detail": "Value uses Items or nonempty ItemsData. Multiselect controls whether multiple elements may be selected. Establish both before assigning Value."
     },
@@ -108,10 +88,7 @@
         "uiknob-continuous"
       ],
       "path": "Value",
-      "applyAfter": [
-        "Limits"
-      ],
-      "effectPolicy": "boundedValue",
+      "valuePolicy": "boundedValue",
       "kind": "inference",
       "detail": "Each Value element must be within Limits. Changing Limits clamps out-of-range Value elements, so canonical initialization establishes Limits before explicit Value. Gauges intentionally do not share this rule."
     },
@@ -122,7 +99,7 @@
         "uiknob-continuous"
       ],
       "path": "Limits",
-      "effectPolicy": "boundedValue",
+      "valuePolicy": "boundedValue",
       "kind": "documentation",
       "detail": "Changing Limits clamps out-of-range Value elements to the nearest bound. This is an implicit setter effect, not another explicit Value occurrence."
     },
@@ -132,14 +109,7 @@
         "uispinner"
       ],
       "path": "Value",
-      "applyAfter": [
-        "Limits",
-        "LowerLimitInclusive",
-        "UpperLimitInclusive",
-        "RoundFractionalValues",
-        "AllowEmpty"
-      ],
-      "effectPolicy": "numericValue",
+      "valuePolicy": "numericValue",
       "kind": "inference",
       "detail": "Limits, inclusive bounds, integer rounding, and AllowEmpty constrain accepted Value. Set them before Value for newly generated controls. Existing setter sequences still require intermediate-state validation."
     },
@@ -149,7 +119,7 @@
         "uispinner"
       ],
       "path": "Limits",
-      "effectPolicy": "numericValue",
+      "valuePolicy": "numericValue",
       "kind": "documentation",
       "detail": "Changing Limits moves an out-of-range Value to an allowed bound, taking inclusive limits into account."
     },
@@ -159,12 +129,7 @@
         "uispinner"
       ],
       "path": "RoundFractionalValues",
-      "applyAfter": [
-        "Limits",
-        "LowerLimitInclusive",
-        "UpperLimitInclusive"
-      ],
-      "effectPolicy": "numericValue",
+      "valuePolicy": "numericValue",
       "kind": "inference",
       "detail": "Changing rounding from off to on rounds the existing Value within the configured limits and fails if no integer is allowed. Establish the range before enabling rounding."
     },
@@ -173,9 +138,6 @@
         "uidatepicker"
       ],
       "path": "Value",
-      "applyAfter": [
-        "Limits"
-      ],
       "kind": "inference",
       "detail": "A selected datetime must be within Limits; NaT represents no selection. Establish date limits before assigning an explicit date. Date-only normalization is specified separately in the value contract."
     },
@@ -184,9 +146,6 @@
         "uifigure"
       ],
       "path": "Resize",
-      "applyAfter": [
-        "WindowStyle"
-      ],
       "kind": "documentation",
       "detail": "The WindowStyle section explicitly instructs setting WindowStyle before Resize or Position."
     },
@@ -195,11 +154,7 @@
         "uifigure"
       ],
       "path": "Position",
-      "applyAfter": [
-        "WindowStyle",
-        "Units"
-      ],
-      "effectPolicy": "positionInput",
+      "valuePolicy": "positionInput",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -213,10 +168,7 @@
         "uitabgroup"
       ],
       "path": "Position",
-      "applyAfter": [
-        "Units"
-      ],
-      "effectPolicy": "layout",
+      "valuePolicy": "layout",
       "kind": "inference",
       "detail": "Position is interpreted in Units. Establish coordinate units before explicit numeric coordinates, rather than converting coordinates assigned in the old units."
     },
@@ -227,10 +179,7 @@
         "uitable"
       ],
       "path": "Position",
-      "applyAfter": [
-        "Units"
-      ],
-      "effectPolicy": "positionInput",
+      "valuePolicy": "positionInput",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -241,9 +190,6 @@
         "uitable"
       ],
       "path": "FontSize",
-      "applyAfter": [
-        "FontUnits"
-      ],
       "kind": "inference",
       "detail": "FontSize is interpreted in FontUnits. Establish the unit before assigning an explicit font size."
     },
@@ -258,10 +204,6 @@
         "uigauge-semicircular"
       ],
       "path": "MajorTicks",
-      "applyAfter": [
-        "Limits"
-      ],
-      "effectPolicy": "tickMode",
       "kind": "inference",
       "detail": "Establish the scale before explicit tick locations. Setting MajorTicks changes MajorTicksMode to manual."
     },
@@ -276,10 +218,6 @@
         "uigauge-semicircular"
       ],
       "path": "MinorTicks",
-      "applyAfter": [
-        "Limits"
-      ],
-      "effectPolicy": "tickMode",
       "kind": "inference",
       "detail": "Establish the scale before explicit minor tick locations. Setting MinorTicks changes MinorTicksMode to manual."
     },
@@ -294,10 +232,6 @@
         "uigauge-semicircular"
       ],
       "path": "MajorTickLabels",
-      "applyAfter": [
-        "MajorTicks"
-      ],
-      "effectPolicy": "tickMode",
       "kind": "inference",
       "detail": "Set explicit tick locations before matching labels. MajorTicks sets MajorTicksMode to manual; the documentation warns about labels while ticks are automatic. Setting labels changes MajorTickLabelsMode to manual. Mode-only cases need state-aware handling, not a universal opposite edge."
     },
@@ -312,10 +246,6 @@
         "uigauge-semicircular"
       ],
       "path": "MajorTicksMode",
-      "applyAfter": [
-        "MajorTicks",
-        "MajorTickLabels"
-      ],
       "kind": "inference",
       "detail": "Restore a requested final mode after explicit tick locations and labels. This preserves an explicit auto request; intermediate manual-mode requirements are a separate state-aware concern."
     },
@@ -330,9 +260,6 @@
         "uigauge-semicircular"
       ],
       "path": "MinorTicksMode",
-      "applyAfter": [
-        "MinorTicks"
-      ],
       "kind": "inference",
       "detail": "Setting MinorTicks forces manual mode. Apply an explicitly requested final mode after its tick values."
     },
@@ -347,9 +274,6 @@
         "uigauge-semicircular"
       ],
       "path": "MajorTickLabelsMode",
-      "applyAfter": [
-        "MajorTickLabels"
-      ],
       "kind": "inference",
       "detail": "Setting MajorTickLabels forces manual mode. Apply an explicitly requested final label mode after its labels."
     },
@@ -361,10 +285,6 @@
         "geoaxes"
       ],
       "path": "FontSize",
-      "applyAfter": [
-        "FontUnits"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -376,9 +296,6 @@
         "geoaxes"
       ],
       "path": "FontSizeMode",
-      "applyAfter": [
-        "FontSize"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -390,8 +307,6 @@
         "geoaxes"
       ],
       "path": "CLim",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -403,9 +318,6 @@
         "geoaxes"
       ],
       "path": "CLimMode",
-      "applyAfter": [
-        "CLim"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -417,8 +329,6 @@
         "geoaxes"
       ],
       "path": "ALim",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -430,9 +340,6 @@
         "geoaxes"
       ],
       "path": "ALimMode",
-      "applyAfter": [
-        "ALim"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -443,8 +350,6 @@
         "polaraxes"
       ],
       "path": "TickDir",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -455,9 +360,6 @@
         "polaraxes"
       ],
       "path": "TickDirMode",
-      "applyAfter": [
-        "TickDir"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -467,10 +369,6 @@
         "uiaxes"
       ],
       "path": "XTick",
-      "applyAfter": [
-        "XLim"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -480,9 +378,6 @@
         "uiaxes"
       ],
       "path": "XTickMode",
-      "applyAfter": [
-        "XTick"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -492,10 +387,6 @@
         "uiaxes"
       ],
       "path": "YTick",
-      "applyAfter": [
-        "YLim"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -505,9 +396,6 @@
         "uiaxes"
       ],
       "path": "YTickMode",
-      "applyAfter": [
-        "YTick"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -517,10 +405,6 @@
         "uiaxes"
       ],
       "path": "ZTick",
-      "applyAfter": [
-        "ZLim"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -530,9 +414,6 @@
         "uiaxes"
       ],
       "path": "ZTickMode",
-      "applyAfter": [
-        "ZTick"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -542,10 +423,6 @@
         "uiaxes"
       ],
       "path": "XTickLabel",
-      "applyAfter": [
-        "XTick"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -555,9 +432,6 @@
         "uiaxes"
       ],
       "path": "XTickLabelMode",
-      "applyAfter": [
-        "XTickLabel"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -567,10 +441,6 @@
         "uiaxes"
       ],
       "path": "YTickLabel",
-      "applyAfter": [
-        "YTick"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -580,9 +450,6 @@
         "uiaxes"
       ],
       "path": "YTickLabelMode",
-      "applyAfter": [
-        "YTickLabel"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -592,10 +459,6 @@
         "uiaxes"
       ],
       "path": "ZTickLabel",
-      "applyAfter": [
-        "ZTick"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -605,9 +468,6 @@
         "uiaxes"
       ],
       "path": "ZTickLabelMode",
-      "applyAfter": [
-        "ZTickLabel"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -617,8 +477,6 @@
         "uiaxes"
       ],
       "path": "XTickLabelRotation",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -628,9 +486,6 @@
         "uiaxes"
       ],
       "path": "XTickLabelRotationMode",
-      "applyAfter": [
-        "XTickLabelRotation"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -640,8 +495,6 @@
         "uiaxes"
       ],
       "path": "YTickLabelRotation",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -651,9 +504,6 @@
         "uiaxes"
       ],
       "path": "YTickLabelRotationMode",
-      "applyAfter": [
-        "YTickLabelRotation"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -663,8 +513,6 @@
         "uiaxes"
       ],
       "path": "ZTickLabelRotation",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -674,9 +522,6 @@
         "uiaxes"
       ],
       "path": "ZTickLabelRotationMode",
-      "applyAfter": [
-        "ZTickLabelRotation"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -686,8 +531,6 @@
         "uiaxes"
       ],
       "path": "DataAspectRatio",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes. Specifying the ratio sets its mode to manual (daspect, pbaspect). A manual plot box ratio is overridden when the data aspect ratio and two or more axis limits are also manual; the editor marks that state rather than resolving the overridden getter."
     },
@@ -697,9 +540,6 @@
         "uiaxes"
       ],
       "path": "DataAspectRatioMode",
-      "applyAfter": [
-        "DataAspectRatio"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -709,8 +549,6 @@
         "uiaxes"
       ],
       "path": "PlotBoxAspectRatio",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes. Specifying the ratio sets its mode to manual (daspect, pbaspect). A manual plot box ratio is overridden when the data aspect ratio and two or more axis limits are also manual; the editor marks that state rather than resolving the overridden getter."
     },
@@ -720,9 +558,6 @@
         "uiaxes"
       ],
       "path": "PlotBoxAspectRatioMode",
-      "applyAfter": [
-        "PlotBoxAspectRatio"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -732,8 +567,6 @@
         "uiaxes"
       ],
       "path": "XLim",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -743,9 +576,6 @@
         "uiaxes"
       ],
       "path": "XLimMode",
-      "applyAfter": [
-        "XLim"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -755,8 +585,6 @@
         "uiaxes"
       ],
       "path": "YLim",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -766,9 +594,6 @@
         "uiaxes"
       ],
       "path": "YLimMode",
-      "applyAfter": [
-        "YLim"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -778,8 +603,6 @@
         "uiaxes"
       ],
       "path": "ZLim",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -789,9 +612,6 @@
         "uiaxes"
       ],
       "path": "ZLimMode",
-      "applyAfter": [
-        "ZLim"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -801,8 +621,7 @@
         "uiaxes"
       ],
       "path": "XLimitMethod",
-      "applyAfter": [],
-      "effectPolicy": "autoParameter",
+      "valuePolicy": "autoParameter",
       "kind": "inference",
       "detail": "The method selects how automatic XLim is computed and is ignored while XLimMode is manual. Editing it therefore also selects automatic XLim, as the xlim method syntax does. This is an editor policy; the setter itself does not change the mode."
     },
@@ -812,8 +631,7 @@
         "uiaxes"
       ],
       "path": "YLimitMethod",
-      "applyAfter": [],
-      "effectPolicy": "autoParameter",
+      "valuePolicy": "autoParameter",
       "kind": "inference",
       "detail": "The method selects how automatic YLim is computed and is ignored while YLimMode is manual. Editing it therefore also selects automatic YLim, as the ylim method syntax does. This is an editor policy; the setter itself does not change the mode."
     },
@@ -823,8 +641,7 @@
         "uiaxes"
       ],
       "path": "ZLimitMethod",
-      "applyAfter": [],
-      "effectPolicy": "autoParameter",
+      "valuePolicy": "autoParameter",
       "kind": "inference",
       "detail": "The method selects how automatic ZLim is computed and is ignored while ZLimMode is manual. Editing it therefore also selects automatic ZLim, as the zlim method syntax does. This is an editor policy; the setter itself does not change the mode."
     },
@@ -833,10 +650,6 @@
         "polaraxes"
       ],
       "path": "RTick",
-      "applyAfter": [
-        "RLim"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -845,9 +658,6 @@
         "polaraxes"
       ],
       "path": "RTickMode",
-      "applyAfter": [
-        "RTick"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -856,10 +666,6 @@
         "polaraxes"
       ],
       "path": "ThetaTick",
-      "applyAfter": [
-        "ThetaLim"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -868,9 +674,6 @@
         "polaraxes"
       ],
       "path": "ThetaTickMode",
-      "applyAfter": [
-        "ThetaTick"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -879,10 +682,6 @@
         "polaraxes"
       ],
       "path": "RTickLabel",
-      "applyAfter": [
-        "RTick"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -891,9 +690,6 @@
         "polaraxes"
       ],
       "path": "RTickLabelMode",
-      "applyAfter": [
-        "RTickLabel"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -902,10 +698,6 @@
         "polaraxes"
       ],
       "path": "ThetaTickLabel",
-      "applyAfter": [
-        "ThetaTick"
-      ],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -914,9 +706,6 @@
         "polaraxes"
       ],
       "path": "ThetaTickLabelMode",
-      "applyAfter": [
-        "ThetaTickLabel"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -925,8 +714,6 @@
         "polaraxes"
       ],
       "path": "RTickLabelRotation",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -935,9 +722,6 @@
         "polaraxes"
       ],
       "path": "RTickLabelRotationMode",
-      "applyAfter": [
-        "RTickLabelRotation"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -946,8 +730,6 @@
         "polaraxes"
       ],
       "path": "RLim",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -956,9 +738,6 @@
         "polaraxes"
       ],
       "path": "RLimMode",
-      "applyAfter": [
-        "RLim"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -967,8 +746,6 @@
         "polaraxes"
       ],
       "path": "ThetaLim",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -977,9 +754,6 @@
         "polaraxes"
       ],
       "path": "ThetaLimMode",
-      "applyAfter": [
-        "ThetaLim"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -988,8 +762,6 @@
         "polaraxes"
       ],
       "path": "RAxisLocation",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -998,9 +770,6 @@
         "polaraxes"
       ],
       "path": "RAxisLocationMode",
-      "applyAfter": [
-        "RAxisLocation"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -1009,8 +778,6 @@
         "geoaxes"
       ],
       "path": "MapCenter",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -1019,9 +786,6 @@
         "geoaxes"
       ],
       "path": "MapCenterMode",
-      "applyAfter": [
-        "MapCenter"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -1030,8 +794,6 @@
         "geoaxes"
       ],
       "path": "ZoomLevel",
-      "applyAfter": [],
-      "effectPolicy": "valueMode",
       "kind": "inference",
       "detail": "The documented manual mode uses an explicitly assigned value; a value setter selects manual mode. Apply domain or unit prerequisites first. This adapter covers this reviewed pair only, and automatic values remain runtime-derived. Supplemental R2024a owned fixtures verify setter and constructor mode changes."
     },
@@ -1040,9 +802,6 @@
         "geoaxes"
       ],
       "path": "ZoomLevelMode",
-      "applyAfter": [
-        "ZoomLevel"
-      ],
       "kind": "inference",
       "detail": "Apply a requested final mode after its corresponding explicit value, because the value setter selects manual mode. This canonical order does not authorize reordering preserved input."
     },
@@ -1053,7 +812,6 @@
         "geoaxes"
       ],
       "path": "GridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1062,7 +820,6 @@
         "uiaxes"
       ],
       "path": "GridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1074,9 +831,6 @@
         "geoaxes"
       ],
       "path": "GridColorMode",
-      "applyAfter": [
-        "GridColor"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1087,7 +841,6 @@
         "geoaxes"
       ],
       "path": "GridAlpha",
-      "effectPolicy": "modeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures."
     },
@@ -1096,7 +849,6 @@
         "uiaxes"
       ],
       "path": "GridAlpha",
-      "effectPolicy": "setterModeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures. From R2025a, uiaxes name-value arguments that restore auto after the value derive it from the theme, as observed in owned R2025a fixtures."
     },
@@ -1108,9 +860,6 @@
         "geoaxes"
       ],
       "path": "GridAlphaMode",
-      "applyAfter": [
-        "GridAlpha"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1119,7 +868,6 @@
         "axes"
       ],
       "path": "XColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1128,7 +876,6 @@
         "uiaxes"
       ],
       "path": "XColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1138,9 +885,6 @@
         "uiaxes"
       ],
       "path": "XColorMode",
-      "applyAfter": [
-        "XColor"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1149,7 +893,6 @@
         "axes"
       ],
       "path": "YColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1158,7 +901,6 @@
         "uiaxes"
       ],
       "path": "YColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1168,9 +910,6 @@
         "uiaxes"
       ],
       "path": "YColorMode",
-      "applyAfter": [
-        "YColor"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1179,7 +918,6 @@
         "axes"
       ],
       "path": "ZColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1188,7 +926,6 @@
         "uiaxes"
       ],
       "path": "ZColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1198,9 +935,6 @@
         "uiaxes"
       ],
       "path": "ZColorMode",
-      "applyAfter": [
-        "ZColor"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1210,7 +944,6 @@
         "polaraxes"
       ],
       "path": "MinorGridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1219,7 +952,6 @@
         "uiaxes"
       ],
       "path": "MinorGridColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1230,9 +962,6 @@
         "polaraxes"
       ],
       "path": "MinorGridColorMode",
-      "applyAfter": [
-        "MinorGridColor"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1242,7 +971,6 @@
         "polaraxes"
       ],
       "path": "MinorGridAlpha",
-      "effectPolicy": "modeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures."
     },
@@ -1251,7 +979,6 @@
         "uiaxes"
       ],
       "path": "MinorGridAlpha",
-      "effectPolicy": "setterModeFlag",
       "kind": "documentation",
       "detail": "An explicit color or alpha setter selects manual mode. These reviewed modes control rendered appearance; restoring auto does not universally replace the stored getter value. Keep the stored input separate from the rendering decision, as confirmed by owned R2024a fixtures. From R2025a, uiaxes name-value arguments that restore auto after the value derive it from the theme, as observed in owned R2025a fixtures."
     },
@@ -1262,9 +989,6 @@
         "polaraxes"
       ],
       "path": "MinorGridAlphaMode",
-      "applyAfter": [
-        "MinorGridAlpha"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1273,7 +997,6 @@
         "polaraxes"
       ],
       "path": "RColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1282,9 +1005,6 @@
         "polaraxes"
       ],
       "path": "RColorMode",
-      "applyAfter": [
-        "RColor"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1293,7 +1013,6 @@
         "polaraxes"
       ],
       "path": "ThetaColor",
-      "effectPolicy": "valueMode",
       "kind": "documentation",
       "detail": "From R2026a, restoring auto after an explicit color, by assignment or name-value argument, replaces the stored color with the automatic theme color, as observed in owned R2026a fixtures. An explicit color still selects manual mode."
     },
@@ -1302,9 +1021,6 @@
         "polaraxes"
       ],
       "path": "ThetaColorMode",
-      "applyAfter": [
-        "ThetaColor"
-      ],
       "kind": "inference",
       "detail": "Restore an explicitly requested final rendering mode after its corresponding color or alpha setter. Existing source order is preserved and must be checked separately."
     },
@@ -1314,8 +1030,7 @@
         "uiaxes"
       ],
       "path": "LineWidth",
-      "applyAfter": [],
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1325,10 +1040,7 @@
         "uiaxes"
       ],
       "path": "GridLineWidth",
-      "applyAfter": [
-        "LineWidth"
-      ],
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1338,10 +1050,7 @@
         "uiaxes"
       ],
       "path": "MinorGridLineWidth",
-      "applyAfter": [
-        "GridLineWidth"
-      ],
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1351,10 +1060,7 @@
         "uiaxes"
       ],
       "path": "GridLineWidthMode",
-      "applyAfter": [
-        "GridLineWidth"
-      ],
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1364,11 +1070,7 @@
         "uiaxes"
       ],
       "path": "MinorGridLineWidthMode",
-      "applyAfter": [
-        "MinorGridLineWidth",
-        "GridLineWidthMode"
-      ],
-      "effectPolicy": "axisWidth",
+      "valuePolicy": "axisWidth",
       "kind": "inference",
       "detail": "GridLineWidth follows LineWidth in auto mode, and MinorGridLineWidth follows GridLineWidth in auto mode. Explicit grid-width setters select manual mode; a manual receiver holds its current getter. Initialize upstream widths before downstream values and restore requested final modes. Preserved manual hold points require state-aware insertion. In constructors, follower synchronization is deferred until all arguments are applied; a manual receiver retains its explicit value or initial getter even when its mode argument follows an upstream width."
     },
@@ -1389,7 +1091,7 @@
         "uitree-checkbox"
       ],
       "path": "Position",
-      "effectPolicy": "positionAlias",
+      "valuePolicy": "positionAlias",
       "kind": "documentation",
       "detail": "These simple UI controls document identical Position, InnerPosition, and OuterPosition getters. Public Position/InnerPosition setters change the shared geometry in source order; OuterPosition stays read-only. This family excludes decorated containers and axes. Grid-managed geometry is not inferred from explicit alias literals."
     },
@@ -1398,7 +1100,7 @@
         "uilamp"
       ],
       "path": "Position",
-      "effectPolicy": "squarePositionAlias",
+      "valuePolicy": "squarePositionAlias",
       "kind": "inference",
       "detail": "The Lamp documentation states identical position getters and coupled width/height. Owned R2024a fixtures supplement that contract: finite nonnegative dimensions become a square using the smaller dimension, including zero and fractional sizes. Keep explicit vectors unchanged and resolve the coerced getter separately."
     },
@@ -1419,7 +1121,7 @@
         "uitree-checkbox"
       ],
       "path": "InnerPosition",
-      "effectPolicy": "positionAlias",
+      "valuePolicy": "positionAlias",
       "kind": "documentation",
       "detail": "These simple UI controls document identical Position, InnerPosition, and OuterPosition getters. Public Position/InnerPosition setters change the shared geometry in source order; OuterPosition stays read-only. This family excludes decorated containers and axes. Grid-managed geometry is not inferred from explicit alias literals."
     },
@@ -1428,7 +1130,7 @@
         "uilamp"
       ],
       "path": "InnerPosition",
-      "effectPolicy": "squarePositionAlias",
+      "valuePolicy": "squarePositionAlias",
       "kind": "inference",
       "detail": "The Lamp documentation states identical position getters and coupled width/height. Owned R2024a fixtures supplement that contract: finite nonnegative dimensions become a square using the smaller dimension, including zero and fractional sizes. Keep explicit vectors unchanged and resolve the coerced getter separately."
     },
@@ -1449,7 +1151,7 @@
         "uitree-checkbox"
       ],
       "path": "OuterPosition",
-      "effectPolicy": "positionAlias",
+      "valuePolicy": "positionAlias",
       "kind": "documentation",
       "detail": "These simple UI controls document identical Position, InnerPosition, and OuterPosition getters. Public Position/InnerPosition setters change the shared geometry in source order; OuterPosition stays read-only. This family excludes decorated containers and axes. Grid-managed geometry is not inferred from explicit alias literals."
     },
@@ -1458,7 +1160,7 @@
         "uilamp"
       ],
       "path": "OuterPosition",
-      "effectPolicy": "squarePositionAlias",
+      "valuePolicy": "squarePositionAlias",
       "kind": "inference",
       "detail": "The Lamp documentation states identical position getters and coupled width/height. Owned R2024a fixtures supplement that contract: finite nonnegative dimensions become a square using the smaller dimension, including zero and fractional sizes. Keep explicit vectors unchanged and resolve the coerced getter separately."
     },
@@ -1467,7 +1169,7 @@
         "uigridlayout"
       ],
       "path": "RowHeight",
-      "effectPolicy": "gridTracks",
+      "valuePolicy": "gridTracks",
       "kind": "documentation",
       "detail": "Requested track lists determine the baseline grid size. Direct-child creation and Layout.Row/Layout.Column affect stored track getters; occupied tracks cannot be removed. The finite grid policy keeps 1x occupancy padding separate from explicit source settings. Supplemental owned R2024a fixtures establish padding release and default placement order."
     },
@@ -1476,7 +1178,7 @@
         "uigridlayout"
       ],
       "path": "ColumnWidth",
-      "effectPolicy": "gridTracks",
+      "valuePolicy": "gridTracks",
       "kind": "documentation",
       "detail": "Requested track lists determine the baseline grid size. Direct-child creation and Layout.Row/Layout.Column affect stored track getters; occupied tracks cannot be removed. The finite grid policy keeps 1x occupancy padding separate from explicit source settings. Supplemental owned R2024a fixtures establish padding release and default placement order."
     },
@@ -1486,7 +1188,7 @@
         "uitogglebutton"
       ],
       "path": "Value",
-      "effectPolicy": "buttonSelection",
+      "valuePolicy": "buttonSelection",
       "kind": "documentation",
       "detail": "Only one radio/toggle child is selected. Creation order determines the default and zero-value fallback; selecting one child clears the others and updates the parent SelectedObject."
     },
@@ -1495,7 +1197,7 @@
         "uibuttongroup"
       ],
       "path": "SelectedObject",
-      "effectPolicy": "buttonSelection",
+      "valuePolicy": "buttonSelection",
       "kind": "documentation",
       "detail": "A simple owned child reference determines group selection. Unresolved handle expressions remain unknown and are never executed."
     },
@@ -1509,7 +1211,7 @@
         "uispinner"
       ],
       "path": "Position",
-      "effectPolicy": "positionInput",
+      "valuePolicy": "positionInput",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -1521,7 +1223,7 @@
         "uigauge-ninetydegree"
       ],
       "path": "Position",
-      "effectPolicy": "squarePosition",
+      "valuePolicy": "squarePosition",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -1531,7 +1233,7 @@
         "uislider-range"
       ],
       "path": "Position",
-      "effectPolicy": "sliderPosition",
+      "valuePolicy": "sliderPosition",
       "kind": "inference",
       "detail": "Owned R2024a ProbeStoredPositionInteractions verifies the stored Position getter. Native decorated/container aliases remain unknown; slider minor size is fixed at 3 and the reviewed square families use the smaller requested dimension."
     },
@@ -1549,7 +1251,7 @@
         "uibutton-push"
       ],
       "path": "ContextMenu",
-      "effectPolicy": "componentReference",
+      "valuePolicy": "componentReference",
       "kind": "inference",
       "detail": "ContextMenu registration is bounded to the stored handle on the reviewed push-button surface. Owned pushButtonContextMenuRegistrationKeepsStoredInputs verifies setter access, unchanged other getters, clearing, and deferred opening callbacks. Existing subtree reference mapping handles source-owned references; constructor support remains unknown."
     },
@@ -1560,10 +1262,7 @@
         "uiswitch-toggle"
       ],
       "path": "Position",
-      "applyAfter": [
-        "Orientation"
-      ],
-      "effectPolicy": "switchPosition",
+      "valuePolicy": "switchPosition",
       "kind": "inference",
       "detail": "Owned R2024a PositionGeometryRuntimeTest verifies fixed-ratio bounding-box normalization, orientation size exchange, and constructor argument order. Native decorated aliases remain unresolved."
     },
@@ -1572,10 +1271,7 @@
         "uigauge-semicircular"
       ],
       "path": "Position",
-      "applyAfter": [
-        "Orientation"
-      ],
-      "effectPolicy": "semicircularPosition",
+      "valuePolicy": "semicircularPosition",
       "kind": "inference",
       "detail": "Owned R2024a PositionGeometryRuntimeTest verifies the 120:65 north/south and 65:120 east/west size constraints, orientation exchange, and constructor order. Native aliases remain outside this finite stored-input policy."
     },
@@ -1595,10 +1291,7 @@
         "uigauge-linear"
       ],
       "path": "Position",
-      "applyAfter": [
-        "Orientation"
-      ],
-      "effectPolicy": "linearPosition",
+      "valuePolicy": "linearPosition",
       "kind": "inference",
       "detail": "Owned R2024a PositionGeometryRuntimeTest verifies independent width and height, free Preview resizing, and orientation size exchange in actual constructor/setter order. No fixed aspect ratio applies."
     },

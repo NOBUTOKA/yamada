@@ -16,13 +16,11 @@ classdef PreviewUpdatePlanner
             definitions = [states.Definition];
             paths = string({definitions.Path});
             count = numel(states);
-            edges = false(count);
+            edges = yamada.model.PropertyApplicationPolicy.prerequisites(definitions);
             effects = false(count);
             direct = ismember(paths, requested);
             for index = 1:count
-                policy = definitions(index).Application;
-                edges(ismember(paths, policy.ApplyAfter), index) = true;
-                effects(index, ismember(paths, policy.AffectedPaths)) = true;
+                effects(index, ismember(paths, definitions(index).Application.AffectedPaths)) = true;
             end
             % Final implicit values follow the write that resolved their state.
             ids = string(arrayfun(@(state) state.Resolution.EffectKey, states));

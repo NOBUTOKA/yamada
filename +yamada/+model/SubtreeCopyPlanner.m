@@ -111,7 +111,7 @@ classdef SubtreeCopyPlanner
                     if any(callbackPaths == state.Definition.Path), continue, end
                     % The source-only parent handle is represented by copied child Values.
                     if state.Definition.Path == "SelectedObject" && ...
-                            state.Definition.Application.EffectPolicy == "buttonSelection", continue, end
+                            state.Definition.Application.ValuePolicy == "buttonSelection", continue, end
                     if yamada.model.PositionAliasPolicy.applies(state.Definition), continue, end
                     if any(state.Definition.Path == yamada.model.PositionGeometry.DerivedRectanglePaths) && ...
                             state.Definition.AuditDisposition ~= "editable" && state.Resolution.ReasonCode == "native-geometry", continue, end
@@ -197,7 +197,7 @@ classdef SubtreeCopyPlanner
                 result (1, 1) logical
             end
             result = false;
-            if state.Definition.Application.EffectPolicy ~= "axisWidth" || ...
+            if state.Definition.Application.ValuePolicy ~= "axisWidth" || ...
                     ~any(state.Definition.Path == ["GridLineWidth", "MinorGridLineWidth"]), return, end
             mode = find(arrayfun(@(item) item.Definition.Path == state.Definition.Path + "Mode", states), 1);
             if isempty(mode) || ~states(mode).Resolution.IsKnown, return, end
@@ -215,8 +215,9 @@ classdef SubtreeCopyPlanner
                 result (1, 1) logical
             end
             result = false;
-            if state.Resolution.ReasonCode ~= "automatic" || ...
-                    ~any(state.Definition.Application.EffectPolicy == ["tickMode", "valueMode"]), return, end
+            definitions = [states.Definition];
+            if state.Resolution.ReasonCode ~= "automatic" || yamada.model.PropertyApplicationPolicy.modeEffect( ...
+                    definitions, state.Definition.Path) ~= "applyMode", return, end
             mode = find(arrayfun(@(item) item.Definition.Path == state.Definition.Path + "Mode", states), 1);
             if isempty(mode) || ~states(mode).Resolution.IsKnown, return, end
             value = states(mode).Resolution.EffectiveValue;

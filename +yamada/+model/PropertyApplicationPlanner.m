@@ -190,23 +190,14 @@ classdef PropertyApplicationPlanner
                 entries yamada.model.PropertyEntry
             end
 
-            % Validate the full graph before projecting onto explicit settings.
-            yamada.model.PropertyApplicationPolicy.orderDefinitions(definitions);
             paths = string({definitions.Path});
             entryPaths = string({entries.Path});
             if numel(unique(entryPaths)) ~= numel(entryPaths)
                 error("yamada:PropertyApplicationPlanner:DuplicateProperty", ...
                     "Canonical initialization requires one entry per property.");
             end
-            count = numel(definitions);
-            reaches = false(count, count);
-            for index = 1:count
-                prerequisites = definitions(index).Application.ApplyAfter;
-                reaches(ismember(paths, prerequisites), index) = true;
-            end
-            for intermediate = 1:count
-                reaches = reaches | (reaches(:, intermediate) & reaches(intermediate, :));
-            end
+            % The closure validates the full graph before projecting onto explicit settings.
+            reaches = yamada.model.PropertyApplicationPolicy.prerequisiteClosure(definitions);
 
             % Omitted prerequisites keep defaults; uncataloged entries add no graph edges.
             entryCount = numel(entries);

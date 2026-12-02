@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "8c4d5e652a21a3263538c8a1a7b6d36c2b9f90a902da21afd5a55c66ee0461d8",
+  "inputSha256": "abbe1d1b8e5a003d43207764ce9e7b72cdd7e6f5018835009a04d5e2e1c6fe01",
   "componentDocumentCount": 48,
   "propertyEntryCount": 1857.0,
   "categoryOccurrenceCount": 412,
@@ -19,7 +19,7 @@
       "categoryCount": 26
     }
   ],
-  "exactClusterCount": 172,
+  "exactClusterCount": 173,
   "initialGroupCandidateCount": 46,
   "allSameNameConflictCount": 25,
   "step4CrossCuttingConflictCount": 2,

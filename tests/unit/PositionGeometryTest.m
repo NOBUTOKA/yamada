@@ -50,7 +50,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'parser'}) PositionGeometry
                 original = component.settingSnapshot();
                 orientation = "horizontal";
                 if definition.Id == "uigauge-semicircular", orientation = "north"; end
-                spec = yamada.model.PositionGeometry.constraint(definition.getProperty("Position").Application.EffectPolicy, orientation, true);
+                spec = yamada.model.PositionGeometry.constraint(definition.getProperty("Position").Application.ValuePolicy, orientation, true);
                 requested = yamada.model.PositionGeometry.edit(resolution.EffectiveValue, 3, 90, spec);
                 history = document.HistoryIndex;
                 document.setProperty(component.Id, "Position", requested);
