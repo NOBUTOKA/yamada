@@ -244,7 +244,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "FontSize",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -739,7 +744,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RTick",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -869,7 +879,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RTickLabel",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -999,7 +1014,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "ThetaTick",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -1129,7 +1149,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "ThetaTickLabel",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -1254,7 +1279,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RTickLabelRotation",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -1554,7 +1584,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "TickDir",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -1777,7 +1812,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RLim",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -1908,7 +1948,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "ThetaLim",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -2115,7 +2160,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RAxisLocation",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -2294,7 +2344,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "RColor",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -2473,7 +2528,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "ThetaColor",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -2981,7 +3041,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "GridColor",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -3444,7 +3509,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "MinorGridColor",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -4384,7 +4454,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "CLim",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -4601,7 +4676,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "ALim",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -5102,6 +5182,14 @@
         "effectStatus": "modeled",
         "affectedPaths": [
           {
+            "path": "InnerPosition",
+            "effect": "convertUnits"
+          },
+          {
+            "path": "OuterPosition",
+            "effect": "convertUnits"
+          },
+          {
             "path": "Position",
             "applyAfter": true,
             "effect": "convertUnits"
@@ -5392,7 +5480,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "ToolbarLocation",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "none",

@@ -633,6 +633,7 @@
                           "reorient",
                           "deriveIfAutomatic",
                           "copyIfAutomatic",
+                          "applyMode",
                           "syncGeometry",
                           "reference"
                         ]

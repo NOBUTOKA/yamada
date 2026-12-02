@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2025a",
-  "inputSha256": "2a444ad0ddb3c33a446139ac793d5093744c15b323a3fa739d989d92c2b97e5c",
+  "inputSha256": "d69cc1dda1fb0bc195bc4308b35ad4fe952951e2663a61f5ea3a23d3357e8d7e",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -482,7 +482,7 @@
       ]
     },
     {
-      "id": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+      "id": "exact.colorandtransparencymaps.2c25dfb0fa2a",
       "kind": "exactCategory",
       "categoryId": "colorandtransparencymaps",
       "entries": [
@@ -1950,111 +1950,7 @@
       ]
     },
     {
-      "id": "exact.position.5605e0c9d2ea",
-      "kind": "exactCategory",
-      "categoryId": "position",
-      "entries": [
-        {
-          "path": "Position",
-          "valueContract": {
-            "kind": "numericArray",
-            "matlabClasses": [
-              "double"
-            ],
-            "shape": "fixedLengthVector",
-            "allowsEmpty": false,
-            "constraints": []
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "adapt",
-          "requiredEditor": "position",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        },
-        {
-          "path": "InnerPosition",
-          "valueContract": {
-            "kind": "opaque",
-            "matlabClasses": [
-              "unknown"
-            ],
-            "shape": "any",
-            "allowsEmpty": false,
-            "constraints": []
-          },
-          "affectsDisplay": false,
-          "gridGeometryImpact": "none",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "skip",
-          "requiredEditor": "none",
-          "disposition": {
-            "kind": "omitted",
-            "reasonCodes": [
-              "lowDesignTimeValue"
-            ]
-          }
-        },
-        {
-          "path": "OuterPosition",
-          "valueContract": {
-            "kind": "opaque",
-            "matlabClasses": [
-              "unknown"
-            ],
-            "shape": "any",
-            "allowsEmpty": false,
-            "constraints": []
-          },
-          "affectsDisplay": false,
-          "gridGeometryImpact": "none",
-          "absoluteGeometryImpact": false,
-          "previewPolicy": "skip",
-          "requiredEditor": "none",
-          "disposition": {
-            "kind": "readOnly",
-            "reasonCodes": [
-              "lowDesignTimeValue"
-            ]
-          }
-        },
-        {
-          "path": "Units",
-          "valueContract": {
-            "kind": "enum",
-            "matlabClasses": [
-              "char",
-              "string"
-            ],
-            "shape": "scalar",
-            "allowsEmpty": false,
-            "constraints": [],
-            "values": [
-              "pixels",
-              "normalized",
-              "inches",
-              "centimeters",
-              "points",
-              "characters"
-            ]
-          },
-          "affectsDisplay": true,
-          "gridGeometryImpact": "required",
-          "absoluteGeometryImpact": true,
-          "previewPolicy": "apply",
-          "requiredEditor": "enum",
-          "disposition": {
-            "kind": "editable",
-            "reasonCodes": []
-          }
-        }
-      ]
-    },
-    {
-      "id": "exact.position.f6872fe04c86",
+      "id": "exact.position.205ea0fa2a9f",
       "kind": "exactCategory",
       "categoryId": "position",
       "entries": [
@@ -2227,7 +2123,111 @@
       ]
     },
     {
-      "id": "exact.switch.4ac4c8ecdaa2",
+      "id": "exact.position.cdb0d26e57a5",
+      "kind": "exactCategory",
+      "categoryId": "position",
+      "entries": [
+        {
+          "path": "Position",
+          "valueContract": {
+            "kind": "numericArray",
+            "matlabClasses": [
+              "double"
+            ],
+            "shape": "fixedLengthVector",
+            "allowsEmpty": false,
+            "constraints": []
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "adapt",
+          "requiredEditor": "position",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        },
+        {
+          "path": "InnerPosition",
+          "valueContract": {
+            "kind": "opaque",
+            "matlabClasses": [
+              "unknown"
+            ],
+            "shape": "any",
+            "allowsEmpty": false,
+            "constraints": []
+          },
+          "affectsDisplay": false,
+          "gridGeometryImpact": "none",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "skip",
+          "requiredEditor": "none",
+          "disposition": {
+            "kind": "omitted",
+            "reasonCodes": [
+              "lowDesignTimeValue"
+            ]
+          }
+        },
+        {
+          "path": "OuterPosition",
+          "valueContract": {
+            "kind": "opaque",
+            "matlabClasses": [
+              "unknown"
+            ],
+            "shape": "any",
+            "allowsEmpty": false,
+            "constraints": []
+          },
+          "affectsDisplay": false,
+          "gridGeometryImpact": "none",
+          "absoluteGeometryImpact": false,
+          "previewPolicy": "skip",
+          "requiredEditor": "none",
+          "disposition": {
+            "kind": "readOnly",
+            "reasonCodes": [
+              "lowDesignTimeValue"
+            ]
+          }
+        },
+        {
+          "path": "Units",
+          "valueContract": {
+            "kind": "enum",
+            "matlabClasses": [
+              "char",
+              "string"
+            ],
+            "shape": "scalar",
+            "allowsEmpty": false,
+            "constraints": [],
+            "values": [
+              "pixels",
+              "normalized",
+              "inches",
+              "centimeters",
+              "points",
+              "characters"
+            ]
+          },
+          "affectsDisplay": true,
+          "gridGeometryImpact": "required",
+          "absoluteGeometryImpact": true,
+          "previewPolicy": "apply",
+          "requiredEditor": "enum",
+          "disposition": {
+            "kind": "editable",
+            "reasonCodes": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "exact.switch.0f279f7b4c25",
       "kind": "exactCategory",
       "categoryId": "switch",
       "entries": [
@@ -2355,7 +2355,7 @@
       ]
     },
     {
-      "id": "exact.ticks.a94263676251",
+      "id": "exact.ticks.a1a2f93331f3",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [
@@ -2506,7 +2506,7 @@
       ]
     },
     {
-      "id": "exact.ticks.ff995a724053",
+      "id": "exact.ticks.db6ce7e97c1d",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [

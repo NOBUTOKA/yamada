@@ -12,7 +12,7 @@ capability identity without conflating them with validation or display order.
 
 # What a write does to an affected path; MATLAB's PropertyApplicationPolicy.EffectKinds must match.
 $script:EffectKinds = @('invalidate', 'setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits',
-    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'syncGeometry', 'reference')
+    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'applyMode', 'syncGeometry', 'reference')
 
 function ConvertTo-ApplicationPolicy {
     param([object]$Policy, [string]$Context = 'application')

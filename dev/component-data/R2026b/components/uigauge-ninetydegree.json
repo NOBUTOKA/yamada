@@ -220,7 +220,16 @@
       "application": {
         "effectPolicy": "none",
         "effectStatus": "independent",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "InnerPosition",
+            "effect": "reorient"
+          },
+          {
+            "path": "OuterPosition",
+            "effect": "reorient"
+          }
+        ],
         "effectReason": "The documented setter retains this stored input within the supported value contract. Callback registration and rendering choices do not execute callbacks or synthesize derived geometry in the editor."
       },
       "gridGeometryImpact": "required",
@@ -488,7 +497,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "MajorTicks",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -623,7 +637,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "MajorTickLabels",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",
@@ -749,7 +768,12 @@
         "effectPolicy": "none",
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
-        "affectedPaths": [],
+        "affectedPaths": [
+          {
+            "path": "MinorTicks",
+            "effect": "applyMode"
+          }
+        ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },
       "gridGeometryImpact": "required",

@@ -167,7 +167,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "FontSize",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -409,7 +414,7 @@
       "entries": [
         {
           "path": "XTick",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTick",
@@ -417,7 +422,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 1,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -453,7 +458,7 @@
         },
         {
           "path": "YTick",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTick",
@@ -461,7 +466,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 2,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -497,7 +502,7 @@
         },
         {
           "path": "ZTick",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTick",
@@ -505,7 +510,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 3,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -541,7 +546,7 @@
         },
         {
           "path": "XTickMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickMode",
@@ -549,7 +554,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 4,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -573,14 +578,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "XTick",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "YTickMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickMode",
@@ -588,7 +598,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 5,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -612,14 +622,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "YTick",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "ZTickMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickMode",
@@ -627,7 +642,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 6,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -651,14 +666,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "ZTick",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "XTickLabel",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabel",
@@ -666,7 +686,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 7,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -700,7 +720,7 @@
         },
         {
           "path": "YTickLabel",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabel",
@@ -708,7 +728,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 8,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -742,7 +762,7 @@
         },
         {
           "path": "ZTickLabel",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabel",
@@ -750,7 +770,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 9,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -784,7 +804,7 @@
         },
         {
           "path": "XTickLabelMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabelMode",
@@ -792,7 +812,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 10,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -816,14 +836,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "XTickLabel",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "YTickLabelMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabelMode",
@@ -831,7 +856,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 11,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -855,14 +880,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "YTickLabel",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "ZTickLabelMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabelMode",
@@ -870,7 +900,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 12,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -894,14 +924,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "ZTickLabel",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "TickLabelInterpreter",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickLabelInterpreter",
@@ -909,7 +944,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 13,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -940,7 +975,7 @@
         },
         {
           "path": "XTickLabelRotation",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabelRotation",
@@ -948,7 +983,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 14,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -979,7 +1014,7 @@
         },
         {
           "path": "YTickLabelRotation",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabelRotation",
@@ -987,7 +1022,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 15,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1018,7 +1053,7 @@
         },
         {
           "path": "ZTickLabelRotation",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabelRotation",
@@ -1026,7 +1061,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 16,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "number",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1057,7 +1092,7 @@
         },
         {
           "path": "XTickLabelRotationMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XTickLabelRotationMode",
@@ -1065,7 +1100,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 17,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1089,14 +1124,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "XTickLabelRotation",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "YTickLabelRotationMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YTickLabelRotationMode",
@@ -1104,7 +1144,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 18,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1128,14 +1168,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "YTickLabelRotation",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "ZTickLabelRotationMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZTickLabelRotationMode",
@@ -1143,7 +1188,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 19,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1167,14 +1212,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "ZTickLabelRotation",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "XMinorTick",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "XMinorTick",
@@ -1182,7 +1232,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 20,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "onOff",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1209,7 +1259,7 @@
         },
         {
           "path": "YMinorTick",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "YMinorTick",
@@ -1217,7 +1267,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 21,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "onOff",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1244,7 +1294,7 @@
         },
         {
           "path": "ZMinorTick",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ZMinorTick",
@@ -1252,7 +1302,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 22,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "onOff",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1279,7 +1329,7 @@
         },
         {
           "path": "TickDir",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickDir",
@@ -1287,7 +1337,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 23,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1325,7 +1375,7 @@
         },
         {
           "path": "TickDirMode",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickDirMode",
@@ -1333,7 +1383,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 24,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1357,14 +1407,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "TickDir",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "TickLength",
-          "groupId": "exact.ticks.ff995a724053",
+          "groupId": "exact.ticks.db6ce7e97c1d",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "TickLength",
@@ -1372,7 +1427,7 @@
             "categoryId": "ticks",
             "category": "Ticks",
             "order": 25,
-            "groupId": "exact.ticks.ff995a724053",
+            "groupId": "exact.ticks.db6ce7e97c1d",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1570,7 +1625,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "XLim",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -1609,7 +1669,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "YLim",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -1648,7 +1713,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "ZLim",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -2119,7 +2189,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "XColor",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -2158,7 +2233,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "YColor",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -2197,7 +2277,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "ZColor",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -2783,7 +2868,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "GridColor",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -3165,7 +3255,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "MinorGridColor",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -3794,7 +3889,7 @@
       "entries": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Colormap",
@@ -3802,7 +3897,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 1,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3829,7 +3924,7 @@
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ColorScale",
@@ -3837,7 +3932,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 2,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3867,7 +3962,7 @@
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLim",
@@ -3875,7 +3970,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 3,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3907,7 +4002,7 @@
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLimMode",
@@ -3915,7 +4010,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 4,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3939,14 +4034,19 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "CLim",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Alphamap",
@@ -3954,7 +4054,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 5,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -3981,7 +4081,7 @@
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "AlphaScale",
@@ -3989,7 +4089,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 6,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4019,7 +4119,7 @@
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALim",
@@ -4027,7 +4127,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 7,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4059,7 +4159,7 @@
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+          "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALimMode",
@@ -4067,7 +4167,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 8,
-            "groupId": "exact.colorandtransparencymaps.d8e2d6ae4ca5",
+            "groupId": "exact.colorandtransparencymaps.2c25dfb0fa2a",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -4091,7 +4191,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "ALim",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
             }
           }
@@ -4582,6 +4687,14 @@
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
+                  "path": "InnerPosition",
+                  "effect": "convertUnits"
+                },
+                {
+                  "path": "OuterPosition",
+                  "effect": "convertUnits"
+                },
+                {
                   "path": "Position",
                   "applyAfter": true,
                   "effect": "convertUnits"
@@ -4665,7 +4778,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "DataAspectRatio",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator. A manual ratio fixes its own value; automatic values stay runtime-derived. Manual limits keep their values, and an overridden plot box ratio is marked in the Inspector."
             }
           }
@@ -4744,7 +4862,12 @@
               "effectPolicy": "none",
               "defaultLiteral": "'auto'",
               "effectStatus": "modeled",
-              "affectedPaths": [],
+              "affectedPaths": [
+                {
+                  "path": "PlotBoxAspectRatio",
+                  "effect": "applyMode"
+                }
+              ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator. A manual ratio fixes its own value; automatic values stay runtime-derived. Manual limits keep their values, and an overridden plot box ratio is marked in the Inspector."
             }
           }

@@ -10,7 +10,7 @@ classdef PropertyApplicationPolicy
     properties (Constant)
         % EffectKinds - What a write does to an affected path; the default is invalidate.
         EffectKinds string = ["invalidate", "setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
-            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "syncGeometry", "reference"]
+            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "applyMode", "syncGeometry", "reference"]
     end
 
     properties (SetAccess = private)

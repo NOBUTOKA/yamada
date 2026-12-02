@@ -625,7 +625,7 @@
       "entries": [
         {
           "path": "Position",
-          "groupId": "exact.position.5605e0c9d2ea",
+          "groupId": "exact.position.cdb0d26e57a5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Position",
@@ -633,7 +633,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 1,
-            "groupId": "exact.position.5605e0c9d2ea",
+            "groupId": "exact.position.cdb0d26e57a5",
             "editor": "position",
             "previewPolicy": "adapt",
             "gridGeometryImpact": "required",
@@ -658,7 +658,7 @@
         },
         {
           "path": "InnerPosition",
-          "groupId": "exact.position.5605e0c9d2ea",
+          "groupId": "exact.position.cdb0d26e57a5",
           "runtimeSetAccess": "restricted",
           "metadata": {
             "displayName": "InnerPosition",
@@ -666,7 +666,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 2,
-            "groupId": "exact.position.5605e0c9d2ea",
+            "groupId": "exact.position.cdb0d26e57a5",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -695,7 +695,7 @@
         },
         {
           "path": "OuterPosition",
-          "groupId": "exact.position.5605e0c9d2ea",
+          "groupId": "exact.position.cdb0d26e57a5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "OuterPosition",
@@ -703,7 +703,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 3,
-            "groupId": "exact.position.5605e0c9d2ea",
+            "groupId": "exact.position.cdb0d26e57a5",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -732,7 +732,7 @@
         },
         {
           "path": "Units",
-          "groupId": "exact.position.5605e0c9d2ea",
+          "groupId": "exact.position.cdb0d26e57a5",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Units",
@@ -740,7 +740,7 @@
             "categoryId": "position",
             "category": "Position",
             "order": 4,
-            "groupId": "exact.position.5605e0c9d2ea",
+            "groupId": "exact.position.cdb0d26e57a5",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -768,6 +768,14 @@
               "effectPolicy": "none",
               "effectStatus": "modeled",
               "affectedPaths": [
+                {
+                  "path": "InnerPosition",
+                  "effect": "convertUnits"
+                },
+                {
+                  "path": "OuterPosition",
+                  "effect": "convertUnits"
+                },
                 {
                   "path": "Position",
                   "applyAfter": true,

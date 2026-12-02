@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "matlabRelease": "R2024a",
-  "sourceGroupingSha256": "909ff9146646b175762699db3f2db0534ccf45071bb83592b02d6aed0926a4e9",
+  "sourceGroupingSha256": "d8cacdb047bf33ddf36ead21b458393b6447d13b01bf542447e7952f0238403c",
   "propertyGroupFiles": [
     "property-groups/groups.json"
   ],

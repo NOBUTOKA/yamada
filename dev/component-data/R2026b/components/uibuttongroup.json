@@ -1224,6 +1224,14 @@
         "effectStatus": "modeled",
         "affectedPaths": [
           {
+            "path": "InnerPosition",
+            "effect": "convertUnits"
+          },
+          {
+            "path": "OuterPosition",
+            "effect": "convertUnits"
+          },
+          {
             "path": "Position",
             "applyAfter": true,
             "effect": "convertUnits"

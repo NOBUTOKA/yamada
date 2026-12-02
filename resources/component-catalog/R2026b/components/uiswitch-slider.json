@@ -232,6 +232,14 @@
               "effectStatus": "modeled",
               "affectedPaths": [
                 {
+                  "path": "InnerPosition",
+                  "effect": "reorient"
+                },
+                {
+                  "path": "OuterPosition",
+                  "effect": "reorient"
+                },
+                {
                   "path": "Position",
                   "applyAfter": true,
                   "effect": "reorient"

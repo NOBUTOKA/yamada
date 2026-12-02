@@ -1,8 +1,8 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "ledgerBaselineGitCommit": "f0bc01f57d226ba0d9dc8fd7983462c033950540",
-  "inputSha256": "38d60b67887901efe6fa1f151048fcb94a6421d56ec504b5507d62cf833789e2",
+  "ledgerBaselineGitCommit": "6e4d3fe9c1b07fc5eba45da8865bb9bb795be227",
+  "inputSha256": "50d75d1e8ca178c3a96fbcd471dcda4b436c239ef2e36245fb65adf4d586ddc1",
   "componentDocumentCount": 48,
   "componentVariantIds": [
     "axes",
@@ -77,19 +77,19 @@
     },
     {
       "path": "components/axes.json",
-      "sha256": "21d436f60f6f0ed40a110cceaec079314a356c1608b321ee7159c30a00efcbbf"
+      "sha256": "8990407fe8cd4e804815d73dce800c922ad097b5dc93cdfab1c61146d0d5851d"
     },
     {
       "path": "components/geoaxes.json",
-      "sha256": "2d4d50c0656c39ff620455912aadec393d10b16eb7741bc241b54c315fdf85c2"
+      "sha256": "279074a93444ae4a8a6ef8fd1d557358c3f15b48c61cf6dd61359bb9b72ad8ea"
     },
     {
       "path": "components/polaraxes.json",
-      "sha256": "028620ce75d658ac0b4f03a86dd705a88f79b1589f517c1a349d0b3ea6657f2c"
+      "sha256": "64ff0d19c9eb9fc1d312e3afdd440c28ace64fbbc3409f2f84ee1e7ab521eb32"
     },
     {
       "path": "components/uiaxes.json",
-      "sha256": "e99a3d5f5485ef6b114837a0cd434e330b83af91d421f756169c060421378129"
+      "sha256": "a52e3f8fc4ef5cc25f46f678fc435c9cbb733bb199dcb595e3496e90fa1bbf34"
     },
     {
       "path": "components/uibutton-push.json",
@@ -101,7 +101,7 @@
     },
     {
       "path": "components/uibuttongroup.json",
-      "sha256": "eb446773c0cd4a87187bec8a1ef68dec98008b3a2ca978dc7f3d54c5560dbfb4"
+      "sha256": "b5055a954fc0091b2e1297ce5ade94247bdf098d1bf1949c916ab0725cc927cf"
     },
     {
       "path": "components/uicheckbox.json",
@@ -133,23 +133,23 @@
     },
     {
       "path": "components/uifigure.json",
-      "sha256": "db1e5baf7f9ed0d9f89e43fcf3852988a5450bf01de52e0b38ef21b1fd81e1c8"
+      "sha256": "47b3cf6c2cfa9da7f4810eb262d9db33e501a82a48965ccc37943980b10f7089"
     },
     {
       "path": "components/uigauge-circular.json",
-      "sha256": "a245d3268c0bbd008864c6b220b885e0d2b40881b8f7007b81e3c53a8a8468e9"
+      "sha256": "0f5a1b8609368333fcbbd128bf46d4241c72c4701be3ed2a4de9c9d4a4869f64"
     },
     {
       "path": "components/uigauge-linear.json",
-      "sha256": "c845937c721a855fa0a206525bdc09f71c324285c2eac621dc451b3cdf497b07"
+      "sha256": "b094fc02f7eae1e9e65625f575772e1b3db803b550b1cab5608f8f72e4304379"
     },
     {
       "path": "components/uigauge-ninetydegree.json",
-      "sha256": "f7afaa82d573477e7498380ec531289b51a9f4071bc4a75b85347c17ead85bfb"
+      "sha256": "d1f8260dbc6cde11f171d080189975dd3a1521cf7d0a6e73a9d9938d0e77449c"
     },
     {
       "path": "components/uigauge-semicircular.json",
-      "sha256": "63d3cde9361b0468fc4ac7715866c6fb5d4086d4f225e3670ca3b6e7f098a807"
+      "sha256": "57b695f9c0ecba350a8ae2e83405e8726282982be05d16be48dbe9e1b8ddc736"
     },
     {
       "path": "components/uigridlayout.json",
@@ -169,7 +169,7 @@
     },
     {
       "path": "components/uiknob-continuous.json",
-      "sha256": "1aae1eddc7d73628b387b48c861930edd46899e1265eb2513b994820a6841e2f"
+      "sha256": "8421f0bf03673095e161d4a2b4e2fc9727d97fab581739fcb79084f8ccbd7212"
     },
     {
       "path": "components/uiknob-discrete.json",
@@ -193,7 +193,7 @@
     },
     {
       "path": "components/uipanel.json",
-      "sha256": "fdbedef5c5eb70f307acddf593b445780fb7d24a52cbda44c85abd1d3fdcce3c"
+      "sha256": "be612233b4c5cc9d28c4c93575b16599536aeab93cea485037f347e189811384"
     },
     {
       "path": "components/uipushtool.json",
@@ -205,11 +205,11 @@
     },
     {
       "path": "components/uislider-range.json",
-      "sha256": "d51848d874d7af863c1a87e52dec5bf319ad71fb46d573b6c9bcade311907d26"
+      "sha256": "07575ff44de86ee96cce0a263055a40f613d7656f2b7e15fd47eb401cb67120a"
     },
     {
       "path": "components/uislider-slider.json",
-      "sha256": "e543502302cff592587cc46ce4890c1a52eb599791758d11751873dfcc3f9c53"
+      "sha256": "46441f0522a260f5de0fbc184bb8d2a7102c29dc7eb5bcab1c8f015b3c7800be"
     },
     {
       "path": "components/uispinner.json",
@@ -217,27 +217,27 @@
     },
     {
       "path": "components/uiswitch-rocker.json",
-      "sha256": "51f7d77fd4d611cbfd6d8bab432ddd259fe086b613082752cdd05ea8e3faf0a0"
+      "sha256": "ace71460b9d139653dce4db84fff9adb31825cf5135b540578b5324dec64dc8b"
     },
     {
       "path": "components/uiswitch-slider.json",
-      "sha256": "b8c40441982d49220bfa3740651aae6fe1fe7bf8f402dab3669e42332f3fc6a4"
+      "sha256": "d099425ac6cf91ccce97bd4d1b00110b6da1db3f5393af72b98bc1224a1d5ffe"
     },
     {
       "path": "components/uiswitch-toggle.json",
-      "sha256": "3c5ba8bc74bf2b3b52b0cdbbe7aa78f0f4783698151cd3bcb88fe5cfc3d24863"
+      "sha256": "24e44ef7a4fe6c8139405d6fef97d4539fa6da2f868ebb70dd5a2695182a0b8f"
     },
     {
       "path": "components/uitab.json",
-      "sha256": "99f4ace275f6537dc59d752f256f4f5b9860c6deefb803cccba3f11ef696672d"
+      "sha256": "f911bd230f9b0d7efe5843680219d5832cb6f1001e43b6285a5a7142daf017d2"
     },
     {
       "path": "components/uitabgroup.json",
-      "sha256": "f6f27f4652a232dfeb687d4dea2b4ebe7fcd59f70668f147c385054cbf6e63a2"
+      "sha256": "24de41b69a1542a4d1b803a418982532edf4a54881390ef6db1c236367e6c4d5"
     },
     {
       "path": "components/uitable.json",
-      "sha256": "5fdab0865509e97b626d9716c42743dfe1a5e9f1fd40059586078ad7dda03892"
+      "sha256": "796dd022ea45148da95a0dc637d9dcd02c3ad1ff4b1e314857f7b0d03b791d80"
     },
     {
       "path": "components/uitextarea.json",
@@ -273,7 +273,7 @@
     },
     {
       "path": "schema.json",
-      "sha256": "93c376425ea42316a50f258595f047e2d510df975117eaa7125636b49a98af7e"
+      "sha256": "c5ac799912f224c4f08b52d15f74df9850a3925867b2ff7e4f5ed194af272c2d"
     }
   ],
   "validation": {
