@@ -246,7 +246,8 @@
         "disposition",
         "gridGeometryImpact",
         "absoluteGeometryImpact",
-        "geometryEvidence"
+        "geometryEvidence",
+        "application"
       ],
       "properties": {
         "path": {
@@ -649,7 +650,10 @@
           "minLength": 1,
           "description": "Audited inert MATLAB literal, parsed without eval to seed effective-state resolution."
         }
-      }
+      },
+      "required": [
+        "effectStatus"
+      ]
     },
     "valueContract": {
       "type": "object",

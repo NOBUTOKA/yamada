@@ -152,7 +152,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
 
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
-            component.properties{2}.metadata.application = struct( ...
+            component.properties{2}.metadata.application = struct("effectStatus", "modeled", ...
                 "affectedPaths", {{struct("path", "Visible", "effect", "constrain")}}, "valuePolicy", "none");
             testCase.writeJson(root, "components/uilabel.json", component);
             definition = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
@@ -169,7 +169,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
 
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
-            component.properties{2}.metadata.application = struct( ...
+            component.properties{2}.metadata.application = struct("effectStatus", "modeled", ...
                 "affectedPaths", {{struct("path", "Missing", "effect", "constrain")}});
             testCase.writeJson(root, "components/uilabel.json", component);
             exception = testCase.verifyCatalogFailure(root);
@@ -178,8 +178,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             component.properties{2}.metadata.application.affectedPaths = {struct("path", "Visible", "effect", "constrain")};
             testCase.writeJson(root, "components/uilabel.json", component);
             group = testCase.readJson(root, "property-groups/common.json");
-            group.entries(1).metadata = struct();
-            group.entries(2).metadata = struct("application", struct( ...
+            group.entries(2).metadata = struct("application", struct("effectStatus", "modeled", ...
                 "affectedPaths", {{struct("path", "Text", "effect", "constrain")}}));
             testCase.writeJson(root, "property-groups/common.json", group);
             exception = testCase.verifyCatalogFailure(root);
@@ -194,7 +193,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
             component.allowedParentFactories = {"uigridlayout"};
-            component.properties{2}.metadata.application = struct( ...
+            component.properties{2}.metadata.application = struct("effectStatus", "modeled", ...
                 "affectedPaths", {{struct("path", "Position", "effect", "constrain")}});
             testCase.writeJson(root, "components/uilabel.json", component);
             registry = yamada.catalog.ComponentCatalogLoader.loadReference(root);
@@ -210,11 +209,29 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
 
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
-            component.properties{2}.metadata.application = struct("valuePolicy", "executeUserCode");
+            component.properties{2}.metadata.application = struct("effectStatus", "modeled", "valuePolicy", "executeUserCode");
             testCase.writeJson(root, "components/uilabel.json", component);
             exception = testCase.verifyCatalogFailure(root);
             testCase.verifySubstring(string(exception.message), "components/uilabel.json");
             testCase.verifySubstring(string(exception.message), "application.valuePolicy");
+        end
+
+        % Guarantee: every catalog property states its application review status, so an omitted policy or status is rejected at load.
+        % Failure mode: an omitted policy silently means an unreviewed write that affects everything, which Axes expansion then fails to narrow.
+        function rejectsOmittedApplicationPolicyOrStatus(testCase)
+            % rejectsOmittedApplicationPolicyOrStatus Require application metadata and its effectStatus.
+
+            root = testCase.createCatalog();
+            component = testCase.readJson(root, "components/uilabel.json");
+            component.properties{2}.metadata = rmfield(component.properties{2}.metadata, "application");
+            testCase.writeJson(root, "components/uilabel.json", component);
+            exception = testCase.verifyCatalogFailure(root);
+            testCase.verifySubstring(string(exception.message), "Text.metadata.application");
+
+            component.properties{2}.metadata.application = struct("affectedPaths", {{}});
+            testCase.writeJson(root, "components/uilabel.json", component);
+            exception = testCase.verifyCatalogFailure(root);
+            testCase.verifySubstring(string(exception.message), "application.effectStatus");
         end
 
         function loadsOrderedGroupsAndStyleOverrides(testCase)
@@ -366,18 +383,21 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
                 {{struct("parentFactories", {{"uigridlayout"}}, "kind", "grid")}}, "componentFiles", ...
                 {{"components/uilabel.json"}});
             testCase.writeJson(root, "catalog.json", manifest);
+            % Every catalog property declares its application policy; these touch nothing else.
+            independent = struct("application", struct("effectStatus", "independent", "affectedPaths", {{}}));
             testCase.writeJson(root, "property-groups/common.json", struct( ...
-                "name", "common", "entries", {{struct("path", "Position"), ...
-                struct("path", "Visible")}}));
+                "name", "common", "entries", {{struct("path", "Position", "metadata", independent), ...
+                struct("path", "Visible", "metadata", independent)}}));
             testCase.writeJson(root, "property-groups/layout.json", struct( ...
-                "name", "layout", "entries", {{struct("path", "Layout.Row"), ...
-                struct("path", "Layout.Column")}}));
+                "name", "layout", "entries", {{struct("path", "Layout.Row", "metadata", independent), ...
+                struct("path", "Layout.Column", "metadata", independent)}}));
             component = struct("factory", "uilabel", ...
                 "declaredType", "matlab.ui.control.Label", ...
                 "allowedParentFactories", {{"uifigure"}}, "isRoot", false, ...
                 "creationArguments", [], "properties", {{struct("group", "common"), ...
                 struct("path", "Text", "metadata", struct("editor", "text", ...
-                "validator", "none", "previewPolicy", "apply", "resetPolicy", "remove")), ...
+                "validator", "none", "previewPolicy", "apply", "resetPolicy", "remove", ...
+                "application", independent.application)), ...
                 struct("group", "layout")}}, "capabilities", struct( ...
                 "displayName", "Label", "category", "Common", ...
                 "supportedStyles", {{"standard"}}, "defaultStyle", "standard", ...

@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "ee21b482f43087f41ac3c5e48f39b331c147b1a23335b15e1dc503770045a9e4",
+  "inputSha256": "fa98049bcd4a75b81183400040fac9e259d4be4983eb63ec49834149983489ca",
   "selectionRule": "Complete exact category surfaces with reuseCount >= 2. Candidate IDs are temporary until Step 9 assigns reviewed stable identifiers.",
   "candidates": [
     {

@@ -1,8 +1,8 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "ledgerBaselineGitCommit": "376295edbcf969dd75b9a1b83604178c9b8c9a06",
-  "inputSha256": "ee21b482f43087f41ac3c5e48f39b331c147b1a23335b15e1dc503770045a9e4",
+  "ledgerBaselineGitCommit": "229457efec32a3719e1bb69f05f34629c30ec2ef",
+  "inputSha256": "fa98049bcd4a75b81183400040fac9e259d4be4983eb63ec49834149983489ca",
   "componentDocumentCount": 48,
   "componentVariantIds": [
     "axes",
@@ -273,7 +273,7 @@
     },
     {
       "path": "schema.json",
-      "sha256": "b28f7cab3b5f46683d870957f3f70c27476ae5eda3ebbd5bea31dc631a28c79f"
+      "sha256": "14551f342eda4ce11305c2bfb433395896bc8c409445219c7de3c06d9de9e88d"
     }
   ],
   "validation": {

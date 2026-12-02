@@ -46,9 +46,12 @@ classdef PropertyApplicationPolicy
 
     methods
         function obj = PropertyApplicationPolicy(data, context)
-            % PropertyApplicationPolicy Validate optional application policy metadata.
+            % PropertyApplicationPolicy Validate application policy metadata.
+            %   A policy built from data must declare effectStatus. Called without
+            %   arguments, it is the conservative default for definitions outside a
+            %   catalog: unknown status that affects every state.
             arguments (Input)
-                data = struct()
+                data = struct("effectStatus", "unknown")
                 context (1, 1) string = "application"
             end
             arguments (Output)
@@ -71,10 +74,13 @@ classdef PropertyApplicationPolicy
                     "textValue", "componentReference", "layout", "gridTracks", "buttonSelection", "positionInput", "sliderPosition", "squarePosition", "switchPosition", "semicircularPosition", "linearPosition", ...
                     "autoParameter"], context + ".valuePolicy");
             end
-            if isfield(data, "effectStatus")
-                obj.EffectStatus = obj.identifier(data.effectStatus, ...
-                    ["unknown", "independent", "modeled", "unsupported"], context + ".effectStatus");
+            % Declared policies state their review status; only the no-argument default stays implicit.
+            if ~isfield(data, "effectStatus")
+                obj.fail(context + ".effectStatus", ...
+                    "Declare unknown, independent, modeled, or unsupported.");
             end
+            obj.EffectStatus = obj.identifier(data.effectStatus, ...
+                ["unknown", "independent", "modeled", "unsupported"], context + ".effectStatus");
             % Relations name affected targets; "all" marks an unreviewed whole-surface boundary.
             if isfield(data, "affectedPaths")
                 [obj.AffectedPaths, obj.OrderedPaths, obj.AffectsAll, obj.Effects] = ...

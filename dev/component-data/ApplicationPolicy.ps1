@@ -47,8 +47,11 @@ function ConvertTo-ApplicationPolicy {
         }
         $result.defaultLiteral = $Policy.defaultLiteral
     }
-    $status = 'unknown'
-    if ($null -ne $Policy.PSObject.Properties['effectStatus']) { $status = $Policy.effectStatus }
+    # A policy states its review status; an unreviewed write says unknown instead of omitting it.
+    if ($null -eq $Policy.PSObject.Properties['effectStatus']) {
+        throw "$Context.effectStatus is required; declare unknown, independent, modeled, or unsupported."
+    }
+    $status = $Policy.effectStatus
     if ($status -isnot [string] -or $status -cnotin @('unknown', 'independent', 'modeled', 'unsupported')) {
         throw "$Context.effectStatus is invalid."
     }

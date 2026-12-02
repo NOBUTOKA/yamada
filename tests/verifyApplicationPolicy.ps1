@@ -33,9 +33,11 @@ function Assert-PolicyFailure {
 }
 
 # Cover normalization and invalid symbols independently of the generator.
-$emptyPolicy = ConvertTo-ApplicationPolicy ([pscustomobject]@{})
-Assert-Condition ($null -eq $emptyPolicy.PSObject.Properties['nameValue'] -and $emptyPolicy.valuePolicy -ceq 'none' -and
-    $emptyPolicy.affectedPaths -ceq 'all' -and $emptyPolicy.effectStatus -ceq 'unknown') 'An empty optional policy did not retain conservative defaults.'
+# An omitted status is rejected; an explicit unknown keeps the conservative whole-surface range.
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{}) }
+$unknownPolicy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unknown' })
+Assert-Condition ($null -eq $unknownPolicy.PSObject.Properties['nameValue'] -and $unknownPolicy.valuePolicy -ceq 'none' -and
+    $unknownPolicy.affectedPaths -ceq 'all' -and $unknownPolicy.effectStatus -ceq 'unknown') 'An unknown policy did not retain conservative defaults.'
 $reviewedNone = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unsupported'; affectedPaths = @() })
 Assert-Condition ($reviewedNone.affectedPaths.Count -eq 0) 'An explicit empty range was widened.'
 $unresolved = ConvertTo-ApplicationPolicy ([pscustomobject]@{
@@ -43,39 +45,39 @@ $unresolved = ConvertTo-ApplicationPolicy ([pscustomobject]@{
 })
 Assert-Condition ($unresolved.effectStatus -ceq 'unsupported' -and $unresolved.affectedPaths[0] -ceq 'Value') 'Effect coverage was lost.'
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'approved' }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Value','Value') }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @('Value','Value') }) }
 Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{
-    path = 'A'; application = [pscustomobject]@{ affectedPaths = @('Missing') }
+    path = 'A'; application = [pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @('Missing') }
 }) 'fixture' }
-$seedPolicy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ defaultLiteral = '[-Inf Inf]' })
+$seedPolicy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; defaultLiteral = '[-Inf Inf]' })
 Assert-Condition ($seedPolicy.defaultLiteral -ceq '[-Inf Inf]') 'A default literal was lost in normalization.'
 # Value/Mode pairs are relations now, so the former mode policies are no longer identifiers.
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ valuePolicy = 'valueMode' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; valuePolicy = 'valueMode' }) }
 foreach ($identifier in @('axisWidth','positionAlias','squarePositionAlias')) {
-    $reviewed = ConvertTo-ApplicationPolicy ([pscustomobject]@{ valuePolicy = $identifier })
+    $reviewed = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; valuePolicy = $identifier })
     Assert-Condition ($reviewed.valuePolicy -ceq $identifier) 'A reviewed rendering policy was lost.'
 }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ defaultLiteral = 0 }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; defaultLiteral = 0 }) }
 $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{
-    affectedPaths = @([pscustomobject]@{ path = 'ItemsData'; effect = 'invalidate' }, 'Items'); valuePolicy = 'itemSelection'
+    effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = 'ItemsData'; effect = 'invalidate' }, 'Items'); valuePolicy = 'itemSelection'
 })
 Assert-Condition (($policy.affectedPaths -join ',') -ceq 'Items,ItemsData') 'Policy normalization is unstable.'
-$ordered = ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Value', [pscustomobject]@{ path = 'Items'; effect = 'constrain' }) })
+$ordered = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @('Value', [pscustomobject]@{ path = 'Items'; effect = 'constrain' }) })
 Assert-Condition ($ordered.affectedPaths[0].path -ceq 'Items' -and (Test-OrderedRelation $ordered.affectedPaths[0]) -and
     $ordered.affectedPaths[1] -ceq 'Value') 'An ordered relation lost its flag during normalization.'
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ nameValue = 'supported' }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ valuePolicy = 'execute' }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ applyAfter = @('Items') }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = 'some' }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; effect = 'arbitrary' }) }) }
-$labeled = ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @(
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; nameValue = 'supported' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; valuePolicy = 'execute' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; applyAfter = @('Items') }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = 'some' }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = 'Items'; effect = 'arbitrary' }) }) }
+$labeled = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @(
     [pscustomobject]@{ path = 'Value'; effect = 'constrain' }, [pscustomobject]@{ path = 'Text'; effect = 'invalidate' }) })
 Assert-Condition ($labeled.affectedPaths[0] -ceq 'Text' -and $labeled.affectedPaths[1].effect -ceq 'constrain' -and
     $null -eq $labeled.affectedPaths[1].PSObject.Properties['applyAfter']) 'Effect kinds were not normalized.'
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Items', [pscustomobject]@{ path = 'Items' }) }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; order = 1 }) }) }
-Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; applyAfter = 'yes' }) }) }
-$after = { param($target) [pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = $target; effect = 'constrain' }) } }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @('Items', [pscustomobject]@{ path = 'Items' }) }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = 'Items'; order = 1 }) }) }
+Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = 'Items'; applyAfter = 'yes' }) }) }
+$after = { param($target) [pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @([pscustomobject]@{ path = $target; effect = 'constrain' }) } }
 Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{ path = 'A'; application = (& $after 'Missing') }) 'fixture' }
 # A relation to the writer itself describes its own state and adds no order.
 Test-ApplicationPolicies @([pscustomobject]@{ path = 'A'; application = (& $after 'A') }) 'fixture'
@@ -86,7 +88,7 @@ Assert-PolicyFailure { Test-ApplicationPolicies @(
 # Effects may form a cycle; only relations whose effect orders them must be acyclic.
 Test-ApplicationPolicies @(
     [pscustomobject]@{ path = 'A'; application = (& $after 'B') },
-    [pscustomobject]@{ path = 'B'; application = [pscustomobject]@{ affectedPaths = @('A') } }
+    [pscustomobject]@{ path = 'B'; application = [pscustomobject]@{ effectStatus = 'modeled'; affectedPaths = @('A') } }
 ) 'fixture'
 
 # Rebuild the real pipeline with an intentionally changed capability in an owned copy.

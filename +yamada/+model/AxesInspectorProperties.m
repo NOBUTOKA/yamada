@@ -196,9 +196,10 @@ classdef AxesInspectorProperties
             end
             % Setting the axes FontSize returns every axes text size to automatic, so the
             % axes FontSize declares those sizes as affected and applied after itself.
+            % A FontSize that already affects every state already covers those sizes.
             sizes = groups(groups ~= "Label") + ".FontSize";
             fontIndex = find(string({definitionsOut.Path}) == "FontSize",1);
-            if ~isempty(sizes) && ~isempty(fontIndex)
+            if ~isempty(sizes) && ~isempty(fontIndex) && ~definitionsOut(fontIndex).Application.AffectsAll
                 font = definitionsOut(fontIndex);
                 metadata = font.Metadata;
                 relations = font.Application.relationData(sizes);

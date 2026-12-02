@@ -51,7 +51,8 @@ foreach ($rule in $review.rules) {
         $ledger = $documents[$id]
         $property = @($ledger.properties | Where-Object path -CEQ $rule.path)
         if ($property.Count -ne 1) { throw "Expected one $id.$($rule.path) in the ledger." }
-        $raw = [ordered]@{}
+        # The effect review states the reviewed status later; until then the rule is unreviewed.
+        $raw = [ordered]@{ effectStatus = 'unknown' }
         if ($null -ne $rule.PSObject.Properties['valuePolicy']) { $raw.valuePolicy = $rule.valuePolicy }
         $policy = ConvertTo-ApplicationPolicy ([pscustomobject]$raw) "$id.$($rule.path)"
         $source = @($ledger.sources | Where-Object scope -CEQ 'Public properties.')
@@ -99,7 +100,7 @@ foreach ($seed in $review.initialValues) {
             $property = @($ledger.properties | Where-Object path -CEQ $field.Name)
             if ($property.Count -ne 1) { throw "Missing initial-value target $id.$($field.Name)." }
             if ($null -eq $property[0].PSObject.Properties['application']) {
-                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{}) "$id.$($field.Name)"
+                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unknown' }) "$id.$($field.Name)"
                 $property[0] | Add-Member -NotePropertyName application -NotePropertyValue ([pscustomobject]$policy)
             }
             $property[0].application | Add-Member -NotePropertyName defaultLiteral -NotePropertyValue $field.Value -Force
@@ -175,7 +176,7 @@ foreach ($coverage in $runtime.coverage) {
             $property = @($ledger.properties | Where-Object path -CEQ $path)
             if ($property.Count -ne 1) { throw "Missing runtime review target $id.$path." }
             if ($null -eq $property[0].PSObject.Properties['application']) {
-                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{}) "$id.$path"
+                $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{ effectStatus = 'unknown' }) "$id.$path"
                 $property[0] | Add-Member -NotePropertyName application -NotePropertyValue ([pscustomobject]$policy)
             }
             $evidence = @()
