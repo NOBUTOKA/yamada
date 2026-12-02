@@ -12,7 +12,11 @@ capability identity without conflating them with validation or display order.
 
 # What a write does to an affected path; MATLAB's PropertyApplicationPolicy.EffectKinds must match.
 $script:EffectKinds = @('invalidate', 'setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits',
-    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'applyMode', 'applyModeInConstructor', 'syncGeometry', 'reference')
+    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'applyMode', 'applyModeInConstructor', 'syncGeometry',
+    'reference', 'documentedOrder')
+# Effect kinds whose target is applied after the writer; MATLAB's PropertyApplicationPolicy.OrderingEffects must match.
+$script:OrderingEffects = @('setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits', 'reorient',
+    'copyIfAutomatic', 'syncGeometry', 'reference', 'documentedOrder')
 
 function ConvertTo-ApplicationPolicy {
     param([object]$Policy, [string]$Context = 'application')
@@ -49,7 +53,7 @@ function ConvertTo-ApplicationPolicy {
         throw "$Context.effectStatus is invalid."
     }
     $result.effectStatus = $status
-    # Relations name writer-side targets; flagged targets are applied after the writer.
+    # Relations name writer-side targets; the effect kind decides whether a target follows the writer.
     # An unreviewed write that may change every state is the explicit "all" boundary.
     $relations = @()
     $paths = @()
@@ -62,18 +66,13 @@ function ConvertTo-ApplicationPolicy {
         } else {
             foreach ($item in $Policy.affectedPaths) {
                 $path = $item
-                $ordered = $false
                 $effect = 'invalidate'
                 if ($item -is [Collections.IDictionary]) { $item = [pscustomobject]$item }
                 if ($item -isnot [string] -and $item -is [pscustomobject]) {
                     foreach ($field in @($item.PSObject.Properties | ForEach-Object Name)) {
-                        if ($field -cnotin @('path', 'applyAfter', 'effect')) { throw "$Context.affectedPaths has unknown field '$field'." }
+                        if ($field -cnotin @('path', 'effect')) { throw "$Context.affectedPaths has unknown field '$field'." }
                     }
                     $path = $item.path
-                    if ($null -ne $item.PSObject.Properties['applyAfter']) {
-                        if ($item.applyAfter -isnot [bool]) { throw "$Context.affectedPaths.applyAfter must be a boolean." }
-                        $ordered = $item.applyAfter
-                    }
                     if ($null -ne $item.PSObject.Properties['effect']) {
                         $effect = $item.effect
                         if ($effect -isnot [string] -or $effect -cnotin $script:EffectKinds) {
@@ -85,12 +84,9 @@ function ConvertTo-ApplicationPolicy {
                     throw "$Context.affectedPaths must contain unique property paths."
                 }
                 $paths += $path
-                # The plain path form means an unordered relation with the default invalidate effect.
-                if ($ordered -or $effect -cne 'invalidate') {
-                    $relation = [ordered]@{ path = $path }
-                    if ($ordered) { $relation.applyAfter = $true }
-                    if ($effect -cne 'invalidate') { $relation.effect = $effect }
-                    $relations += [pscustomobject]$relation
+                # The plain path form means the default invalidate effect.
+                if ($effect -cne 'invalidate') {
+                    $relations += [pscustomobject][ordered]@{ path = $path; effect = $effect }
                 } else {
                     $relations += $path
                 }
@@ -115,8 +111,9 @@ function ConvertTo-ApplicationPolicy {
 function Test-OrderedRelation {
     param([object]$Relation)
 
-    # Plain paths and objects without the flag are unordered relations.
-    return $Relation -isnot [string] -and $null -ne $Relation.PSObject.Properties['applyAfter'] -and [bool]$Relation.applyAfter
+    # Plain paths invalidate, which gives no ordering basis.
+    return $Relation -isnot [string] -and $null -ne $Relation.PSObject.Properties['effect'] -and
+        $Relation.effect -cin $script:OrderingEffects
 }
 
 function Get-ApplicationRelationPaths {
@@ -147,14 +144,13 @@ function Test-ApplicationPolicies {
         foreach ($target in Get-ApplicationRelationPaths $policy) {
             if (-not $remaining.ContainsKey($target)) { throw "$Context names missing affected path '$target'." }
         }
+        # A relation to the writer itself only describes its own state, never an order.
         foreach ($target in Get-ApplicationRelationPaths $policy -Ordered) {
-            if ($target -ceq [string]$property.path) {
-                throw "$Context.$target has a self-referential application dependency."
-            }
+            if ($target -ceq [string]$property.path) { continue }
             $remaining[$target] = @($remaining[$target]) + [string]$property.path
         }
     }
-    # Only relations flagged applyAfter constrain order, so only they must be acyclic.
+    # Only relations whose effect kind orders them constrain order, so only they must be acyclic.
     while ($remaining.Count -gt 0) {
         $ready = @($remaining.Keys | Where-Object { $remaining[$_].Count -eq 0 })
         if ($ready.Count -eq 0) { throw "$Context contains cyclic application dependencies." }

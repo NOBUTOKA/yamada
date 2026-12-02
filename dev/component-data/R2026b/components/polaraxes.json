@@ -176,7 +176,6 @@
         "affectedPaths": [
           {
             "path": "FontSizeMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -550,7 +549,6 @@
         "affectedPaths": [
           {
             "path": "FontSize",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],
@@ -671,12 +669,10 @@
         "affectedPaths": [
           {
             "path": "RTickLabel",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           },
           {
             "path": "RTickMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -811,7 +807,6 @@
         "affectedPaths": [
           {
             "path": "RTickLabelMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -941,12 +936,10 @@
         "affectedPaths": [
           {
             "path": "ThetaTickLabel",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           },
           {
             "path": "ThetaTickMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1081,7 +1074,6 @@
         "affectedPaths": [
           {
             "path": "ThetaTickLabelMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1211,7 +1203,6 @@
         "affectedPaths": [
           {
             "path": "RTickLabelRotationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1516,7 +1507,6 @@
         "affectedPaths": [
           {
             "path": "TickDirMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1739,12 +1729,10 @@
         "affectedPaths": [
           {
             "path": "RLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           },
           {
             "path": "RTick",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           }
         ],
@@ -1875,12 +1863,10 @@
         "affectedPaths": [
           {
             "path": "ThetaLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           },
           {
             "path": "ThetaTick",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           }
         ],
@@ -2092,7 +2078,6 @@
         "affectedPaths": [
           {
             "path": "RAxisLocationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -2232,7 +2217,6 @@
         "affectedPaths": [
           {
             "path": "RColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -2418,7 +2402,6 @@
         "affectedPaths": [
           {
             "path": "ThetaColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -2933,7 +2916,6 @@
         "affectedPaths": [
           {
             "path": "GridColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -3110,7 +3092,6 @@
         "affectedPaths": [
           {
             "path": "GridAlphaMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -3403,7 +3384,6 @@
         "affectedPaths": [
           {
             "path": "MinorGridColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -3580,7 +3560,6 @@
         "affectedPaths": [
           {
             "path": "MinorGridAlphaMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -4394,7 +4373,6 @@
         "affectedPaths": [
           {
             "path": "CLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -4616,7 +4594,6 @@
         "affectedPaths": [
           {
             "path": "ALimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -5199,7 +5176,6 @@
           },
           {
             "path": "Position",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],
@@ -5408,7 +5384,6 @@
         "affectedPaths": [
           {
             "path": "ToolbarLocationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],

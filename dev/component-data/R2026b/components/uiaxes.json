@@ -180,7 +180,6 @@
         "affectedPaths": [
           {
             "path": "FontSizeMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -598,7 +597,6 @@
         "affectedPaths": [
           {
             "path": "FontSize",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],
@@ -715,12 +713,10 @@
         "affectedPaths": [
           {
             "path": "XTickLabel",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           },
           {
             "path": "XTickMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -776,12 +772,10 @@
         "affectedPaths": [
           {
             "path": "YTickLabel",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           },
           {
             "path": "YTickMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -841,12 +835,10 @@
         "affectedPaths": [
           {
             "path": "ZTickLabel",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           },
           {
             "path": "ZTickMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1115,7 +1107,6 @@
         "affectedPaths": [
           {
             "path": "XTickLabelMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1174,7 +1165,6 @@
         "affectedPaths": [
           {
             "path": "YTickLabelMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1239,7 +1229,6 @@
         "affectedPaths": [
           {
             "path": "ZTickLabelMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1554,7 +1543,6 @@
         "affectedPaths": [
           {
             "path": "XTickLabelRotationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1610,7 +1598,6 @@
         "affectedPaths": [
           {
             "path": "YTickLabelRotationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1670,7 +1657,6 @@
         "affectedPaths": [
           {
             "path": "ZTickLabelRotationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -2073,7 +2059,6 @@
         "affectedPaths": [
           {
             "path": "TickDirMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -2242,12 +2227,10 @@
         "affectedPaths": [
           {
             "path": "XLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           },
           {
             "path": "XTick",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           }
         ],
@@ -2303,12 +2286,10 @@
         "affectedPaths": [
           {
             "path": "YLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           },
           {
             "path": "YTick",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           }
         ],
@@ -2369,12 +2350,10 @@
         "affectedPaths": [
           {
             "path": "ZLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           },
           {
             "path": "ZTick",
-            "applyAfter": true,
             "effect": "deriveIfAutomatic"
           }
         ],
@@ -3056,7 +3035,6 @@
         "affectedPaths": [
           {
             "path": "XColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -3124,7 +3102,6 @@
         "affectedPaths": [
           {
             "path": "YColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -3199,7 +3176,6 @@
         "affectedPaths": [
           {
             "path": "ZColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -4136,12 +4112,10 @@
         "affectedPaths": [
           {
             "path": "GridLineWidthMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           },
           {
             "path": "MinorGridLineWidth",
-            "applyAfter": true,
             "effect": "copyIfAutomatic"
           }
         ],
@@ -4209,7 +4183,6 @@
         "affectedPaths": [
           {
             "path": "MinorGridLineWidthMode",
-            "applyAfter": true,
             "effect": "copyIfAutomatic"
           }
         ],
@@ -4284,7 +4257,6 @@
         "affectedPaths": [
           {
             "path": "GridColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -4489,7 +4461,6 @@
         "affectedPaths": [
           {
             "path": "GridAlphaMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -4840,7 +4811,6 @@
         "affectedPaths": [
           {
             "path": "MinorGridLineWidthMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -4977,7 +4947,6 @@
         "affectedPaths": [
           {
             "path": "MinorGridColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -5182,7 +5151,6 @@
         "affectedPaths": [
           {
             "path": "MinorGridAlphaMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -6142,7 +6110,6 @@
         "affectedPaths": [
           {
             "path": "CLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -6364,7 +6331,6 @@
         "affectedPaths": [
           {
             "path": "ALimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -6609,7 +6575,6 @@
         "affectedPaths": [
           {
             "path": "GridLineWidth",
-            "applyAfter": true,
             "effect": "copyIfAutomatic"
           }
         ],
@@ -7158,7 +7123,6 @@
           },
           {
             "path": "Position",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],
@@ -7219,7 +7183,6 @@
         "affectedPaths": [
           {
             "path": "DataAspectRatioMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -7349,7 +7312,6 @@
         "affectedPaths": [
           {
             "path": "PlotBoxAspectRatioMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -8273,7 +8235,6 @@
         "affectedPaths": [
           {
             "path": "ToolbarLocationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],

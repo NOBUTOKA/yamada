@@ -153,7 +153,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
             component.properties{2}.metadata.application = struct( ...
-                "affectedPaths", {{struct("path", "Visible", "applyAfter", true)}}, "valuePolicy", "none");
+                "affectedPaths", {{struct("path", "Visible", "effect", "constrain")}}, "valuePolicy", "none");
             testCase.writeJson(root, "components/uilabel.json", component);
             definition = yamada.catalog.ComponentCatalogLoader.loadReference(root).get("uilabel");
             testCase.verifyEqual(string({definition.Properties.Path}), ...
@@ -170,17 +170,17 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             root = testCase.createCatalog();
             component = testCase.readJson(root, "components/uilabel.json");
             component.properties{2}.metadata.application = struct( ...
-                "affectedPaths", {{struct("path", "Missing", "applyAfter", true)}});
+                "affectedPaths", {{struct("path", "Missing", "effect", "constrain")}});
             testCase.writeJson(root, "components/uilabel.json", component);
             exception = testCase.verifyCatalogFailure(root);
             testCase.verifySubstring(string(exception.message), "Unknown affected property path");
 
-            component.properties{2}.metadata.application.affectedPaths = {struct("path", "Visible", "applyAfter", true)};
+            component.properties{2}.metadata.application.affectedPaths = {struct("path", "Visible", "effect", "constrain")};
             testCase.writeJson(root, "components/uilabel.json", component);
             group = testCase.readJson(root, "property-groups/common.json");
             group.entries(1).metadata = struct();
             group.entries(2).metadata = struct("application", struct( ...
-                "affectedPaths", {{struct("path", "Text", "applyAfter", true)}}));
+                "affectedPaths", {{struct("path", "Text", "effect", "constrain")}}));
             testCase.writeJson(root, "property-groups/common.json", group);
             exception = testCase.verifyCatalogFailure(root);
             testCase.verifySubstring(string(exception.message), "Cyclic application dependencies");
@@ -195,7 +195,7 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
             component = testCase.readJson(root, "components/uilabel.json");
             component.allowedParentFactories = {"uigridlayout"};
             component.properties{2}.metadata.application = struct( ...
-                "affectedPaths", {{struct("path", "Position", "applyAfter", true)}});
+                "affectedPaths", {{struct("path", "Position", "effect", "constrain")}});
             testCase.writeJson(root, "components/uilabel.json", component);
             registry = yamada.catalog.ComponentCatalogLoader.loadReference(root);
             testCase.verifyEqual(registry.get("uilabel").getProperty("Text").Application.OrderedPaths, "Position");

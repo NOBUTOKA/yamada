@@ -111,7 +111,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'generation'}) PropertyApplica
                 definition (1, 1) yamada.model.PropertyDefinition
             end
             definition = yamada.model.PropertyDefinition(path, [], false, true, ...
-                struct("application", struct("affectedPaths", {{struct("path", follower, "applyAfter", true)}})));
+                struct("application", struct("affectedPaths", {{struct("path", follower, "effect", "constrain")}})));
         end
     end
 end

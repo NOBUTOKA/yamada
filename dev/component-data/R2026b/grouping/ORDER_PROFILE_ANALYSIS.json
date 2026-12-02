@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "4e631ceba998156c85126015d4cd5097b56c67f2d470ee5ded7a5f5f993339da",
+  "inputSha256": "a5e2c697d56acf75eb597baf0fa60ccf16f49abca85a59ded84be32c25d73ef1",
   "profiles": [
     {
       "id": "axes",

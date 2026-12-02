@@ -57,11 +57,11 @@ foreach ($identifier in @('axisWidth','positionAlias','squarePositionAlias')) {
 }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ defaultLiteral = 0 }) }
 $policy = ConvertTo-ApplicationPolicy ([pscustomobject]@{
-    affectedPaths = @([pscustomobject]@{ path = 'ItemsData'; applyAfter = $false }, 'Items'); valuePolicy = 'itemSelection'
+    affectedPaths = @([pscustomobject]@{ path = 'ItemsData'; effect = 'invalidate' }, 'Items'); valuePolicy = 'itemSelection'
 })
 Assert-Condition (($policy.affectedPaths -join ',') -ceq 'Items,ItemsData') 'Policy normalization is unstable.'
-$ordered = ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Value', [pscustomobject]@{ path = 'Items'; applyAfter = $true }) })
-Assert-Condition ($ordered.affectedPaths[0].path -ceq 'Items' -and $ordered.affectedPaths[0].applyAfter -and
+$ordered = ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Value', [pscustomobject]@{ path = 'Items'; effect = 'constrain' }) })
+Assert-Condition ($ordered.affectedPaths[0].path -ceq 'Items' -and (Test-OrderedRelation $ordered.affectedPaths[0]) -and
     $ordered.affectedPaths[1] -ceq 'Value') 'An ordered relation lost its flag during normalization.'
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ nameValue = 'supported' }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ valuePolicy = 'execute' }) }
@@ -75,14 +75,15 @@ Assert-Condition ($labeled.affectedPaths[0] -ceq 'Text' -and $labeled.affectedPa
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @('Items', [pscustomobject]@{ path = 'Items' }) }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; order = 1 }) }) }
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = 'Items'; applyAfter = 'yes' }) }) }
-$after = { param($target) [pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = $target; applyAfter = $true }) } }
+$after = { param($target) [pscustomobject]@{ affectedPaths = @([pscustomobject]@{ path = $target; effect = 'constrain' }) } }
 Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{ path = 'A'; application = (& $after 'Missing') }) 'fixture' }
-Assert-PolicyFailure { Test-ApplicationPolicies @([pscustomobject]@{ path = 'A'; application = (& $after 'A') }) 'fixture' }
+# A relation to the writer itself describes its own state and adds no order.
+Test-ApplicationPolicies @([pscustomobject]@{ path = 'A'; application = (& $after 'A') }) 'fixture'
 Assert-PolicyFailure { Test-ApplicationPolicies @(
     [pscustomobject]@{ path = 'A'; application = (& $after 'B') },
     [pscustomobject]@{ path = 'B'; application = (& $after 'A') }
 ) 'fixture' }
-# Effects may form a cycle; only applyAfter relations must be acyclic.
+# Effects may form a cycle; only relations whose effect orders them must be acyclic.
 Test-ApplicationPolicies @(
     [pscustomobject]@{ path = 'A'; application = (& $after 'B') },
     [pscustomobject]@{ path = 'B'; application = [pscustomobject]@{ affectedPaths = @('A') } }

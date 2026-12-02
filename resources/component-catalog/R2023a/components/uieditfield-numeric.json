@@ -110,12 +110,10 @@
               "affectedPaths": [
                 {
                   "path": "RoundFractionalValues",
-                  "applyAfter": true,
                   "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true,
                   "effect": "constrain"
                 }
               ],
@@ -157,7 +155,6 @@
               "affectedPaths": [
                 {
                   "path": "Value",
-                  "applyAfter": true,
                   "effect": "constrain"
                 }
               ],
@@ -272,12 +269,10 @@
               "affectedPaths": [
                 {
                   "path": "RoundFractionalValues",
-                  "applyAfter": true,
                   "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true,
                   "effect": "constrain"
                 }
               ],
@@ -319,12 +314,10 @@
               "affectedPaths": [
                 {
                   "path": "RoundFractionalValues",
-                  "applyAfter": true,
                   "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true,
                   "effect": "constrain"
                 }
               ],

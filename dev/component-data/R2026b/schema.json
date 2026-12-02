@@ -616,9 +616,6 @@
                         "type": "string",
                         "pattern": "^[A-Za-z]\\w*(\\.[A-Za-z]\\w*)*$"
                       },
-                      "applyAfter": {
-                        "type": "boolean"
-                      },
                       "effect": {
                         "enum": [
                           "invalidate",
@@ -632,7 +629,8 @@
                           "applyMode",
                           "applyModeInConstructor",
                           "syncGeometry",
-                          "reference"
+                          "reference",
+                          "documentedOrder"
                         ]
                       }
                     }

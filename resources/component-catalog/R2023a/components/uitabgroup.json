@@ -348,7 +348,6 @@
                 },
                 {
                   "path": "Position",
-                  "applyAfter": true,
                   "effect": "convertUnits"
                 }
               ],

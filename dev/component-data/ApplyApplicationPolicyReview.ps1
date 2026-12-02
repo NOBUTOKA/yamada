@@ -38,7 +38,7 @@ foreach ($rule in $review.rules) {
     }
     # Order relations belong to the writer's effect-review entry, not to the follower's rule.
     if ($null -ne $rule.PSObject.Properties['applyAfter']) {
-        throw "Rule $($rule.path) names applyAfter; declare the order on the writer's affectedPaths instead."
+        throw "Rule $($rule.path) names applyAfter; declare the order through an effect on the writer's affectedPaths instead."
     }
     foreach ($id in $rule.variants) {
         if ($id -cnotmatch '^[a-z][a-z0-9-]*$' -or -not $targets.Add("$id.$($rule.path)")) {

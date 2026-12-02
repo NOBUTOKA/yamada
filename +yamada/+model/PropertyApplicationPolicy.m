@@ -5,12 +5,20 @@ classdef PropertyApplicationPolicy
     %
     %   Example:
     %       policy = yamada.model.PropertyApplicationPolicy( ...
-    %           struct("affectedPaths", {{struct("path", "Value", "applyAfter", true)}}));
+    %           struct("affectedPaths", {{struct("path", "Value", "effect", "constrain")}}));
 
     properties (Constant)
         % EffectKinds - What a write does to an affected path; the default is invalidate.
         EffectKinds string = ["invalidate", "setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
-            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "applyMode", "applyModeInConstructor", "syncGeometry", "reference"]
+            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "applyMode", "applyModeInConstructor", "syncGeometry", ...
+            "reference", "documentedOrder"]
+        % OrderingEffects - Effect kinds whose target new initialization applies after the writer.
+        %   An unknown effect has no ordering basis, and deriveIfAutomatic was measured to give the
+        %   same state in either order. A value/Mode pair orders through setManualMode
+        %   rather than applyMode by choice; swapping them here reverses that order, while parsed
+        %   source keeps its own order either way.
+        OrderingEffects string = ["setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
+            "reorient", "copyIfAutomatic", "syncGeometry", "reference", "documentedOrder"]
     end
 
     properties (SetAccess = private)
@@ -20,7 +28,7 @@ classdef PropertyApplicationPolicy
         EffectStatus string = "unknown"
         % AffectedPaths - Targets whose state a write of this property can change.
         AffectedPaths string = strings(1, 0)
-        % OrderedPaths - Affected targets that new initialization applies after this property.
+        % OrderedPaths - Affected targets whose effect kind orders them after this property.
         OrderedPaths string = strings(1, 0)
         % Effects - Effect kind of each affected path, in AffectedPaths order.
         Effects string = strings(1, 0)
@@ -118,7 +126,7 @@ classdef PropertyApplicationPolicy
             kept = obj.AffectedPaths(~ismember(obj.AffectedPaths, excluded));
             data = cell(1, numel(kept));
             for index = 1:numel(kept)
-                data{index} = struct("path", char(kept(index)), "applyAfter", any(obj.OrderedPaths == kept(index)), ...
+                data{index} = struct("path", char(kept(index)), ...
                     "effect", char(obj.Effects(obj.AffectedPaths == kept(index))));
             end
         end
@@ -167,8 +175,9 @@ classdef PropertyApplicationPolicy
 
         function edges = prerequisites(definitions)
             % prerequisites Return direct ordering edges, where edges(S, T) applies T after S.
-            %   Only relations flagged applyAfter on the writer contribute; targets outside
-            %   the surface, such as parent-suppressed paths, add no edges.
+            %   Only relations whose effect kind is in OrderingEffects contribute. A relation to
+            %   the writer itself only describes its own state, and targets outside the surface,
+            %   such as parent-suppressed paths, add no edges.
             arguments (Input)
                 definitions yamada.model.PropertyDefinition
             end
@@ -225,10 +234,6 @@ classdef PropertyApplicationPolicy
                     yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
                         "Unknown affected property path outside the declared parent suppression.");
                 end
-                if any(policy.OrderedPaths == paths(index))
-                    yamada.model.PropertyApplicationPolicy.fail(context + "." + paths(index), ...
-                        "Application dependencies must not reference themselves.");
-                end
             end
             edges = yamada.model.PropertyApplicationPolicy.prerequisites(definitions);
 
@@ -250,7 +255,7 @@ classdef PropertyApplicationPolicy
 
     methods (Static, Access = private)
         function [paths, ordered, all, effects] = relations(raw, context)
-            % relations Parse affected-path relations, their ordering flags, and effect kinds.
+            % relations Parse affected-path relations and their effect kinds, which decide the order.
             arguments (Input)
                 raw
                 context (1, 1) string
@@ -287,22 +292,15 @@ classdef PropertyApplicationPolicy
             end
             for index = 1:numel(items)
                 item = items{index};
-                flag = false;
                 effect = "invalidate";
                 if isstruct(item) && isscalar(item)
-                    unknown = setdiff(string(fieldnames(item)), ["path", "applyAfter", "effect"]);
+                    unknown = setdiff(string(fieldnames(item)), ["path", "effect"]);
                     if ~isfield(item, "path") || ~isempty(unknown)
-                        yamada.model.PropertyApplicationPolicy.fail(context, "A relation needs a path and may only add applyAfter and effect.");
+                        yamada.model.PropertyApplicationPolicy.fail(context, "A relation needs a path and may only add an effect.");
                     end
                     if isfield(item, "effect")
                         effect = yamada.model.PropertyApplicationPolicy.identifier(item.effect, ...
                             yamada.model.PropertyApplicationPolicy.EffectKinds, context + ".effect");
-                    end
-                    if isfield(item, "applyAfter")
-                        flag = item.applyAfter;
-                        if ~(islogical(flag) && isscalar(flag))
-                            yamada.model.PropertyApplicationPolicy.fail(context + ".applyAfter", "Expected true or false.");
-                        end
                     end
                     item = item.path;
                 end
@@ -311,7 +309,9 @@ classdef PropertyApplicationPolicy
                     yamada.model.PropertyApplicationPolicy.fail(context, "Expected valid property paths.");
                 end
                 paths(end + 1) = string(item); %#ok<AGROW>
-                if flag, ordered(end + 1) = string(item); end %#ok<AGROW>
+                if any(yamada.model.PropertyApplicationPolicy.OrderingEffects == effect)
+                    ordered(end + 1) = string(item); %#ok<AGROW>
+                end
                 effects(end + 1) = effect; %#ok<AGROW>
             end
             if numel(unique(paths)) ~= numel(paths)

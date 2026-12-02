@@ -89,11 +89,11 @@
               "affectedPaths": [
                 {
                   "path": "Position",
-                  "applyAfter": true
+                  "effect": "documentedOrder"
                 },
                 {
                   "path": "Resize",
-                  "applyAfter": true
+                  "effect": "documentedOrder"
                 }
               ],
               "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -303,7 +303,6 @@
                 },
                 {
                   "path": "Position",
-                  "applyAfter": true,
                   "effect": "convertUnits"
                 }
               ],

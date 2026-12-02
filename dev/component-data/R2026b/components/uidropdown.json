@@ -174,12 +174,10 @@
         "affectedPaths": [
           {
             "path": "ItemsData",
-            "applyAfter": true,
             "effect": "constrain"
           },
           {
             "path": "Value",
-            "applyAfter": true,
             "effect": "constrain"
           }
         ],
@@ -251,7 +249,6 @@
         "affectedPaths": [
           {
             "path": "Value",
-            "applyAfter": true,
             "effect": "constrain"
           }
         ],
@@ -831,7 +828,6 @@
         "affectedPaths": [
           {
             "path": "Value",
-            "applyAfter": true,
             "effect": "constrain"
           }
         ],

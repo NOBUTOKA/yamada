@@ -149,7 +149,6 @@
               "affectedPaths": [
                 {
                   "path": "Value",
-                  "applyAfter": true,
                   "effect": "constrain"
                 }
               ],

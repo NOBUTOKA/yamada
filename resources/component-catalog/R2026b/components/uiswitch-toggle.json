@@ -39,7 +39,7 @@
       "entries": [
         {
           "path": "Value",
-          "groupId": "exact.switch.da73b9ca3875",
+          "groupId": "exact.switch.acb0fe9ea2ba",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Value",
@@ -47,7 +47,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 1,
-            "groupId": "exact.switch.da73b9ca3875",
+            "groupId": "exact.switch.acb0fe9ea2ba",
             "editor": "itemSelection",
             "previewPolicy": "apply",
             "gridGeometryImpact": "none",
@@ -73,7 +73,7 @@
         },
         {
           "path": "Items",
-          "groupId": "exact.switch.da73b9ca3875",
+          "groupId": "exact.switch.acb0fe9ea2ba",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Items",
@@ -81,7 +81,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 2,
-            "groupId": "exact.switch.da73b9ca3875",
+            "groupId": "exact.switch.acb0fe9ea2ba",
             "editor": "stringList",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -107,12 +107,10 @@
               "affectedPaths": [
                 {
                   "path": "ItemsData",
-                  "applyAfter": true,
                   "effect": "constrain"
                 },
                 {
                   "path": "Value",
-                  "applyAfter": true,
                   "effect": "constrain"
                 }
               ],
@@ -122,7 +120,7 @@
         },
         {
           "path": "ItemsData",
-          "groupId": "exact.switch.da73b9ca3875",
+          "groupId": "exact.switch.acb0fe9ea2ba",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ItemsData",
@@ -130,7 +128,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 3,
-            "groupId": "exact.switch.da73b9ca3875",
+            "groupId": "exact.switch.acb0fe9ea2ba",
             "editor": "structuredData",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -157,7 +155,6 @@
               "affectedPaths": [
                 {
                   "path": "Value",
-                  "applyAfter": true,
                   "effect": "constrain"
                 }
               ],
@@ -167,7 +164,7 @@
         },
         {
           "path": "ValueIndex",
-          "groupId": "exact.switch.da73b9ca3875",
+          "groupId": "exact.switch.acb0fe9ea2ba",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ValueIndex",
@@ -175,7 +172,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 4,
-            "groupId": "exact.switch.da73b9ca3875",
+            "groupId": "exact.switch.acb0fe9ea2ba",
             "editor": "readOnly",
             "previewPolicy": "skip",
             "gridGeometryImpact": "none",
@@ -200,7 +197,7 @@
         },
         {
           "path": "Orientation",
-          "groupId": "exact.switch.da73b9ca3875",
+          "groupId": "exact.switch.acb0fe9ea2ba",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Orientation",
@@ -208,7 +205,7 @@
             "categoryId": "switch",
             "category": "Switch",
             "order": 5,
-            "groupId": "exact.switch.da73b9ca3875",
+            "groupId": "exact.switch.acb0fe9ea2ba",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -243,7 +240,6 @@
                 },
                 {
                   "path": "Position",
-                  "applyAfter": true,
                   "effect": "reorient"
                 }
               ],

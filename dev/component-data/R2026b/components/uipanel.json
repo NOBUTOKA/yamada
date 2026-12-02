@@ -873,7 +873,6 @@
         "affectedPaths": [
           {
             "path": "FontSize",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],
@@ -1194,7 +1193,6 @@
           },
           {
             "path": "Position",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],

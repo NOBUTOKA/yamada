@@ -379,7 +379,6 @@
         "affectedPaths": [
           {
             "path": "MapCenterMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -510,7 +509,6 @@
         "affectedPaths": [
           {
             "path": "ZoomLevelMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -726,7 +724,6 @@
         "affectedPaths": [
           {
             "path": "FontSizeMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1139,7 +1136,6 @@
         "affectedPaths": [
           {
             "path": "FontSize",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],
@@ -1660,7 +1656,6 @@
         "affectedPaths": [
           {
             "path": "GridColorMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -1838,7 +1833,6 @@
         "affectedPaths": [
           {
             "path": "GridAlphaMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -2709,7 +2703,6 @@
         "affectedPaths": [
           {
             "path": "CLimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -2931,7 +2924,6 @@
         "affectedPaths": [
           {
             "path": "ALimMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
@@ -3462,7 +3454,6 @@
           },
           {
             "path": "Position",
-            "applyAfter": true,
             "effect": "convertUnits"
           }
         ],
@@ -3673,7 +3664,6 @@
         "affectedPaths": [
           {
             "path": "ToolbarLocationMode",
-            "applyAfter": true,
             "effect": "setManualMode"
           }
         ],
