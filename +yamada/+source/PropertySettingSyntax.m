@@ -32,9 +32,9 @@ classdef PropertySettingSyntax
                 first = ranges(index, 1);
                 last = ranges(index, 2);
                 token = string(text(first:last));
-                parentToken = regexp(token, '^app\.(\w+)$', 'tokens', 'once');
-                if index == 1 && ~isempty(parentToken)
-                    parent = string(parentToken{1});
+                parentToken = yamada.source.ComponentReference.expressionText(token);
+                if index == 1 && strlength(parentToken) > 0
+                    parent = parentToken;
                     index = index + 1;
                     continue
                 end
@@ -134,9 +134,9 @@ classdef PropertySettingSyntax
             ranges = yamada.source.PropertySettingSyntax.argumentRanges(text,prefix+1,numel(text)-1);
             if isempty(ranges), return, end
             first = text(ranges(1,1):ranges(1,2));
-            component = regexp(first,'^app\s*\.\s*([A-Za-z]\w*)$','tokens','once');
-            if ~isempty(component)
-                target = string(component{1});
+            component = yamada.source.ComponentReference.expressionText(string(first));
+            if strlength(component) > 0
+                target = component;
                 ranges(1,:) = [];
             end
             if strcmp(match.name,'axes') && (strlength(target) == 0 || ~isempty(ranges)), return, end
@@ -217,23 +217,23 @@ classdef PropertySettingSyntax
             end
 
             text = char(statement.Text);
-            match = regexp(text, '^app\.\w+\.(?<path>[A-Za-z]\w*(?:\.[A-Za-z]\w*)*)\s*=', 'names', 'once');
-            if isempty(match)
+            % The shared reader tolerates spacing and continuations around each dot.
+            [~, path, ~, ~, pathFirst, pathLast, separator] = ...
+                yamada.source.ComponentReference.propertyTargetText(statement.Text);
+            if strlength(path) == 0
                 error("yamada:PropertySettingSyntax:InvalidAssignment", "Expected a direct property assignment.");
             end
-            separator = find(text == '=', 1);
             valueFirst = separator + 1;
             while valueFirst <= numel(text) && isspace(text(valueFirst)), valueFirst = valueFirst + 1; end
             valueText = string(text(valueFirst:end));
             [value, safe] = yamada.source.MatlabLiteralParser.parse(valueText);
-            prefixEnd = regexp(text, '^app\.\w+\.', 'end', 'once');
             location = struct("Method", "assignment", "Syntax", "dot", ...
                 "SourceSpan", statement.Span, "PairSpan", statement.Span, ...
                 "ValueSpan", yamada.source.PropertySettingSyntax.span(statement, valueFirst, numel(text)), ...
-                "NameSpan", yamada.source.PropertySettingSyntax.span(statement, prefixEnd + 1, prefixEnd + strlength(match.path)), ...
+                "NameSpan", yamada.source.PropertySettingSyntax.span(statement, pathFirst, pathLast), ...
                 "SourceSnapshotId", snapshotId, "Sequence", sequence, "IsCertain", certain);
             if ~safe, location.SourceExpression = valueText; end
-            setting = yamada.model.PropertySetting(string(match.path), value, location);
+            setting = yamada.model.PropertySetting(path, value, location);
         end
     end
 

@@ -76,10 +76,13 @@ classdef SubtreeReparentSourceEdits
                 for span = own
                     spans(end + 1) = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, span); %#ok<AGROW>
                 end
-                creation = extractBetween(source, record.SourceSpans.Creation.StartOffset, record.SourceSpans.Creation.EndOffset);
-                token = regexp(creation, '^app\.(\w+)\s*=', 'tokens', 'once');
-                if isempty(token), error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Creation identity is unknown."); end
-                names(end + 1) = string(token{1}); %#ok<AGROW>
+                creationIndex = analysis.statementIndices(record.SourceSpans.Creation);
+                name = "";
+                if isscalar(creationIndex)
+                    name = yamada.source.ComponentReference.creationTargetText(statements(creationIndex).Text);
+                end
+                if strlength(name) == 0, error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Creation identity is unknown."); end
+                names(end + 1) = name; %#ok<AGROW>
             end
             [~, uniqueSpans] = unique([[spans.StartOffset]' [spans.EndOffset]'], 'rows', 'stable');
             spans = spans(uniqueSpans);
@@ -90,24 +93,24 @@ classdef SubtreeReparentSourceEdits
             ownedIndices = zeros(1, 0);
             for statementIndex = find(direct)
                 statement = statements(statementIndex);
-                text = char(statement.Text);
-                if ~isempty(regexp(text, '^app\.\w+\s*=\s*\w+\s*\(|^app\.\w+\.\w+(?:\.\w+)*\s*=', 'once'))
+                [created, ~, ~, separator] = yamada.source.ComponentReference.creationTargetText(statement.Text);
+                factoryCall = strlength(created) > 0 && ...
+                    ~isempty(regexp(extractAfter(statement.Text, separator), '^\s*\w+\s*\(', 'once'));
+                if factoryCall || strlength(yamada.source.ComponentReference.propertyTargetText(statement.Text)) > 0
                     ownedIndices(end + 1) = statementIndex; %#ok<AGROW>
                 end
             end
-            if ~isempty(ownedIndices) && ~isempty(regexp(statements(ownedIndices(end)).Text, ...
-                    '^app\.' + rootName + '\.Visible\s*=', 'once'))
-                ownedIndices(end) = [];
+            if ~isempty(ownedIndices)
+                [component, path] = yamada.source.ComponentReference.propertyTargetText(statements(ownedIndices(end)).Text);
+                if component == rootName && path == "Visible", ownedIndices(end) = []; end
             end
             if ~isempty(ownedIndices), anchor = max(arrayfun(@(item) item.Span.EndOffset, statements(ownedIndices))); end
             if anchor == 0, error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization insertion anchor is unavailable."); end
             anchor = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, yamada.model.SourceSpan(anchor, anchor)).EndOffset;
-            code = yamada.source.SubtreeSourceEdits.codeMask(source);
-            if ~isempty(regexp(code, 'app\s*\.\s*\(|\w+\s*=\s*app\s*(?:;|\n)|(?:subsref|subsasgn|eval|feval)\s*\(', 'once'))
-                error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Dynamic or aliased references prevent proving relocation safety.");
-            end
+            % Only known static references constrain the order; dynamic spellings stay as written.
+            code = yamada.source.ComponentNameRewriter.codeMask(source);
             for name = names
-                positions = regexp(code, '(?<!\w)app\s*\.\s*' + name + '(?!\w)', 'start');
+                positions = regexp(code, '(?<![\w.])app\s*\.\s*' + name + '(?!\w)', 'start');
                 for position = positions
                     owned = any([spans.StartOffset] <= position & [spans.EndOffset] >= position);
                     if ~owned && position >= methodSpan.StartOffset && position <= anchor
@@ -141,17 +144,15 @@ classdef SubtreeReparentSourceEdits
                 end
                 [creation, assignments, deferred, positions, placement] = yamada.source.SubtreeReparentSourceEdits.parsedInitialization( ...
                     source, statements, record, component, names, document);
-                pattern = '^(app\.\w+\s*=\s*\w+\s*\(\s*)app\.\w+';
-                if isempty(regexp(creation, pattern, 'once'))
-                    error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "The creation parent is not a static component reference.");
-                end
+                % Replace only the parent name, keeping continuations and their comments.
+                parentRange = yamada.source.SubtreeReparentSourceEdits.parentNameRange(analysis, record);
                 parentName = parent.Name;
                 if yamada.model.SourceOwnership.hasSource(parent)
-                    parentCreation = extractBetween(source, parent.SourceSpans.Creation.StartOffset, parent.SourceSpans.Creation.EndOffset);
-                    token = regexp(parentCreation, '^app\.(\w+)\s*=', 'tokens', 'once');
-                    parentName = string(token{1});
+                    parentIndex = analysis.statementIndices(parent.SourceSpans.Creation);
+                    assert(isscalar(parentIndex), "yamada:SubtreeReparentSourceEdits:UnsafeSource", "The destination parent creation is not indexed.");
+                    parentName = yamada.source.ComponentReference.creationTargetText(statements(parentIndex).Text);
                 end
-                creation = regexprep(creation, pattern, "$1app." + parentName, 'once');
+                creation = extractBefore(creation, parentRange(1)) + parentName + extractAfter(creation, parentRange(2));
                 events(end + 1) = struct("Id", component.Id, "ParentId", component.ParentId, ...
                     "Creates", true, "SourceOrder", record.SourceSpans.Creation.StartOffset, "Placement", false, ...
                     "Text", ending + "            " + creation); %#ok<AGROW>
@@ -351,7 +352,7 @@ classdef SubtreeReparentSourceEdits
                         deferred(end + 1) = assignment; %#ok<AGROW>
                         continue
                     end
-                    references = regexp(yamada.source.SubtreeSourceEdits.codeMask(setting.SourceExpression), ...
+                    references = regexp(yamada.source.ComponentNameRewriter.codeMask(setting.SourceExpression), ...
                         '(?<!\w)app\s*\.\s*([A-Za-z]\w*)', 'tokens');
                     for reference = references
                         if any(names == string(reference{1}{1}))
@@ -484,6 +485,32 @@ classdef SubtreeReparentSourceEdits
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "%s", strjoin(string({diagnostics.Message}), newline));
             end
+        end
+
+        function range = parentNameRange(analysis, record)
+            % parentNameRange Locate the static parent name of a creation relative to its first character.
+            %   The parent argument precedes every name-value pair, so factory
+            %   argument removals never move it within the creation text.
+            arguments (Input)
+                analysis (1, 1) yamada.source.SourceAnalysis
+                record (1, 1) struct
+            end
+            arguments (Output)
+                range (1, 2) double
+            end
+
+            index = analysis.statementIndices(record.SourceSpans.Creation);
+            if ~isscalar(index)
+                error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "The creation statement is not indexed.");
+            end
+            statement = analysis.Statements(index);
+            code = char(statement.Text);
+            open = find(code == '(', 1);
+            extent = regexp(code(open + 1:end), '^\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokenExtents', 'once');
+            if isempty(open) || isempty(extent)
+                error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "The creation parent is not a static component reference.");
+            end
+            range = statement.CodeOffsets(open + extent) - record.SourceSpans.Creation.StartOffset + 1;
         end
 
         function text = applyRange(source, span, edits)

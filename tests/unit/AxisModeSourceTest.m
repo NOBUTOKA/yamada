@@ -40,16 +40,19 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
         % Failure mode: an edit replaces a function call with assignments, splits geolimits into two steps, or a copy keeps the original target.
         function copyRetargetsRecognizedAxesCalls(testCase)
             % copyRetargetsRecognizedAxesCalls Keep a recognized call with its copied component.
-            [document, registry, control] = testCase.fixture([ ...
-                "app.Control = uiaxes(app.UIFigure);", "xlabel(app.Control, 'original');"]);
-            copy = document.pasteSubtree(document.copySubtree(control.Id), document.RootComponentId);
-            testCase.verifySubstring(document.CurrentText, "xlabel(app." + copy.Name + ", 'original');");
-            testCase.verifyEqual(copy.getSettings("XLabel.String").LiteralValue, 'original');
-            source = document.CurrentText;
-            document.undo();
-            testCase.verifyEqual(document.CurrentText, document.OriginalText);
-            document.redo();
-            testCase.verifyEqual(document.CurrentText, source);
+            % An explicit target keeps its spelling and continuation comment; only the name changes.
+            for target = ["app.", "app. ... axis" + newline]
+                [document, registry, control] = testCase.fixture([ ...
+                    "app.Control = uiaxes(app.UIFigure);", "xlabel(" + target + "Control, 'original');"]);
+                copy = document.pasteSubtree(document.copySubtree(control.Id), document.RootComponentId);
+                testCase.verifySubstring(document.CurrentText, "xlabel(" + target + copy.Name + ", 'original');");
+                testCase.verifyEqual(copy.getSettings("XLabel.String").LiteralValue, 'original');
+                source = document.CurrentText;
+                document.undo();
+                testCase.verifyEqual(document.CurrentText, document.OriginalText);
+                document.redo();
+                testCase.verifyEqual(document.CurrentText, source);
+            end
         end
 
         function selectsAxesCallFormsFromRegistryRelease(testCase)

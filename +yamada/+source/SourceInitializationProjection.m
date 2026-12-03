@@ -105,11 +105,10 @@ classdef SourceInitializationProjection
             arguments (Output)
                 result (1, 1) logical
             end
-            pattern = "^app\." + regexptranslate("escape", name) + "\.[A-Za-z]\w*(?:\.[A-Za-z]\w*)*\s*=\s*(?<value>[\s\S]*)$";
-            match = regexp(statement.Text, pattern, "names", "once");
+            [component, ~, ~, ~, ~, ~, separator] = yamada.source.ComponentReference.propertyTargetText(statement.Text);
             result = false;
-            if isempty(match), return, end
-            [~, result] = yamada.source.MatlabLiteralParser.parse(string(match.value));
+            if component ~= name, return, end
+            [~, result] = yamada.source.MatlabLiteralParser.parse(strtrim(extractAfter(statement.Text, separator)));
         end
     end
 end

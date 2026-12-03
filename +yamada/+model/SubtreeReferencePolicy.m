@@ -1,7 +1,10 @@
 classdef SubtreeReferencePolicy
     % SubtreeReferencePolicy Validate allowlisted component references without evaluation.
-    %   SelectedTab references must target direct tabs; ContextMenu references
-    %   must target a context menu owned by the same document root.
+    %   SelectedTab references must target direct tabs; SelectedObject references
+    %   must target direct children whose kind shares the group's exclusive
+    %   selection; ContextMenu references must target a context menu owned by
+    %   the same document root. Names are read by ComponentReference, which
+    %   accepts the spacing and continuations MATLAB allows around the dot.
 
     methods (Static)
         function id = resolve(document, owner, path, expression)
@@ -15,16 +18,67 @@ classdef SubtreeReferencePolicy
             arguments (Output)
                 id (1, 1) string
             end
-            token = regexp(expression, '^\s*app\s*\.\s*(?<name>[A-Za-z]\w*)\s*$', 'names', 'once');
-            if isempty(token)
+            name = yamada.source.ComponentReference.expressionName(expression);
+            if strlength(name) == 0
                 error("yamada:SubtreeReferencePolicy:UnsafeReference", "The reference is not a static component member.");
             end
-            target = document.getComponentByName(document.effectiveMemberName(string(token.name)));
+            target = document.getComponentByName(name);
             if isempty(target)
                 error("yamada:SubtreeReferencePolicy:UnsafeReference", "The referenced component does not exist.");
             end
             yamada.model.SubtreeReferencePolicy.validate(document, owner, path, target);
             id = target.Id;
+        end
+
+        function target = findTarget(document, owner, path, expression)
+            % findTarget Return the recognized static reference target, or empty when the rules do not admit one.
+            %   Unlike resolve, findTarget never throws, so callers that run after a
+            %   source edit can drop an identity instead of failing the edit.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                owner (1, 1) yamada.model.ComponentRecord
+                path (1, 1) string
+                expression (1, 1) string
+            end
+            arguments (Output)
+                target yamada.model.ComponentRecord
+            end
+
+            target = yamada.model.ComponentRecord.empty;
+            name = yamada.source.ComponentReference.expressionName(expression);
+            if strlength(name) == 0, return, end
+            candidate = document.getComponentByName(name);
+            if isempty(candidate) || ~yamada.model.SubtreeReferencePolicy.admits(document, owner, path, candidate), return, end
+            target = candidate;
+        end
+
+        function result = admits(document, owner, path, target)
+            % admits Test the property, type, hierarchy, and writability rules for one reference.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                owner (1, 1) yamada.model.ComponentRecord
+                path (1, 1) string
+                target (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+
+            registry = yamada.model.ComponentRegistry.current();
+            switch path
+                case "SelectedTab"
+                    result = owner.Factory == "uitabgroup" && target.Factory == "uitab" && target.ParentId == owner.Id;
+                case "SelectedObject"
+                    result = target.ParentId == owner.Id && any(registry.selectionMembers(owner.Factory) == target.Factory);
+                case "ContextMenu"
+                    result = target.Factory == "uicontextmenu" && target.ParentId == document.RootComponentId;
+                otherwise
+                    result = false;
+            end
+            if ~result, return, end
+            definition = registry.get(owner.Factory, owner.CreationArguments);
+            result = any(string({definition.Properties.Path}) == path) && ...
+                ~registry.isReadOnlyProperty(owner.Factory, path, owner.CreationArguments);
         end
 
         function validate(document, owner, path, target)
@@ -35,16 +89,7 @@ classdef SubtreeReferencePolicy
                 path (1, 1) string
                 target (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.current();
-            valid = path == "SelectedTab" && owner.Factory == "uitabgroup" && ...
-                target.Factory == "uitab" && target.ParentId == owner.Id;
-            if path == "ContextMenu"
-                valid = target.Factory == "uicontextmenu" && target.ParentId == document.RootComponentId;
-            end
-            definition = registry.get(owner.Factory, owner.CreationArguments);
-            valid = valid && any(string({definition.Properties.Path}) == path) && ...
-                ~registry.isReadOnlyProperty(owner.Factory, path, owner.CreationArguments);
-            if ~valid
+            if ~yamada.model.SubtreeReferencePolicy.admits(document, owner, path, target)
                 error("yamada:SubtreeReferencePolicy:UnsafeReference", "The reference has an unsupported property, type or hierarchy scope.");
             end
         end

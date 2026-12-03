@@ -161,7 +161,7 @@ classdef EditorSourceProjection
                 end
                 if ~isscalar(statement)
                     for position = added
-                        if ~isempty(regexp(after.Statements(position).Text, '^app\.' + regexptranslate('escape', component.Name) + '\s*=', 'once'))
+                        if yamada.source.ComponentReference.creationTargetText(after.Statements(position).Text) == component.Name
                             statement = position; break
                         end
                     end
@@ -190,8 +190,8 @@ classdef EditorSourceProjection
                     % A new reviewed call records one event per catalogued effect, like the parser.
                     counts(visit) = calls.Counts(statement); assignment(visit) = sequence + 1;
                 else
-                    name = regexp(after.Statements(statement).Text, '^app\.(\w+)\.[A-Za-z]\w*(?:\.\w+)*\s*=', 'tokens', 'once');
-                    if ~isempty(name) && any(names == string(name{1})), counts(visit) = 1; assignment(visit) = sequence + 1; end
+                    name = yamada.source.ComponentReference.propertyTargetText(after.Statements(statement).Text);
+                    if strlength(name) > 0 && any(names == name), counts(visit) = 1; assignment(visit) = sequence + 1; end
                 end
                 sequence = sequence + counts(visit);
             end
@@ -269,7 +269,7 @@ classdef EditorSourceProjection
                 if isempty(old)
                     if any(mapping == statement), continue, end
                     code = after.Statements(statement).Text;
-                    assert(~isempty(regexp(code, '^app\.\w+(?:\.\w+)*\s*=', 'once')) || calls.Counts(statement) > 0, ...
+                    assert(strlength(yamada.source.ComponentReference.targetName(code)) > 0 || calls.Counts(statement) > 0, ...
                         "yamada:EditorSourceProjection:ChangedCall", "An editor patch must not introduce initialization calls or control flow.");
                     old = 0; known = certain && after.Layout.StraightLine(statement);
                 else

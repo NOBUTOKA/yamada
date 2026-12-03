@@ -324,11 +324,17 @@ classdef SourceAnalysis < handle
                     statement = emitted.withSpan(yamada.model.SourceSpan( ...
                         edit.Start + shift + span.StartOffset - 1, edit.Start + shift + span.EndOffset - 1));
                     code = statement.Text;
-                    match = regexp(code, '^app\.(\w+)(\.[A-Za-z]\w*(?:\.\w+)*)?\s*=', 'tokens', 'once');
-                    kind = "declaration"; owner = "";
-                    if ~isempty(match)
-                        owner = string(match{1}); kind = "creation";
-                        if numel(match) > 1 && strlength(string(match{2})) > 0, kind = "assignment"; end
+                    % Pasted statements keep their original spacing, so use the shared reader.
+                    kind = "declaration";
+                    owner = yamada.source.ComponentReference.creationTargetText(code);
+                    if strlength(owner) > 0
+                        kind = "creation";
+                    else
+                        owner = yamada.source.ComponentReference.propertyTargetText(code);
+                        if strlength(owner) > 0, kind = "assignment"; end
+                    end
+                    direct = strlength(owner) > 0;
+                    if direct
                         assert(any(names == owner), "yamada:SourceAnalysis:StructuralPatch", "Emitted statements must belong to inserted components.");
                     else
                         declared = regexp(code, '^([A-Za-z]\w*)\s+[A-Za-z]\w*(?:\.\w+)*$', 'tokens', 'once');
@@ -347,7 +353,7 @@ classdef SourceAnalysis < handle
                     end
                     additions(end + 1) = statement; anchors(end + 1) = anchor; %#ok<AGROW>
                     count = 1;
-                    if isempty(match) && kind == "assignment", count = numel(paths); end
+                    if ~direct && kind == "assignment", count = numel(paths); end
                     if kind == "creation"
                         component = document.getComponentByName(owner);
                         definition = registry.sourceDefinition(component);

@@ -46,7 +46,7 @@ classdef ButtonSelectionPolicy
                 owned = member.Settings(ismember(string({member.Settings.Path}), ["Value", "SelectedObject"]));
                 for setting = owned
                     reference = setting.Path == "SelectedObject" && ...
-                        ~isempty(regexp(char(strtrim(setting.SourceExpression)), '^app\.[A-Za-z]\w*$', 'once'));
+                        strlength(yamada.source.ComponentReference.expressionName(setting.SourceExpression)) > 0;
                     if setting.IsCertain && (setting.ValueKind == "literal" || reference)
                         settings(end + 1) = setting; %#ok<AGROW>
                     end
@@ -158,10 +158,10 @@ classdef ButtonSelectionPolicy
                             "SelectedObject cannot be empty while selectable children exist.", group.Id); %#ok<AGROW>
                     end
                     if strlength(event.Expression) > 0
-                        target = regexp(char(strtrim(event.Expression)), '^app\.([A-Za-z]\w*)$', 'tokens', 'once');
-                        if ~isempty(target)
+                        target = yamada.source.ComponentReference.expressionName(event.Expression);
+                        if strlength(target) > 0
                             originalNames = arrayfun(@(item) document.sourceComponentName(item.Id), children);
-                            match = find(string({children.Name}) == string(target{1}) | originalNames == string(target{1}), 1);
+                            match = find(string({children.Name}) == target | originalNames == target, 1);
                             if ~isempty(match) && ~present(match)
                                 diagnostics(end + 1) = yamada.model.Diagnostic("invalid-property-sequence", "error", ...
                                     "SelectedObject refers to a child before its creation.", group.Id); %#ok<AGROW>

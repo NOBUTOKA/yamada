@@ -23,12 +23,15 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
 
         function forwardSelectionReferenceRetainsItsFailure(testCase)
             % forwardSelectionReferenceRetainsItsFailure A later valid Value cannot repair an earlier invalid handle.
-            [~, registry, source] = fixture("app.Second.Value = 1;");
-            source = replace(source, "app.Second = uiradiobutton(app.Group);", ...
-                "app.Group.SelectedObject = app.Second;" + newline + "app.Second = uiradiobutton(app.Group);");
-            document = yamada.source.AppSourceParser.parseText(source);
-            diagnostics = yamada.validation.ModelValidator.validate(document);
-            testCase.verifyTrue(any(string({diagnostics.Code}) == "invalid-property-sequence"));
+            % The spaced spelling names the same child, so it reports the same failure.
+            [~, ~, source] = fixture("app.Second.Value = 1;");
+            for reference = ["app.Second", "app . Second"]
+                text = replace(source, "app.Second = uiradiobutton(app.Group);", ...
+                    "app.Group.SelectedObject = " + reference + ";" + newline + "app.Second = uiradiobutton(app.Group);");
+                document = yamada.source.AppSourceParser.parseText(text);
+                diagnostics = yamada.validation.ModelValidator.validate(document);
+                testCase.verifyTrue(any(string({diagnostics.Code}) == "invalid-property-sequence"), reference);
+            end
         end
 
         % Guarantee: the modeled selection follows MATLAB button-group semantics for creation order, later settings, zero values, and references.
@@ -61,25 +64,40 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
         % Failure mode: a new assignment is placed before the sibling it needs, or Paste emits the selection before all buttons exist.
         function deletionRetargetsSelectedObject(testCase)
             % deletionRetargetsSelectedObject Keep the surviving button selection source-owned and undoable.
-            [document, registry] = fixture("app.Group.SelectedObject = app.Second;");
+            % Only the name is replaced, so the continuation and its comment survive.
+            [document, registry] = fixture("app.Group.SelectedObject = app. ... keep" + newline + "Second;");
             before = document.CurrentText;
             group = document.getComponentByName("Group");
             second = document.getComponentByName("Second");
             document.removeSubtree(second.Id);
-            testCase.verifyEqual(group.getProperty("SelectedObject").SourceExpression, "app.First");
+            testCase.verifySubstring(document.CurrentText, "app. ... keep" + newline + "First;");
+            testCase.verifyEqual(yamada.source.ComponentReference.expressionName( ...
+                group.getProperty("SelectedObject").SourceExpression), "First");
             document.undo();
             testCase.verifyEqual(document.CurrentText, before);
             document.redo();
-            testCase.verifyEqual(group.getProperty("SelectedObject").SourceExpression, "app.First");
+            testCase.verifyEqual(yamada.source.ComponentReference.expressionName( ...
+                group.getProperty("SelectedObject").SourceExpression), "First");
         end
 
         function ownedSelectedObjectReferenceDeterminesChildValues(testCase)
             % ownedSelectedObjectReferenceDeterminesChildValues Resolve a simple reference without evaluating it.
             % Guarantee and failure mode: shared with firstCreatedChildIsSelectedWithoutExplicitValue.
-            [document, registry] = fixture("app.Group.SelectedObject = app.Second;");
-            testCase.verifyEqual(values(document, registry), [0 1]);
-            group = document.getComponentByName("Group");
-            testCase.verifyEqual(group.getProperty("SelectedObject").ValueKind, "expression");
+            % MATLAB reads spacing, tabs, and continuations around each dot as the same reference.
+            [~, registry, plain] = fixture("app.Group.SelectedObject = app.Second;");
+            spellings = [ ...
+                replace(plain, "app.Group.SelectedObject = app.Second;", "app.Group.SelectedObject = app . Second;"), ...
+                replace(plain, "app.Group.SelectedObject = app.Second;", "app.Group.SelectedObject = app." + char(9) + "Second;"), ...
+                replace(plain, "app.Group.SelectedObject = app.Second;", "app.Group .SelectedObject = app.Second;"), ...
+                replace(plain, "app.Group.SelectedObject = app.Second;", "app. ... keep" + newline + "Group.SelectedObject = app.Second;"), ...
+                replace(plain, "app.Second = uiradiobutton(app.Group);", "app . Second = uiradiobutton(app . Group);")];
+            for source = [plain spellings]
+                document = yamada.source.AppSourceParser.parseText(source);
+                testCase.verifyEqual(values(document, registry), [0 1], source);
+                group = document.getComponentByName("Group");
+                testCase.verifyNumElements(group.Children, 2, source);
+                testCase.verifyEqual(group.getProperty("SelectedObject").ValueKind, "expression", source);
+            end
         end
 
         function unresolvedReferenceInvalidatesChildrenUntilDefiniteSelection(testCase)

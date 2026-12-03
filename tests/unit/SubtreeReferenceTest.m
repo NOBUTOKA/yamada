@@ -23,6 +23,38 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(reopened.getComponentByName(copied.Name).getProperty("SelectedTab").SourceExpression, "app." + target.Name);
         end
 
+        function dottedSpellingsMapToCopiedChildAndKeepComments(testCase)
+            % dottedSpellingsMapToCopiedChildAndKeepComments Read spaced and continued references as their plain spelling.
+            % Guarantee: spacing and continuations around a dot name the same component in parsing, Copy, Paste, and reopening, also after a rename.
+            % Failure mode: the pasted group selects the original tab, loses its child, or drops a continuation comment.
+            [original, ~, group] = SubtreeReferenceTest.fixture();
+            source = replace(original.OriginalText, "app." + group.Name + ".SelectedTab = app.SecondTab;", ...
+                "app . " + group.Name + ".SelectedTab = app. ... keep" + newline + "            SecondTab;");
+            source = replace(source, "app.SecondTab = uitab(app." + group.Name, ...
+                "app . SecondTab = uitab(app . ... parent" + newline + "            " + group.Name);
+            testCase.assertSubstring(source, "... keep");
+            testCase.assertSubstring(source, "... parent");
+            document = yamada.source.AppSourceParser.parseText(source);
+            group = document.getComponentByName(group.Name);
+            tab = document.getComponentByName("SecondTab");
+            testCase.verifyEqual(tab.ParentId, group.Id);
+            document.renameComponent(tab.Id, "RenamedTab");
+            testCase.verifySubstring(document.CurrentText, "app. ... keep" + newline + "            RenamedTab;");
+            clipboard = yamada.model.ComponentClipboard();
+            clipboard.copy(document, group.Id);
+            copied = clipboard.paste(document, document.RootComponentId);
+            target = document.getComponent(copied.getProperty("SelectedTab").Metadata.SubtreeReferenceId);
+            testCase.verifyEqual(target.ParentId, copied.Id);
+            testCase.verifyNotEqual(target.Id, tab.Id);
+            testCase.verifySubstring(document.CurrentText, "app. ... keep" + newline + "            " + target.Name + ";");
+            testCase.verifySubstring(document.CurrentText, "app . ... parent" + newline + "            " + copied.Name);
+            reopened = yamada.source.AppSourceParser.parseText(document.CurrentText);
+            reopenedGroup = reopened.getComponentByName(copied.Name);
+            testCase.verifyEqual(reopened.getComponentByName(target.Name).ParentId, reopenedGroup.Id);
+            testCase.verifyEqual(yamada.source.ComponentReference.expressionName( ...
+                reopenedGroup.getProperty("SelectedTab").SourceExpression), target.Name);
+        end
+
         function externalContextMenuSurvivesTargetRename(testCase)
             % externalContextMenuSurvivesTargetRename Keep external identity while resolving its current name.
             % Guarantee: references outside the subtree follow the target's identity through renames.
@@ -79,6 +111,27 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             assignment = strfind(source, "app." + group.Name + ".SelectedTab = app.SecondTab;");
             testCase.verifyLessThan(creation, assignment);
             reopened = yamada.source.AppSourceParser.parseText(source);
+            testCase.verifyEqual(reopened.getComponentByName(group.Name).ParentId, reopened.getComponentByName(panel.Name).Id);
+        end
+
+        function continuedParentMovesBesideDynamicAccess(testCase)
+            % continuedParentMovesBesideDynamicAccess Rename only the parent name and keep unrelated dynamic code.
+            % Guarantee: a move rewrites a spaced or continued parent argument in place, and aliases or dynamic access elsewhere do not block it.
+            % Failure mode: the move is refused, drops the continuation comment, or leaves the group under its old parent.
+            [original, ~, group] = SubtreeReferenceTest.fixture();
+            source = replace(original.OriginalText, "app." + group.Name + " = uitabgroup(app.UIFigure", ...
+                "app . " + group.Name + " = uitabgroup(app. ... parent" + newline + "            UIFigure");
+            dynamic = "            alias = app;" + newline + "            probe = app.('" + group.Name + "');" + newline;
+            source = replace(source, "            if isvalid(app), delete(app); end", dynamic + "            if isvalid(app), delete(app); end");
+            testCase.assertSubstring(source, "... parent");
+            testCase.assertSubstring(source, "alias = app;");
+            document = yamada.source.AppSourceParser.parseText(source);
+            group = document.getComponentByName(group.Name);
+            panel = document.insertComponent("uipanel", document.RootComponentId);
+            document.reparentSubtree(group.Id, panel.Id);
+            testCase.verifySubstring(document.CurrentText, "uitabgroup(app. ... parent" + newline + "            " + panel.Name);
+            testCase.verifySubstring(document.CurrentText, dynamic);
+            reopened = yamada.source.AppSourceParser.parseText(document.CurrentText);
             testCase.verifyEqual(reopened.getComponentByName(group.Name).ParentId, reopened.getComponentByName(panel.Name).Id);
         end
 

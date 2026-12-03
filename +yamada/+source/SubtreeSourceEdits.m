@@ -72,10 +72,15 @@ classdef SubtreeSourceEdits
                     if stop < strlength(source) && extractBetween(source, stop + 1, stop + 1) == ";"
                         raw = raw + ";";
                     end
-                    name = regexp(code, '^app\.(?<name>\w+)', 'names', 'once');
+                    % Record only the name of each reference, so that Paste keeps the
+                    % spacing, continuations, and comments around its dot.
+                    [name, nameSpan] = yamada.source.ComponentReference.creationTarget(statement);
+                    if strlength(name) == 0
+                        [name, ~, nameSpan] = yamada.source.ComponentReference.propertyTarget(statement);
+                    end
                     nameRange = [];
-                    if ~isempty(name)
-                        nameRange = statement.CodeOffsets([5 4 + strlength(string(name.name))]) - start + 1;
+                    if strlength(name) > 0
+                        nameRange = [nameSpan.StartOffset nameSpan.EndOffset] - start + 1;
                     end
                     parentRange = []; path = "";
                     references = struct("Range", {}, "Target", {}, "Path", {});
@@ -85,17 +90,18 @@ classdef SubtreeSourceEdits
                     if isempty(nameRange)
                         % Reviewed axes calls retain their arguments, with an explicit copied target.
                         open = find(code == '(', 1);
-                        [first, last] = regexp(code, '(?<=\()\s*app\s*\.\s*\w+', 'once');
-                        if isempty(first)
+                        extent = regexp(code, '(?<=\()\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokenExtents', 'once');
+                        if isempty(extent)
                             boundary = statement.CodeOffsets(open) - start + 2;
                             nameRange = [boundary boundary - 1];
                         else
-                            nameRange = statement.CodeOffsets([first last]) - start + 1;
+                            nameRange = statement.CodeOffsets(extent) - start + 1;
                         end
                     elseif start == record.SourceSpans.Creation.StartOffset
-                        [first, last] = regexp(code, '(?<=\()\s*app\.\w+', 'once');
-                        if ~isempty(first)
-                            parentRange = statement.CodeOffsets([first last]) - start + 1;
+                        open = find(code == '(', 1);
+                        extent = regexp(code(open + 1:end), '^\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokenExtents', 'once');
+                        if ~isempty(extent)
+                            parentRange = statement.CodeOffsets(open + extent) - start + 1;
                         end
                         if record.Id == snapshot.RootId
                             for setting = settings(ismember(string({settings.Path}), placement))
@@ -113,10 +119,13 @@ classdef SubtreeSourceEdits
                     % Only recognized component references are retargeted. Opaque RHS text stays intact.
                     for setting = settings(ismember(string({settings.Path}), ["SelectedTab", "SelectedObject", "ContextMenu"]))
                         if setting.ValueKind ~= "expression", continue, end
-                        target = yamada.source.SubtreeSourceEdits.referenceTarget( ...
-                            document, record.Id, setting.Path, setting.SourceExpression);
+                        target = yamada.model.SubtreeReferencePolicy.findTarget( ...
+                            document, document.getComponent(record.Id), setting.Path, setting.SourceExpression);
                         if isempty(target), continue, end
-                        range = [setting.ValueSpan.StartOffset setting.ValueSpan.EndOffset] - start + 1;
+                        valueText = extractBetween(source, setting.ValueSpan.StartOffset, setting.ValueSpan.EndOffset);
+                        [~, first, last] = yamada.source.ComponentReference.expressionName(valueText);
+                        if last < first, continue, end
+                        range = setting.ValueSpan.StartOffset - start + [first last];
                         references(end + 1) = struct("Range", range, "Target", target.Id, "Path", setting.Path); %#ok<AGROW>
                     end
                     sequence = record.Metadata.InitializationCreationSequence;
@@ -124,7 +133,7 @@ classdef SubtreeSourceEdits
                     fragments(end + 1) = struct("Offset", start, "Owner", record.Id, "Text", raw, ...
                         "Name", nameRange, "Parent", parentRange, "References", references, ...
                         "Path", path, "PlacementArguments", placementArguments, ...
-                        "AxesCall", isempty(name), "Sequence", sequence); %#ok<AGROW>
+                        "AxesCall", strlength(name) == 0, "Sequence", sequence); %#ok<AGROW>
                 end
             end
             [~, order] = sortrows([[fragments.Sequence]' [fragments.Offset]']);
@@ -152,9 +161,9 @@ classdef SubtreeSourceEdits
                 owner = find(ids == fragment.Owner, 1);
                 if owner == 1 && any(fragment.Path == paths), continue, end
                 name = names(owner);
-                if fragment.AxesCall
-                    name = "app." + name;
-                    if fragment.Name(2) < fragment.Name(1), name = name + ", "; end
+                if fragment.AxesCall && fragment.Name(2) < fragment.Name(1)
+                    % An axes call that omitted its target receives an explicit copied one.
+                    name = "app." + name + ", ";
                 end
                 edits = struct("Start", fragment.Name(1), "End", fragment.Name(2), "Text", name);
                 if ~isempty(fragment.Parent)
@@ -163,7 +172,7 @@ classdef SubtreeSourceEdits
                     else
                         parent = names(ids == snapshot.Records(owner).ParentId);
                     end
-                    edits(end + 1) = struct("Start", fragment.Parent(1), "End", fragment.Parent(2), "Text", "app." + parent);
+                    edits(end + 1) = struct("Start", fragment.Parent(1), "End", fragment.Parent(2), "Text", parent);
                 end
                 % Internal references follow their renamed copies, and an external target that
                 % the destination still holds follows its current name. Component identities are
@@ -183,7 +192,7 @@ classdef SubtreeSourceEdits
                         name = names(mapped);
                     end
                     edits(end + 1) = struct("Start", reference.Range(1), "End", reference.Range(2), ...
-                        "Text", "app." + name); %#ok<AGROW>
+                        "Text", name); %#ok<AGROW>
                 end
                 removals = fragment.PlacementArguments;
                 if ~isempty(removals)
@@ -196,85 +205,6 @@ classdef SubtreeSourceEdits
                 if change.Remove, continue, end
                 texts(end + 1) = "app." + names(1) + "." + change.Path + " = " + ...
                     yamada.source.LiteralEncoder.encode(change.Value) + ";"; %#ok<AGROW>
-            end
-        end
-
-        function target = referenceTarget(document, ownerId, path, expression)
-            % referenceTarget Identify a recognized static component reference without evaluating its expression.
-            arguments (Input)
-                document (1, 1) yamada.model.DocumentModel
-                ownerId (1, 1) string
-                path (1, 1) string
-                expression (1, 1) string
-            end
-            arguments (Output)
-                target yamada.model.ComponentRecord
-            end
-            target = yamada.model.ComponentRecord.empty;
-            match = regexp(expression, '^app\.(\w+)$', 'tokens', 'once');
-            if isempty(match), return, end
-            candidate = document.getComponentByName(string(match{1}));
-            if isempty(candidate), return, end
-            if path == "ContextMenu"
-                compatible = candidate.Factory == "uicontextmenu" && candidate.ParentId == document.RootComponentId;
-            else
-                compatible = candidate.ParentId == ownerId && ...
-                    (path == "SelectedTab" && candidate.Factory == "uitab" || ...
-                     path == "SelectedObject" && any(candidate.Factory == ["uiradiobutton", "uitogglebutton"]));
-            end
-            if compatible, target = candidate; end
-        end
-
-        function code = codeMask(source)
-            % codeMask Hide literals and comments while preserving source offsets.
-            arguments (Input)
-                source (1, 1) string
-            end
-            arguments (Output)
-                code char
-            end
-
-            text = char(source);
-            code = text;
-            index = 1;
-            block = false;
-            while index <= numel(text)
-                if block
-                    if index < numel(text) && strcmp(text(index:index + 1), '%}')
-                        code(index:index + 1) = '  ';
-                        index = index + 2;
-                        block = false;
-                    else
-                        if ~ismember(text(index), [char(10) char(13)]), code(index) = ' '; end
-                        index = index + 1;
-                    end
-                elseif text(index) == '%'
-                    if index < numel(text) && text(index + 1) == '{', block = true; end
-                    while index <= numel(text) && ~ismember(text(index), [char(10) char(13)])
-                        code(index) = ' ';
-                        index = index + 1;
-                    end
-                elseif text(index) == '"' || (text(index) == '''' && ...
-                        ~(index > 1 && ~isempty(regexp(text(index - 1), '[\w\]\)}."]', 'once'))))
-                    quote = text(index);
-                    code(index) = ' ';
-                    index = index + 1;
-                    while index <= numel(text)
-                        character = text(index);
-                        if ~ismember(character, [char(10) char(13)]), code(index) = ' '; end
-                        index = index + 1;
-                        if character == quote
-                            if index <= numel(text) && text(index) == quote
-                                code(index) = ' ';
-                                index = index + 1;
-                            else
-                                break
-                            end
-                        end
-                    end
-                else
-                    index = index + 1;
-                end
             end
         end
     end

@@ -54,13 +54,13 @@ classdef SourceSettingRebinder
                 setting = yamada.model.SourceSettingRebinder.scoped(setting, analysis.Layout, index);
                 settings(end + 1) = yamada.model.SourceSettingRebinder.identity(setting, component.Settings, batch); %#ok<AGROW>
             end
-            pattern = "^app\." + regexptranslate("escape", component.Name) + "\.[A-Za-z]\w*(?:\.\w+)*\s*=";
+            % Candidates come from the shared reader so spaced or continued targets stay owned.
             texts = string({analysis.Statements(trace.Order).Text});
-            candidates = find(startsWith(texts, "app." + component.Name + "."));
+            candidates = find(contains(texts, component.Name));
             for visit = candidates
                 index = trace.Order(visit);
                 statement = analysis.Statements(index);
-                if isempty(regexp(statement.Text, pattern, "once")), continue, end
+                if yamada.source.ComponentReference.propertyTargetText(statement.Text) ~= component.Name, continue, end
                 setting = yamada.source.PropertySettingSyntax.assignment(statement, state.StateId, sequences.Assignment(visit), trace.Certain(visit));
                 setting = registry.protectSourceSetting(definition.Id, setting);
                 if component.isReleaseUnavailable()
@@ -204,9 +204,8 @@ classdef SourceSettingRebinder
                     sequence = sequence + callCounts(index);
                     continue
                 end
-                assignment = regexp(analysis.Statements(index).Text, ...
-                    "^app\.([A-Za-z]\w*)\.[A-Za-z]\w*(?:\.\w+)*\s*=", "tokens", "once");
-                if isempty(assignment) || ~any(created == string(assignment{1})), continue, end
+                assignment = yamada.source.ComponentReference.propertyTargetText(analysis.Statements(index).Text);
+                if strlength(assignment) == 0 || ~any(created == assignment), continue, end
                 sequence = sequence + 1;
                 result.Assignment(visit) = sequence;
                 result.Counts(visit) = 1;
