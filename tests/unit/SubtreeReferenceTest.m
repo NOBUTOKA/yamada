@@ -114,6 +114,30 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(reopened.getComponentByName(group.Name).ParentId, reopened.getComponentByName(panel.Name).Id);
         end
 
+        % Guarantee: a moved owner keeps its static and dynamic writes to one reference property in source order, each after the targets it names.
+        % Failure mode: the static reference is deferred past a later dynamic write, so the moved group selects a different tab.
+        function movedSelectionKeepsSamePropertyOrder(testCase)
+            % movedSelectionKeepsSamePropertyOrder Order a static SelectedTab write before a later dynamic one after a move.
+            [original, ~, group] = SubtreeReferenceTest.fixture();
+            static = "app." + group.Name + ".SelectedTab = app.SecondTab;";
+            dynamic = "app." + group.Name + ".SelectedTab = app.('FirstTab');";
+            source = replace(original.OriginalText, static, static + newline + "            " + dynamic);
+            testCase.assertSubstring(source, dynamic);
+            document = yamada.source.AppSourceParser.parseText(source);
+            group = document.getComponentByName(group.Name);
+            panel = document.insertComponent("uipanel", document.RootComponentId);
+            document.reparentSubtree(group.Id, panel.Id);
+            moved = document.CurrentText;
+            creation = strfind(moved, "app.SecondTab = uitab(");
+            first = strfind(moved, static);
+            second = strfind(moved, dynamic);
+            testCase.assertNumElements([creation first second], 3);
+            testCase.verifyLessThan(creation, first);
+            testCase.verifyLessThan(first, second);
+            reopened = yamada.source.AppSourceParser.parseText(moved);
+            testCase.verifyEqual(reopened.getComponentByName(group.Name).ParentId, reopened.getComponentByName(panel.Name).Id);
+        end
+
         function continuedParentMovesBesideDynamicAccess(testCase)
             % continuedParentMovesBesideDynamicAccess Rename only the parent name and keep unrelated dynamic code.
             % Guarantee: a move rewrites a spaced or continued parent argument in place, and aliases or dynamic access elsewhere do not block it.
