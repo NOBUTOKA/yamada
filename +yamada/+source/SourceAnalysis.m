@@ -46,7 +46,7 @@ classdef SourceAnalysis < handle
             obj.Source = source;
             obj.Statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
             obj.indexStatements();
-            obj.Layout = yamada.source.CallbackSourceAnalyzer.sourceLayout(obj.Statements);
+            obj.Layout = yamada.source.ClassSourceLayout.analyze(obj.Statements);
             obj.compileStatementFacts();
             obj.NameIndex = yamada.source.ComponentNameRewriter.index(source);
         end
@@ -532,7 +532,7 @@ classdef SourceAnalysis < handle
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
                     struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current));
             else
-                analysis.Layout = yamada.source.CallbackSourceAnalyzer.sourceLayout(statements);
+                analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText);
             end
             if editorOwned, analysis.compileStatementFacts(obj, batch);
