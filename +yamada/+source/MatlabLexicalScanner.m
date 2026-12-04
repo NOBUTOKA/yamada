@@ -320,14 +320,15 @@ classdef MatlabLexicalScanner
         end
     end
 
-    methods (Static, Access = {?yamada.source.ClassSourceLayout, ?yamada.source.PropertyDeclarationSyntax})
+    methods (Static, Access = private)
         function opens = opensQuotedText(text, index)
             % opensQuotedText Tell whether the quote at INDEX of code outside quoted text opens text.
             %   A double quote always opens text. A single quote is a transpose only when it
             %   directly follows an expression-ending character; whitespace before it makes it
             %   open text, as in ['a' '(']. A preceding single quote outside text ends a
-            %   transpose, because callers consume doubled quotes inside text first, so
-            %   a'', a.'' and a''' are repeated transposes.
+            %   transpose, because splitStatements consumes doubled quotes inside text
+            %   first, so a'', a.'' and a''' are repeated transposes. tokenize applies
+            %   the same rule to its tokens.
             arguments (Input)
                 text char
                 index (1, 1) double
@@ -338,9 +339,7 @@ classdef MatlabLexicalScanner
             opens = text(index) == '"' || (text(index) == '''' && (index == 1 || ...
                 isempty(regexp(text(index - 1), '[\w\]\)}."'''']', 'once'))));
         end
-    end
 
-    methods (Static, Access = private)
         function last = numberEnd(code, position)
             % numberEnd Return the last code unit of the number that starts at POSITION.
             %   The number is read in MATLAB's units: an exponent keeps its sign, and
