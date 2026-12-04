@@ -170,7 +170,7 @@ classdef ClassSourceLayout
 
         function commas = topLevelCommas(list)
             % topLevelCommas Find commas outside quoted text, parentheses, brackets, and braces.
-            %   A quote starts text only where MATLAB cannot read it as a transpose.
+            %   Quotes follow the transpose rule of MatlabLexicalScanner.
             arguments (Input)
                 list char
             end
@@ -180,7 +180,6 @@ classdef ClassSourceLayout
             commas = zeros(1, 0);
             depth = 0;
             quote = '';
-            previous = ' ';
             doubled = false;
             for position = 1:numel(list)
                 character = list(position);
@@ -192,8 +191,7 @@ classdef ClassSourceLayout
                         doubled = position < numel(list) && list(position + 1) == quote;
                         if ~doubled, quote = ''; end
                     end
-                elseif character == '"' || (character == '''' && ~(isletter(previous) || ...
-                        isstrprop(previous, 'digit') || any(previous == ')]}_.''')))
+                elseif any(character == '"''') && yamada.source.MatlabLexicalScanner.opensQuotedText(list, position)
                     quote = character;
                 elseif any(character == '([{')
                     depth = depth + 1;
@@ -202,7 +200,6 @@ classdef ClassSourceLayout
                 elseif character == ',' && depth == 0
                     commas(end + 1) = position; %#ok<AGROW>
                 end
-                if ~isspace(character), previous = character; end
             end
         end
     end

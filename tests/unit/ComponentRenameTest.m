@@ -264,7 +264,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
         end
 
         % Guarantee: every declaration of every class-level properties block is a reserved member, and a sized typed declaration binds to its creation.
-        % Failure mode: a rename reuses the second name of "A, B", a Constant property, or a property declared after a method written as function[out]=name, or a declaration with a size is reported as missing.
+        % Failure mode: a rename reuses the second name of "A, B", a Constant property, a property declared after a method written as function[out]=name, or one whose validator holds a quoted bracket after a space, or a declaration with a size is reported as missing.
         function membersOfEveryPropertyBlockAreReserved(testCase)
             % membersOfEveryPropertyBlockAreReserved Reject names declared after commas and in Constant blocks.
             [document, ~, ~] = ComponentRenameTest.newButton();
@@ -273,7 +273,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 '$1$2Button (1,1) matlab.ui.control.Button$1$2First, Second');
             source = regexprep(source, '(\r?\n)end(\s*)$', ['$1    methods (Access = private)$1        function[out]=probe(app)' ...
                 '$1            out = app;$1        end$1    end$1    properties (Constant)$1        Limit = 3$1    end' ...
-                '$1    properties$1        Reserved = 1$1    end$1end$2']);
+                '$1    properties$1        Reserved {mustBeMember(Reserved, [''a'' ''(''])} = ''a''$1    end$1end$2']);
             parsed = yamada.source.AppSourceParser.parseText(source);
             button = parsed.getComponentByName("Button");
             testCase.verifyNotEmpty(button.SourceSpans.Declaration);
@@ -286,14 +286,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifySubstring(parsed.CurrentText, "RunButton (1,1) matlab.ui.control.Button");
         end
 
-        % Guarantee: a declaration in a Dependent block is not a component slot, even when a quoted attribute value contains brackets.
+        % Guarantee: a declaration in a Dependent block is not a component slot, even when an attribute value holds a quoted bracket after a space.
         % Failure mode: a bracket inside quoted text hides the Dependent attribute and the creation claims the declaration.
         function dependentBlocksDoNotDeclareComponents(testCase)
             % dependentBlocksDoNotDeclareComponents Leave a creation unbound to a Dependent declaration.
             [document, ~, ~] = ComponentRenameTest.newButton();
             source = yamada.source.NewAppGenerator().generate(document);
             source = regexprep(source, '\r?\n\s*Button matlab\.ui\.control\.Button', '');
-            source = regexprep(source, '(\r?\n)end(\s*)$', ['$1    properties (Hidden = strcmp(''('', ''x''), Dependent)' ...
+            source = regexprep(source, '(\r?\n)end(\s*)$', ['$1    properties (Hidden = strcmp([''a'' ''(''], ''x''), Dependent)' ...
                 '$1        Button matlab.ui.control.Button$1    end$1end$2']);
             parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEmpty(parsed.getComponentByName("Button").SourceSpans.Declaration);

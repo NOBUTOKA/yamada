@@ -88,7 +88,7 @@ classdef PropertyDeclarationSyntax
 
         function closing = closingBracket(code, opening)
             % closingBracket Find the bracket that closes the one at OPENING, skipping quoted text.
-            %   A quote starts text only where MATLAB cannot read it as a transpose.
+            %   Quotes follow the transpose rule of MatlabLexicalScanner.
             arguments (Input)
                 code char
                 opening (1, 1) double
@@ -99,11 +99,9 @@ classdef PropertyDeclarationSyntax
             closing = 0;
             depth = 0;
             position = opening;
-            previous = ' ';
             while position <= numel(code)
                 character = code(position);
-                if character == '"' || (character == '''' && ~(isletter(previous) || isstrprop(previous, 'digit') || ...
-                        any(previous == ')]}_.''')))
+                if any(character == '"''') && yamada.source.MatlabLexicalScanner.opensQuotedText(code, position)
                     % Skip quoted text, including doubled quotes inside it.
                     position = position + 1;
                     while position <= numel(code)
@@ -123,7 +121,6 @@ classdef PropertyDeclarationSyntax
                     depth = depth - 1;
                     if depth == 0, closing = position; return, end
                 end
-                if ~isspace(character), previous = character; end
                 position = position + 1;
             end
         end

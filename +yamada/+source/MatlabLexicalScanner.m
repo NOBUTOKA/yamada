@@ -92,8 +92,8 @@ classdef MatlabLexicalScanner
                         continue
                     end
                     % Adjacent expression-ending characters distinguish transpose from text.
-                    isTranspose = ~inCharacterVector && index > 1 && ...
-                        ~isempty(regexp(text(index - 1), '[\w\]\)}."]', 'once'));
+                    isTranspose = ~inCharacterVector && ...
+                        ~yamada.source.MatlabLexicalScanner.opensQuotedText(text, index);
                     if ~isTranspose, inCharacterVector = ~inCharacterVector; end
                 elseif character == '"' && ~inCharacterVector
                     if inString && nextCharacter == '"'
@@ -161,6 +161,24 @@ classdef MatlabLexicalScanner
             % Retain a final unterminated statement for conservative diagnostics.
             statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
                 statements, buffer, startOffset, numel(text), codeOffsets);
+        end
+    end
+
+    methods (Static, Access = {?yamada.source.ClassSourceLayout, ?yamada.source.PropertyDeclarationSyntax})
+        function opens = opensQuotedText(text, index)
+            % opensQuotedText Tell whether the quote at INDEX of code outside quoted text opens text.
+            %   A double quote always opens text. A single quote is a transpose only when it
+            %   directly follows an expression-ending character; whitespace before it makes it
+            %   open text, as in ['a' '('].
+            arguments (Input)
+                text char
+                index (1, 1) double
+            end
+            arguments (Output)
+                opens (1, 1) logical
+            end
+            opens = text(index) == '"' || (text(index) == '''' && (index == 1 || ...
+                isempty(regexp(text(index - 1), '[\w\]\)}."]', 'once'))));
         end
     end
 
