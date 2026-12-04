@@ -82,6 +82,39 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
         end
 
+        % Guarantee: statement tokens keep quoted text whole, tell transposes from text, read numbers in MATLAB's units, and pair brackets.
+        % Failure mode: a declaration, attribute, or literal reader splits inside quoted text, opens text at a transpose, or reads past an unmatched bracket.
+        function tokenizerSeparatesQuotedTextTransposesAndBrackets(testCase)
+            % tokenizerSeparatesQuotedTextTransposesAndBrackets Check representative and edge tokens.
+            scanner = @yamada.source.MatlabLexicalScanner.tokenize;
+
+            % Doubled quotes stay inside their text, and brackets name their partners.
+            tokens = scanner("f('it''s', ""say """"hi"""""", {x(1), [2; 3]})");
+            testCase.verifyEqual(tokens.Kind, ["identifier", "(", "characters", ",", "string", ",", ...
+                "{", "identifier", "(", "number", ")", ",", "[", "number", ";", "number", "]", "}", ")"]);
+            testCase.verifyEqual(tokens.Partner([2 7 9 13]), [19 18 11 17]);
+            testCase.verifyEqual(tokens.Stop(3) - tokens.Start(3) + 1, strlength("'it''s'"));
+
+            % A quote after white space opens text; one touching an expression end is a transpose.
+            tokens = scanner("['a' '('] + a''' + b.'");
+            testCase.verifyEqual(tokens.Kind, ["[", "characters", "characters", "]", "+", ...
+                "identifier", "transpose", "transpose", "transpose", "+", "identifier", ".", "transpose"]);
+            testCase.verifyEqual(tokens.Partner([1 4]), [4 1]);
+
+            % Numbers keep exponent signs and suffixes; a continuation is white space and a newline is a token.
+            tokens = scanner("[1e-2 -3 2i 0x1Fu8 1.'" + newline + "4 ... note" + newline + " -5]");
+            testCase.verifyEqual(tokens.Kind, ["[", "number", "-", "number", "number", "number", ...
+                "number", ".", "transpose", "newline", "number", "-", "number", "]"]);
+
+            % Unterminated text and mismatched brackets leave brackets unpaired.
+            tokens = scanner("(a, 'b)");
+            testCase.verifyEqual(tokens.Kind, ["(", "identifier", ",", "unterminated"]);
+            testCase.verifyEqual(tokens.Partner(1), 0);
+            testCase.verifyEqual(scanner("(]").Partner, [0 0]);
+            testCase.verifyEqual(scanner("{f(x])}").Partner, zeros(1, 7));
+            testCase.verifyFalse(yamada.source.PropertyDeclarationSyntax.read("Button {mustBeNonempty(Button])}").Valid);
+        end
+
         % Guarantee: only allowlisted literal forms are parsed as values; everything else stays opaque.
         % Failure mode: the parser evaluates or accepts a function call, breaking the no-arbitrary-code invariant, or rejects a documented literal.
         function literalParserAcceptsSafeValuesWithoutEvaluation(testCase)
