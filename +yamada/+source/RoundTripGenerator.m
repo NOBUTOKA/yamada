@@ -215,7 +215,6 @@ classdef RoundTripGenerator
                 return
             end
             source = obj.applyEdits(source, edits);
-            source = yamada.source.ComponentNameRewriter.rewrite(source, document.RenameEdits);
             document.GeneratedText = source;
             document.Diagnostics = diagnostics;
         end

@@ -49,7 +49,7 @@ classdef SourceLiteralBatchTransaction
                 requested = rmfield(changes(string({changes.ComponentId}) == id), "ComponentId");
                 plan = yamada.model.SourceLiteralTransaction.plan(document, source, id, requested);
                 edits = [edits plan.Edits]; %#ok<AGROW>
-                names(end + 1) = document.sourceComponentName(id); %#ok<AGROW>
+                names(end + 1) = document.getComponent(id).Name; %#ok<AGROW>
                 obj.Specs(end + 1) = struct("ComponentId", id, "Changes", plan.Changes, ...
                     "Placements", plan.Placements, "RemovedIds", zeros(1, 0));
             end

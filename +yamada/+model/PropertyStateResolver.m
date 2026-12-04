@@ -415,7 +415,7 @@ classdef PropertyStateResolver
                 created = candidateDocument.getComponent(extractAfter(candidateId, "creation:"));
                 if ~isempty(created)
                     for member = document.Components
-                        if document.sourceComponentName(member.Id) == created.Name || member.Name == created.Name
+                        if document.getComponent(member.Id).Name == created.Name || member.Name == created.Name
                             id = "creation:" + member.Id;
                             return
                         end
@@ -429,7 +429,7 @@ classdef PropertyStateResolver
                     match = member.Settings(string({member.Settings.Id}) == candidateId);
                     if isempty(match), continue, end
                     for before = document.Components
-                        if document.sourceComponentName(before.Id) == member.Name || before.Name == member.Name
+                        if document.getComponent(before.Id).Name == member.Name || before.Name == member.Name
                             id = yamada.model.PropertyStateResolver.originalEffectId(before, member, ...
                                 candidateId, document, candidateDocument);
                             return

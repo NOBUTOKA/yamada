@@ -20,7 +20,7 @@ classdef SubtreeReparentSourceEdits
             [data, found] = context.lookup(key);
             if found
                 [configuration, found] = context.configuration(key, ...
-                    document.sourceComponentName(document.RootComponentId));
+                    document.getComponent(document.RootComponentId).Name);
                 if found
                     edits = data.Edits;
                     movedIds = data.MovedIds;
@@ -89,7 +89,7 @@ classdef SubtreeReparentSourceEdits
 
             % Insert after owned initialization, with all destination parents already created.
             anchor = 0;
-            rootName = document.sourceComponentName(document.RootComponentId);
+            rootName = document.getComponent(document.RootComponentId).Name;
             ownedIndices = zeros(1, 0);
             for statementIndex = find(direct)
                 statement = statements(statementIndex);
@@ -486,7 +486,7 @@ classdef SubtreeReparentSourceEdits
             % All candidates share one source version; only their owned insertions are combined.
             for id = movedIds
                 original = document.getComponent(id);
-                configured = candidate.getComponentByName(document.sourceComponentName(id));
+                configured = candidate.getComponentByName(document.getComponent(id).Name);
                 pending = original.Properties(arrayfun(@(entry) isempty(entry.SourceSpan), original.Properties));
                 records = document.PendingEdits;
                 for request = records

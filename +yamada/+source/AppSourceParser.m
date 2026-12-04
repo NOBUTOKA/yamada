@@ -214,8 +214,9 @@ classdef AppSourceParser
                 declaredType = definition.DeclaredType;
                 declarationSpan = yamada.model.SourceSpan.empty;
                 if isKey(declarations, creation.Name)
+                    % An untyped declaration keeps the catalog type in the model only.
                     declaration = declarations(creation.Name);
-                    declaredType = declaration.DeclaredType;
+                    if strlength(declaration.DeclaredType) > 0, declaredType = declaration.DeclaredType; end
                     declarationSpan = declaration.Span;
                 else
                     diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
@@ -722,7 +723,13 @@ classdef AppSourceParser
         end
 
         function declarations = propertyDeclarations(statements)
-            % propertyDeclarations Collect declared types from property blocks.
+            % propertyDeclarations Collect assignable property declarations by name.
+            %   Only blocks directly inside classdef whose end is known and whose
+            %   attributes allow assignment are read. Declarations with a default
+            %   value are not component slots. An untyped declaration has an empty
+            %   DeclaredType. A name declared more than once anywhere in the class,
+            %   including in other blocks or with a default, is omitted because no
+            %   single declaration can be bound to it.
             arguments (Input)
                 statements yamada.source.SourceStatement
             end
@@ -730,30 +737,27 @@ classdef AppSourceParser
                 declarations dictionary
             end
 
-            % Track only direct property block lines, never function-local values.
+            % Read class-level block statements, never method-local properties(app) calls.
             declarations = dictionary(string([]), struct("DeclaredType", {}, "Span", {}));
-            inProperties = false;
-            pattern = '^(?<name>[A-Za-z]\w*)\s+(?<type>[A-Za-z]\w*(?:\.[A-Za-z]\w*)*)\s*$';
-            for index = 1:numel(statements)
-                statement = statements(index);
-                text = statement.Text;
-                if startsWith(text, "properties")
-                    inProperties = true;
-                    continue
+            declared = strings(1, 0);
+            [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements);
+            for block = blocks
+                for index = block.Start + 1:block.End - 1
+                    statement = statements(index);
+                    declaration = yamada.source.PropertyDeclarationSyntax.read(statement.Text);
+                    if ~declaration.Valid, continue, end
+                    declared(end + 1) = declaration.Name; %#ok<AGROW>
+                    if block.Assignable && ~declaration.HasDefault
+                        declarations(declaration.Name) = struct( ...
+                            "DeclaredType", declaration.Type, "Span", statement.Span);
+                    end
                 end
-                if inProperties && text == "end"
-                    inProperties = false;
-                    continue
-                end
-                if ~inProperties
-                    continue
-                end
-                tokens = regexp(char(text), pattern, "names", "once");
-                if isempty(tokens)
-                    continue
-                end
-                declarations(string(tokens.name)) = struct( ...
-                    "DeclaredType", string(tokens.type), "Span", statement.Span);
+            end
+            % Leave repeated names unbound so their creations report a missing declaration.
+            [names, ~, groups] = unique(declared);
+            repeated = names(accumarray(groups(:), 1) > 1);
+            for name = reshape(repeated, 1, [])
+                if isKey(declarations, name), declarations(name) = []; end
             end
         end
 

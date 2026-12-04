@@ -65,7 +65,7 @@ classdef SourceLiteralTransaction
             obj.NeedsDocumentValidation = plan.NeedsDocumentValidation;
             obj.CanReuseStates = plan.CanReuseStates; obj.CanReuseEligibility = plan.CanReuseEligibility;
             obj.Placements = plan.Placements;
-            edits = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, source.Analysis, document.sourceComponentName(id));
+            edits = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, source.Analysis, document.getComponent(id).Name);
             obj.Batch = yamada.source.SourcePatchBatch(source.Text, edits);
             [obj.AfterSource, obj.Settings, obj.FactoryArguments, execution] = yamada.model.IndexedSettingEdit.prepare( ...
                 document, source, component, obj.Batch, changes, obj.Placements);
@@ -214,7 +214,7 @@ classdef SourceLiteralTransaction
             % Project the patch exactly as publication would, but with detached identities.
             try
                 formatted = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, ...
-                    source.Analysis, document.sourceComponentName(component.Id));
+                    source.Analysis, document.getComponent(component.Id).Name);
                 batch = yamada.source.SourcePatchBatch(source.Text, formatted);
                 [~, settings, factoryArguments] = yamada.model.IndexedSettingEdit.prepare(document, source, component, ...
                     batch, changes, placements, zeros(1, 0), "", false);

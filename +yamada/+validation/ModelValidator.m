@@ -460,7 +460,7 @@ classdef ModelValidator
                     if isfield(analysis.Layout, "Methods"), defined = string({analysis.Layout.Methods.Name}); end
                     defined = [defined string({document.CallbackEdits.HandlerName})]; %#ok<AGROW>
                 end
-                if ~any(defined == handler) && ~any(defined == document.effectiveMemberName(handler))
+                if ~any(defined == handler)
                     diagnostics(end + 1) = yamada.model.Diagnostic("missing-callback-method", "warning", ...
                         sprintf("%s refers to method ""%s"", which this app does not define.", entry.Path, handler), ...
                         component.Id, entry.SourceSpan); %#ok<AGROW>

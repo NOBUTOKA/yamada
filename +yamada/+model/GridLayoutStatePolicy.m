@@ -179,7 +179,7 @@ classdef GridLayoutStatePolicy
                 result (1, 1) struct
             end
             children = document.Components(string({document.Components.ParentId}) == grid.Id);
-            configuredGrid = configuration.getComponentByName(document.sourceComponentName(grid.Id));
+            configuredGrid = configuration.getComponentByName(document.getComponent(grid.Id).Name);
             result = yamada.model.GridLayoutStatePolicy.configuration(configuredGrid, configuration);
             for axis = 1:2
                 result.TrackIds(axis) = yamada.model.PropertyStateResolver.originalEffectId(grid, configuredGrid, ...
@@ -188,7 +188,7 @@ classdef GridLayoutStatePolicy
             for index = 1:numel(result.ChildIds)
                 configured = configuration.getComponent(result.ChildIds(index));
                 for child = children
-                    if document.sourceComponentName(child.Id) == configured.Name
+                    if document.getComponent(child.Id).Name == configured.Name
                         result.ChildIds(index) = child.Id;
                         for axis = 1:2
                             result.CoordinateIds(index, axis) = yamada.model.PropertyStateResolver.originalEffectId(child, configured, ...

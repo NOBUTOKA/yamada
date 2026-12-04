@@ -23,17 +23,6 @@ classdef CallbackSourceAnalyzer
             end
             indices = find(relevant);
         end
-
-        function layout = sourceLayout(statements)
-            % sourceLayout Expose the pure layout compiler only to the derived source cache.
-            arguments (Input)
-                statements yamada.source.SourceStatement
-            end
-            arguments (Output)
-                layout (1, 1) struct
-            end
-            layout = yamada.source.CallbackSourceAnalyzer.layout(statements);
-        end
     end
 
     methods (Static)
@@ -51,7 +40,7 @@ classdef CallbackSourceAnalyzer
                 returns double
             end
 
-            layout = yamada.source.CallbackSourceAnalyzer.layout(statements);
+            layout = yamada.source.ClassSourceLayout.analyze(statements);
             [order, diagnostics, certain, returns] = yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, creationOffsets);
         end
 
@@ -107,7 +96,7 @@ classdef CallbackSourceAnalyzer
                     if generatedInsertion
                         methodAnchor = layout.MethodAnchor;
                     else
-                        sourceName = document.sourceComponentName(componentId);
+                        sourceName = document.getComponent(componentId).Name;
                         candidates = 1:numel(statements);
                         if ~isempty(regexp(sourceName, '^[A-Za-z]\w*$', 'once')) && ...
                                 ~isempty(regexp(name, '^[A-Za-z]\w*$', 'once'))
@@ -142,7 +131,6 @@ classdef CallbackSourceAnalyzer
                         reason = "The callback source snapshot changed; reload or undo before editing.";
                     end
                 end
-                handler = document.effectiveMemberName(handler);
                 states(end + 1) = yamada.model.CallbackState(name, state, reason, handler, ...
                     bindingSpan, methodSpan, bindingAnchor, methodAnchor); %#ok<AGROW>
             end
@@ -170,99 +158,6 @@ classdef CallbackSourceAnalyzer
                 offsets(index) = span.StartOffset;
             end
             result = analysis.canInsertGenerated(offsets);
-        end
-
-        function layout = layout(statements)
-            % layout Track explicit block scopes and complete instance method spans.
-            arguments (Input)
-                statements yamada.source.SourceStatement
-            end
-            arguments (Output)
-                layout (1, 1) struct
-            end
-
-            % Explicit end-delimited scopes avoid interpreting arbitrary expressions as structure.
-            layout = struct("Valid", true, "Direct", false(1, numel(statements)), ...
-                "StraightLine", false(1, numel(statements)), ...
-                "Owner", strings(1, numel(statements)), "ClassName", "", ...
-                "InstanceNames", strings(1, 0), ...
-                "Methods", struct("Name", {}, "Span", {}, "Signature", {}), "MethodAnchor", 0);
-            stack = struct("Kind", {}, "Name", {}, "Start", {}, "Instance", {}, "Index", {});
-            constructorTry = zeros(1, numel(statements));
-            for index = 1:numel(statements)
-                text = char(strtrim(statements(index).Text));
-                % Associate branch statements with their method, excluding nested bodies.
-                instanceBody = numel(stack) >= 3 && ...
-                    stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
-                    stack(2).Instance && stack(3).Kind == "function" && ...
-                    nnz(string({stack.Kind}) == "function") == 1;
-                if instanceBody, layout.Owner(index) = stack(3).Name; end
-                layout.StraightLine(index) = instanceBody && numel(stack) == 3;
-                if instanceBody && numel(stack) == 4 && stack(4).Kind == "try" && ...
-                        stack(3).Name == layout.ClassName
-                    constructorTry(index) = stack(4).Start;
-                end
-                token = regexp(text, '^([A-Za-z]\w*)(?!\w)', 'tokens', 'once');
-                if isempty(token), continue, end
-                keyword = string(token{1});
-                if keyword == "classdef"
-                    declaration = regexp(text, '^classdef(?:\s*\([^)]*\))?\s+(\w+)', 'tokens', 'once');
-                    if ~isempty(declaration), layout.ClassName = string(declaration{1}); end
-                end
-                if keyword == "end" && ~isempty(regexp(text, '^end\s*$', 'once'))
-                    if isempty(stack), layout.Valid = false; break, end
-                    block = stack(end);
-                    stack(end) = [];
-                    if block.Kind == "function" && block.Instance
-                        layout.Methods(end + 1) = struct("Name", block.Name, ...
-                            "Span", yamada.model.SourceSpan(block.Start, statements(index).Span.EndOffset), ...
-                            "Signature", yamada.source.CallbackMethodSignature(statements(block.Index:index)));
-                    elseif block.Kind == "methods" && block.Instance && layout.MethodAnchor == 0
-                        layout.MethodAnchor = statements(index).Span.StartOffset - 1;
-                    elseif block.Kind == "try"
-                        % A cleanup-and-rethrow constructor catch cannot return a live app.
-                        owned = find(constructorTry == block.Start);
-                        catches = owned(startsWith(strtrim(string({statements(owned).Text})), "catch "));
-                        if isscalar(catches)
-                            tail = string({statements(catches:index - 1).Text});
-                            caught = regexp(tail(1), '^catch\s+(\w+)$', 'tokens', 'once');
-                            if numel(tail) == 3 && ~isempty(caught) && ...
-                                    ~isempty(regexp(tail(2), '^delete\s*\(\s*app\s*\)$', 'once')) && ...
-                                    ~isempty(regexp(tail(3), '^rethrow\s*\(\s*' + string(caught{1}) + '\s*\)$', 'once'))
-                                layout.StraightLine(owned(owned < catches)) = true;
-                                layout.Owner(catches:index - 1) = "";
-                            end
-                        end
-                    end
-                    continue
-                end
-                layout.Direct(index) = numel(stack) == 3 && ...
-                    stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
-                    stack(2).Instance && stack(3).Kind == "function" && ...
-                    stack(3).Name == "createComponents";
-                % Class block keywords are also ordinary introspection function names.
-                if any(keyword == ["methods", "properties", "events", "enumeration"]) && ...
-                        ~(isscalar(stack) && stack(1).Kind == "classdef")
-                    continue
-                end
-                if any(keyword == ["classdef", "methods", "properties", "events", "enumeration", ...
-                        "function", "arguments", "if", "for", "parfor", "while", "switch", "try", "spmd"])
-                    name = "";
-                    instance = false;
-                    if keyword == "methods"
-                        instance = isempty(regexp(text, '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'));
-                    elseif keyword == "function"
-                        declaration = regexp(text, '^function\s+(?:(?:\[[^\]]*\]|\w+)\s*=\s*)?((?:get\.|set\.)?\w+)\s*(?:\(|$)', 'tokens', 'once');
-                        if isempty(declaration), layout.Valid = false; break, end
-                        name = string(declaration{1});
-                        instance = numel(stack) == 2 && stack(2).Kind == "methods" && stack(2).Instance;
-                        if instance, layout.InstanceNames(end + 1) = name; end
-                    end
-                    stack(end + 1) = struct("Kind", keyword, "Name", name, ...
-                        "Start", statements(index).Span.StartOffset, "Instance", instance, "Index", index); %#ok<AGROW>
-                end
-            end
-            layout.Valid = layout.Valid && isempty(stack);
         end
 
         function [state, reason, handler, bindingSpan, methodSpan, bindingAnchor, methodAnchor] = classify(component, sourceName, name, statements, layout, candidates, analysis, bindingOnly)

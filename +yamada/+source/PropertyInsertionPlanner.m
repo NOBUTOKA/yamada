@@ -52,7 +52,7 @@ classdef PropertyInsertionPlanner
             key = "insertion:" + component.Id;
             [data, found] = context.lookup(key);
             if found
-                [plan, found] = context.configuration(key, document.sourceComponentName(component.Id));
+                [plan, found] = context.configuration(key, document.getComponent(component.Id).Name);
                 if found
                     plan.Edits = data.Edits;
                     plan.Placements = data.Placements;
@@ -165,7 +165,7 @@ classdef PropertyInsertionPlanner
             if cached
                 match = find(string({plans.ComponentId}) == component.Id, 1);
                 if ~isempty(match)
-                    [plan, found] = context.configuration(key, document.sourceComponentName(component.Id));
+                    [plan, found] = context.configuration(key, document.getComponent(component.Id).Name);
                     if found
                         plan.Edits = plans(match).Edits;
                         plan.Placements = plans(match).Placements;
@@ -187,7 +187,7 @@ classdef PropertyInsertionPlanner
             context.remember(key, plans);
             match = find(string({plans.ComponentId}) == component.Id, 1);
             if isempty(match), return, end
-            configured = parsed.getComponentByName(document.sourceComponentName(component.Id));
+            configured = parsed.getComponentByName(document.getComponent(component.Id).Name);
             plan = struct("Document", parsed, "Component", configured, ...
                 "Edits", plans(match).Edits, "Placements", plans(match).Placements);
             found = ~isempty(configured);
@@ -204,10 +204,10 @@ classdef PropertyInsertionPlanner
             end
             plans = struct("ComponentId", {}, "Edits", {}, "Placements", {});
             parsed = yamada.model.DocumentModel.empty;
-            % Relocation, deletion, callback, and rename edits retain their established proof paths.
+            % Relocation, deletion, and callback edits retain their established proof paths.
             origins = string({document.Components.Origin});
             if ~isempty(document.PendingEdits) || ~isempty(document.CallbackEdits) || ...
-                    ~isempty(document.RenameEdits) || any(~ismember(origins, ["parsed", "generated"]))
+                    any(~ismember(origins, ["parsed", "generated"]))
                 return
             end
             owners = document.Components(arrayfun(@(record) ...
@@ -232,14 +232,14 @@ classdef PropertyInsertionPlanner
                 source = document.CurrentText;
             end
             [accepted, candidate] = yamada.source.PropertyInsertionPlanner.candidate( ...
-                source, edits, document.sourceComponentName(owners(1).Id), ...
+                source, edits, document.getComponent(owners(1).Id).Name, ...
                 yamada.model.PropertyEntry.empty, function_handle.empty, document);
             if ~accepted, return, end
             % Final values of other unsaved requests must survive the same intermediate-state checks.
             for original = reshape(document.Components, 1, [])
                 requested = yamada.source.PropertyInsertionPlanner.batchRequests(original);
                 if isempty(requested), continue, end
-                configured = candidate.getComponentByName(document.sourceComponentName(original.Id));
+                configured = candidate.getComponentByName(document.getComponent(original.Id).Name);
                 if isempty(configured), return, end
                 states = candidate.getEffectivePropertyStates(configured.Id);
                 for entry = reshape(requested, 1, [])
@@ -394,7 +394,7 @@ classdef PropertyInsertionPlanner
                     if dependencies(paths == entries(earlier).Path) && ~nv(earlier), nv(index) = false; end
                 end
             end
-            name = document.sourceComponentName(component.Id);
+            name = document.getComponent(component.Id).Name;
             requested = yamada.model.PropertyEntry.empty;
             implied = struct("Path", {}, "Value", {});
             for index = 1:numel(entries)

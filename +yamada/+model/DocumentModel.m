@@ -50,8 +50,6 @@ classdef DocumentModel < handle
         %   write advances the structure revision.
         Components yamada.model.ComponentRecord = ...
             yamada.model.ComponentRecord.empty
-        % RenameEdits - Simultaneous source member renames retained across generation.
-        RenameEdits struct = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {})
         % CallbackEdits - Source-owned callback intentions grouped by component and property.
         CallbackEdits yamada.model.CallbackEdit = yamada.model.CallbackEdit.empty
         % IsDirty - Whether the document has changes that are not known to be saved.
@@ -612,7 +610,7 @@ classdef DocumentModel < handle
             values = struct();
             fields = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
                 "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata", ...
-                "CallbackEdits", "RenameEdits", "PendingEdits"];
+                "CallbackEdits", "PendingEdits"];
             for field = fields, values.(field) = obj.(field); end
             snapshot = struct("ClassName", obj.ClassName, ...
                 "Components", yamada.model.SubtreeSnapshot(obj, obj.RootComponentId), ...
@@ -659,7 +657,7 @@ classdef DocumentModel < handle
             copy = yamada.model.DocumentModel(obj.ClassName);
             copy.Components = snapshot.materialize();
             for field = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
-                    "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata", "RenameEdits"]
+                    "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata"]
                 copy.(field) = obj.(field);
             end
             copy.CallbackEdits = obj.CallbackEdits; copy.PendingEdits = obj.PendingEdits;
@@ -1014,16 +1012,6 @@ classdef DocumentModel < handle
                 value
             end
             obj.Metadata = value;
-            obj.noteInput();
-        end
-
-        function set.RenameEdits(obj, value)
-            % set.RenameEdits Track assignments that affect semantic evaluation inputs.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                value
-            end
-            obj.RenameEdits = value;
             obj.noteInput();
         end
 
@@ -1785,38 +1773,6 @@ classdef DocumentModel < handle
             result = obj.HistoryIndex < numel(obj.History);
         end
 
-        function name = sourceComponentName(obj, componentId)
-            % sourceComponentName Return the identifier belonging to original source spans.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                componentId (1, 1) string
-            end
-            arguments (Output)
-                name (1, 1) string
-            end
-
-            component = obj.getComponent(componentId);
-            name = component.Name;
-            mappings = obj.RenameEdits;
-            index = find(string({mappings.ComponentId}) == componentId & string({mappings.Kind}) == "property", 1);
-            if ~isempty(index), name = mappings(index).OldName; end
-        end
-
-        function name = effectiveMemberName(obj, name)
-            % effectiveMemberName Resolve an original handler to its current member name.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                name (1, 1) string
-            end
-            arguments (Output)
-                name (1, 1) string
-            end
-
-            mappings = obj.RenameEdits;
-            index = find(string({mappings.OldName}) == name & string({mappings.Kind}) == "method", 1);
-            if ~isempty(index), name = mappings(index).NewName; end
-        end
-
         function renameComponent(obj, componentId, newName)
             % renameComponent Atomically rename a property and its default callback methods.
             arguments (Input)
@@ -1858,7 +1814,6 @@ classdef DocumentModel < handle
             if oldName == newName, return, end
             previousText = obj.GeneratedText;
             previousDiagnostics = obj.Diagnostics;
-            before = obj.RenameEdits;
             try
                 source = obj.CurrentText; diagnostics = obj.validatePropertyCommit();
                 analysis = obj.sourceAnalysis(); names = analysis.nameIndex();
@@ -1868,12 +1823,11 @@ classdef DocumentModel < handle
                 yamada.source.ComponentNameRewriter.validate(source, oldName, newName, names);
                 inherited = [string(properties("handle")); string(methods("handle"))];
                 if any(inherited == newName) || newName == obj.ClassName || ...
-                        any(string({obj.Components.Name}) == newName) || ...
-                        any(string({before.OldName}) == newName & ...
-                        (string({before.ComponentId}) ~= componentId | string({before.Kind}) == "method"))
+                        any(string({obj.Components.Name}) == newName)
                     error("yamada:DocumentModel:ComponentNameCollision", "The name '%s' is already reserved.", newName);
                 end
-                after = obj.updatedRenameMappings(before, componentId, "property", oldName, newName);
+                after = obj.updatedRenameMappings(struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {}), ...
+                    componentId, "property", oldName, newName);
 
                 % Only exclusively owned default handler names follow the component.
                 states = yamada.source.CallbackSourceAnalyzer.analyze(obj, componentId);
@@ -1883,7 +1837,7 @@ classdef DocumentModel < handle
                 members = names.Members;
                 code = names.Code;
                 identifiers = string(regexp(code, '[A-Za-z]\w*', 'match'));
-                used = [members, identifiers, string({before.OldName}), newName, obj.ClassName, "createComponents", "delete", "figureDeleted"];
+                used = [members, identifiers, newName, obj.ClassName, "createComponents", "delete", "figureDeleted"];
                 for state = states(:)'
                     handler = state.HandlerName;
                     if strlength(handler) == 0, continue, end
@@ -1916,14 +1870,17 @@ classdef DocumentModel < handle
                     used(used == handler) = newHandler;
                     after = obj.updatedRenameMappings(after, componentId, "method", handler, newHandler);
                 end
-                [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names);
+                declarations = struct("Name", {}, "Span", {});
+                if ~isempty(component.SourceSpans.Declaration)
+                    declarations = struct("Name", oldName, "Span", component.SourceSpans.Declaration);
+                end
+                [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations);
                 batch = yamada.source.SourcePatchBatch(source, edits);
                 execution = analysis.executionIndex();
                 [projected, ~] = analysis.withLiteralPatches(batch, yamada.source.SourceStatement.empty, ...
                     [], [], zeros(size(execution.Counts)), execution, strings(1, 0), after);
             catch exception
                 component.Name = oldName;
-                obj.RenameEdits = before;
                 obj.GeneratedText = previousText;
                 obj.Diagnostics = previousDiagnostics;
                 rethrow(exception)
@@ -1931,7 +1888,7 @@ classdef DocumentModel < handle
             sourceBefore = obj.CurrentSource;
             obj.publishIdentifierPatch(batch, projected, after, componentId, newName);
             edit = struct("Kind", "rename", "ComponentId", componentId, ...
-                "OldName", oldName, "NewName", newName, "Before", before, "After", after, ...
+                "OldName", oldName, "NewName", newName, "After", after, ...
                 "IndexedRename", true, "StagedEdit", struct([]), ...
                 "IdentifierForward", batch.Edits, "IdentifierInverse", batch.InverseEdits, ...
                 "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
@@ -2123,7 +2080,6 @@ classdef DocumentModel < handle
                 "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata"];
             for field = fields, candidate.(field) = obj.(field); end
             candidate.CallbackEdits = obj.CallbackEdits;
-            if isprop(obj, "RenameEdits"), candidate.("RenameEdits") = obj.("RenameEdits"); end
             % Pending deletion records are read-only inputs to generation.
             candidate.PendingEdits = obj.PendingEdits;
             candidate.SourceAnalysisData = obj.SourceAnalysisData;
@@ -2334,7 +2290,7 @@ classdef DocumentModel < handle
             end
             snapshot = yamada.model.SubtreeSnapshot(obj, id, false);
             if ~isempty(obj.CurrentSource) && isempty(obj.PendingEdits) && ...
-                    isempty(obj.CallbackEdits) && isempty(obj.RenameEdits)
+                    isempty(obj.CallbackEdits)
                 bound = true;
                 for record = snapshot.Records
                     current = obj.getComponent(record.Id).Settings;
@@ -2416,11 +2372,6 @@ classdef DocumentModel < handle
             usedNames = [string({obj.Components.Name}), string({obj.CallbackEdits.HandlerName}), ...
                 string(methods("handle"))', string(properties("handle"))', ...
                 obj.ClassName, "createComponents", "delete", "figureDeleted"];
-            if isprop(obj, "RenameEdits")
-                mappings = obj.("RenameEdits");
-                usedNames = [usedNames string({mappings.OldName})];
-                if ~preserveNames, usedNames = [usedNames string({mappings.NewName})]; end
-            end
             % Reserve identifiers in the effective source after pending deletions.
             naming = base.sourceAnalysis().nameIndex();
             usedNames = [usedNames, naming.Members(:)'];
@@ -2700,7 +2651,7 @@ classdef DocumentModel < handle
                 result (1, 1) logical
             end
             result = false;
-            if ~isempty(obj.PendingEdits) || ~isempty(obj.CallbackEdits) || ~isempty(obj.RenameEdits), return, end
+            if ~isempty(obj.PendingEdits) || ~isempty(obj.CallbackEdits), return, end
             for component = obj.Components
                 if isempty(component.SourceSpans.Creation) || any(string({component.Settings.Method}) == "generated"), return, end
                 for entry = component.Properties
@@ -2965,7 +2916,6 @@ classdef DocumentModel < handle
             obj.GeneratedText = state.Text;
             obj.PendingEdits = {};
             obj.CallbackEdits = yamada.model.CallbackEdit.empty;
-            obj.RenameEdits = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {});
             % A changed source advanced the input token above, so reads reject validation of the old one.
             obj.Metadata.SourceSnapshotText = state.Text;
             [clock, revision] = obj.inputStamp();
@@ -3367,7 +3317,10 @@ classdef DocumentModel < handle
                 definition = registry.sourceDefinition(component);
                 for statement = statements
                     code = statement.Text;
-                    if startsWith(code, name + " "), declaration = statement.Span; continue, end
+                    declared = yamada.source.PropertyDeclarationSyntax.read(code);
+                    if declared.Valid && ~declared.HasDefault && declared.Name == name
+                        declaration = statement.Span; continue
+                    end
                     written = yamada.source.ComponentReference.targetName(code);
                     direct = written == name;
                     if ~direct
@@ -4251,15 +4204,6 @@ classdef DocumentModel < handle
                         children = edit.BeforeChildren;
                     end
                     parent.replaceChildren(children);
-                case "rename"
-                    component = obj.getComponent(edit.ComponentId);
-                    if forward
-                        component.Name = edit.NewName;
-                        obj.RenameEdits = edit.After;
-                    else
-                        component.Name = edit.OldName;
-                        obj.RenameEdits = edit.Before;
-                    end
                 case "axes-inspector"
                     % Exact source is restored by the shared history publication.
                 case "callback"
@@ -4487,7 +4431,7 @@ classdef DocumentModel < handle
             % uniqueComponentName Make a valid unused MATLAB property name.
             name = string(matlab.lang.makeValidName(char(base)));
             suffix = 1;
-            reserved = [string({obj.RenameEdits.OldName}), string({obj.RenameEdits.NewName})];
+            reserved = strings(1, 0);
             for item = obj.History
                 edit = item{1};
                 if edit.Kind == "rename", reserved = [reserved edit.OldName edit.NewName]; end %#ok<AGROW>

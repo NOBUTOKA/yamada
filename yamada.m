@@ -4238,7 +4238,7 @@ classdef yamada < handle
             end
             text = app.Document.CurrentText;
             statement = extractBetween(text, call.SourceSpan.StartOffset, call.SourceSpan.EndOffset);
-            receiver = "app." + app.Document.sourceComponentName(component.Id);
+            receiver = "app." + app.Document.getComponent(component.Id).Name;
             owned = call.IsCertain && ~isempty(call.ValueSpan) && ...
                 startsWith(statement, regexpPattern("axis\s*\(\s*" + regexptranslate("escape", receiver) + "\s*,"));
         end
