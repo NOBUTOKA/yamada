@@ -3318,7 +3318,7 @@ classdef DocumentModel < handle
                 for statement = statements
                     code = statement.Text;
                     declared = yamada.source.PropertyDeclarationSyntax.read(code);
-                    if declared.Valid && ~declared.HasDefault && strlength(declared.Type) > 0 && declared.Name == name
+                    if declared.Valid && ~declared.HasDefault && declared.Name == name
                         declaration = statement.Span; continue
                     end
                     written = yamada.source.ComponentReference.targetName(code);

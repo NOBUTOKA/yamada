@@ -299,6 +299,66 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifyEmpty(parsed.getComponentByName("Button").SourceSpans.Declaration);
             testCase.verifyTrue(any(string({parsed.Diagnostics.Code}) == "missing-component-declaration"));
         end
+
+        % Guarantee: a creation binds to its untyped declaration, which a rename, reopening, and Delete with Undo keep untyped.
+        % Failure mode: an untyped component cannot be renamed, the declaration gains a type, or an ordinary property or a method-local properties(app) call changes.
+        function untypedDeclarationsFollowTheComponent(testCase)
+            % untypedDeclarationsFollowTheComponent Rename, reopen, delete, and restore a component declared by name only.
+            [document, ~, ~] = ComponentRenameTest.newButton();
+            source = yamada.source.NewAppGenerator().generate(document);
+            source = regexprep(source, '(\r?\n)(\s*)Button matlab\.ui\.control\.Button', '$1$2Button$1$2Count');
+            source = regexprep(source, '(\r?\n)end(\s*)$', ['$1    methods (Access = private)$1        function listMembers(app)' ...
+                '$1            properties(app)$1        end$1    end$1end$2']);
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            button = parsed.getComponentByName("Button");
+            testCase.verifyEqual(button.DeclaredType, "matlab.ui.control.Button");
+            testCase.verifyEmpty(parsed.getComponentByName("Count"));
+            testCase.verifyEmpty(parsed.Diagnostics(string({parsed.Diagnostics.Code}) == "missing-component-declaration"));
+
+            % Rename and reopen: only the name changes and the creation still binds.
+            parsed.renameComponent(button.Id, "RunButton");
+            untyped = @(name) ['(\r?\n)\s*' name '\r?\n\s*Count\r?\n'];
+            testCase.verifyMatches(parsed.CurrentText, untyped('RunButton'));
+            testCase.verifySubstring(parsed.CurrentText, "            properties(app)");
+            reopened = yamada.source.AppSourceParser.parseText(parsed.CurrentText);
+            testCase.verifyNotEmpty(reopened.getComponentByName("RunButton").SourceSpans.Declaration);
+
+            % Delete and Undo restore the untyped declaration bound to the same component.
+            parsed.removeSubtree(button.Id);
+            parsed.undo();
+            restored = parsed.getComponentByName("RunButton");
+            testCase.verifyNotEmpty(restored.SourceSpans.Declaration);
+            parsed.renameComponent(restored.Id, "GoButton");
+            testCase.verifyMatches(parsed.CurrentText, untyped('GoButton'));
+        end
+
+        % Guarantee: a name declared twice in the class binds to neither declaration, even when only one of them has a default.
+        % Failure mode: the creation claims the declaration without a default although the name is not unique.
+        function repeatedDeclarationsBindToNeither(testCase)
+            % repeatedDeclarationsBindToNeither Leave a creation unbound when its name is declared twice.
+            [document, ~, ~] = ComponentRenameTest.newButton();
+            source = yamada.source.NewAppGenerator().generate(document);
+            source = regexprep(source, '(\r?\n)(\s*)Button matlab\.ui\.control\.Button', '$1$2Button$1$2Button = []');
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            testCase.verifyEmpty(parsed.getComponentByName("Button").SourceSpans.Declaration);
+            testCase.verifyTrue(any(string({parsed.Diagnostics.Code}) == "missing-component-declaration"));
+        end
+
+        % Guarantee: two creations of one untyped name keep the duplicate-name error even when their factories differ.
+        % Failure mode: one creation silently claims the declaration and the other becomes editable.
+        function duplicateCreationsOfAnUntypedNameStayBlocked(testCase)
+            % duplicateCreationsOfAnUntypedNameStayBlocked Report both records and refuse a rename.
+            [document, ~, ~] = ComponentRenameTest.newButton();
+            source = yamada.source.NewAppGenerator().generate(document);
+            source = regexprep(source, '(\r?\n)(\s*)Button matlab\.ui\.control\.Button', '$1$2Button');
+            source = regexprep(source, '(\r?\n)(\s*)(app\.Button = uibutton\(app\.UIFigure\);)', '$1$2$3$1$2app.Button = uilabel(app.UIFigure);');
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            records = parsed.Components(string({parsed.Components.Name}) == "Button");
+            testCase.verifyEqual(sort(string({records.DeclaredType})), ["matlab.ui.control.Button", "matlab.ui.control.Label"]);
+            diagnostics = yamada.validation.ModelValidator.validate(parsed);
+            testCase.verifyTrue(any(string({diagnostics.Code}) == "duplicate-component-name"));
+            testCase.verifyError(@() parsed.renameComponent(records(1).Id, "RunButton"), "yamada:DocumentModel:UnsafeComponentRename");
+        end
     end
 
     methods (Static, Access = private)

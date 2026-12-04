@@ -247,9 +247,19 @@ classdef SourceAnalysis < handle
                 facts.(field) = facts.(field)(parents);
             end
             [anchorSpans, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, obj.Facts.AnchorOffset));
-            assert(all(valid(keep)));
             offsets = NaN(size(obj.Facts.AnchorOffset));
             for index = find(valid), offsets(index) = anchorSpans{index}.StartOffset; end
+            % A rename can replace the last token of a statement, such as a name-only
+            % declaration; an anchor at the statement's end stays at its new end.
+            for position = find(tags > 0)
+                index = tags(position);
+                gap = obj.Statements(index).Span.EndOffset - obj.Facts.AnchorOffset(index);
+                if ~valid(index) && any(gap == [0 1])
+                    offsets(index) = statements(position).Span.EndOffset - gap;
+                    valid(index) = true;
+                end
+            end
+            assert(all(valid(keep)));
             facts.AnchorOffset = offsets(parents);
             assert(numel(addedOwner) == numel(addedPositions));
             for additionIndex = 1:numel(addedPositions)
@@ -337,8 +347,10 @@ classdef SourceAnalysis < handle
                     if direct
                         assert(any(names == owner), "yamada:SourceAnalysis:StructuralPatch", "Emitted statements must belong to inserted components.");
                     else
+                        % A call such as axis(app.Axes, 'tight') also reads as a name-only
+                        % declaration, so only an inserted component's name declares a slot.
                         declared = yamada.source.PropertyDeclarationSyntax.read(code);
-                        if ~declared.Valid || declared.HasDefault || strlength(declared.Type) == 0
+                        if ~declared.Valid || declared.HasDefault || ~any(names == declared.Name)
                             [~, owner, tokens, ~, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
                             component = document.getComponentByName(owner);
                             assert(any(names == owner) && ~isempty(component), "yamada:SourceAnalysis:StructuralPatch", ...
@@ -346,9 +358,6 @@ classdef SourceAnalysis < handle
                             paths = yamada.catalog.AxesSettingFunctionCatalog.match(forms, component.Factory, tokens, false);
                             assert(~isempty(paths), "yamada:SourceAnalysis:StructuralPatch", "Unrecognized copied axes call.");
                             kind = "assignment";
-                        else
-                            assert(any(names == declared.Name), ...
-                                "yamada:SourceAnalysis:StructuralPatch", "Only declared component slots may be inserted.");
                         end
                     end
                     additions(end + 1) = statement; anchors(end + 1) = anchor; %#ok<AGROW>
