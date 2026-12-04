@@ -22,7 +22,24 @@ classdef InitializationSourceAnalyzer
                 "logical", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64", ...
                 "datetime", "duration", "calendarDuration", "categorical", "sprintf", "disp", "fprintf"];
             if ~any(allowed == string(call.name)), return, end
-            [~, result] = yamada.source.MatlabLiteralParser.parse("{" + string(call.arguments) + "}");
+
+            % Judge each argument alone, so white space inside one, as in double(3 -2),
+            % stays part of that argument instead of separating cell elements.
+            argumentText = string(call.arguments);
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(argumentText);
+            count = numel(tokens.Kind);
+            if count == 0
+                result = true;
+                return
+            end
+            commas = yamada.source.MatlabLexicalScanner.topLevelTokens(tokens, 1, count, ",");
+            code = char(argumentText);
+            bounds = [0, tokens.Start(commas), numel(code) + 1];
+            for index = 1:numel(bounds) - 1
+                [~, isLiteral] = yamada.source.MatlabLiteralParser.parse(string(code(bounds(index) + 1:bounds(index + 1) - 1)));
+                if ~isLiteral, return, end
+            end
+            result = true;
         end
 
         function [order, diagnostics, certain, returns] = analyze(statements, scopes, creationOffsets)

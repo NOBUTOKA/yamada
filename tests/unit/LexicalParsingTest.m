@@ -165,6 +165,39 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(lowerInfinity, Inf);
         end
 
+        % Guarantee: a bracket of constants is split into the elements MATLAB builds, and a bracket holding any operation stays source text.
+        % Failure mode: [1-2] is read as [1 -2], ['a' 'b'] as a quoted fragment, [1,2,] as an expression, [datetime.empty(1,1)] aborts loading, or double(3 -2) as a call with two literal arguments, so an edit rewrites a value the app never had.
+        function literalParserSplitsOnlyConstantElements(testCase)
+            % literalParserSplitsOnlyConstantElements Check element splitting against MATLAB's values.
+            parse = @yamada.source.MatlabLiteralParser.parse;
+
+            % A sign starts an element only when it touches its number after a separator or white space.
+            read = {"[1 -2]", [1 -2]; "[1 +2]", [1 2]; "[1e-2 -3]", [1e-2 -3]; ...
+                "[1 ..." + newline + " -2]", [1 -2]; "['a' 'b']", 'ab'; "{'a' 'b'}", {'a', 'b'}; ...
+                "{1 -2}", {1, -2}; "[datetime(2025,1,2), NaT]", [datetime(2025, 1, 2), NaT]; ...
+                "{matlab.lang.OnOffSwitchState.off}", {matlab.lang.OnOffSwitchState.off}; ...
+                "[1,2,]", [1 2]; "[1,2," + newline + "3,4,]", [1 2; 3 4]; "{1,}", {1}};
+            for row = 1:size(read, 1)
+                [value, isLiteral] = parse(read{row, 1});
+                testCase.verifyTrue(isLiteral, read{row, 1});
+                testCase.verifyTrue(isequaln(value, read{row, 2}), read{row, 1});
+                testCase.verifyClass(value, class(read{row, 2}));
+            end
+
+            % Operations, transposes, unsupported numbers, and mixed classes stay source text.
+            % An empty datetime without a zero dimension, or with a size MATLAB cannot use, stays source text.
+            for source = ["[1 - 2]", "[1-2]", "[2 *3]", "[a'' b]", "[1' 2]", "[- 2]", "[65 'a']", "[1i 2]", ...
+                    "[1,,2]", "[,1]", "datetime.empty(1,1)", "[datetime.empty(1,1)]", ...
+                    "datetime.empty(0, " + string(repmat('9', 1, 400)) + ")"]
+                [~, isLiteral] = parse(source);
+                testCase.verifyFalse(isLiteral, source);
+            end
+
+            % A data call reads each argument alone, so a subtraction inside one is not two arguments.
+            testCase.verifyFalse(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("double(3 -2)"));
+            testCase.verifyTrue(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("zeros(2, [1 -2])"));
+        end
+
         function literalParserRejectsExpressions(testCase)
             % literalParserRejectsExpressions Keep executable expressions opaque.
 
