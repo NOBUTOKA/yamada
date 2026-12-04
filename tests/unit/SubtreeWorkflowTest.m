@@ -24,7 +24,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             testCase.verifyEqual(leaf.ParentId, left.Id);
         end
 
-        % Guarantee: on an older release, a copied container holding a newer component pastes with the newer source intact, its available children stay editable with the running catalog, and Save and reopen keep both.
+        % Guarantee: on an older release, a copied container holding a newer component pastes with the newer source intact, the newer component's ContextMenu reference is checked with its own release, its available children stay editable with the running catalog, and Save and reopen keep both.
         % Failure mode: the paste evaluates available components with the newer catalog, rejects the mixed subtree, or loses or changes the newer component's source.
         function mixedReleaseCopyEditsWithRunningCatalog(testCase)
             % mixedReleaseCopyEditsWithRunningCatalog Copy, paste, edit, save, and reopen a mixed-release container.
@@ -33,9 +33,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             useCatalogRelease(testCase, "R2026b");
             original = yamada.model.NewAppFactory.createEmpty("MixedReleaseApp");
             panel = original.insertComponent("uipanel", original.RootComponentId);
-            original.insertComponent("uicolorpicker", panel.Id);
+            newer = original.insertComponent("uicolorpicker", panel.Id);
             original.insertComponent("uibutton", panel.Id);
+            definition = yamada.model.ComponentRegistry.current().get("uicontextmenu");
+            menu = yamada.model.ComponentRecord("menu", "Menu", definition.Factory, definition.DeclaredType, "generated");
+            original.addComponent(menu, original.RootComponentId);
             source = yamada.source.NewAppGenerator().generate(original);
+            creation = regexp(source, "app\." + newer.Name + " = uicolorpicker\([^\n]*\n", "match", "once");
+            testCase.assertNotEmpty(creation);
+            reference = "app." + newer.Name + ".ContextMenu = app." + menu.Name + ";";
+            source = replace(source, creation, creation + "            " + reference + newline);
             registry = useCatalogRelease(testCase, "R2023a");
             testCase.assertFalse(registry.contains("uicolorpicker"), "R2023a must lack the newer component.");
             document = yamada.source.AppSourceParser.parseText(source);
@@ -58,6 +65,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             testCase.verifyTrue(reopenedPicker.isReleaseUnavailable());
             testCase.verifyEqual(reopenedPicker.ParentId, reopened.getComponentByName(pasted.Name).Id);
             testCase.verifyEqual(numel(regexp(document.GeneratedText, "uicolorpicker\(", "match")), 2);
+            testCase.verifySubstring(document.GeneratedText, "app." + picker.Name + ".ContextMenu = app." + menu.Name + ";");
         end
 
         function detachedChildSurvivesDeletionOfOriginalParent(testCase)

@@ -64,21 +64,22 @@ classdef SubtreeReferencePolicy
                 result (1, 1) logical
             end
 
-            registry = yamada.model.ComponentRegistry.current();
+            % The owner's source definition carries the catalog of its recorded release,
+            % so a component unavailable in the running release is still checked.
+            definition = yamada.model.ComponentRegistry.current().sourceDefinition(owner);
             switch path
                 case "SelectedTab"
                     result = owner.Factory == "uitabgroup" && target.Factory == "uitab" && target.ParentId == owner.Id;
                 case "SelectedObject"
-                    result = target.ParentId == owner.Id && any(registry.selectionMembers(owner.Factory) == target.Factory);
+                    result = target.ParentId == owner.Id && any(definition.SelectionMembers == target.Factory);
                 case "ContextMenu"
                     result = target.Factory == "uicontextmenu" && target.ParentId == document.RootComponentId;
                 otherwise
                     result = false;
             end
             if ~result, return, end
-            definition = registry.get(owner.Factory, owner.CreationArguments);
-            result = any(string({definition.Properties.Path}) == path) && ...
-                ~registry.isReadOnlyProperty(owner.Factory, path, owner.CreationArguments);
+            property = definition.Properties(string({definition.Properties.Path}) == path);
+            result = isscalar(property) && property.IsEditable;
         end
 
         function validate(document, owner, path, target)
