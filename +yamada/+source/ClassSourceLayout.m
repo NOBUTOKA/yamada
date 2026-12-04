@@ -100,14 +100,9 @@ classdef ClassSourceLayout
                     if keyword == "methods"
                         instance = isempty(regexp(text, '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'));
                     elseif keyword == "function"
-                        % MATLAB needs no space after function when outputs are bracketed.
-                        declaration = regexp(text, '^function\s*(?:(?:\[[^\]]*\]|\w+)\s*=\s*)?((?:get\.|set\.)?\w+)\s*(?:\(|$)', 'tokens', 'once');
-                        if isempty(declaration)
-                            % Keep tracking scopes so later class members are still found.
-                            layout.Valid = false;
-                            declaration = {''};
-                        end
-                        name = string(declaration{1});
+                        name = yamada.source.ClassSourceLayout.functionName(statements(index).Text);
+                        % Keep tracking scopes so later class members are still found.
+                        if name == "", layout.Valid = false; end
                         instance = numel(stack) == 2 && stack(2).Kind == "methods" && stack(2).Instance;
                         if instance, layout.InstanceNames(end + 1) = name; end
                     end
@@ -132,29 +127,36 @@ classdef ClassSourceLayout
                 result (1, 1) logical
             end
             result = false;
-            % MATLAB omits tokens of unmatched optional groups, so read each part explicitly.
-            code = strtrim(char(text));
-            list = '';
-            if ~strcmp(code, 'properties')
-                attributes = regexp(code, '^properties\s*\((.*)\)$', 'tokens', 'once');
-                if isempty(attributes), return, end
-                list = attributes{1};
+            code = char(text);
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
+            count = numel(tokens.Kind);
+
+            % Read the attribute list as the parenthesized remainder of the statement.
+            if count == 0 || tokens.Kind(1) ~= "identifier" || ...
+                    ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'properties')
+                return
             end
-            separators = [0, yamada.source.ClassSourceLayout.topLevelCommas(list), numel(list) + 1];
+            if count > 1 && (tokens.Kind(2) ~= "(" || tokens.Partner(2) ~= count)
+                return
+            end
+            separators = [2, yamada.source.MatlabLexicalScanner.topLevelTokens(tokens, 3, count - 1, ","), count];
+            if count == 1, separators = [1, 2]; end
+
+            % Each attribute is an optional ~, a name, and an optional = value.
             for index = 1:numel(separators) - 1
-                item = strtrim(list(separators(index) + 1:separators(index + 1) - 1));
-                if isempty(item), continue, end
-                negated = item(1) == '~';
-                if negated, item = strtrim(item(2:end)); end
-                name = regexp(item, '^[A-Za-z]\w*', 'match', 'once');
-                if isempty(name), return, end
-                remainder = strtrim(item(numel(name) + 1:end));
-                if ~isempty(remainder) && remainder(1) ~= '=', return, end
+                first = separators(index) + 1;
+                last = separators(index + 1) - 1;
+                if first > last, continue, end
+                negated = tokens.Kind(first) == "~";
+                if negated, first = first + 1; end
+                if first > last || tokens.Kind(first) ~= "identifier", return, end
+                name = code(tokens.Start(first):tokens.Stop(first));
+                if first < last && tokens.Kind(first + 1) ~= "=", return, end
                 value = "";
-                if ~isempty(remainder), value = string(strtrim(remainder(2:end))); end
+                if first + 1 < last, value = string(code(tokens.Start(first + 2):tokens.Stop(last))); end
                 if ~any(strcmpi(name, ["Constant", "Dependent"])), continue, end
                 if negated
-                    if value ~= "", return, end
+                    if first < last, return, end
                     enabled = false;
                 elseif value == "" || value == "true"
                     enabled = true;
@@ -168,39 +170,42 @@ classdef ClassSourceLayout
             result = true;
         end
 
-        function commas = topLevelCommas(list)
-            % topLevelCommas Find commas outside quoted text, parentheses, brackets, and braces.
-            %   Quotes follow the transpose rule of MatlabLexicalScanner.
+        function name = functionName(text)
+            % functionName Return the name declared by a function header, or "" for another statement.
+            %   Bracketed or single outputs followed by "=" are skipped, and a get. or
+            %   set. accessor prefix touching the name is kept. The name must end the
+            %   statement or be followed by its argument list.
             arguments (Input)
-                list char
+                text (1, 1) string
             end
             arguments (Output)
-                commas (1, :) double
+                name (1, 1) string
             end
-            commas = zeros(1, 0);
-            depth = 0;
-            quote = '';
-            doubled = false;
-            for position = 1:numel(list)
-                character = list(position);
-                if doubled
-                    % The second quote of a doubled pair is part of the text.
-                    doubled = false;
-                elseif ~isempty(quote)
-                    if character == quote
-                        doubled = position < numel(list) && list(position + 1) == quote;
-                        if ~doubled, quote = ''; end
-                    end
-                elseif any(character == '"''') && yamada.source.MatlabLexicalScanner.opensQuotedText(list, position)
-                    quote = character;
-                elseif any(character == '([{')
-                    depth = depth + 1;
-                elseif any(character == ')]}')
-                    depth = depth - 1;
-                elseif character == ',' && depth == 0
-                    commas(end + 1) = position; %#ok<AGROW>
-                end
+            name = "";
+            code = char(text);
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
+            count = numel(tokens.Kind);
+            if count < 2 || tokens.Kind(1) ~= "identifier" || ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'function')
+                return
             end
+
+            % MATLAB needs no space after function when outputs are bracketed.
+            index = 2;
+            if tokens.Kind(index) == "[" && tokens.Partner(index) > 0 && tokens.Partner(index) < count && ...
+                    tokens.Kind(tokens.Partner(index) + 1) == "="
+                index = tokens.Partner(index) + 2;
+            elseif index < count && tokens.Kind(index) == "identifier" && tokens.Kind(index + 1) == "="
+                index = index + 2;
+            end
+            if index > count || tokens.Kind(index) ~= "identifier", return, end
+            last = index;
+            if any(strcmp(code(tokens.Start(index):tokens.Stop(index)), {'get', 'set'})) && last + 2 <= count && ...
+                    tokens.Kind(last + 1) == "." && tokens.Kind(last + 2) == "identifier" && ...
+                    tokens.Start(last + 1) == tokens.Stop(last) + 1 && tokens.Start(last + 2) == tokens.Stop(last + 1) + 1
+                last = last + 2;
+            end
+            if last < count && tokens.Kind(last + 1) ~= "(", return, end
+            name = string(code(tokens.Start(index):tokens.Stop(last)));
         end
     end
 end
