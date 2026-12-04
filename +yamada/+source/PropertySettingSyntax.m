@@ -237,6 +237,32 @@ classdef PropertySettingSyntax
         end
     end
 
+    methods (Static)
+        function [name, span] = leadingReference(statement)
+            % leadingReference Read the component named by the entire first call argument.
+            %   factory and axesCall read their parent or target with the same
+            %   argument split and ComponentReference rule, so Copy and Move
+            %   locate exactly the name the parser recognized. A reference inside
+            %   another argument, such as label text, is never returned.
+            arguments (Input)
+                statement (1, 1) yamada.source.SourceStatement
+            end
+            arguments (Output)
+                name (1, 1) string
+                span yamada.model.SourceSpan
+            end
+
+            name = "";
+            span = yamada.model.SourceSpan.empty;
+            text = char(statement.Text);
+            opening = find(text == '(', 1);
+            if isempty(opening) || text(end) ~= ')', return, end
+            ranges = yamada.source.PropertySettingSyntax.argumentRanges(text, opening + 1, numel(text) - 1);
+            if isempty(ranges), return, end
+            [name, span] = yamada.source.ComponentReference.argument(statement, ranges(1, 1), ranges(1, 2));
+        end
+    end
+
     methods (Static, Access = private)
         function result = span(statement, first, last)
             % span Translate normalized token offsets into the original source snapshot.

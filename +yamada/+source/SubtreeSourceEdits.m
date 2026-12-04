@@ -90,18 +90,17 @@ classdef SubtreeSourceEdits
                     if isempty(nameRange)
                         % Reviewed axes calls retain their arguments, with an explicit copied target.
                         open = find(code == '(', 1);
-                        extent = regexp(code, '(?<=\()\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokenExtents', 'once');
-                        if isempty(extent)
+                        [~, target] = yamada.source.PropertySettingSyntax.leadingReference(statement);
+                        if isempty(target)
                             boundary = statement.CodeOffsets(open) - start + 2;
                             nameRange = [boundary boundary - 1];
                         else
-                            nameRange = statement.CodeOffsets(extent) - start + 1;
+                            nameRange = [target.StartOffset target.EndOffset] - start + 1;
                         end
                     elseif start == record.SourceSpans.Creation.StartOffset
-                        open = find(code == '(', 1);
-                        extent = regexp(code(open + 1:end), '^\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokenExtents', 'once');
-                        if ~isempty(extent)
-                            parentRange = statement.CodeOffsets(open + extent) - start + 1;
+                        [~, parentSpan] = yamada.source.PropertySettingSyntax.leadingReference(statement);
+                        if ~isempty(parentSpan)
+                            parentRange = [parentSpan.StartOffset parentSpan.EndOffset] - start + 1;
                         end
                         if record.Id == snapshot.RootId
                             for setting = settings(ismember(string({settings.Path}), placement))

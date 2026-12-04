@@ -41,12 +41,18 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
         function copyRetargetsRecognizedAxesCalls(testCase)
             % copyRetargetsRecognizedAxesCalls Keep a recognized call with its copied component.
             % An explicit target keeps its spelling and continuation comment; only the name changes.
-            for target = ["app.", "app. ... axis" + newline]
+            % A component reference inside the label text is not a target, so the copy receives an explicit one.
+            calls = ["xlabel(app.Control, 'original');", "xlabel(app. ... axis" + newline + "Control, 'original');", ...
+                "xlabel('label(app.Other)');"];
+            for call = calls
                 [document, registry, control] = testCase.fixture([ ...
-                    "app.Control = uiaxes(app.UIFigure);", "xlabel(" + target + "Control, 'original');"]);
+                    "app.Control = uiaxes(app.UIFigure);", call]);
+                label = string(control.getSettings("XLabel.String").LiteralValue);
                 copy = document.pasteSubtree(document.copySubtree(control.Id), document.RootComponentId);
-                testCase.verifySubstring(document.CurrentText, "xlabel(" + target + copy.Name + ", 'original');");
-                testCase.verifyEqual(copy.getSettings("XLabel.String").LiteralValue, 'original');
+                expected = replace(call, "Control,", copy.Name + ",");
+                if ~contains(call, "Control"), expected = replace(call, "xlabel(", "xlabel(app." + copy.Name + ", "); end
+                testCase.verifySubstring(document.CurrentText, expected);
+                testCase.verifyEqual(string(copy.getSettings("XLabel.String").LiteralValue), label);
                 source = document.CurrentText;
                 document.undo();
                 testCase.verifyEqual(document.CurrentText, document.OriginalText);

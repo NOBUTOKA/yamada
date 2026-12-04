@@ -110,7 +110,8 @@ classdef SubtreeReparentSourceEdits
             % Only known static references constrain the order; dynamic spellings stay as written.
             code = yamada.source.ComponentNameRewriter.codeMask(source);
             for name = names
-                positions = regexp(code, '(?<![\w.])app\s*\.\s*' + name + '(?!\w)', 'start');
+                positions = regexp(code, '(?<!\w)app\s*\.\s*' + name + '(?!\w)', 'start');
+                positions = positions(arrayfun(@(item) yamada.source.ComponentReference.isAppObject(code, item), positions));
                 for position = positions
                     owned = any([spans.StartOffset] <= position & [spans.EndOffset] >= position);
                     if ~owned && position >= methodSpan.StartOffset && position <= anchor
@@ -359,10 +360,10 @@ classdef SubtreeReparentSourceEdits
                             "Placement", false, "Path", setting.Path, "Reference", isReference, "TargetId", targetId); %#ok<AGROW>
                         continue
                     end
-                    references = regexp(yamada.source.ComponentNameRewriter.codeMask(setting.SourceExpression), ...
-                        '(?<!\w)app\s*\.\s*([A-Za-z]\w*)', 'tokens');
-                    for reference = references
-                        if any(names == string(reference{1}{1}))
+                    expressionCode = yamada.source.ComponentNameRewriter.codeMask(setting.SourceExpression);
+                    [references, starts] = regexp(expressionCode, '(?<!\w)app\s*\.\s*([A-Za-z]\w*)', 'tokens', 'start');
+                    for match = find(arrayfun(@(item) yamada.source.ComponentReference.isAppObject(expressionCode, item), starts))
+                        if any(names == string(references{match}{1}))
                             error("yamada:SubtreeReparentSourceEdits:UnsafeSource", ...
                                 "An unsupported internal component reference prevents safe relocation.");
                         end
@@ -530,14 +531,11 @@ classdef SubtreeReparentSourceEdits
             if ~isscalar(index)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "The creation statement is not indexed.");
             end
-            statement = analysis.Statements(index);
-            code = char(statement.Text);
-            open = find(code == '(', 1);
-            extent = regexp(code(open + 1:end), '^\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokenExtents', 'once');
-            if isempty(open) || isempty(extent)
+            [~, parent] = yamada.source.PropertySettingSyntax.leadingReference(analysis.Statements(index));
+            if isempty(parent)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "The creation parent is not a static component reference.");
             end
-            range = statement.CodeOffsets(open + extent) - record.SourceSpans.Creation.StartOffset + 1;
+            range = [parent.StartOffset parent.EndOffset] - record.SourceSpans.Creation.StartOffset + 1;
         end
 
         function text = applyRange(source, span, edits)

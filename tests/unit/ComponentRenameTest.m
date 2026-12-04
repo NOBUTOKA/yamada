@@ -151,9 +151,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             [document, ~, registry] = ComponentRenameTest.newButton();
             source = yamada.source.NewAppGenerator().generate(document);
             kept = ["app.('Button').Text = 'x';", "alias = app;", "eval('app.Button.Text');", ...
-                "state.owner = app;", "x.Button.Text = 'y';", "other.app.Button = 1;"];
+                "state.owner = app;", "x.Button.Text = 'y';", "other.app.Button = 1;", "other. app.Button = 2;", ...
+                "other. ... member" + newline + "                app.Button = 3;"];
             continued = ["y = app ..." + newline + "                .Button;", "z = app. ... keep" + newline + "                Button;"];
-            lines = "            " + [kept continued] + newline;
+            % A dot that ends a number or a transpose leaves app as the object itself.
+            other = ["v = [1. app.Button.Position];", "w = [1." + newline + "                app.Button.Position];", ...
+                "t = [x.' app.Button.Position];"];
+            lines = "            " + [kept continued other] + newline;
             text = replace(source, "            app.Button.Position", join(lines, "") + "            app.Button.Position");
             parsed = yamada.source.AppSourceParser.parseText(text);
             button = parsed.getComponentByName("Button");
@@ -164,6 +168,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             end
             testCase.verifySubstring(parsed.CurrentText, "y = app ..." + newline + "                .GoButton;");
             testCase.verifySubstring(parsed.CurrentText, "z = app. ... keep" + newline + "                GoButton;");
+            for statement = other
+                testCase.verifySubstring(parsed.CurrentText, replace(statement, "app.Button", "app.GoButton"));
+            end
         end
 
         function repeatedRenamesAndCallbackEditsKeepTheirOriginalAnchors(testCase)

@@ -201,8 +201,9 @@ classdef ComponentNameRewriter
                     keep = false(size(starts));
                     for index = 1:numel(starts)
                         prefix = code(1:starts(index) - 1);
-                        % A static reference is app, then a dot, with only masked continuations between.
-                        keep(index) = ~isempty(regexp(prefix, '(?<![\w.])app\s*\.$', 'once'));
+                        % A static reference is the app object, then a dot, with only masked continuations between.
+                        owner = regexp(prefix, '(?<!\w)app\s*\.$', 'once');
+                        keep(index) = ~isempty(owner) && yamada.source.ComponentReference.isAppObject(code, owner);
                         starts(index) = ends(index) - numel(token) + 1;
                     end
                     starts = starts(keep);
@@ -307,7 +308,8 @@ classdef ComponentNameRewriter
             for index = 1:numel(starts)
                 prefix = text(1:starts(index) - 1);
                 if ~isempty(regexp(prefix, '\.\s*$', 'once'))
-                    keep(index) = ~isempty(regexp(prefix, '(?<![\w.])(' + owner + ')\s*\.\s*$', 'once'));
+                    first = regexp(prefix, '(?<!\w)(' + owner + ')\s*\.\s*$', 'once');
+                    keep(index) = ~isempty(first) && yamada.source.ComponentReference.isAppObject(char(text), first);
                 end
             end
             starts = starts(keep);
