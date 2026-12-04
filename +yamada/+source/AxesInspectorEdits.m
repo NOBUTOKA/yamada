@@ -372,8 +372,8 @@ classdef AxesInspectorEdits
                 "yamada:AxesInspectorEdits:Ownership","This axis call cannot be replaced safely.");
             statement = yamada.source.AxesInspectorEdits.callStatement(document,call);
             [~, target, raw, spans] = yamada.source.PropertySettingSyntax.axesCall(statement);
-            receiver = "app." + document.sourceComponentName(component.Id);
-            assert(target == document.sourceComponentName(component.Id) && ...
+            receiver = "app." + document.getComponent(component.Id).Name;
+            assert(target == document.getComponent(component.Id).Name && ...
                 startsWith(statement.Text,regexpPattern("axis\s*\(\s*" + regexptranslate("escape",receiver) + "\s*,")), ...
                 "yamada:AxesInspectorEdits:Ownership","An axis call without its explicit target is read-only.");
             tokens = strings(1,numel(raw));

@@ -138,7 +138,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 end
                 testCase.verifyEqual(button.Name, "Button");
                 testCase.verifyEqual(document.History, before);
-                testCase.verifyEmpty(document.RenameEdits);
             end
             document.renameComponent(button.Id, "Button");
             testCase.verifyEqual(document.History, before);

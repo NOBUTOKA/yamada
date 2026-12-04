@@ -107,7 +107,7 @@ classdef CallbackSourceAnalyzer
                     if generatedInsertion
                         methodAnchor = layout.MethodAnchor;
                     else
-                        sourceName = document.sourceComponentName(componentId);
+                        sourceName = document.getComponent(componentId).Name;
                         candidates = 1:numel(statements);
                         if ~isempty(regexp(sourceName, '^[A-Za-z]\w*$', 'once')) && ...
                                 ~isempty(regexp(name, '^[A-Za-z]\w*$', 'once'))
@@ -142,7 +142,6 @@ classdef CallbackSourceAnalyzer
                         reason = "The callback source snapshot changed; reload or undo before editing.";
                     end
                 end
-                handler = document.effectiveMemberName(handler);
                 states(end + 1) = yamada.model.CallbackState(name, state, reason, handler, ...
                     bindingSpan, methodSpan, bindingAnchor, methodAnchor); %#ok<AGROW>
             end

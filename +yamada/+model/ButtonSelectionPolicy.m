@@ -160,7 +160,7 @@ classdef ButtonSelectionPolicy
                     if strlength(event.Expression) > 0
                         target = yamada.source.ComponentReference.expressionName(event.Expression);
                         if strlength(target) > 0
-                            originalNames = arrayfun(@(item) document.sourceComponentName(item.Id), children);
+                            originalNames = arrayfun(@(item) document.getComponent(item.Id).Name, children);
                             match = find(string({children.Name}) == target | originalNames == target, 1);
                             if ~isempty(match) && ~present(match)
                                 diagnostics(end + 1) = yamada.model.Diagnostic("invalid-property-sequence", "error", ...

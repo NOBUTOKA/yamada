@@ -109,7 +109,7 @@ classdef IndexedSettingEdit
                     settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
                 end
                 constructorDelta(creationVisit) = constructorDelta(creationVisit) - nnz(remove & string({original.Method}) == "nameValue");
-                sourceName = document.sourceComponentName(component.Id);
+                sourceName = document.getComponent(component.Id).Name;
                 for placement = placements
                     if isfield(placement, "Statement")
                         % Axes commands carry the exact inserted statement and its typed occurrence.

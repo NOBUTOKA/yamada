@@ -183,7 +183,6 @@ classdef NewAppGenerator
             formatted = yamada.source.SourceFormatting.separateComponents("", ...
                 struct("Start", 1, "End", 0, "Text", source));
             source = formatted.Text;
-            source = yamada.source.ComponentNameRewriter.rewrite(source, document.RenameEdits);
             document.GeneratedText = source;
             document.Diagnostics = diagnostics;
         end

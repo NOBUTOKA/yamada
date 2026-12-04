@@ -242,7 +242,7 @@ classdef AxesSettingPlacement
                 if ~isscalar(index), continue, end
                 statement = analysis.Statements(index);
                 [name, target, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
-                if name ~= string(form.name) || target ~= document.sourceComponentName(component.Id) || isempty(spans)
+                if name ~= string(form.name) || target ~= document.getComponent(component.Id).Name || isempty(spans)
                     continue
                 end
                 matched = yamada.source.AxesSettingPlacement.matchedForm(forms, component.Factory, tokens);

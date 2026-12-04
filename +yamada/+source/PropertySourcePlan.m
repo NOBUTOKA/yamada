@@ -87,7 +87,7 @@ classdef PropertySourcePlan
             if found, return, end
             if yamada.source.SubtreeReparentSourceEdits.contains(document, component.Id)
                 [~, ~, candidate] = yamada.source.SubtreeReparentSourceEdits.build(document);
-                configured = candidate.getComponentByName(document.sourceComponentName(component.Id));
+                configured = candidate.getComponentByName(document.getComponent(component.Id).Name);
                 plan = struct("Document", candidate, "Component", configured);
             else
                 plan = yamada.source.PropertyInsertionPlanner.plan(document, component);

@@ -204,7 +204,7 @@ Shared boundaries: [Shared Document Model](#shared-document-model) and [Source p
 
 The clipboard snapshot retains independent component records and owned initialization fragments in execution order. Each fragment carries relative ranges for tokens that Paste may rewrite. Copy, Cut, and Delete use the same non-root selection rule. Paste checks clipboard ownership and selection for availability, then resolves destination, occupancy, and name allocation when invoked. Descendants retain their internal parent context and original settings.
 
-Copy captures source fragments whenever the document has a bound current source with no pending structural, callback, or rename intentions. Every completed editor command publishes its source through `publishCurrentSource`, which clears those intentions, so ordinary editing always reaches this path. The literal `CopyConfiguration` path remains for programmatic builder documents without bound source; it omits callback bindings and rejects expressions that have no source fragment.
+Copy captures source fragments whenever the document has a bound current source with no pending structural or callback intentions. Every completed editor command publishes its source through `publishCurrentSource`, which clears those intentions, so ordinary editing always reaches this path. The literal `CopyConfiguration` path remains for programmatic builder documents without bound source; it omits callback bindings and rejects expressions that have no source fragment.
 
 Deletion removes owned declaration and initialization spans. The catalog projects the per-property `metadata.referencesDirectChild` flag from the ledger and aggregates it as `ComponentDefinition.ReferencesDirectChild`. At commit, an owned selection in the surviving direct parent is retargeted or removed with the subtree in one history entry. User-written logic and unrecognized initializer references remain the source author's responsibility.
 
@@ -715,7 +715,7 @@ The geographic limits call catalog captures its requested latitude and longitude
 
 - `PreviewRenderer.synchronize` handles ordinary property requests across all catalog variants without component or property allowlists. Invalidation membership and setter ordering are distinct graphs.
 - Safe Preview never installs callback bindings. `PreviewRenderer.acknowledgeCallbackChanges` accepts a new input version only when every visual input and the registry version remain identical; CallbackEdits is the sole excluded source-intent field. Simultaneous visual/source/structure changes cannot be hidden by callback acknowledgement.
-- `PreviewRenderer.acknowledgeRenameChanges` compares complete input snapshots while allowing only component record names and RenameEdits to differ; identities, order, hierarchy, properties, source text, and the catalog revision must still match. Visual property settings remain in the strict comparison. Unrelated changes retain the full refresh fallback.
+- `PreviewRenderer.acknowledgeRenameChanges` compares complete input snapshots while allowing only component record names to differ; identities, order, hierarchy, properties, source text, and the catalog revision must still match. Visual property settings remain in the strict comparison. Unrelated changes retain the full refresh fallback.
 - Preview-skipped settings do not trigger native assignments.
 - Reconstruction preserves unchanged sibling handles, native stacking/tab order, and transient tab selection; failure to restore a native child order escalates reconstruction to its enclosing scope. Unrelated source or hierarchy changes, untracked values, and registry changes retain full reconstruction. Preview reconstruction boundaries preserve the accepted model and do not introduce a reset UI or a second document-edit trial.
 - `PreviewRenderer.synchronizeStructure` updates the existing surface only after component insertion, Paste, or reparenting has been accepted. It renders the accepted root subtree under the existing parent handle and, for a move, first deletes the subtree's old handles. Delete and Cut keep full reconstruction.
@@ -961,7 +961,7 @@ Local property preflight may reuse either its private checkpoint or an already c
 **Conditions to preserve**
 
 - A reusable complete-emission proof must validate the complete output and match every pending literal. Partial placement plans, live records, and externally mutable candidates do not establish that proof.
-- A failed joint candidate retains the established per-owner placement search. Deleted or relocated source, callback edits, and rename edits retain their existing proof paths.
+- A failed joint candidate retains the established per-owner placement search. Deleted or relocated source and callback edits retain their existing proof paths.
 - Public generation still validates its inputs before reusing a complete emitted-source proof; tentative generation cannot take that shortcut. Combined configuration may reuse an independent parsed document only when both its original source and the recorded complete emission equal the newly generated output.
 - Input or catalog changes discard the emission proof rather than inheriting it with ordinary resolver values.
 

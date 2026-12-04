@@ -65,20 +65,18 @@ classdef PreviewRenderer < handle
             afterComparison = inputs;
             visualAfter = struct();
             if certified
-                mappings = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {});
                 if isempty(fieldnames(obj.RenderedVisualInputs))
-                    obj.RenderedVisualInputs = obj.visualSourceInputs(beforeComparison, mappings);
+                    obj.RenderedVisualInputs = obj.visualSourceInputs(beforeComparison);
                 end
                 visualAfter = obj.patchVisualInputs(obj.RenderedVisualInputs, inputs, request);
                 beforeComparison = visualAfter;
                 afterComparison = visualAfter;
             elseif document.isPropertySourceTransition(obj.RenderedInputs.OriginalText, request)
-                mappings = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {});
                 if isempty(fieldnames(obj.RenderedVisualInputs))
-                    obj.RenderedVisualInputs = obj.visualSourceInputs(beforeComparison, mappings);
+                    obj.RenderedVisualInputs = obj.visualSourceInputs(beforeComparison);
                 end
                 beforeComparison = obj.RenderedVisualInputs;
-                afterComparison = obj.visualSourceInputs(afterComparison, mappings);
+                afterComparison = obj.visualSourceInputs(afterComparison);
                 visualAfter = afterComparison;
             end
             if ~certified && ~isequaln(obj.maskRequestedInputs(beforeComparison, request), obj.maskRequestedInputs(afterComparison, request))
@@ -432,7 +430,7 @@ classdef PreviewRenderer < handle
                 end
             end
             before = obj.visualSourceInputs(before, mappings);
-            after = obj.visualSourceInputs(after, struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {}));
+            after = obj.visualSourceInputs(after);
             result = isequaln(before, after);
         end
 
@@ -441,12 +439,12 @@ classdef PreviewRenderer < handle
             arguments (Input)
                 obj (1, 1) yamada.ui.PreviewRenderer
                 inputs (1, 1) struct
-                mappings struct
+                mappings struct = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {})
             end
             arguments (Output)
                 inputs (1, 1) struct
             end
-            inputs = rmfield(inputs, ["OriginalText", "Metadata", "UnknownRegions", "CallbackEdits", "RenameEdits"]);
+            inputs = rmfield(inputs, ["OriginalText", "Metadata", "UnknownRegions", "CallbackEdits"]);
             for index = 1:numel(inputs.Components)
                 inputs.Components(index) = obj.visualComponentInputs(inputs.Components(index), inputs.Components, mappings);
             end
@@ -463,11 +461,10 @@ classdef PreviewRenderer < handle
             arguments (Output)
                 inputs (1, 1) struct
             end
-            mappings = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {});
             for id = request.ComponentIds
                 index = find(string({after.Components.Id}) == id, 1);
                 assert(~isempty(index));
-                inputs.Components(index) = obj.visualComponentInputs(after.Components(index), after.Components, mappings);
+                inputs.Components(index) = obj.visualComponentInputs(after.Components(index), after.Components);
             end
         end
 
@@ -477,7 +474,7 @@ classdef PreviewRenderer < handle
                 obj (1, 1) yamada.ui.PreviewRenderer
                 component (1, 1) struct
                 components struct
-                mappings struct
+                mappings struct = struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {})
             end
             arguments (Output)
                 component (1, 1) struct
