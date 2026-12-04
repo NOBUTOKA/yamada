@@ -144,18 +144,32 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifyEqual(document.History, before);
         end
 
-        function dynamicDispatchAndAliasesAreRejected(testCase)
-            % dynamicDispatchAndAliasesAreRejected Preserve sources whose references cannot be resolved statically.
+        % Guarantee: a rename updates static references written across a continuation and leaves dynamic access and aliases as written.
+        % Failure mode: a rename is refused because dynamic code exists elsewhere, or it drops a continuation comment or rewrites a dynamic spelling.
+        function dynamicDispatchAndAliasesKeepTheirText(testCase)
+            % dynamicDispatchAndAliasesKeepTheirText Rename only static references and keep every other spelling.
             [document, ~, registry] = ComponentRenameTest.newButton();
             source = yamada.source.NewAppGenerator().generate(document);
-            for statement = ["app.('Button').Text = 'x';", "alias = app;", "eval('app.Button.Text');"]
-                unsafe = replace(source, "            app.Button.Position", statement + newline + "            app.Button.Position");
-                parsed = yamada.source.AppSourceParser.parseText(unsafe);
-                button = parsed.getComponentByName("Button");
-                testCase.verifyError(@() parsed.renameComponent(button.Id, "GoButton"), "yamada:DocumentModel:UnsafeComponentRename");
-                testCase.verifyEqual(button.Name, "Button");
-                testCase.verifyEqual(parsed.OriginalText, unsafe);
-                testCase.verifyEmpty(parsed.History);
+            kept = ["app.('Button').Text = 'x';", "alias = app;", "eval('app.Button.Text');", ...
+                "state.owner = app;", "x.Button.Text = 'y';", "other.app.Button = 1;", "other. app.Button = 2;", ...
+                "other. ... member" + newline + "                app.Button = 3;"];
+            continued = ["y = app ..." + newline + "                .Button;", "z = app. ... keep" + newline + "                Button;"];
+            % A dot that ends a number or a transpose leaves app as the object itself.
+            other = ["v = [1. app.Button.Position];", "w = [1." + newline + "                app.Button.Position];", ...
+                "t = [x.' app.Button.Position];"];
+            lines = "            " + [kept continued other] + newline;
+            text = replace(source, "            app.Button.Position", join(lines, "") + "            app.Button.Position");
+            parsed = yamada.source.AppSourceParser.parseText(text);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifyEqual(button.Name, "GoButton");
+            for statement = kept
+                testCase.verifySubstring(parsed.CurrentText, statement);
+            end
+            testCase.verifySubstring(parsed.CurrentText, "y = app ..." + newline + "                .GoButton;");
+            testCase.verifySubstring(parsed.CurrentText, "z = app. ... keep" + newline + "                GoButton;");
+            for statement = other
+                testCase.verifySubstring(parsed.CurrentText, replace(statement, "app.Button", "app.GoButton"));
             end
         end
 

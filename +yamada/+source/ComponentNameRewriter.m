@@ -97,7 +97,10 @@ classdef ComponentNameRewriter
         end
 
         function validate(source, oldName, newName, names)
-            % validate Reject invalid names, class member collisions and unresolved app references.
+            % validate Reject invalid names and class member collisions.
+            %   Dynamic member access, aliases of app, and references through
+            %   other objects are not reasons to refuse: rewrite updates only
+            %   static app.<Name> references and leaves those spellings as written.
             arguments (Input)
                 source (1, 1) string
                 oldName (1, 1) string
@@ -111,16 +114,6 @@ classdef ComponentNameRewriter
             end
             if newName ~= oldName && any(names.Members == newName)
                 error("yamada:DocumentModel:ComponentNameCollision", "The name '%s' is already a class member.", newName);
-            end
-            code = names.Code;
-            if ~isempty(regexp(code, '(?<![\w.])(?!app(?!\w))\w+\s*\.\s*' + regexptranslate('escape', oldName) + '(?!\w)', 'once'))
-                error("yamada:DocumentModel:UnsafeComponentRename", "A reference through another object cannot be renamed safely.");
-            end
-            if ~isempty(regexp(code, '(?<!\w)(eval|evalc|evalin|feval|str2func|subsref|subsasgn)\s*\(|(?<!\w)app\s*\.\s*\(', 'once'))
-                error("yamada:DocumentModel:UnsafeComponentRename", "Dynamic references prevent safe component renaming.");
-            end
-            if ~isempty(regexp(code, '(?<!\w)\w+\s*=\s*app\s*(?=[;,\r\n]|$)', 'once'))
-                error("yamada:DocumentModel:UnsafeComponentRename", "An alias of app prevents safe component renaming.");
             end
         end
 
@@ -208,7 +201,9 @@ classdef ComponentNameRewriter
                     keep = false(size(starts));
                     for index = 1:numel(starts)
                         prefix = code(1:starts(index) - 1);
-                        keep(index) = ~isempty(regexp(prefix, '(?<!\w)app\s*\.$', 'once'));
+                        % A static reference is the app object, then a dot, with only masked continuations between.
+                        owner = regexp(prefix, '(?<!\w)app\s*\.$', 'once');
+                        keep(index) = ~isempty(owner) && yamada.source.ComponentReference.isAppObject(code, owner);
                         starts(index) = ends(index) - numel(token) + 1;
                     end
                     starts = starts(keep);
@@ -313,7 +308,8 @@ classdef ComponentNameRewriter
             for index = 1:numel(starts)
                 prefix = text(1:starts(index) - 1);
                 if ~isempty(regexp(prefix, '\.\s*$', 'once'))
-                    keep(index) = ~isempty(regexp(prefix, '(?<![\w.])(' + owner + ')\s*\.\s*$', 'once'));
+                    first = regexp(prefix, '(?<!\w)(' + owner + ')\s*\.\s*$', 'once');
+                    keep(index) = ~isempty(first) && yamada.source.ComponentReference.isAppObject(char(text), first);
                 end
             end
             starts = starts(keep);

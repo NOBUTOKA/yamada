@@ -768,12 +768,14 @@ classdef AppSourceParser
 
             % Require a complete direct assignment to avoid partial source claims.
             creation = [];
-            pattern = ['^app\.(?<name>[A-Za-z]\w*)\s*=\s*' ...
-                '(?<factory>[A-Za-z]\w*)\s*\((?<arguments>[\s\S]*)\)$'];
-            tokens = regexp(char(text), pattern, "names", "once");
+            [name, ~, ~, separator] = yamada.source.ComponentReference.creationTargetText(text);
+            if strlength(name) == 0, return, end
+            value = extractAfter(text, separator);
+            pattern = '^\s*(?<factory>[A-Za-z]\w*)\s*\((?<arguments>[\s\S]*)\)$';
+            tokens = regexp(char(value), pattern, "names", "once");
             if ~isempty(tokens)
                 creation = struct( ...
-                    "Name", string(tokens.name), ...
+                    "Name", name, ...
                     "Factory", string(tokens.factory), ...
                     "Arguments", string(tokens.arguments));
             end
@@ -790,15 +792,13 @@ classdef AppSourceParser
 
             % Restrict matches to direct paths so callbacks and arbitrary code stay opaque.
             assignment = [];
-            pattern = ['^app\.(?<component>[A-Za-z]\w*)\.' ...
-                '(?<path>[A-Za-z]\w*(?:\.[A-Za-z]\w*)*)\s*=\s*' ...
-                '(?<value>[\s\S]+)$'];
-            tokens = regexp(char(text), pattern, "names", "once");
-            if ~isempty(tokens)
+            [component, path, ~, ~, ~, ~, separator] = yamada.source.ComponentReference.propertyTargetText(text);
+            value = strtrim(extractAfter(text, separator));
+            if strlength(component) > 0 && strlength(value) > 0
                 assignment = struct( ...
-                    "ComponentName", string(tokens.component), ...
-                    "Path", string(tokens.path), ...
-                    "ValueText", string(strtrim(tokens.value)));
+                    "ComponentName", component, ...
+                    "Path", path, ...
+                    "ValueText", value);
             end
         end
 

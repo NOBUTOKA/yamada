@@ -121,20 +121,27 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
         function parsedCutReusesNamesAfterSourceDeletion(testCase)
             % parsedCutReusesNamesAfterSourceDeletion Save and reopen original identifiers under a different parent.
             [original, registry, left, right, leaf] = ComponentClipboardTest.fixture();
-            source = yamada.source.NewAppGenerator().generate(original);
-            document = yamada.source.AppSourceParser.parseText(source);
-            clipboard = yamada.model.ComponentClipboard();
-            clipboard.cut(document, document.getComponentByName(left.Name).Id);
-            target = document.getComponentByName(right.Name);
-            testCase.verifyTrue(clipboard.availability("Paste", document, target.Id).Enabled);
-            pasted = clipboard.paste(document, target.Id);
-            testCase.verifyEqual(pasted.Name, left.Name);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
-            testCase.verifyEqual(reopened.getComponentByName(left.Name).ParentId, reopened.getComponentByName(right.Name).Id);
-            testCase.verifyEqual(reopened.getComponentByName(leaf.Name).ParentId, reopened.getComponentByName(left.Name).Id);
-            document.undo();
-            document.undo();
-            testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            generated = yamada.source.NewAppGenerator().generate(original);
+            % A method body that still mentions the Cut name does not reserve it.
+            for reference = ["app." + left.Name, "app . " + left.Name]
+                probe = "            probe = " + reference + ";" + newline;
+                source = replace(generated, "            if isvalid(app), delete(app); end", probe + "            if isvalid(app), delete(app); end");
+                testCase.assertSubstring(source, probe);
+                document = yamada.source.AppSourceParser.parseText(source);
+                clipboard = yamada.model.ComponentClipboard();
+                clipboard.cut(document, document.getComponentByName(left.Name).Id);
+                target = document.getComponentByName(right.Name);
+                testCase.verifyTrue(clipboard.availability("Paste", document, target.Id).Enabled);
+                pasted = clipboard.paste(document, target.Id);
+                testCase.verifyEqual(pasted.Name, left.Name);
+                testCase.verifySubstring(document.CurrentText, probe);
+                reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
+                testCase.verifyEqual(reopened.getComponentByName(left.Name).ParentId, reopened.getComponentByName(right.Name).Id);
+                testCase.verifyEqual(reopened.getComponentByName(leaf.Name).ParentId, reopened.getComponentByName(left.Name).Id);
+                document.undo();
+                document.undo();
+                testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
+            end
         end
 
         function renamedParsedCutKeepsCurrentName(testCase)

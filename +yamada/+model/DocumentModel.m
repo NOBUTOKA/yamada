@@ -281,10 +281,10 @@ classdef DocumentModel < handle
                 % A new reviewed axes call changes its explicit target, as an assignment changes its owner.
                 calls = yamada.source.EditorSourceProjection.addedCalls(analysis, mapping, obj.Components);
                 for index = additions
-                    name = regexp(analysis.Statements(index).Text, '^app\.(\w+)(?:\.|\s*=)', 'tokens', 'once');
-                    if isempty(name) && strlength(calls.Owners(index)) > 0, name = {calls.Owners(index)}; end
-                    if isempty(name), continue, end
-                    component = obj.getComponentByName(string(name{1}));
+                    name = yamada.source.ComponentReference.targetName(analysis.Statements(index).Text);
+                    if strlength(name) == 0, name = calls.Owners(index); end
+                    if strlength(name) == 0, continue, end
+                    component = obj.getComponentByName(name);
                     if ~isempty(component), changed(end + 1) = component.Id; end %#ok<AGROW>
                 end
                 changed = unique(changed, "stable");
@@ -2424,13 +2424,12 @@ classdef DocumentModel < handle
             % Reserve identifiers in the effective source after pending deletions.
             naming = base.sourceAnalysis().nameIndex();
             usedNames = [usedNames, naming.Members(:)'];
-            if preserveNames
-                pattern = '(?<=app\.)[A-Za-z]\w*';
-            else
-                pattern = '\w+';
+            % A Cut name stays reusable when only method bodies still mention it:
+            % those references are the author's code, not declared members.
+            if ~preserveNames
+                existingIdentifiers = string(regexp(naming.Code, '\w+', 'match'));
+                usedNames = [usedNames, unique(existingIdentifiers(:)')];
             end
-            existingIdentifiers = string(regexp(naming.Code, pattern, 'match'));
-            usedNames = [usedNames, unique(existingIdentifiers(:)')];
             usedIds = string({obj.Components.Id});
             for index = 1:numel(oldIds)
                 newIds(index) = yamada.model.ComponentRecord.newId();
@@ -2641,8 +2640,7 @@ classdef DocumentModel < handle
             texts = string({statements.Text});
             for component = candidate.Components
                 declaration = find(startsWith(texts, component.Name + " "));
-                creation = find(~cellfun(@isempty, regexp(cellstr(texts), ...
-                    '^app\.' + regexptranslate('escape', component.Name) + '\s*=', 'once')));
+                creation = find(arrayfun(@(text) yamada.source.ComponentReference.creationTargetText(text) == component.Name, texts));
                 assert(isscalar(declaration) && isscalar(creation), ...
                     "yamada:DocumentModel:UnsafeInitialSource", "Initial output needs unique declarations and factories.");
                 component.SourceSpans = struct("Declaration", statements(declaration).Span, "Creation", statements(creation).Span);
@@ -3224,8 +3222,7 @@ classdef DocumentModel < handle
             for property = paths(:).'
                 for setting = parent.getSettings(property.Path)
                     if setting.ValueKind ~= "expression", continue, end
-                    token = regexp(setting.SourceExpression, '^\s*app\s*\.\s*(\w+)\s*$', 'tokens', 'once');
-                    if isempty(token) || string(token{1}) ~= child.Name, continue, end
+                    if yamada.source.ComponentReference.expressionName(setting.SourceExpression) ~= child.Name, continue, end
                     assert(setting.IsCertain && setting.Method == "assignment" && ~isempty(setting.SourceSpan), ...
                         "yamada:DocumentModel:UnsafeSubtreeEdit", "The parent selection is not an owned initialization assignment.");
                     if isempty(target) || ~isfield(target.Metadata, "InitializationCreationSequence") || ...
@@ -3236,7 +3233,12 @@ classdef DocumentModel < handle
                     else
                         span = setting.ValueSpan;
                         assert(~isempty(span), "yamada:DocumentModel:UnsafeSubtreeEdit", "The parent selection value has no source range.");
-                        text = "app." + target.Name;
+                        % Replace the name alone to keep continuations and their comments.
+                        value = extractBetween(obj.CurrentText, span.StartOffset, span.EndOffset);
+                        [~, first, last] = yamada.source.ComponentReference.expressionName(value);
+                        assert(last >= first, "yamada:DocumentModel:UnsafeSubtreeEdit", "The parent selection value is not a static reference.");
+                        span = yamada.model.SourceSpan(span.StartOffset + first - 1, span.StartOffset + last - 1);
+                        text = target.Name;
                     end
                     edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", text); %#ok<AGROW>
                 end
@@ -3253,13 +3255,9 @@ classdef DocumentModel < handle
             if isempty(selection), return, end
             metadata = selection.Metadata;
             if isfield(metadata, "SubtreeReferenceId"), metadata = rmfield(metadata, "SubtreeReferenceId"); end
-            token = regexp(selection.SourceExpression, '^\s*app\s*\.\s*(\w+)\s*$', 'tokens', 'once');
-            if ~isempty(token)
-                tab = obj.getComponentByName(string(token{1}));
-                if ~isempty(tab) && tab.ParentId == parent.Id
-                    metadata.SubtreeReferenceId = tab.Id;
-                end
-            end
+            % This runs after the edit is applied, so an unrecognized target drops the identity.
+            tab = yamada.model.SubtreeReferencePolicy.findTarget(obj, parent, "SelectedTab", selection.SourceExpression);
+            if ~isempty(tab), metadata.SubtreeReferenceId = tab.Id; end
             selection.Metadata = metadata;
         end
 
@@ -3370,9 +3368,10 @@ classdef DocumentModel < handle
                 for statement = statements
                     code = statement.Text;
                     if startsWith(code, name + " "), declaration = statement.Span; continue, end
-                    direct = ~isempty(regexp(code, '^app\.' + regexptranslate('escape',name) + '(?:\.|\s*=)', 'once'));
+                    written = yamada.source.ComponentReference.targetName(code);
+                    direct = written == name;
                     if ~direct
-                        if startsWith(code, "app."), continue, end
+                        if strlength(written) > 0, continue, end
                         [~, target, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
                         if target ~= name, continue, end
                         [paths, values, argumentIndices, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
@@ -3397,7 +3396,7 @@ classdef DocumentModel < handle
                         end
                         continue
                     end
-                    if ~isempty(regexp(code, '^app\.' + regexptranslate('escape',name) + '\s*=', 'once'))
+                    if yamada.source.ComponentReference.creationTargetText(code) == name
                         creation = statement.Span;
                         [parentName, arguments, factorySettings, ~, supported] = yamada.source.PropertySettingSyntax.factory(statement, definition, state.StateId);
                         parent = obj.getComponent(component.ParentId);
@@ -3445,7 +3444,7 @@ classdef DocumentModel < handle
                 for path = ["SelectedTab", "SelectedObject", "ContextMenu"]
                     entry = component.getProperty(path);
                     if isempty(entry) || entry.ValueKind ~= "expression", continue, end
-                    target = yamada.source.SubtreeSourceEdits.referenceTarget(obj, component.Id, path, entry.SourceExpression);
+                    target = yamada.model.SubtreeReferencePolicy.findTarget(obj, component, path, entry.SourceExpression);
                     if ~isempty(target), entry.Metadata.SubtreeReferenceId = target.Id; end
                 end
             end

@@ -441,12 +441,12 @@ classdef ModelValidator
             for entry = component.Properties(arrayfun(@(item) item.ValueKind == "expression", component.Properties))
                 % A static context menu reference must name a context menu of this document.
                 if entry.Path == "ContextMenu"
-                    token = regexp(entry.SourceExpression, '^\s*app\s*\.\s*([A-Za-z]\w*)\s*$', 'tokens', 'once');
-                    if isempty(token), continue, end
-                    target = document.getComponentByName(string(token{1}));
+                    name = yamada.source.ComponentReference.expressionName(entry.SourceExpression);
+                    if strlength(name) == 0, continue, end
+                    target = document.getComponentByName(name);
                     if isempty(target) || target.Factory ~= "uicontextmenu"
                         diagnostics(end + 1) = yamada.model.Diagnostic("missing-reference-target", "warning", ...
-                            sprintf("ContextMenu refers to ""%s"", which is not a context menu of this app.", token{1}), ...
+                            sprintf("ContextMenu refers to ""%s"", which is not a context menu of this app.", name), ...
                             component.Id, entry.SourceSpan); %#ok<AGROW>
                     end
                     continue

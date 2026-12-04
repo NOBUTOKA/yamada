@@ -18,10 +18,9 @@ classdef SourceFormatting
                 owner (1, 1) string
             end
             code = strtrim(text);
-            name = regexp(code, '^app\.(\w+)(?:\.\w+)*\s*=(?!=)', 'tokens', 'once');
-            if isempty(name)
-                name = regexp(code, '^[A-Za-z]\w*\s*\(\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokens', 'once');
-            end
+            owner = yamada.source.ComponentReference.targetName(code);
+            if strlength(owner) > 0, return, end
+            name = regexp(code, '^[A-Za-z]\w*\s*\(\s*app\s*\.\s*([A-Za-z]\w*)\s*[,)]', 'tokens', 'once');
             owner = inferred;
             if ~isempty(name), owner = string(name{1}); end
         end
