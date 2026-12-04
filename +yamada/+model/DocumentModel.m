@@ -1870,7 +1870,11 @@ classdef DocumentModel < handle
                     used(used == handler) = newHandler;
                     after = obj.updatedRenameMappings(after, componentId, "method", handler, newHandler);
                 end
-                [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names);
+                declarations = struct("Name", {}, "Span", {});
+                if ~isempty(component.SourceSpans.Declaration)
+                    declarations = struct("Name", oldName, "Span", component.SourceSpans.Declaration);
+                end
+                [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations);
                 batch = yamada.source.SourcePatchBatch(source, edits);
                 execution = analysis.executionIndex();
                 [projected, ~] = analysis.withLiteralPatches(batch, yamada.source.SourceStatement.empty, ...
@@ -3313,7 +3317,10 @@ classdef DocumentModel < handle
                 definition = registry.sourceDefinition(component);
                 for statement = statements
                     code = statement.Text;
-                    if startsWith(code, name + " "), declaration = statement.Span; continue, end
+                    declared = yamada.source.PropertyDeclarationSyntax.read(code);
+                    if declared.Valid && ~declared.HasDefault && strlength(declared.Type) > 0 && declared.Name == name
+                        declaration = statement.Span; continue
+                    end
                     written = yamada.source.ComponentReference.targetName(code);
                     direct = written == name;
                     if ~direct

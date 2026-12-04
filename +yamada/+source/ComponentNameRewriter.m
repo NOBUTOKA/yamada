@@ -67,32 +67,30 @@ classdef ComponentNameRewriter
             end
         end
 
-        function names = memberNames(source)
+        function names = memberNames(statements)
             % memberNames Collect class property and method declarations without executing source.
+            %   Every statement of a properties block directly inside classdef counts,
+            %   including Constant and Dependent blocks and declarations with defaults.
             arguments (Input)
-                source (1, 1) string
+                statements yamada.source.SourceStatement
             end
             arguments (Output)
                 names string
             end
 
-            code = yamada.source.ComponentNameRewriter.codeMask(source);
-            lines = regexp(code, '\r\n|\n|\r', 'split');
+            % Read property names only inside class-level blocks whose end is known.
             names = strings(1, 0);
-            inProperties = false;
-            for index = 1:numel(lines)
-                line = strtrim(lines{index});
-                if ~isempty(regexp(line, '^properties(?:\s*\([^)]*=[^)]*\))?\s*$', 'once'))
-                    inProperties = true;
-                elseif inProperties && strcmp(line, 'end')
-                    inProperties = false;
-                elseif inProperties
-                    name = regexp(line, '^[A-Za-z]\w*', 'match', 'once');
-                    if ~isempty(name), names(end + 1) = string(name); end %#ok<AGROW>
-                else
-                    match = regexp(line, '^function\s+(?:(?:\[[^\]]*\]|\w+)\s*=\s*)?(\w+)', 'tokens', 'once');
-                    if ~isempty(match), names(end + 1) = string(match{1}); end %#ok<AGROW>
+            [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements);
+            for block = blocks
+                for index = block.Start + 1:block.End - 1
+                    declaration = yamada.source.PropertyDeclarationSyntax.read(statements(index).Text);
+                    if declaration.Valid, names(end + 1) = declaration.Name; end %#ok<AGROW>
                 end
+            end
+            % Reserve every function name, including local and nested functions.
+            for statement = statements
+                match = regexp(statement.Text, '^function(?!\w)\s*(?:(?:\[[^\]]*\]|\w+)\s*=\s*)?(\w+)', 'tokens', 'once');
+                if ~isempty(match), names(end + 1) = string(match{1}); end %#ok<AGROW>
             end
         end
 
@@ -166,12 +164,16 @@ classdef ComponentNameRewriter
             end
         end
 
-        function [rewritten, edits] = rewrite(source, mappings, names)
+        function [rewritten, edits] = rewrite(source, mappings, names, declarations)
             % rewrite Apply simultaneous member renames and update their H1 help lines.
+            %   DECLARATIONS lists the property declarations to rename as Name and
+            %   Span pairs. Each Span is the recorded declaration statement, which
+            %   is read with PropertyDeclarationSyntax to find the name.
             arguments (Input)
                 source (1, 1) string
                 mappings struct
                 names (1, 1) struct = struct()
+                declarations struct = struct("Name", {}, "Span", {})
             end
             arguments (Output)
                 rewritten (1, 1) string
@@ -208,22 +210,19 @@ classdef ComponentNameRewriter
                     end
                     starts = starts(keep);
                     ends = ends(keep);
-                    % Property declarations belong to properties blocks, not local variables.
-                    [lineStarts, lineEnds] = regexp(code, '[^\r\n]+');
-                    inProperties = false;
-                    for index = 1:numel(lineStarts)
-                        line = code(lineStarts(index):lineEnds(index));
-                        if ~isempty(regexp(line, '^\s*properties(?:\s*\([^)]*=[^)]*\))?\s*$', 'once'))
-                            inProperties = true;
-                        elseif inProperties && ~isempty(regexp(line, '^\s*end\s*$', 'once'))
-                            inProperties = false;
-                        elseif inProperties
-                            [first, last] = regexp(line, ['^\s*' token '(?!\w)'], 'once');
-                            if ~isempty(first)
-                                starts(end + 1) = lineStarts(index) + last - numel(token); %#ok<AGROW>
-                                ends(end + 1) = lineStarts(index) + last - 1; %#ok<AGROW>
-                            end
+                    % Rename the name inside each recorded declaration statement.
+                    for declaration = declarations(string({declarations.Name}) == mapping.OldName)
+                        span = declaration.Span;
+                        statements = yamada.source.MatlabLexicalScanner.splitStatements( ...
+                            extractBetween(source, span.StartOffset, span.EndOffset));
+                        parsed = struct("Valid", false);
+                        if isscalar(statements), parsed = yamada.source.PropertyDeclarationSyntax.read(statements.Text); end
+                        if ~parsed.Valid || parsed.Name ~= mapping.OldName
+                            error("yamada:DocumentModel:UnsafeComponentRename", "The property declaration could not be read.");
                         end
+                        first = span.StartOffset - 1 + statements.CodeOffsets(parsed.NameStart);
+                        starts(end + 1) = first; %#ok<AGROW>
+                        ends(end + 1) = first + numel(token) - 1; %#ok<AGROW>
                     end
                 end
                 for index = 1:numel(starts)
@@ -247,17 +246,20 @@ classdef ComponentNameRewriter
     end
 
     methods (Static)
-        function names = index(source)
+        function names = index(source, statements)
             % index Capture declaration names and inert identifier masks at source loading.
+            %   STATEMENTS are the lexical statements of SOURCE; they are split from
+            %   SOURCE when omitted.
             arguments (Input)
                 source (1, 1) string
+                statements yamada.source.SourceStatement = yamada.source.MatlabLexicalScanner.splitStatements(source)
             end
             arguments (Output)
                 names (1, 1) struct
             end
             names = struct("Code", yamada.source.ComponentNameRewriter.codeMask(source), ...
                 "Documentation", yamada.source.ComponentNameRewriter.documentationMask(source), ...
-                "Members", yamada.source.ComponentNameRewriter.memberNames(source));
+                "Members", yamada.source.ComponentNameRewriter.memberNames(statements));
         end
 
         function names = projectIndex(names, batch, mappings, added, removed)

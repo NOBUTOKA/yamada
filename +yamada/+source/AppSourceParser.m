@@ -722,7 +722,10 @@ classdef AppSourceParser
         end
 
         function declarations = propertyDeclarations(statements)
-            % propertyDeclarations Collect declared types from property blocks.
+            % propertyDeclarations Collect assignable typed property declarations by name.
+            %   Only blocks directly inside classdef whose end is known and whose
+            %   attributes allow assignment are read. Declarations with a default
+            %   value are not component slots.
             arguments (Input)
                 statements yamada.source.SourceStatement
             end
@@ -730,30 +733,19 @@ classdef AppSourceParser
                 declarations dictionary
             end
 
-            % Track only direct property block lines, never function-local values.
+            % Read class-level block statements, never method-local properties(app) calls.
             declarations = dictionary(string([]), struct("DeclaredType", {}, "Span", {}));
-            inProperties = false;
-            pattern = '^(?<name>[A-Za-z]\w*)\s+(?<type>[A-Za-z]\w*(?:\.[A-Za-z]\w*)*)\s*$';
-            for index = 1:numel(statements)
-                statement = statements(index);
-                text = statement.Text;
-                if startsWith(text, "properties")
-                    inProperties = true;
-                    continue
+            [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements);
+            for block = blocks(logical([blocks.Assignable]))
+                for index = block.Start + 1:block.End - 1
+                    statement = statements(index);
+                    declaration = yamada.source.PropertyDeclarationSyntax.read(statement.Text);
+                    if ~declaration.Valid || declaration.HasDefault || strlength(declaration.Type) == 0
+                        continue
+                    end
+                    declarations(declaration.Name) = struct( ...
+                        "DeclaredType", declaration.Type, "Span", statement.Span);
                 end
-                if inProperties && text == "end"
-                    inProperties = false;
-                    continue
-                end
-                if ~inProperties
-                    continue
-                end
-                tokens = regexp(char(text), pattern, "names", "once");
-                if isempty(tokens)
-                    continue
-                end
-                declarations(string(tokens.name)) = struct( ...
-                    "DeclaredType", string(tokens.type), "Span", statement.Span);
             end
         end
 

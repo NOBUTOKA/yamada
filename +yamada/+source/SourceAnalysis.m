@@ -48,7 +48,7 @@ classdef SourceAnalysis < handle
             obj.indexStatements();
             obj.Layout = yamada.source.ClassSourceLayout.analyze(obj.Statements);
             obj.compileStatementFacts();
-            obj.NameIndex = yamada.source.ComponentNameRewriter.index(source);
+            obj.NameIndex = yamada.source.ComponentNameRewriter.index(source, obj.Statements);
         end
 
         function names = nameIndex(obj)
@@ -337,8 +337,8 @@ classdef SourceAnalysis < handle
                     if direct
                         assert(any(names == owner), "yamada:SourceAnalysis:StructuralPatch", "Emitted statements must belong to inserted components.");
                     else
-                        declared = regexp(code, '^([A-Za-z]\w*)\s+[A-Za-z]\w*(?:\.\w+)*$', 'tokens', 'once');
-                        if isempty(declared)
+                        declared = yamada.source.PropertyDeclarationSyntax.read(code);
+                        if ~declared.Valid || declared.HasDefault || strlength(declared.Type) == 0
                             [~, owner, tokens, ~, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
                             component = document.getComponentByName(owner);
                             assert(any(names == owner) && ~isempty(component), "yamada:SourceAnalysis:StructuralPatch", ...
@@ -347,7 +347,7 @@ classdef SourceAnalysis < handle
                             assert(~isempty(paths), "yamada:SourceAnalysis:StructuralPatch", "Unrecognized copied axes call.");
                             kind = "assignment";
                         else
-                            assert(any(names == string(declared{1})), ...
+                            assert(any(names == declared.Name), ...
                                 "yamada:SourceAnalysis:StructuralPatch", "Only declared component slots may be inserted.");
                         end
                     end
@@ -533,7 +533,7 @@ classdef SourceAnalysis < handle
                     struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current));
             else
                 analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
-                analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText);
+                analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText, statements);
             end
             if editorOwned, analysis.compileStatementFacts(obj, batch);
             else, analysis.compileStatementFacts(); end
@@ -849,7 +849,7 @@ classdef SourceAnalysis < handle
             obj.indexStatements();
             obj.Layout = layout;
             obj.compileStatementFacts();
-            obj.NameIndex = yamada.source.ComponentNameRewriter.index(source);
+            obj.NameIndex = yamada.source.ComponentNameRewriter.index(source, statements);
             obj.TraceOffsets = sort(offsets);
             obj.Trace = trace;
             obj.HasTrace = true;

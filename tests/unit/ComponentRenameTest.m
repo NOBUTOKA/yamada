@@ -262,6 +262,43 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifySubstring(parsed.GeneratedText, "RunButtonPushed(app, event);");
             testCase.verifySubstring(parsed.GeneratedText, "% RunButtonPushed Handle");
         end
+
+        % Guarantee: every declaration of every class-level properties block is a reserved member, and a sized typed declaration binds to its creation.
+        % Failure mode: a rename reuses the second name of "A, B", a Constant property, or a property declared after a method written as function[out]=name, or a declaration with a size is reported as missing.
+        function membersOfEveryPropertyBlockAreReserved(testCase)
+            % membersOfEveryPropertyBlockAreReserved Reject names declared after commas and in Constant blocks.
+            [document, ~, ~] = ComponentRenameTest.newButton();
+            source = yamada.source.NewAppGenerator().generate(document);
+            source = regexprep(source, '(\r?\n)(\s*)Button matlab\.ui\.control\.Button', ...
+                '$1$2Button (1,1) matlab.ui.control.Button$1$2First, Second');
+            source = regexprep(source, '(\r?\n)end(\s*)$', ['$1    methods (Access = private)$1        function[out]=probe(app)' ...
+                '$1            out = app;$1        end$1    end$1    properties (Constant)$1        Limit = 3$1    end' ...
+                '$1    properties$1        Reserved = 1$1    end$1end$2']);
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            button = parsed.getComponentByName("Button");
+            testCase.verifyNotEmpty(button.SourceSpans.Declaration);
+            testCase.verifyEqual(button.DeclaredType, "matlab.ui.control.Button");
+            testCase.verifyEmpty(parsed.Diagnostics(string({parsed.Diagnostics.Code}) == "missing-component-declaration"));
+            for name = ["Second", "Limit", "Reserved"]
+                testCase.verifyError(@() parsed.renameComponent(button.Id, name), "yamada:DocumentModel:ComponentNameCollision");
+            end
+            parsed.renameComponent(button.Id, "RunButton");
+            testCase.verifySubstring(parsed.CurrentText, "RunButton (1,1) matlab.ui.control.Button");
+        end
+
+        % Guarantee: a declaration in a Dependent block is not a component slot, even when a quoted attribute value contains brackets.
+        % Failure mode: a bracket inside quoted text hides the Dependent attribute and the creation claims the declaration.
+        function dependentBlocksDoNotDeclareComponents(testCase)
+            % dependentBlocksDoNotDeclareComponents Leave a creation unbound to a Dependent declaration.
+            [document, ~, ~] = ComponentRenameTest.newButton();
+            source = yamada.source.NewAppGenerator().generate(document);
+            source = regexprep(source, '\r?\n\s*Button matlab\.ui\.control\.Button', '');
+            source = regexprep(source, '(\r?\n)end(\s*)$', ['$1    properties (Hidden = strcmp(''('', ''x''), Dependent)' ...
+                '$1        Button matlab.ui.control.Button$1    end$1end$2']);
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            testCase.verifyEmpty(parsed.getComponentByName("Button").SourceSpans.Declaration);
+            testCase.verifyTrue(any(string({parsed.Diagnostics.Code}) == "missing-component-declaration"));
+        end
     end
 
     methods (Static, Access = private)
