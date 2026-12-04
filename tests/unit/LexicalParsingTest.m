@@ -54,6 +54,12 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual([statements.Text], ...
                 ["app.Value = [1, 2]", "app.Text = 'a, b'", "axis equal", "max(1, 2)"]);
             testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = [1, 2],"));
+
+            % A quote after a transpose is another transpose, so it neither opens text nor swallows
+            % the following statements.
+            source = "x=a''; y=4;" + newline + "z=a.''; w=a''';" + newline + "v=5";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual([statements.Text], ["x=a''", "y=4", "z=a.''", "w=a'''", "v=5"]);
         end
 
         function scannerKeepsBalancedContinuationAsOneStatement(testCase)
