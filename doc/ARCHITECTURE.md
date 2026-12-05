@@ -107,7 +107,7 @@ Start with the feature you are changing. Its conditions and explanation are grou
 
 - class name, file path, encoding, and line-ending policy;
 - exact original text and the latest generated text;
-- the ordered component collection and root component identity;
+- the ordered component collection and root component identity, which only `DocumentModel` methods assign so that the root always belongs to the hierarchy they maintain;
 - diagnostics, unknown source regions, and pending source edits; and
 - bounded undo/redo history, including a conservative saved-history checkpoint and public dirty-state flag.
 

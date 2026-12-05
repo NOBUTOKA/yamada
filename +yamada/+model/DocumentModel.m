@@ -16,8 +16,6 @@ classdef DocumentModel < handle
         OriginalText string = ""
         % GeneratedText - Latest generated or rewritten source preview.
         GeneratedText string = ""
-        % RootComponentId - Stable identity of the root UI component.
-        RootComponentId string = ""
         % Diagnostics - Current document-level diagnostics.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
         % UnknownRegions - Preserved source regions the editor does not interpret.
@@ -45,6 +43,10 @@ classdef DocumentModel < handle
     end
 
     properties (SetAccess = private)
+        % RootComponentId - Stable identity of the root UI component.
+        %   Only document methods assign it, together with the component
+        %   hierarchy, so no caller can name another component as the root.
+        RootComponentId string = ""
         % Components - Ordered yamada.model.ComponentRecord handle objects.
         %   Only document methods change membership and order, so every such
         %   write advances the structure revision.
