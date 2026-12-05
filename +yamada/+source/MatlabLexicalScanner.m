@@ -1,11 +1,13 @@
 classdef MatlabLexicalScanner
     % MatlabLexicalScanner Split MATLAB source without evaluating it.
     %   This static utility recognizes quoted text, line comments, block comments,
-    %   balanced delimiters, and continuations while locating complete statements.
-    %   It is lexical only and does not claim to parse arbitrary MATLAB grammar.
+    %   balanced delimiters, and continuations while locating complete statements,
+    %   and splits the text of one statement into tokens with paired brackets. It
+    %   is lexical only and does not claim to parse arbitrary MATLAB grammar.
     %
     %   Example:
     %       statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+    %       tokens = yamada.source.MatlabLexicalScanner.tokenize(statements(1).Text);
 
     methods (Static)
         function statements = splitStatements(source)
@@ -162,14 +164,173 @@ classdef MatlabLexicalScanner
             statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
                 statements, buffer, startOffset, numel(text), codeOffsets);
         end
+
+        function tokens = tokenize(text)
+            % tokenize Split comment-free statement text into lexical tokens without evaluating it.
+            %   TOKENS holds one entry per token in four row vectors of equal length:
+            %   Kind, Start, Stop, and Partner. Start and Stop are code-unit offsets in
+            %   TEXT; use SourceStatement.CodeOffsets to map them to the source.
+            %   Kind is "identifier", "number", "characters", "string", "transpose",
+            %   "newline", or "unterminated" for quoted text without its closing quote.
+            %   Every other token is punctuation whose Kind is its own text, such as
+            %   "(", ",", "=", "==", "~", or "-". An opening bracket and its closing
+            %   bracket name each other in Partner; Partner is 0 for every other token
+            %   and for an unmatched or mismatched bracket. A closing bracket without a
+            %   match also leaves every bracket open before it unpaired.
+            %
+            %   Quotes follow the rule of splitStatements: a single quote directly after
+            %   an identifier, number, closing bracket, quoted text, transpose, or dot
+            %   is a transpose, and quoted text consumes its doubled quotes. A newline is
+            %   a token because it separates rows inside brackets. An ellipsis and the
+            %   rest of its line, including the newline, are white space, as MATLAB
+            %   reads a continuation. White space only separates tokens; a reader that
+            %   needs to know whether two tokens touch compares their offsets. The
+            %   tokens do not decide what brackets build or which white space separates
+            %   elements; readers of the few statement forms yamada owns decide that.
+            %
+            %   Example:
+            %       tokens = yamada.source.MatlabLexicalScanner.tokenize("x = a(1)'");
+            %       tokens.Kind   % ["identifier" "=" "identifier" "(" "number" ")" "transpose"]
+            arguments (Input)
+                text (1, 1) string
+            end
+            arguments (Output)
+                tokens (1, 1) struct
+            end
+
+            code = char(text);
+            count = numel(code);
+            kinds = strings(1, count);
+            starts = zeros(1, count);
+            stops = zeros(1, count);
+            total = 0;
+            position = 1;
+            % Classify code units once instead of calling a helper per code unit.
+            digits = code >= '0' & code <= '9';
+            letters = (code >= 'a' & code <= 'z') | (code >= 'A' & code <= 'Z');
+            wordUnits = letters | digits | code == '_';
+
+            % Read one token per pass; white space and continuations produce none.
+            while position <= count
+                character = code(position);
+                last = position;
+                if character == newline
+                    kind = "newline";
+                elseif isspace(character)
+                    position = position + 1;
+                    continue
+                elseif character == '.' && position + 2 <= count && all(code(position + 1:position + 2) == '.')
+                    while position <= count && code(position) ~= newline
+                        position = position + 1;
+                    end
+                    position = position + 1;
+                    continue
+                elseif character == '"' || (character == '''' && ~(total > 0 && ...
+                        stops(total) == position - 1 && any(kinds(total) == ...
+                        ["identifier", "number", ")", "]", "}", "characters", "string", "transpose", "."])))
+                    % Quoted text ends at the first quote that is not doubled.
+                    kind = "unterminated";
+                    last = count;
+                    scan = position + 1;
+                    while scan <= count
+                        if code(scan) == character
+                            if scan < count && code(scan + 1) == character
+                                scan = scan + 2;
+                                continue
+                            end
+                            kind = "characters";
+                            if character == '"', kind = "string"; end
+                            last = scan;
+                            break
+                        end
+                        scan = scan + 1;
+                    end
+                elseif character == ''''
+                    kind = "transpose";
+                elseif digits(position) || (character == '.' && position < count && digits(position + 1))
+                    kind = "number";
+                    last = yamada.source.MatlabLexicalScanner.numberEnd(code, digits, position);
+                elseif letters(position)
+                    kind = "identifier";
+                    while last < count && wordUnits(last + 1)
+                        last = last + 1;
+                    end
+                elseif position < count && any(string(code(position:position + 1)) == ...
+                        ["==", "~=", "<=", ">=", "&&", "||", ".*", "./", ".\", ".^"])
+                    last = position + 1;
+                    kind = string(code(position:last));
+                else
+                    kind = string(character);
+                end
+                total = total + 1;
+                kinds(total) = kind;
+                starts(total) = position;
+                stops(total) = last;
+                position = last + 1;
+            end
+            kinds = kinds(1:total);
+            starts = starts(1:total);
+            stops = stops(1:total);
+
+            % Pair brackets. A closing bracket that does not match the innermost opening one
+            % stays unpaired and leaves every bracket still open unpaired, so no later closing
+            % bracket can pair across it.
+            partners = zeros(1, total);
+            open = zeros(1, 0);
+            for index = 1:total
+                switch kinds(index)
+                    case {"(", "[", "{"}
+                        open(end + 1) = index; %#ok<AGROW>
+                    case {")", "]", "}"}
+                        if ~isempty(open) && kinds(open(end)) == ...
+                                replace(kinds(index), [")", "]", "}"], ["(", "[", "{"])
+                            partners(open(end)) = index;
+                            partners(index) = open(end);
+                            open(end) = [];
+                        else
+                            open = zeros(1, 0);
+                        end
+                end
+            end
+            tokens = struct("Kind", kinds, "Start", starts, "Stop", stops, "Partner", partners);
+        end
+
+        function indices = topLevelTokens(tokens, first, last, kind)
+            % topLevelTokens Find tokens of KIND between FIRST and LAST outside nested brackets.
+            %   A bracket pair is skipped as a whole. An unmatched opening bracket ends
+            %   the search, because everything after it is nested.
+            arguments (Input)
+                tokens (1, 1) struct
+                first (1, 1) double
+                last (1, 1) double
+                kind (1, 1) string
+            end
+            arguments (Output)
+                indices (1, :) double
+            end
+            indices = zeros(1, 0);
+            index = first;
+            while index <= last
+                if any(tokens.Kind(index) == ["(", "[", "{"])
+                    if tokens.Partner(index) == 0, return, end
+                    index = tokens.Partner(index);
+                elseif tokens.Kind(index) == kind
+                    indices(end + 1) = index; %#ok<AGROW>
+                end
+                index = index + 1;
+            end
+        end
     end
 
-    methods (Static, Access = {?yamada.source.ClassSourceLayout, ?yamada.source.PropertyDeclarationSyntax})
+    methods (Static, Access = private)
         function opens = opensQuotedText(text, index)
             % opensQuotedText Tell whether the quote at INDEX of code outside quoted text opens text.
             %   A double quote always opens text. A single quote is a transpose only when it
             %   directly follows an expression-ending character; whitespace before it makes it
-            %   open text, as in ['a' '('].
+            %   open text, as in ['a' '(']. A preceding single quote outside text ends a
+            %   transpose, because splitStatements consumes doubled quotes inside text
+            %   first, so a'', a.'' and a''' are repeated transposes. tokenize applies
+            %   the same rule to its tokens.
             arguments (Input)
                 text char
                 index (1, 1) double
@@ -178,11 +339,72 @@ classdef MatlabLexicalScanner
                 opens (1, 1) logical
             end
             opens = text(index) == '"' || (text(index) == '''' && (index == 1 || ...
-                isempty(regexp(text(index - 1), '[\w\]\)}."]', 'once'))));
+                isempty(regexp(text(index - 1), '[\w\]\)}."'''']', 'once'))));
         end
-    end
 
-    methods (Static, Access = private)
+        function last = numberEnd(code, digits, position)
+            % numberEnd Return the last code unit of the number that starts at POSITION.
+            %   The number is read in MATLAB's units: an exponent keeps its sign, and
+            %   an imaginary suffix or a hexadecimal or binary literal with its type
+            %   suffix stays one token. A dot before an element-wise operator, a
+            %   transpose, or another dot is not part of the number.
+            %   DIGITS marks the decimal digits of CODE.
+            arguments (Input)
+                code char
+                digits logical
+                position (1, 1) double
+            end
+            arguments (Output)
+                last (1, 1) double
+            end
+            count = numel(code);
+            last = position;
+
+            % Read hexadecimal and binary literals with an optional integer type suffix.
+            if code(position) == '0' && position + 2 <= count && any(code(position + 1) == 'xXbB')
+                digits = '0123456789abcdefABCDEF';
+                if any(code(position + 1) == 'bB'), digits = '01'; end
+                if any(code(position + 2) == digits)
+                    last = position + 2;
+                    while last < count && any(code(last + 1) == digits)
+                        last = last + 1;
+                    end
+                    suffix = regexp(code(last + 1:min(count, last + 3)), '^[su](?:8|16|32|64)', 'match', 'once');
+                    last = last + strlength(string(suffix));
+                    return
+                end
+            end
+
+            % Read the integer and fraction digits.
+            if code(position) ~= '.'
+                while last < count && digits(last + 1)
+                    last = last + 1;
+                end
+                if last < count && code(last + 1) == '.' && ...
+                        ~(last + 2 <= count && any(code(last + 2) == '*/\^''.'))
+                    last = last + 1;
+                end
+            end
+            while last < count && digits(last + 1)
+                last = last + 1;
+            end
+
+            % Read the exponent with its sign, then an imaginary suffix.
+            if last < count && any(code(last + 1) == 'eEdD')
+                digit = last + 2;
+                if digit <= count && any(code(digit) == '+-'), digit = digit + 1; end
+                if digit <= count && digits(digit)
+                    last = digit;
+                    while last < count && digits(last + 1)
+                        last = last + 1;
+                    end
+                end
+            end
+            if last < count && any(code(last + 1) == 'ijIJ')
+                last = last + 1;
+            end
+        end
+
         function statements = appendStatement(statements, buffer, startOffset, endOffset, codeOffsets)
             % appendStatement Append nonempty trimmed text with a valid span.
             arguments (Input)

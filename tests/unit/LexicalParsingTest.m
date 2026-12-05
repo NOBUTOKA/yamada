@@ -54,6 +54,12 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual([statements.Text], ...
                 ["app.Value = [1, 2]", "app.Text = 'a, b'", "axis equal", "max(1, 2)"]);
             testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = [1, 2],"));
+
+            % A quote after a transpose is another transpose, so it neither opens text nor swallows
+            % the following statements.
+            source = "x=a''; y=4;" + newline + "z=a.''; w=a''';" + newline + "v=5";
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            testCase.verifyEqual([statements.Text], ["x=a''", "y=4", "z=a.''", "w=a'''", "v=5"]);
         end
 
         function scannerKeepsBalancedContinuationAsOneStatement(testCase)
@@ -74,6 +80,39 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
             testCase.verifyEqual(numel(statements), 1);
             testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
+        end
+
+        % Guarantee: statement tokens keep quoted text whole, tell transposes from text, read numbers in MATLAB's units, and pair brackets.
+        % Failure mode: a declaration, attribute, or literal reader splits inside quoted text, opens text at a transpose, or reads past an unmatched bracket.
+        function tokenizerSeparatesQuotedTextTransposesAndBrackets(testCase)
+            % tokenizerSeparatesQuotedTextTransposesAndBrackets Check representative and edge tokens.
+            scanner = @yamada.source.MatlabLexicalScanner.tokenize;
+
+            % Doubled quotes stay inside their text, and brackets name their partners.
+            tokens = scanner("f('it''s', ""say """"hi"""""", {x(1), [2; 3]})");
+            testCase.verifyEqual(tokens.Kind, ["identifier", "(", "characters", ",", "string", ",", ...
+                "{", "identifier", "(", "number", ")", ",", "[", "number", ";", "number", "]", "}", ")"]);
+            testCase.verifyEqual(tokens.Partner([2 7 9 13]), [19 18 11 17]);
+            testCase.verifyEqual(tokens.Stop(3) - tokens.Start(3) + 1, strlength("'it''s'"));
+
+            % A quote after white space opens text; one touching an expression end is a transpose.
+            tokens = scanner("['a' '('] + a''' + b.'");
+            testCase.verifyEqual(tokens.Kind, ["[", "characters", "characters", "]", "+", ...
+                "identifier", "transpose", "transpose", "transpose", "+", "identifier", ".", "transpose"]);
+            testCase.verifyEqual(tokens.Partner([1 4]), [4 1]);
+
+            % Numbers keep exponent signs and suffixes; a continuation is white space and a newline is a token.
+            tokens = scanner("[1e-2 -3 2i 0x1Fu8 1.'" + newline + "4 ... note" + newline + " -5]");
+            testCase.verifyEqual(tokens.Kind, ["[", "number", "-", "number", "number", "number", ...
+                "number", ".", "transpose", "newline", "number", "-", "number", "]"]);
+
+            % Unterminated text and mismatched brackets leave brackets unpaired.
+            tokens = scanner("(a, 'b)");
+            testCase.verifyEqual(tokens.Kind, ["(", "identifier", ",", "unterminated"]);
+            testCase.verifyEqual(tokens.Partner(1), 0);
+            testCase.verifyEqual(scanner("(]").Partner, [0 0]);
+            testCase.verifyEqual(scanner("{f(x])}").Partner, zeros(1, 7));
+            testCase.verifyFalse(yamada.source.PropertyDeclarationSyntax.read("Button {mustBeNonempty(Button])}").Valid);
         end
 
         % Guarantee: only allowlisted literal forms are parsed as values; everything else stays opaque.
@@ -124,6 +163,39 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyTrue(isnan(notANumber));
             testCase.verifyTrue(isLowerInfinity);
             testCase.verifyEqual(lowerInfinity, Inf);
+        end
+
+        % Guarantee: a bracket of constants is split into the elements MATLAB builds, and a bracket holding any operation stays source text.
+        % Failure mode: [1-2] is read as [1 -2], ['a' 'b'] as a quoted fragment, [1,2,] as an expression, [datetime.empty(1,1)] aborts loading, or double(3 -2) as a call with two literal arguments, so an edit rewrites a value the app never had.
+        function literalParserSplitsOnlyConstantElements(testCase)
+            % literalParserSplitsOnlyConstantElements Check element splitting against MATLAB's values.
+            parse = @yamada.source.MatlabLiteralParser.parse;
+
+            % A sign starts an element only when it touches its number after a separator or white space.
+            read = {"[1 -2]", [1 -2]; "[1 +2]", [1 2]; "[1e-2 -3]", [1e-2 -3]; ...
+                "[1 ..." + newline + " -2]", [1 -2]; "['a' 'b']", 'ab'; "{'a' 'b'}", {'a', 'b'}; ...
+                "{1 -2}", {1, -2}; "[datetime(2025,1,2), NaT]", [datetime(2025, 1, 2), NaT]; ...
+                "{matlab.lang.OnOffSwitchState.off}", {matlab.lang.OnOffSwitchState.off}; ...
+                "[1,2,]", [1 2]; "[1,2," + newline + "3,4,]", [1 2; 3 4]; "{1,}", {1}};
+            for row = 1:size(read, 1)
+                [value, isLiteral] = parse(read{row, 1});
+                testCase.verifyTrue(isLiteral, read{row, 1});
+                testCase.verifyTrue(isequaln(value, read{row, 2}), read{row, 1});
+                testCase.verifyClass(value, class(read{row, 2}));
+            end
+
+            % Operations, transposes, unsupported numbers, and mixed classes stay source text.
+            % An empty datetime without a zero dimension, or with a size MATLAB cannot use, stays source text.
+            for source = ["[1 - 2]", "[1-2]", "[2 *3]", "[a'' b]", "[1' 2]", "[- 2]", "[65 'a']", "[1i 2]", ...
+                    "[1,,2]", "[,1]", "datetime.empty(1,1)", "[datetime.empty(1,1)]", ...
+                    "datetime.empty(0, " + string(repmat('9', 1, 400)) + ")"]
+                [~, isLiteral] = parse(source);
+                testCase.verifyFalse(isLiteral, source);
+            end
+
+            % A data call reads each argument alone, so a subtraction inside one is not two arguments.
+            testCase.verifyFalse(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("double(3 -2)"));
+            testCase.verifyTrue(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("zeros(2, [1 -2])"));
         end
 
         function literalParserRejectsExpressions(testCase)
