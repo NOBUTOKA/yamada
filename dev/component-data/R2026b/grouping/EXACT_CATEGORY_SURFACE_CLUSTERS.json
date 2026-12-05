@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "abbe1d1b8e5a003d43207764ce9e7b72cdd7e6f5018835009a04d5e2e1c6fe01",
+  "inputSha256": "3b4da7b2b430e9519051c1af385a78b8e6f374bea0449eda03ca7abfdd756ba8",
   "clusters": [
     {
       "candidateId": "candidate.boxstyling.4c1852057753",
@@ -1864,12 +1864,12 @@
       ]
     },
     {
-      "candidateId": "candidate.grids.1074cd544a48",
+      "candidateId": "candidate.grids.14994942dc49",
       "categoryId": "grids",
       "categoryDisplayName": "Grids",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family grid settings.",
-      "capabilitySha256": "1074cd544a48bf9b08fa5dea1ef1de9e01c82ce6e63a06f0ec0f3c06ae390b87",
+      "capabilitySha256": "14994942dc49e0d107822f98fa8d77417d9c0d63572b6346410c1b2b79a3473e",
       "propertyPaths": [
         "XGrid",
         "YGrid",
@@ -1900,7 +1900,7 @@
         "1e8f0cae61121e7dbe9e7ba454eaeeca6ada7ccc6c47a9e9effb2f8db087427d",
         "d38ea17dcc57f8c865aa13501fffbe03ccef22e58dff493b1dce5c5ad3482a87",
         "594d9df2ccce6a560e2374f3cefcd10ac5332be6195bd72b346dcda3a7c7bd83",
-        "11fd0dcb8b1434b6d18bd21b6a9e6860d864581d60e55e32c94c5292bddae422",
+        "19ffe725c2a625c3bf91769ce300063e423d1bff44f751c3bac9af015297b031",
         "016e2228c8d9387915f96f0f45f60d314035644c7eeadf8928bf175c3b2e7498",
         "81c1ad9ee55df6b788da86d015d0c59b26e8a7858dd8a2a41f50604d5dd735ac",
         "d977788e5964377c8a5ddf4d497bbfd9adbf5e41405754144cf3700e47d88283",
@@ -1910,7 +1910,7 @@
         "b336c6f5aaaac5020172e360519d1d23f3ed78dacec4c9552d4b97bd1de43761",
         "e7595a47cc3a6bfa8a15e4ec16cd1175a88ff0fdc15efcf6a3b868ff40db2245",
         "134ccba590ad16ca603b416313f7f76f6715f94022194a0f13db9073e4a9b6c4",
-        "e030a2a0a2e9a714036c9731b9cb37e4873e4d6e9d3c247d3c708336003c0df1",
+        "bd2cadc59b4977688d62c89ad77ddb0f57c54aceaabc05d736e82490cf4d80ae",
         "3b44df38a1891459bcdffa6f85d539516f2384060ca4835cf3b6b7d7abd09e05",
         "b624f783364def80a608134c8e5b07f701f1bba5f28f1e1907a4699130932bad",
         "79ae8fd019478ae959177829719b99163188dca9d3ae1a7602510d052c0fcfb0",
@@ -1956,12 +1956,12 @@
       ]
     },
     {
-      "candidateId": "candidate.grids.7e6290274029",
+      "candidateId": "candidate.grids.ee32e5e6c8af",
       "categoryId": "grids",
       "categoryDisplayName": "Grids",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family grid settings.",
-      "capabilitySha256": "7e6290274029f9a404f27b2b3255d5e04aba845b329c716f5c4f423ff8a9b6d4",
+      "capabilitySha256": "ee32e5e6c8afd026d0e1267c707172a8991ae64bc90b58c84321707b9a0df4e4",
       "propertyPaths": [
         "XGrid",
         "YGrid",
@@ -1992,7 +1992,7 @@
         "1e8f0cae61121e7dbe9e7ba454eaeeca6ada7ccc6c47a9e9effb2f8db087427d",
         "d38ea17dcc57f8c865aa13501fffbe03ccef22e58dff493b1dce5c5ad3482a87",
         "594d9df2ccce6a560e2374f3cefcd10ac5332be6195bd72b346dcda3a7c7bd83",
-        "11fd0dcb8b1434b6d18bd21b6a9e6860d864581d60e55e32c94c5292bddae422",
+        "19ffe725c2a625c3bf91769ce300063e423d1bff44f751c3bac9af015297b031",
         "016e2228c8d9387915f96f0f45f60d314035644c7eeadf8928bf175c3b2e7498",
         "81c1ad9ee55df6b788da86d015d0c59b26e8a7858dd8a2a41f50604d5dd735ac",
         "d977788e5964377c8a5ddf4d497bbfd9adbf5e41405754144cf3700e47d88283",
@@ -2002,7 +2002,7 @@
         "b336c6f5aaaac5020172e360519d1d23f3ed78dacec4c9552d4b97bd1de43761",
         "e7595a47cc3a6bfa8a15e4ec16cd1175a88ff0fdc15efcf6a3b868ff40db2245",
         "134ccba590ad16ca603b416313f7f76f6715f94022194a0f13db9073e4a9b6c4",
-        "e030a2a0a2e9a714036c9731b9cb37e4873e4d6e9d3c247d3c708336003c0df1",
+        "bd2cadc59b4977688d62c89ad77ddb0f57c54aceaabc05d736e82490cf4d80ae",
         "3b44df38a1891459bcdffa6f85d539516f2384060ca4835cf3b6b7d7abd09e05",
         "b624f783364def80a608134c8e5b07f701f1bba5f28f1e1907a4699130932bad",
         "79ae8fd019478ae959177829719b99163188dca9d3ae1a7602510d052c0fcfb0",

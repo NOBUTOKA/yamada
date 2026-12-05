@@ -1,8 +1,8 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "ledgerBaselineGitCommit": "e323d7dc2baae44ff1de99aaf71eccde91bc4ee7",
-  "inputSha256": "abbe1d1b8e5a003d43207764ce9e7b72cdd7e6f5018835009a04d5e2e1c6fe01",
+  "ledgerBaselineGitCommit": "2a30c9c002bcb9b0c501edd6f0e4025cd63413b6",
+  "inputSha256": "3b4da7b2b430e9519051c1af385a78b8e6f374bea0449eda03ca7abfdd756ba8",
   "componentDocumentCount": 48,
   "componentVariantIds": [
     "axes",
@@ -77,7 +77,7 @@
     },
     {
       "path": "components/axes.json",
-      "sha256": "8abbe3836828126ea956305d980edc8d90b1d136136ca3bd86813fc6d80d8366"
+      "sha256": "f8da99e872675f81a2efec7c921ca3a4414a48d8657297163d3f927478b34a51"
     },
     {
       "path": "components/geoaxes.json",
@@ -89,7 +89,7 @@
     },
     {
       "path": "components/uiaxes.json",
-      "sha256": "e0f6a06a5bc8861de5c3de2a3d0ce595e95f20ba32dfd3141be4a619d8ad3dc5"
+      "sha256": "acf937081279f83a16a33164fee39b71b2c2986f0dcbc0b8a3390f18255b1dd8"
     },
     {
       "path": "components/uibutton-push.json",

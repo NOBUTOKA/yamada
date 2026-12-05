@@ -194,6 +194,53 @@ classdef PropertyApplicationPolicy
             end
         end
 
+        function [sources, receivers, modes] = copyRelations(definitions)
+            % copyRelations Return copyIfAutomatic pairs on one surface, every source before its receivers.
+            %   receivers(k) copies sources(k) while modes(k), the Mode whose applyMode relation
+            %   names that receiver, is automatic; modes(k) is "" when no Mode governs it. The
+            %   catalog loader already rejects cycles among ordering effects such as this one.
+            arguments (Input)
+                definitions yamada.model.PropertyDefinition
+            end
+            arguments (Output)
+                sources (1, :) string
+                receivers (1, :) string
+                modes (1, :) string
+            end
+
+            % Collect the pairs whose receiver exists on this surface.
+            paths = string({definitions.Path});
+            pending = strings(0, 2);
+            governing = dictionary(string([]), string([]));
+            for index = 1:numel(definitions)
+                for target = definitions(index).Application.effectTargets("copyIfAutomatic")
+                    if target ~= paths(index) && any(paths == target)
+                        pending(end + 1, :) = [paths(index) target]; %#ok<AGROW>
+                    end
+                end
+                for target = definitions(index).Application.effectTargets("applyMode")
+                    governing(target) = paths(index);
+                end
+            end
+
+            % Emit a pair once no remaining pair still writes its source.
+            sources = strings(1, 0);
+            receivers = strings(1, 0);
+            modes = strings(1, 0);
+            while ~isempty(pending)
+                ready = find(~ismember(pending(:, 1), pending(:, 2)), 1);
+                if isempty(ready)
+                    error("yamada:PropertyApplicationPolicy:CyclicCopy", "copyIfAutomatic relations form a cycle.");
+                end
+                sources(end + 1) = pending(ready, 1); %#ok<AGROW>
+                receivers(end + 1) = pending(ready, 2); %#ok<AGROW>
+                mode = "";
+                if isKey(governing, receivers(end)), mode = governing(receivers(end)); end
+                modes(end + 1) = mode; %#ok<AGROW>
+                pending(ready, :) = [];
+            end
+        end
+
         function edges = prerequisites(definitions)
             % prerequisites Return direct ordering edges, where edges(S, T) applies T after S.
             %   Only relations whose effect kind is in OrderingEffects contribute. A relation to

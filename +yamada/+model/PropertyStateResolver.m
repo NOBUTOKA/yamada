@@ -182,9 +182,9 @@ classdef PropertyStateResolver
                     end
                 end
                 if settings(cursor).Method == "nameValue"
-                    widthPaths = string({definitions(arrayfun(@(item) item.Application.ValuePolicy == "axisWidth", definitions)).Path});
-                    if any(ismember(string({group.Path}), widthPaths))
-                        states = yamada.model.PropertyStateResolver.constructorWidths(states, group);
+                    [sources, receivers, modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
+                    if any(ismember(string({group.Path}), [sources receivers modes]))
+                        states = yamada.model.PropertyStateResolver.constructorWidths(states, definitions, group);
                     end
                 end
                 cursor = groupEnd + 1;
@@ -606,7 +606,7 @@ classdef PropertyStateResolver
 
             % Width followers hold manual values or derive them through known auto modes.
             if definitions(index).Application.ValuePolicy == "axisWidth"
-                [states, message] = yamada.model.PropertyStateResolver.widths(states, path, known, id, constructor);
+                [states, message] = yamada.model.PropertyStateResolver.widths(states, definitions, path, known, id, constructor);
             end
 
             % Audited value setters force manual mode; auto values remain runtime-derived.
@@ -624,8 +624,21 @@ classdef PropertyStateResolver
             % some values become automatic only when constructor arguments restore auto last.
             applied = policy.effectTargets("applyMode");
             if constructor, applied = [applied policy.effectTargets("applyModeInConstructor")]; end
+            copies = struct("Sources", strings(1, 0), "Receivers", strings(1, 0), "Modes", strings(1, 0));
+            if any(ismember(paths, applied))
+                [copies.Sources, copies.Receivers, copies.Modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
+            end
             for target = find(ismember(paths, applied))
-                if ~known
+                if any(copies.Receivers == paths(target))
+                    % A copy receiver's automatic value is its copy source, so an automatic or
+                    % uncertain Mode follows that source. Constructor arguments finalize copies
+                    % after the whole group, and a manual Mode keeps the held value.
+                    if ~constructor && ~(known && ((ischar(value) && isrow(value)) || (isstring(value) && isscalar(value))) && string(value) == "manual")
+                        pair = find(copies.Receivers == paths(target), 1);
+                        [states, followed] = followWidth(states, copies.Sources(pair), paths(target), copies.Modes(pair), id);
+                        if followed, states = followCopies(states, copies, paths(target), id); end
+                    end
+                elseif ~known
                     states(target) = states(target).withEffective([], false, id, ...
                         "An uncertain mode may compute this value at runtime.", "uncertain-mode");
                 elseif ((ischar(value) && isrow(value)) || (isstring(value) && isscalar(value))) && string(value) == "auto"
@@ -688,10 +701,13 @@ classdef PropertyStateResolver
             end
         end
 
-        function [states, message] = widths(states, path, known, id, constructor)
-            % widths Resolve reviewed LineWidth and grid-width followers without changing explicit inputs.
+        function [states, message] = widths(states, definitions, path, known, id, constructor)
+            % widths Resolve catalog copyIfAutomatic width followers without changing explicit inputs.
+            %   The widths are the sources and receivers of copyIfAutomatic relations. A receiver
+            %   copies its source while the Mode that applyMode relates to it is automatic.
             arguments (Input)
                 states yamada.model.PropertyState
+                definitions yamada.model.PropertyDefinition
                 path (1, 1) string
                 known (1, 1) logical
                 id (1, 1) string
@@ -702,8 +718,13 @@ classdef PropertyStateResolver
                 message (1, 1) string
             end
             message = "";
-            values = ["LineWidth", "GridLineWidth", "MinorGridLineWidth"];
-            if any(path == values) && known
+            paths = string({definitions.Path});
+            policy = definitions(paths == path).Application;
+            copies = struct("Sources", strings(1, 0), "Receivers", strings(1, 0), "Modes", strings(1, 0));
+            [copies.Sources, copies.Receivers, copies.Modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
+
+            % Validate a written width before it can propagate.
+            if any([copies.Sources copies.Receivers] == path) && known
                 [value, ~] = stateValue(states, path);
                 if ~isnumeric(value) || ~isscalar(value) || ~isreal(value) || ~isfinite(value) || value <= 0
                     message = "Line widths must be positive finite numeric scalars.";
@@ -711,8 +732,9 @@ classdef PropertyStateResolver
                     return
                 end
             end
-            if any(path == values(2:3))
-                mode = path + "Mode";
+            % A width write selects the manual Mode that its setManualMode relation names.
+            for mode = policy.effectTargets("setManualMode")
+                if ~any(paths == mode), continue, end
                 if known
                     states = setEffective(states, mode, "manual", id);
                 else
@@ -721,43 +743,39 @@ classdef PropertyStateResolver
             end
 
             % A manual hold is an effective dependency even when it freezes an audited default.
-            if any(path == ["GridLineWidthMode", "MinorGridLineWidthMode"]) && known
+            if known
                 [mode, ~] = stateValue(states, path);
                 if ((ischar(mode) && isrow(mode)) || (isstring(mode) && isscalar(mode))) && string(mode) == "manual"
-                    receiver = extractBefore(path, strlength(path) - 3);
-                    [held, heldKnown] = stateValue(states, receiver);
-                    if heldKnown, states = setEffective(states, receiver, held, id); end
+                    for receiver = copies.Receivers(copies.Modes == path)
+                        [held, heldKnown] = stateValue(states, receiver);
+                        if heldKnown, states = setEffective(states, receiver, held, id); end
+                    end
                 end
             end
             if constructor, return, end
 
             % A manual receiver holds its current getter value, including prior implicit values.
-            if any(path == ["LineWidth", "GridLineWidth", "GridLineWidthMode"])
-                propagated = path == "GridLineWidth";
-                if path ~= "GridLineWidth"
-                    [states, propagated] = followWidth(states, "LineWidth", "GridLineWidth", id);
-                end
-                if propagated, states = followWidth(states, "GridLineWidth", "MinorGridLineWidth", id); end
-            elseif path == "MinorGridLineWidthMode"
-                states = followWidth(states, "GridLineWidth", "MinorGridLineWidth", id);
-            end
+            % Mode writes follow through the generic applyMode handling.
+            states = followCopies(states, copies, path, id);
         end
 
-        function states = constructorWidths(states, group)
+        function states = constructorWidths(states, definitions, group)
             % constructorWidths Finalize native constructor followers after all explicit values and mode flags.
+            %   Copies run with every source before its receivers, whatever the catalog order.
             arguments (Input)
                 states yamada.model.PropertyState
+                definitions yamada.model.PropertyDefinition
                 group yamada.model.PropertySetting
             end
             arguments (Output)
                 states yamada.model.PropertyState
             end
             paths = string({states.Path});
-            pairs = ["LineWidth" "GridLineWidth"; "GridLineWidth" "MinorGridLineWidth"];
-            for index = 1:size(pairs, 1)
-                upstream = pairs(index, 1);
-                receiver = pairs(index, 2);
-                mode = states(paths == receiver + "Mode");
+            [sources, receivers, modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
+            for index = 1:numel(sources)
+                upstream = sources(index);
+                receiver = receivers(index);
+                mode = states(paths == modes(index));
                 parent = states(paths == upstream);
                 if isempty(mode) || isempty(parent), continue, end
                 id = mode.EffectKey;
@@ -768,7 +786,7 @@ classdef PropertyStateResolver
                         if any(candidates == string(setting.Id)), id = setting.Id; end
                     end
                 end
-                states = followWidth(states, upstream, receiver, id);
+                states = followWidth(states, upstream, receiver, modes(index), id);
             end
         end
 
@@ -1028,12 +1046,13 @@ value = [];
 if known, value = states(index).EffectiveValue; end
 end
 
-function [states, applied] = followWidth(states, upstream, receiver, id)
+function [states, applied] = followWidth(states, upstream, receiver, mode, id)
 % followWidth Copy a known upstream width only when the receiver's mode is automatic.
 arguments (Input)
     states yamada.model.PropertyState
     upstream (1, 1) string
     receiver (1, 1) string
+    mode (1, 1) string
     id (1, 1) string
 end
 arguments (Output)
@@ -1041,20 +1060,37 @@ arguments (Output)
     applied (1, 1) logical
 end
 applied = true;
-[mode, known] = stateValue(states, receiver + "Mode");
-if ~known || ~((ischar(mode) && isrow(mode)) || (isstring(mode) && isscalar(mode)))
+[value, known] = stateValue(states, mode);
+if strlength(mode) == 0 || ~known || ~((ischar(value) && isrow(value)) || (isstring(value) && isscalar(value)))
     states = setUnknown(states, receiver, id, "An uncertain mode may change this width.", "uncertain-mode");
-elseif string(mode) == "auto"
+elseif string(value) == "auto"
     [value, valueKnown] = stateValue(states, upstream);
     if valueKnown
         states = setEffective(states, receiver, value, id);
     else
         states = setUnknown(states, receiver, id, upstream + " is not known.", "width-follower");
     end
-elseif string(mode) ~= "manual"
+elseif string(value) ~= "manual"
     states = setUnknown(states, receiver, id, "The width mode is not supported.", "uncertain-mode");
 else
     applied = false;
+end
+end
+
+function states = followCopies(states, copies, upstream, id)
+% followCopies Propagate a changed width to the receivers that copy it, then to theirs.
+arguments (Input)
+    states yamada.model.PropertyState
+    copies (1, 1) struct
+    upstream (1, 1) string
+    id (1, 1) string
+end
+arguments (Output)
+    states yamada.model.PropertyState
+end
+for index = find(copies.Sources == upstream)
+    [states, applied] = followWidth(states, upstream, copies.Receivers(index), copies.Modes(index), id);
+    if applied, states = followCopies(states, copies, copies.Receivers(index), id); end
 end
 end
 
