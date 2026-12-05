@@ -9,20 +9,25 @@ classdef PropertyApplicationPolicy
 
     properties (Constant)
         % EffectKinds - What a write does to an affected path; the default is invalidate.
-        EffectKinds string = ["invalidate", "setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
-            "reorient", "deriveIfAutomatic", "copyIfAutomatic", "applyMode", "applyModeInConstructor", "syncGeometry", ...
-            "reference"]
+        %   The vocabulary is code-owned data in resources/application-effects.json, which the
+        %   catalog generation scripts read as well.
+        EffectKinds string = yamada.model.PropertyApplicationPolicy.EffectDefinitions.EffectKinds
         % OrderingEffects - Effect kinds whose target new initialization applies after the writer.
         %   An unknown effect has no ordering basis, and deriveIfAutomatic was measured to give the
         %   same state in either order. A value/Mode pair orders through setManualMode
         %   rather than applyMode by choice; swapping them here reverses that order, while parsed
         %   source keeps its own order either way.
-        OrderingEffects string = ["setManualMode", "setAutomaticValue", "constrain", "convertUnits", ...
-            "reorient", "copyIfAutomatic", "syncGeometry", "reference"]
+        OrderingEffects string = yamada.model.PropertyApplicationPolicy.EffectDefinitions.OrderingEffects
         % OrderRequirements - Sources that may require an order independently of the effect kind.
         %   A relation names one in orderRequiredBy, such as documentation that prescribes an
         %   order whose effect is not reproduced or is already described by another kind.
-        OrderRequirements string = "documentation"
+        OrderRequirements string = yamada.model.PropertyApplicationPolicy.EffectDefinitions.OrderRequirements
+    end
+
+    properties (Constant, Access = private)
+        % EffectDefinitions - Effect vocabulary read once when the class is first used.
+        EffectDefinitions struct = yamada.model.PropertyApplicationPolicy.readEffectDefinitions( ...
+            fullfile(fileparts(fileparts(fileparts(mfilename("fullpath")))), "resources", "application-effects.json"))
     end
 
     properties (SetAccess = private)
@@ -364,6 +369,71 @@ classdef PropertyApplicationPolicy
                 yamada.model.PropertyApplicationPolicy.fail(context, ...
                     "Expected one of: " + strjoin(allowed, ", ") + ".");
             end
+        end
+
+        function definitions = readEffectDefinitions(file)
+            % readEffectDefinitions Read and validate the shared effect vocabulary.
+            %   Each effect is an object with a unique name and an explicit ordersTarget flag,
+            %   so an ordering effect cannot name an undeclared kind. invalidate is the
+            %   default effect of a plain relation and therefore must exist without ordering.
+            arguments (Input)
+                file (1, 1) string
+            end
+            arguments (Output)
+                definitions (1, 1) struct
+            end
+
+            % Decode the file as data; it never contains executable content.
+            identifier = "yamada:PropertyApplicationPolicy:InvalidEffectDefinitions";
+            try
+                data = jsondecode(fileread(file));
+            catch exception
+                error(identifier, "Cannot read effect definitions %s: %s", file, exception.message);
+            end
+            if ~isstruct(data) || ~isscalar(data) || ~isempty(setdiff(string(fieldnames(data)), ["effects", "orderRequirements"])) || ...
+                    ~isfield(data, "effects") || ~isfield(data, "orderRequirements")
+                error(identifier, "Effect definitions need only effects and orderRequirements.");
+            end
+
+            % Validate each effect entry and its ordering flag.
+            effects = data.effects;
+            if ~isstruct(effects) || isempty(effects) || ...
+                    ~isempty(setxor(string(fieldnames(effects)), ["name", "ordersTarget"]))
+                error(identifier, "Each effect needs exactly a name and an ordersTarget flag.");
+            end
+            names = strings(1, 0);
+            ordering = false(1, 0);
+            for effect = reshape(effects, 1, [])
+                if ~(ischar(effect.name) && isrow(effect.name)) || ...
+                        isempty(regexp(effect.name, '^[A-Za-z]\w*$', 'once'))
+                    error(identifier, "Effect names must be identifiers.");
+                end
+                if ~islogical(effect.ordersTarget) || ~isscalar(effect.ordersTarget)
+                    error(identifier, "Effect %s needs a logical ordersTarget flag.", effect.name);
+                end
+                names(end + 1) = string(effect.name); %#ok<AGROW>
+                ordering(end + 1) = effect.ordersTarget; %#ok<AGROW>
+            end
+            if numel(unique(names)) ~= numel(names)
+                error(identifier, "Effect names must be unique.");
+            end
+            if ~any(names == "invalidate") || ordering(names == "invalidate")
+                error(identifier, "The default effect invalidate must exist and must not order its target.");
+            end
+
+            % Validate the order requirement sources.
+            requirements = data.orderRequirements;
+            if ~iscellstr(requirements) && ~(ischar(requirements) && isrow(requirements))
+                error(identifier, "orderRequirements must be an array of identifiers.");
+            end
+            requirements = reshape(string(requirements), 1, []);
+            if any(cellfun(@isempty, regexp(cellstr(requirements), '^[A-Za-z]\w*$', 'once'))) || ...
+                    numel(unique(requirements)) ~= numel(requirements)
+                error(identifier, "orderRequirements must be unique identifiers.");
+            end
+
+            definitions = struct("EffectKinds", names, "OrderingEffects", names(ordering), ...
+                "OrderRequirements", requirements);
         end
 
         function fail(context, message)

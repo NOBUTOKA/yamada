@@ -32,6 +32,30 @@ function Assert-PolicyFailure {
     Assert-Condition $failed 'An invalid application policy was accepted.'
 }
 
+# The ledger schema keeps its own enums; they must accept exactly the shared vocabulary, in any order.
+function Get-SchemaEnums {
+    param([object]$Node, [string]$Name)
+    if ($Node -is [pscustomobject]) {
+        foreach ($property in $Node.PSObject.Properties) {
+            if ($property.Name -ceq $Name -and $property.Value -is [pscustomobject] -and $null -ne $property.Value.PSObject.Properties['enum']) {
+                , @($property.Value.enum)
+            }
+            Get-SchemaEnums $property.Value $Name
+        }
+    }
+    elseif ($Node -is [array]) {
+        foreach ($item in $Node) { Get-SchemaEnums $item $Name }
+    }
+}
+$ledgerSchema = [IO.File]::ReadAllText((Join-Path $toolRoot "$surface/schema.json")) | ConvertFrom-Json
+foreach ($pair in @(@('effect', $script:EffectKinds), @('orderRequiredBy', $script:OrderRequirements))) {
+    $enums = @(Get-SchemaEnums $ledgerSchema $pair[0])
+    Assert-Condition ($enums.Count -gt 0) "The ledger schema has no $($pair[0]) enum."
+    foreach ($enum in $enums) {
+        Assert-Condition ((@($enum | Sort-Object -CaseSensitive) -join ',') -ceq (@($pair[1] | Sort-Object -CaseSensitive) -join ',')) "The ledger schema $($pair[0]) enum differs from application-effects.json."
+    }
+}
+
 # Cover normalization and invalid symbols independently of the generator.
 # An omitted status is rejected; an explicit unknown keeps the conservative whole-surface range.
 Assert-PolicyFailure { ConvertTo-ApplicationPolicy ([pscustomobject]@{}) }
@@ -138,7 +162,7 @@ try {
     & (Join-Path $toolRoot 'PromoteGroupingToRuntimeCatalog.ps1') -ReleaseDirectory $releaseRoot -CatalogRoot $catalogRoot | Out-Null
     $second = [IO.File]::ReadAllBytes((Join-Path $catalogRoot 'components/uidropdown.json'))
     Assert-Condition ([Convert]::ToBase64String($first) -ceq [Convert]::ToBase64String($second)) 'Repeated promotion changed identical output.'
-    Write-Output 'APPLICATION_POLICY_VERIFICATION Passed: normalization, rejection, schema, grouping, promotion, evidence isolation, reproducibility.'
+    Write-Output 'APPLICATION_POLICY_VERIFICATION Passed: shared vocabulary, normalization, rejection, schema, grouping, promotion, evidence isolation, reproducibility.'
 }
 finally {
     # Delete only the exact temporary directory created and resolved by this test.
