@@ -181,9 +181,10 @@ classdef PropertyStateResolver
                             setting.Path + ": " + message, component.Id, setting.SourceSpan); %#ok<AGROW>
                     end
                 end
+                % Only constructors that write a width family property reach the copy relations.
                 if settings(cursor).Method == "nameValue"
-                    [sources, receivers, modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
-                    if any(ismember(string({group.Path}), [sources receivers modes]))
+                    written = definitions(ismember(string({definitions.Path}), string({group.Path})));
+                    if any(arrayfun(@(definition) definition.Application.ValuePolicy == "axisWidth", written))
                         states = yamada.model.PropertyStateResolver.constructorWidths(states, definitions, group);
                     end
                 end
@@ -604,9 +605,12 @@ classdef PropertyStateResolver
                     "Setting " + path + " returns this value to automatic.", "automatic-text");
             end
 
-            % Width followers hold manual values or derive them through known auto modes.
+            % Width followers hold manual values or derive them through known auto modes. Only
+            % width family writes read the copy relations, once for this write.
+            copies = struct("Sources", strings(1, 0), "Receivers", strings(1, 0), "Modes", strings(1, 0));
             if definitions(index).Application.ValuePolicy == "axisWidth"
-                [states, message] = yamada.model.PropertyStateResolver.widths(states, definitions, path, known, id, constructor);
+                [copies.Sources, copies.Receivers, copies.Modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
+                [states, message] = yamada.model.PropertyStateResolver.widths(states, definitions, copies, path, known, id, constructor);
             end
 
             % Audited value setters force manual mode; auto values remain runtime-derived.
@@ -624,10 +628,6 @@ classdef PropertyStateResolver
             % some values become automatic only when constructor arguments restore auto last.
             applied = policy.effectTargets("applyMode");
             if constructor, applied = [applied policy.effectTargets("applyModeInConstructor")]; end
-            copies = struct("Sources", strings(1, 0), "Receivers", strings(1, 0), "Modes", strings(1, 0));
-            if any(ismember(paths, applied))
-                [copies.Sources, copies.Receivers, copies.Modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
-            end
             for target = find(ismember(paths, applied))
                 if any(copies.Receivers == paths(target))
                     % A copy receiver's automatic value is its copy source, so an automatic or
@@ -701,13 +701,15 @@ classdef PropertyStateResolver
             end
         end
 
-        function [states, message] = widths(states, definitions, path, known, id, constructor)
+        function [states, message] = widths(states, definitions, copies, path, known, id, constructor)
             % widths Resolve catalog copyIfAutomatic width followers without changing explicit inputs.
             %   The widths are the sources and receivers of copyIfAutomatic relations. A receiver
             %   copies its source while the Mode that applyMode relates to it is automatic.
+            %   copies holds the copyRelations result for definitions.
             arguments (Input)
                 states yamada.model.PropertyState
                 definitions yamada.model.PropertyDefinition
+                copies (1, 1) struct
                 path (1, 1) string
                 known (1, 1) logical
                 id (1, 1) string
@@ -720,8 +722,6 @@ classdef PropertyStateResolver
             message = "";
             paths = string({definitions.Path});
             policy = definitions(paths == path).Application;
-            copies = struct("Sources", strings(1, 0), "Receivers", strings(1, 0), "Modes", strings(1, 0));
-            [copies.Sources, copies.Receivers, copies.Modes] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
 
             % Validate a written width before it can propagate.
             if any([copies.Sources copies.Receivers] == path) && known
