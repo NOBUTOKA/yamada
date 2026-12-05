@@ -409,7 +409,7 @@ classdef PropertyInsertionPlanner
                 failure = "No safe interval is available before an initialization boundary.";
                 prerequisites = paths(reaches(:, paths == entry.Path));
                 protectors = yamada.source.PropertyInsertionPlanner.protectedWidths( ...
-                    component, definitions(paths == entry.Path), entry.Path);
+                    component, definitions, entry.Path);
                 for placement = plan.Placements
                     if any(prerequisites == placement.Path) && placement.Method ~= "nameValue", nv(index) = false; end
                 end
@@ -608,21 +608,30 @@ classdef PropertyInsertionPlanner
             end
         end
 
-        function settings = protectedWidths(component, definition, path)
+        function settings = protectedWidths(component, definitions, path)
             % protectedWidths Retain existing manual hold points before newly inserted upstream width writes.
+            %   The holds are the Modes that the setManualMode relations of every receiver reached
+            %   from path through copyIfAutomatic relations name, because writing such a receiver
+            %   to restate its value would select that manual Mode.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
-                definition (1, 1) yamada.model.PropertyDefinition
+                definitions yamada.model.PropertyDefinition
                 path (1, 1) string
             end
             arguments (Output)
                 settings yamada.model.PropertySetting
             end
             settings = yamada.model.PropertySetting.empty;
-            if definition.Application.ValuePolicy ~= "axisWidth", return, end
+            paths = string({definitions.Path});
+            [sources, receivers] = yamada.model.PropertyApplicationPolicy.copyRelations(definitions);
+            % Pairs are ordered sources first, so one pass reaches every downstream receiver.
+            reached = path;
             modes = strings(1, 0);
-            if path == "LineWidth", modes = ["GridLineWidthMode", "MinorGridLineWidthMode"]; end
-            if path == "GridLineWidth", modes = "MinorGridLineWidthMode"; end
+            for index = 1:numel(sources)
+                if ~any(reached == sources(index)), continue, end
+                reached(end + 1) = receivers(index); %#ok<AGROW>
+                modes = [modes definitions(paths == receivers(index)).Application.effectTargets("setManualMode")]; %#ok<AGROW>
+            end
             for setting = component.Settings
                 if ~any(modes == setting.Path) || setting.Method == "generated" || ...
                         ~setting.IsCertain || setting.ValueKind ~= "literal", continue, end
