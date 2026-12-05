@@ -205,6 +205,10 @@ classdef MatlabLexicalScanner
             stops = zeros(1, count);
             total = 0;
             position = 1;
+            % Classify code units once instead of calling a helper per code unit.
+            digits = code >= '0' & code <= '9';
+            letters = (code >= 'a' & code <= 'z') | (code >= 'A' & code <= 'Z');
+            wordUnits = letters | digits | code == '_';
 
             % Read one token per pass; white space and continuations produce none.
             while position <= count
@@ -243,14 +247,12 @@ classdef MatlabLexicalScanner
                     end
                 elseif character == ''''
                     kind = "transpose";
-                elseif yamada.source.MatlabLexicalScanner.isDigit(character) || (character == '.' && ...
-                        position < count && yamada.source.MatlabLexicalScanner.isDigit(code(position + 1)))
+                elseif digits(position) || (character == '.' && position < count && digits(position + 1))
                     kind = "number";
-                    last = yamada.source.MatlabLexicalScanner.numberEnd(code, position);
-                elseif yamada.source.MatlabLexicalScanner.isLetter(character)
+                    last = yamada.source.MatlabLexicalScanner.numberEnd(code, digits, position);
+                elseif letters(position)
                     kind = "identifier";
-                    while last < count && (yamada.source.MatlabLexicalScanner.isLetter(code(last + 1)) || ...
-                            yamada.source.MatlabLexicalScanner.isDigit(code(last + 1)) || code(last + 1) == '_')
+                    while last < count && wordUnits(last + 1)
                         last = last + 1;
                     end
                 elseif position < count && any(string(code(position:position + 1)) == ...
@@ -340,14 +342,16 @@ classdef MatlabLexicalScanner
                 isempty(regexp(text(index - 1), '[\w\]\)}."'''']', 'once'))));
         end
 
-        function last = numberEnd(code, position)
+        function last = numberEnd(code, digits, position)
             % numberEnd Return the last code unit of the number that starts at POSITION.
             %   The number is read in MATLAB's units: an exponent keeps its sign, and
             %   an imaginary suffix or a hexadecimal or binary literal with its type
             %   suffix stays one token. A dot before an element-wise operator, a
             %   transpose, or another dot is not part of the number.
+            %   DIGITS marks the decimal digits of CODE.
             arguments (Input)
                 code char
+                digits logical
                 position (1, 1) double
             end
             arguments (Output)
@@ -373,7 +377,7 @@ classdef MatlabLexicalScanner
 
             % Read the integer and fraction digits.
             if code(position) ~= '.'
-                while last < count && yamada.source.MatlabLexicalScanner.isDigit(code(last + 1))
+                while last < count && digits(last + 1)
                     last = last + 1;
                 end
                 if last < count && code(last + 1) == '.' && ...
@@ -381,7 +385,7 @@ classdef MatlabLexicalScanner
                     last = last + 1;
                 end
             end
-            while last < count && yamada.source.MatlabLexicalScanner.isDigit(code(last + 1))
+            while last < count && digits(last + 1)
                 last = last + 1;
             end
 
@@ -389,9 +393,9 @@ classdef MatlabLexicalScanner
             if last < count && any(code(last + 1) == 'eEdD')
                 digit = last + 2;
                 if digit <= count && any(code(digit) == '+-'), digit = digit + 1; end
-                if digit <= count && yamada.source.MatlabLexicalScanner.isDigit(code(digit))
+                if digit <= count && digits(digit)
                     last = digit;
-                    while last < count && yamada.source.MatlabLexicalScanner.isDigit(code(last + 1))
+                    while last < count && digits(last + 1)
                         last = last + 1;
                     end
                 end
@@ -399,28 +403,6 @@ classdef MatlabLexicalScanner
             if last < count && any(code(last + 1) == 'ijIJ')
                 last = last + 1;
             end
-        end
-
-        function result = isDigit(character)
-            % isDigit Tell whether CHARACTER is an ASCII decimal digit.
-            arguments (Input)
-                character (1, 1) char
-            end
-            arguments (Output)
-                result (1, 1) logical
-            end
-            result = character >= '0' && character <= '9';
-        end
-
-        function result = isLetter(character)
-            % isLetter Tell whether CHARACTER is an ASCII letter, which can start an identifier.
-            arguments (Input)
-                character (1, 1) char
-            end
-            arguments (Output)
-                result (1, 1) logical
-            end
-            result = (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
         end
 
         function statements = appendStatement(statements, buffer, startOffset, endOffset, codeOffsets)

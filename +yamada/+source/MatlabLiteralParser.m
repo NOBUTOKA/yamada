@@ -5,11 +5,18 @@ classdef MatlabLiteralParser
     %   rectangular matrices of one of those element classes, and row cell arrays
     %   of supported literals. It reads the token list of MatlabLexicalScanner and
     %   decides that a bracket holds only constants before it splits elements, so
-    %   no binary operation is ever read as a list of elements. All other
-    %   expressions are rejected so callers can retain them as source-backed text.
+    %   no binary operation is ever read as a list of elements. The text is
+    %   tokenized once; elements are converted from their token ranges, and the
+    %   numbers of a matrix are converted together. All other expressions are
+    %   rejected so callers can retain them as source-backed text.
     %
     %   Example:
     %       [value, isLiteral] = yamada.source.MatlabLiteralParser.parse("[1 -2]");
+
+    properties (Constant, Access = private)
+        % NumberPattern Real decimal number text, optionally signed, that str2double may convert.
+        NumberPattern = '^[+-]?(?:(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|(?i:inf|nan))$'
+    end
 
     methods (Static)
         function [value, isLiteral] = parse(text)
@@ -29,49 +36,24 @@ classdef MatlabLiteralParser
                 return
             end
 
-            % Admit the allowlisted calls and members by their exact generated syntax first.
-            [value, isLiteral] = yamada.source.MatlabLiteralParser.parseDateTimeScalar(source);
-            if isLiteral
-                return
-            end
-            value = [];
-            member = regexp(source, '^matlab\.lang\.OnOffSwitchState\.(on|off)$', 'tokens', 'once');
-            if ~isempty(member)
-                value = matlab.lang.OnOffSwitchState(member{1});
-                isLiteral = true;
-                return
-            end
-
-            % Read constants and bracketed lists from tokens; unterminated text is never a literal.
+            % Unterminated text is never a literal.
             tokens = yamada.source.MatlabLexicalScanner.tokenize(string(source));
             count = numel(tokens.Kind);
             if count == 0 || any(tokens.Kind == "unterminated")
                 return
             end
-            if any(tokens.Kind(1) == ["[", "{"]) && tokens.Partner(1) == count
-                [rows, isList] = yamada.source.MatlabLiteralParser.splitElements( ...
-                    source, tokens, 2, count - 1, tokens.Kind(1) == "{");
-                if ~isList
-                    return
-                end
-                if tokens.Kind(1) == "["
-                    [value, isLiteral] = yamada.source.MatlabLiteralParser.assembleMatrix(rows);
-                else
-                    [value, isLiteral] = yamada.source.MatlabLiteralParser.assembleCell(rows);
-                end
-            elseif count <= 2
-                [value, isLiteral] = yamada.source.MatlabLiteralParser.parseConstant(source, tokens);
-            end
+            [value, isLiteral] = yamada.source.MatlabLiteralParser.parseRange(source, tokens, 1, count);
         end
     end
 
     methods (Static, Access = private)
-        function [value, isLiteral] = parseConstant(source, tokens)
-            % parseConstant Parse quoted text, a logical, or a signed real decimal number.
-            %   A sign must touch the number it belongs to, as in -2 or -Inf.
+        function [value, isLiteral] = parseRange(source, tokens, first, last)
+            % parseRange Parse the literal formed by tokens FIRST through LAST.
             arguments (Input)
                 source char
                 tokens (1, 1) struct
+                first (1, 1) double
+                last (1, 1) double
             end
             arguments (Output)
                 value
@@ -79,20 +61,69 @@ classdef MatlabLiteralParser
             end
             value = [];
             isLiteral = false;
-            sign = "";
-            index = 1;
-            if numel(tokens.Kind) == 2
-                if ~any(tokens.Kind(1) == ["+", "-"]) || tokens.Start(2) ~= tokens.Stop(1) + 1
+
+            % Bracketed lists are split from tokens before any element is converted.
+            if any(tokens.Kind(first) == ["[", "{"]) && tokens.Partner(first) == last
+                inCell = tokens.Kind(first) == "{";
+                [ranges, rowIds, classes, isList] = yamada.source.MatlabLiteralParser.splitElements( ...
+                    source, tokens, first + 1, last - 1, inCell);
+                if ~isList
                     return
                 end
-                sign = tokens.Kind(1);
-                index = 2;
+                if inCell
+                    [value, isLiteral] = yamada.source.MatlabLiteralParser.assembleCell(source, tokens, ranges, rowIds);
+                else
+                    [value, isLiteral] = yamada.source.MatlabLiteralParser.assembleMatrix(source, tokens, ranges, rowIds, classes);
+                end
+                return
             end
-            kind = tokens.Kind(index);
-            word = source(tokens.Start(index):tokens.Stop(index));
+            if last - first <= 1
+                [value, isLiteral] = yamada.source.MatlabLiteralParser.parseConstant(source, tokens, first, last);
+                if isLiteral
+                    return
+                end
+            end
 
-            % Unsigned text and logical tokens.
-            if sign == ""
+            % Admit the allowlisted calls and members by their exact generated syntax.
+            if tokens.Kind(first) ~= "identifier"
+                return
+            end
+            text = source(tokens.Start(first):tokens.Stop(last));
+            [value, isLiteral] = yamada.source.MatlabLiteralParser.parseDateTimeScalar(text);
+            if isLiteral
+                return
+            end
+            value = [];
+            member = regexp(text, '^matlab\.lang\.OnOffSwitchState\.(on|off)$', 'tokens', 'once');
+            if ~isempty(member)
+                value = matlab.lang.OnOffSwitchState(member{1});
+                isLiteral = true;
+            end
+        end
+
+        function [value, isLiteral] = parseConstant(source, tokens, first, last)
+            % parseConstant Parse quoted text, a logical, NaT, or a signed real decimal number.
+            %   A sign must touch the number it belongs to, as in -2 or -Inf.
+            arguments (Input)
+                source char
+                tokens (1, 1) struct
+                first (1, 1) double
+                last (1, 1) double
+            end
+            arguments (Output)
+                value
+                isLiteral logical
+            end
+            value = [];
+            isLiteral = false;
+            if last > first && (~any(tokens.Kind(first) == ["+", "-"]) || tokens.Start(last) ~= tokens.Stop(first) + 1)
+                return
+            end
+            kind = tokens.Kind(last);
+            word = source(tokens.Start(last):tokens.Stop(last));
+
+            % Unsigned text, logical, and missing date tokens.
+            if last == first
                 if kind == "characters"
                     contents = word(2:end - 1);
                     if isempty(contents)
@@ -119,24 +150,29 @@ classdef MatlabLiteralParser
 
             % Keep the number grammar explicit so str2double never receives hexadecimal,
             % imaginary, or other forms the parser does not support.
-            if (kind == "number" && ~isempty(regexp(word, '^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$', 'once'))) || ...
-                    (kind == "identifier" && any(strcmpi(word, {'Inf', 'NaN'})))
-                value = str2double(string(sign) + string(word));
-                isLiteral = true;
+            if any(kind == ["number", "identifier"])
+                text = source(tokens.Start(first):tokens.Stop(last));
+                if ~isempty(regexp(text, yamada.source.MatlabLiteralParser.NumberPattern, 'once'))
+                    value = str2double(text);
+                    isLiteral = true;
+                end
             end
         end
 
-        function [rows, isList] = splitElements(source, tokens, first, last, inCell)
-            % splitElements Split the tokens inside one bracket into rows of constant elements.
-            %   ROWS is a cell array with one string array of element source per
-            %   nonempty row. An element is a constant, a sign touching the number
-            %   after it, an allowlisted datetime or on/off value, or, inside a
-            %   cell, a nested bracket. A sign starts an element only after the
-            %   opening bracket, a separator, or white space after the previous
-            %   element, so [1 -2] has two elements and [1-2], [1 - 2], and [- 2]
-            %   are not lists. Elements are separated by a comma or by white space;
-            %   any other token, such as an operator, identifier, or transpose,
-            %   makes the bracket an expression.
+        function [ranges, rowIds, classes, isList] = splitElements(source, tokens, first, last, inCell)
+            % splitElements Split the tokens inside one bracket into constant elements.
+            %   RANGES has one row per element with its first and last token, and
+            %   ROWIDS numbers the nonempty row of each element. An element is a
+            %   constant, a sign touching the number after it, an allowlisted
+            %   datetime or on/off value, or, inside a cell, a nested bracket. A
+            %   sign starts an element only after the opening bracket, a
+            %   separator, or white space after the previous element, so [1 -2]
+            %   has two elements and [1-2], [1 - 2], and [- 2] are not lists.
+            %   CLASSES holds the matrix element class of each element, as
+            %   elementEnd reports it.
+            %   Elements are separated by a comma or by white space; any other
+            %   token, such as an operator, identifier, or transpose, makes the
+            %   bracket an expression.
             arguments (Input)
                 source char
                 tokens (1, 1) struct
@@ -145,12 +181,18 @@ classdef MatlabLiteralParser
                 inCell (1, 1) logical
             end
             arguments (Output)
-                rows cell
+                ranges (:, 2) double
+                rowIds (:, 1) double
+                classes (:, 1) string
                 isList (1, 1) logical
             end
-            rows = {};
+            ranges = zeros(max(last - first + 1, 0), 2);
+            rowIds = zeros(max(last - first + 1, 0), 1);
+            classes = strings(max(last - first + 1, 0), 1);
             isList = false;
-            row = strings(1, 0);
+            count = 0;
+            row = 1;
+            rowHasElement = false;
             afterElement = false;
             index = first;
             while index <= last
@@ -164,9 +206,9 @@ classdef MatlabLiteralParser
                     index = index + 1;
                     continue
                 end
-                if any(kind == [";", "newline"])
-                    if ~isempty(row), rows{end + 1} = row; end %#ok<AGROW>
-                    row = strings(1, 0);
+                if kind == ";" || kind == "newline"
+                    if rowHasElement, row = row + 1; end
+                    rowHasElement = false;
                     afterElement = false;
                     index = index + 1;
                     continue
@@ -176,18 +218,28 @@ classdef MatlabLiteralParser
                 if afterElement && tokens.Start(index) == tokens.Stop(index - 1) + 1
                     return
                 end
-                stop = yamada.source.MatlabLiteralParser.elementEnd(source, tokens, index, last, inCell);
+                [stop, className] = yamada.source.MatlabLiteralParser.elementEnd(source, tokens, index, last, inCell);
                 if stop == 0, return, end
-                row(end + 1) = string(source(tokens.Start(index):tokens.Stop(stop))); %#ok<AGROW>
+                count = count + 1;
+                ranges(count, :) = [index, stop];
+                classes(count) = className;
+                rowIds(count) = row;
+                rowHasElement = true;
                 afterElement = true;
                 index = stop + 1;
             end
-            if ~isempty(row), rows{end + 1} = row; end
+            ranges = ranges(1:count, :);
+            rowIds = rowIds(1:count);
+            classes = classes(1:count);
             isList = true;
         end
 
-        function stop = elementEnd(source, tokens, index, last, inCell)
+        function [stop, className] = elementEnd(source, tokens, index, last, inCell)
             % elementEnd Return the last token of the constant element starting at INDEX, or 0.
+            %   CLASSNAME is the class a matrix element of that form has: double,
+            %   char, string, logical, or datetime. It is "" for an on/off member
+            %   or a nested bracket, which only a cell accepts. Number text is
+            %   checked later for the whole matrix at once.
             arguments (Input)
                 source char
                 tokens (1, 1) struct
@@ -197,54 +249,83 @@ classdef MatlabLiteralParser
             end
             arguments (Output)
                 stop (1, 1) double
+                className (1, 1) string
             end
             stop = 0;
+            className = "";
             kind = tokens.Kind(index);
-            word = string(source(tokens.Start(index):tokens.Stop(index)));
-            touches = @(next) next <= last && tokens.Start(next) == tokens.Stop(next - 1) + 1;
-            if any(kind == ["number", "characters", "string"])
+            if kind == "number"
                 stop = index;
-            elseif any(kind == ["+", "-"])
+                className = "double";
+                return
+            elseif kind == "characters"
+                stop = index;
+                className = "char";
+                return
+            elseif kind == "string"
+                stop = index;
+                className = "string";
+                return
+            end
+            % A token touches the one before it when no white space separates them.
+            starts = tokens.Start;
+            stops = tokens.Stop;
+            if kind == "+" || kind == "-"
                 % A sign belongs to the number or Inf/NaN that it touches.
-                if touches(index + 1) && (tokens.Kind(index + 1) == "number" || ...
+                if index < last && starts(index + 1) == stops(index) + 1 && (tokens.Kind(index + 1) == "number" || ...
                         (tokens.Kind(index + 1) == "identifier" && any(strcmpi( ...
                         source(tokens.Start(index + 1):tokens.Stop(index + 1)), {'Inf', 'NaN'}))))
                     stop = index + 1;
+                    className = "double";
                 end
             elseif kind == "identifier"
-                if any(word == ["true", "false", "NaT"]) || any(strcmpi(word, ["Inf", "NaN"]))
+                word = source(tokens.Start(index):tokens.Stop(index));
+                if any(strcmp(word, {'true', 'false'}))
                     stop = index;
-                elseif word == "datetime"
+                    className = "logical";
+                elseif strcmp(word, 'NaT')
+                    stop = index;
+                    className = "datetime";
+                elseif any(strcmpi(word, {'Inf', 'NaN'}))
+                    stop = index;
+                    className = "double";
+                elseif strcmp(word, 'datetime')
                     % Only the touching date call is an element; MATLAB reads "datetime (1)"
                     % in a bracket as two elements. An empty datetime would need MATLAB's
                     % rules for concatenating empty arrays, so it stays source text.
                     next = index + 1;
-                    if touches(next) && tokens.Kind(next) == "(" && tokens.Partner(next) > next && ...
+                    if next <= last && starts(next) == stops(index) + 1 && tokens.Kind(next) == "(" && tokens.Partner(next) > next && ...
                             tokens.Partner(next) <= last
                         stop = tokens.Partner(next);
+                        className = "datetime";
                     end
-                elseif word == "matlab"
+                elseif strcmp(word, 'matlab')
                     % An on/off member is a dotted name of touching tokens.
                     next = index;
-                    while touches(next + 1) && touches(next + 2) && tokens.Kind(next + 1) == "." && ...
+                    while next + 2 <= last && starts(next + 1) == stops(next) + 1 && ...
+                            starts(next + 2) == stops(next + 1) + 1 && tokens.Kind(next + 1) == "." && ...
                             tokens.Kind(next + 2) == "identifier"
                         next = next + 2;
                     end
                     if next > index, stop = next; end
                 end
-            elseif inCell && any(kind == ["[", "{"]) && tokens.Partner(index) > index && ...
+            elseif inCell && (kind == "[" || kind == "{") && tokens.Partner(index) > index && ...
                     tokens.Partner(index) <= last
                 stop = tokens.Partner(index);
             end
         end
 
-        function [value, isLiteral] = assembleMatrix(rows)
-            % assembleMatrix Concatenate parsed elements of one class into a rectangular matrix.
+        function [value, isLiteral] = assembleMatrix(source, tokens, ranges, rowIds, classes)
+            % assembleMatrix Concatenate elements of one class into a rectangular matrix.
             %   Elements are real doubles, logicals, character vectors, strings, or
             %   datetimes. Mixed classes are rejected rather than converted. Character
             %   vectors in a row are joined, as ['a' 'b'] is 'ab'.
             arguments (Input)
-                rows cell
+                source char
+                tokens (1, 1) struct
+                ranges (:, 2) double
+                rowIds (:, 1) double
+                classes (:, 1) string
             end
             arguments (Output)
                 value
@@ -252,41 +333,89 @@ classdef MatlabLiteralParser
             end
             value = [];
             isLiteral = false;
-            if isempty(rows)
+            total = size(ranges, 1);
+            if total == 0
                 isLiteral = true;
                 return
             end
-            className = "";
-            rowValues = cell(1, numel(rows));
-            for rowIndex = 1:numel(rows)
-                elements = cell(1, numel(rows{rowIndex}));
-                for column = 1:numel(rows{rowIndex})
-                    [element, isElement] = yamada.source.MatlabLiteralParser.parse(rows{rowIndex}(column));
-                    elementClass = string(class(element));
-                    if ~isElement || ~any(elementClass == ["double", "logical", "char", "string", "datetime"]) || ...
-                            (elementClass ~= "char" && ~isscalar(element)) || ...
-                            (className ~= "" && elementClass ~= className)
-                        return
+
+            % Require one element class for the whole matrix.
+            className = classes(1);
+            if className == "" || any(classes ~= className)
+                return
+            end
+            rowCount = rowIds(end);
+            starts = tokens.Start(ranges(:, 1));
+            stops = tokens.Stop(ranges(:, 2));
+
+            % Character vectors are joined within a row; rows must have equal widths.
+            if className == "char"
+                lines = cell(rowCount, 1);
+                for rowIndex = 1:rowCount
+                    members = find(rowIds == rowIndex);
+                    parts = cell(1, numel(members));
+                    for column = 1:numel(members)
+                        parts{column} = strrep(source(starts(members(column)) + 1:stops(members(column)) - 1), '''''', '''');
                     end
-                    className = elementClass;
-                    elements{column} = element;
+                    lines{rowIndex} = [parts{:}];
                 end
-                rowValues{rowIndex} = [elements{:}];
+                widths = cellfun(@numel, lines);
+                if any(widths ~= widths(1))
+                    return
+                end
+                value = vertcat(lines{:});
+                if isempty(value)
+                    value = char.empty(0, 0);
+                end
+                isLiteral = true;
+                return
             end
 
-            % Accept only rows of equal width so concatenation never pads or fails.
-            widths = cellfun(@(row) size(row, 2), rowValues);
+            % Scalar elements fill a rectangle in row order.
+            widths = accumarray(rowIds, 1);
             if any(widths ~= widths(1))
                 return
             end
-            value = vertcat(rowValues{:});
+            switch className
+                case "double"
+                    texts = strings(total, 1);
+                    for index = 1:total
+                        texts(index) = source(starts(index):stops(index));
+                    end
+                    if any(cellfun(@isempty, regexp(cellstr(texts), yamada.source.MatlabLiteralParser.NumberPattern, 'once')))
+                        return
+                    end
+                    values = str2double(texts);
+                case "logical"
+                    values = source(starts) == 't';
+                    values = values(:);
+                case "string"
+                    values = strings(total, 1);
+                    for index = 1:total
+                        values(index) = strrep(source(starts(index) + 1:stops(index) - 1), '""', '"');
+                    end
+                case "datetime"
+                    values = NaT(total, 1);
+                    for index = 1:total
+                        [item, isItem] = yamada.source.MatlabLiteralParser.parseRange( ...
+                            source, tokens, ranges(index, 1), ranges(index, 2));
+                        if ~isItem || ~isa(item, "datetime") || ~isscalar(item)
+                            return
+                        end
+                        values(index) = item;
+                    end
+            end
+            value = reshape(values, widths(1), rowCount).';
             isLiteral = true;
         end
 
-        function [value, isLiteral] = assembleCell(rows)
-            % assembleCell Build a row cell array of parsed elements.
+        function [value, isLiteral] = assembleCell(source, tokens, ranges, rowIds)
+            % assembleCell Build a row cell array whose elements are parsed from their token ranges.
             arguments (Input)
-                rows cell
+                source char
+                tokens (1, 1) struct
+                ranges (:, 2) double
+                rowIds (:, 1) double
             end
             arguments (Output)
                 value cell
@@ -294,17 +423,17 @@ classdef MatlabLiteralParser
             end
             value = {};
             isLiteral = false;
-            if isempty(rows)
+            if isempty(ranges)
                 isLiteral = true;
                 return
             end
-            if ~isscalar(rows)
+            if rowIds(end) ~= 1
                 return
             end
-            elements = rows{1};
-            value = cell(1, numel(elements));
-            for index = 1:numel(elements)
-                [element, isElement] = yamada.source.MatlabLiteralParser.parse(elements(index));
+            value = cell(1, size(ranges, 1));
+            for index = 1:size(ranges, 1)
+                [element, isElement] = yamada.source.MatlabLiteralParser.parseRange( ...
+                    source, tokens, ranges(index, 1), ranges(index, 2));
                 if ~isElement
                     value = {};
                     return
