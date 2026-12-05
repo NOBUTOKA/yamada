@@ -19,7 +19,6 @@ classdef SourceLiteralBatchTransaction
         InputRevision uint64
         InputsTracked logical
         Catalog yamada.model.ComponentRegistry
-        CatalogRevision uint64
         Projection struct
         Updates yamada.model.SourceLocationUpdate = yamada.model.SourceLocationUpdate.empty
         Diagnostics yamada.model.Diagnostic
@@ -41,7 +40,7 @@ classdef SourceLiteralBatchTransaction
             registry = yamada.model.ComponentRegistry.current();
             [obj.InputClock, obj.InputRevision, obj.InputsTracked] = document.inputStamp();
             obj.BeforeRevision = source.Revision; obj.BeforeStateId = source.StateId;
-            obj.Catalog = registry; obj.CatalogRevision = registry.Revision;
+            obj.Catalog = registry;
             obj.Specs = struct("ComponentId", {}, "Changes", {}, "Placements", {}, "RemovedIds", {});
             edits = struct("Start", {}, "End", {}, "Text", {});
             names = strings(1, 0);
@@ -94,7 +93,7 @@ classdef SourceLiteralBatchTransaction
             end
             registry = yamada.model.ComponentRegistry.current();
             source.assertRevision(obj.BeforeRevision, obj.BeforeStateId);
-            assert(registry == obj.Catalog && registry.Revision == obj.CatalogRevision, ...
+            assert(registry == obj.Catalog, ...
                 "yamada:SourceLiteralTransaction:StaleCatalog", "The catalog changed during source preparation.");
             for update = obj.Updates, update.assertCurrent(document.getComponent(update.ComponentId)); end
             [clock, revision, tracked] = document.inputStamp();

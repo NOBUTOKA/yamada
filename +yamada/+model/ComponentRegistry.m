@@ -5,15 +5,15 @@ classdef ComponentRegistry < handle
     %   not store component instances or document state. Only
     %   yamada.catalog.ComponentCatalogLoader builds, changes, or deletes a
     %   registry, so a registry that callers receive never changes and can be
-    %   shared. current() returns the catalog of the running release.
+    %   shared. Callers that reuse results across catalog changes compare
+    %   registries by handle identity (==). current() returns the catalog of
+    %   the running release.
     %
     %   Example:
     %       registry = yamada.model.ComponentRegistry.current();
     %       labelDefinition = registry.get("uilabel");
 
     properties (SetAccess = private)
-        % Revision - Monotonic version of capability and presentation definitions.
-        Revision uint64 = uint64(0)
         % CatalogRoot - Directory of the loaded release projection, if any.
         CatalogRoot string = ""
     end
@@ -29,7 +29,7 @@ classdef ComponentRegistry < handle
         ParentContextRules yamada.model.ParentContextRule = yamada.model.ParentContextRule.empty
         InspectorRowDefinitions yamada.model.InspectorRowDefinition = ...
             yamada.model.InspectorRowDefinition.empty
-        % AxesSettingCatalog - Axes setting call forms of CatalogRoot, loaded once per registry.
+        % AxesSettingCatalog - Axes setting call forms of CatalogRoot, loaded before the registry is shared.
         AxesSettingCatalog struct = struct([])
     end
 
@@ -71,7 +71,6 @@ classdef ComponentRegistry < handle
                 end
             end
             obj.Definitions(variantKey) = definition;
-            obj.Revision = obj.Revision + 1;
             obj.EffectiveProperties = dictionary(string([]), {});
             if ~isKey(obj.FactoryVariantIds, factoryKey)
                 obj.FactoryVariantIds{factoryKey} = variantKey;
@@ -90,7 +89,6 @@ classdef ComponentRegistry < handle
                 rules yamada.model.ParentContextRule
             end
             obj.ParentContextRules = rules(:);
-            obj.Revision = obj.Revision + 1;
             obj.EffectiveProperties = dictionary(string([]), {});
         end
 
@@ -107,7 +105,6 @@ classdef ComponentRegistry < handle
                     "Inspector row template IDs must be unique.");
             end
             obj.InspectorRowDefinitions = definitions(:);
-            obj.Revision = obj.Revision + 1;
             obj.EffectiveProperties = dictionary(string([]), {});
         end
 
@@ -154,8 +151,7 @@ classdef ComponentRegistry < handle
 
     methods (Access = {?yamada.catalog.AxesSettingFunctionCatalog, ?matlab.unittest.TestCase})
         function catalog = axesSettingCatalog(obj)
-            % axesSettingCatalog Return the axes setting call forms of this registry's catalog root.
-            %   A registry not produced by the loader reads them on first use.
+            % axesSettingCatalog Return the axes setting call forms read with the rest of this catalog.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentRegistry
             end
@@ -163,9 +159,6 @@ classdef ComponentRegistry < handle
                 catalog (1, 1) struct
             end
 
-            if isempty(obj.AxesSettingCatalog)
-                obj.AxesSettingCatalog = yamada.catalog.AxesSettingFunctionCatalog.load(obj.CatalogRoot);
-            end
             catalog = obj.AxesSettingCatalog;
         end
     end

@@ -1909,11 +1909,11 @@ classdef DocumentModel < handle
             registry = yamada.model.ComponentRegistry.current();
             [clock, counter, tracked] = obj.inputStamp();
             revision = struct("Clock", clock, "Counter", counter, "Tracked", tracked, ...
-                "SourceId", obj.CurrentSource.StateId, "Registry", registry, "CatalogRevision", registry.Revision);
+                "SourceId", obj.CurrentSource.StateId, "Registry", registry);
         end
 
         function states = callbackStates(obj, componentId, bindingOnly)
-            % callbackStates Prepare callback ownership once per source and catalog revision.
+            % callbackStates Prepare callback ownership once per source and catalog.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
@@ -1925,7 +1925,7 @@ classdef DocumentModel < handle
             obj.ensureCurrentSource();
             revision = obj.callbackRevision(); cached = obj.CallbackPreparation;
             if revision.Tracked && ~isempty(fieldnames(cached)) && cached.ComponentId == componentId && ...
-                    cached.BindingOnly == bindingOnly && isequaln(cached.Revision, revision)
+                    cached.BindingOnly == bindingOnly && yamada.model.RevisionToken.isSame(cached.Revision, revision)
                 states = cached.States; return
             end
             states = yamada.source.CallbackSourceAnalyzer.analyze(obj, componentId, bindingOnly);
@@ -3024,7 +3024,7 @@ classdef DocumentModel < handle
             registry = yamada.model.ComponentRegistry.current();
             scope = previous.editScope(obj, changed);
             [token, ~] = previous.revisionToken();
-            if token.Registry ~= registry || token.RegistryRevision ~= registry.Revision
+            if token.Registry ~= registry
                 scope.Checked = string({obj.Components.Id}); scope.Invalidated = scope.Checked;
             end
             context = obj.evaluationContext();

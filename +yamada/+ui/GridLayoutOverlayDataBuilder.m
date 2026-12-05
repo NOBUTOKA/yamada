@@ -19,7 +19,8 @@ classdef GridLayoutOverlayDataBuilder
                 inputs (1, 1) struct
                 safe (1, 1) logical
             end
-            registry = yamada.model.ComponentRegistry.current();
+            % Record the catalog handle the document was evaluated with; distinct catalogs never share results.
+            [token, ~] = document.evaluationContext().revisionToken();
             inputs = struct();
             grid = document.getComponent(gridId);
             safe = ~isempty(grid) && grid.Factory == "uigridlayout";
@@ -45,7 +46,7 @@ classdef GridLayoutOverlayDataBuilder
                 end
                 children(end + 1) = item; %#ok<AGROW>
             end
-            inputs = struct("RegistryRevision", registry.Revision, "Id", grid.Id, ...
+            inputs = struct("Registry", token.Registry, "Id", grid.Id, ...
                 "Editable", grid.IsEditable, "Tracks", resolutions, ...
                 "Row", yamada.ui.GridLayoutOverlayDataBuilder.entryInputs(grid, "RowHeight"), ...
                 "Column", yamada.ui.GridLayoutOverlayDataBuilder.entryInputs(grid, "ColumnWidth"), ...
