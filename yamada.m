@@ -1844,14 +1844,14 @@ classdef yamada < handle
             saved = struct();
             if present, saved = app.PreviewGeometry.Grids(id); end
             [token, tracked] = app.Document.evaluationContext().revisionToken();
-            cached = present && isfield(saved, "Data") && tracked && isequaln(saved.Token, token);
+            cached = present && isfield(saved, "Data") && tracked && yamada.model.RevisionToken.isSame(saved.Token, token);
             if cached
                 inputs = saved.Inputs;
                 safe = true;
             else
                 % Compare resolved dependencies after any semantic write; mutable inputs never reuse results.
                 [inputs, safe] = app.GridLayoutOverlayDataBuilder.cacheInputs(app.Document, id);
-                cached = present && isfield(saved, "Data") && safe && isequaln(saved.Inputs, inputs);
+                cached = present && isfield(saved, "Data") && safe && yamada.model.RevisionToken.isSame(saved.Inputs, inputs);
             end
             if cached
                 data = saved.Data;
@@ -4253,7 +4253,7 @@ classdef yamada < handle
                 key (1, 1) string
             end
 
-            % Include catalog version, parent context, style, and all definition-owned rows.
+            % Include parent context, style, and all definition-owned rows; app.Registry never changes while the app runs.
             if component.isReleaseUnavailable()
                 key = strjoin(["source-only", component.Metadata.SourceVariantId, string({component.Properties.Path})], "|");
                 return
@@ -4284,7 +4284,7 @@ classdef yamada < handle
                 end
             end
             sourcePaths = sourcePaths(1:sourcePathCount);
-            key = strjoin([string(app.Registry.Revision), component.Factory, parentFactory, style, ...
+            key = strjoin([component.Factory, parentFactory, style, ...
                 paths, sourcePaths], "|");
         end
         function refreshDiagnostics(app, diagnostics)

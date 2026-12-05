@@ -17,7 +17,6 @@ classdef PreviewRenderer < handle
         RenderedInputs struct = struct()
         RenderedVisualInputs struct = struct()
         RenderedToken struct = struct()
-        RenderedRegistryRevision uint64 = uint64(0)
         RenderCount double = 0
         SynchronizationCount double = 0
         SubtreeRebuildCount double = 0
@@ -50,8 +49,7 @@ classdef PreviewRenderer < handle
             if request.Kind ~= "properties" || isempty(request.Paths) || isempty(request.ComponentIds), return, end
             context = document.evaluationContext();
             inputs = context.inputs();
-            if isempty(fieldnames(obj.RenderedInputs)) || ...
-                    obj.RenderedRegistryRevision ~= obj.Registry.Revision
+            if isempty(fieldnames(obj.RenderedInputs))
                 obj.FallbackReason = "untracked-inputs";
                 return
             end
@@ -182,7 +180,6 @@ classdef PreviewRenderer < handle
             diagnostics = yamada.model.Diagnostic.empty;
             before = obj.RenderedInputs;
             if isempty(fieldnames(before)) || obj.UsesCombinedConfiguration || ...
-                    obj.RenderedRegistryRevision ~= obj.Registry.Revision || ...
                     isempty(obj.PreviewSurface) || ~isvalid(obj.PreviewSurface) || ...
                     before.RootComponentId ~= document.RootComponentId || ...
                     yamada.model.PropertyStateResolver.hasUnresolvedExecution(document)
@@ -265,7 +262,7 @@ classdef PreviewRenderer < handle
             end
             applied = false;
             inputs = document.evaluationContext().inputs();
-            if isempty(fieldnames(obj.RenderedInputs)) || obj.RenderedRegistryRevision ~= obj.Registry.Revision
+            if isempty(fieldnames(obj.RenderedInputs))
                 return
             end
             % Source position changes are harmless only for an exact published callback transaction.
@@ -291,8 +288,7 @@ classdef PreviewRenderer < handle
             end
             applied = false;
             inputs = document.evaluationContext().inputs();
-            if isempty(fieldnames(obj.RenderedInputs)) || ...
-                    obj.RenderedRegistryRevision ~= obj.Registry.Revision
+            if isempty(fieldnames(obj.RenderedInputs))
                 return
             end
             if ~document.isSourceOnlyTransition(obj.RenderedInputs.OriginalText, "rename") || ...
@@ -385,7 +381,6 @@ classdef PreviewRenderer < handle
             inputs = document.evaluationContext().inputs();
             obj.RenderedInputs = inputs;
             obj.RenderedToken = document.evaluationContext().revisionToken();
-            obj.RenderedRegistryRevision = obj.Registry.Revision;
         end
     end
 

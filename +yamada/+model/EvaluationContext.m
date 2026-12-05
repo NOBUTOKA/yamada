@@ -11,7 +11,6 @@ classdef EvaluationContext < handle
         InputRevision uint64
         Key struct
         Registry yamada.model.ComponentRegistry
-        RegistryRevision uint64
         % Cached results are heterogeneous, so each entry is one cell value.
         Values dictionary = dictionary(string([]), {})
         Plans dictionary = dictionary(string([]), {})
@@ -29,7 +28,6 @@ classdef EvaluationContext < handle
                 previous (1, 1) yamada.model.EvaluationContext
             end
             if obj.Registry ~= previous.Registry || ...
-                    obj.RegistryRevision ~= previous.RegistryRevision || ...
                     ~isequaln(rmfield(obj.Key, "Components"), rmfield(previous.Key, "Components"))
                 return
             end
@@ -84,9 +82,9 @@ classdef EvaluationContext < handle
                 tracked (1, 1) logical
             end
             token = struct("Clock", obj.InputClock, "Revision", obj.InputRevision, ...
-                "Registry", obj.Registry, "RegistryRevision", obj.RegistryRevision);
+                "Registry", obj.Registry);
             tracked = obj.InputClock.IsTracked && ...
-                obj.InputClock.Revision == obj.InputRevision && obj.Registry.Revision == obj.RegistryRevision;
+                obj.InputClock.Revision == obj.InputRevision;
         end
 
         function inputs = inputs(obj)
@@ -118,7 +116,7 @@ classdef EvaluationContext < handle
         end
 
         function result = isReading(obj)
-            % isReading Identify nested pure evaluation in the same registry version.
+            % isReading Identify nested pure evaluation with the same registry.
             arguments (Input)
                 obj (1, 1) yamada.model.EvaluationContext
             end
@@ -127,7 +125,7 @@ classdef EvaluationContext < handle
             end
             registry = yamada.model.ComponentRegistry.current();
             result = obj.ReadDepth > 0 && ...
-                obj.Registry == registry && obj.RegistryRevision == registry.Revision && ...
+                obj.Registry == registry && ...
                 obj.InputClock.IsTracked && obj.InputClock.Revision == obj.InputRevision;
         end
 
@@ -154,7 +152,6 @@ classdef EvaluationContext < handle
             obj.Key = yamada.model.EvaluationContext.capture(document);
             [obj.InputClock, obj.InputRevision] = document.inputStamp();
             obj.Registry = registry;
-            obj.RegistryRevision = registry.Revision;
         end
 
         function result = matches(obj, document)
@@ -167,7 +164,7 @@ classdef EvaluationContext < handle
                 result (1, 1) logical
             end
             registry = yamada.model.ComponentRegistry.current();
-            result = obj.Registry == registry && obj.RegistryRevision == registry.Revision;
+            result = obj.Registry == registry;
             if result
                 [clock, revision, tracked] = document.inputStamp();
                 if tracked && obj.InputClock == clock
@@ -335,7 +332,7 @@ classdef EvaluationContext < handle
                 "Metadata", document.Metadata, "UnknownRegions", document.UnknownRegions, ...
                 "PendingEdits", {document.PendingEdits}, "CallbackEdits", document.CallbackEdits);
             obj.Key.Components = components;
-            obj.InputClock = clock; obj.InputRevision = revision; obj.Registry = registry; obj.RegistryRevision = registry.Revision;
+            obj.InputClock = clock; obj.InputRevision = revision; obj.Registry = registry;
         end
 
         function obj = projectSource(document, previous, updates, ownerId, paths, token)
@@ -356,7 +353,7 @@ classdef EvaluationContext < handle
             [clock, revision, tracked] = document.inputStamp();
             reusable = tracked && ~isempty(fieldnames(token)) && ...
                 yamada.model.EvaluationContext.sameToken(oldToken, token) && clock == previous.InputClock && ...
-                registry == previous.Registry && registry.Revision == previous.RegistryRevision;
+                registry == previous.Registry;
             if ~reusable
                 obj = yamada.model.EvaluationContext(document); return
             end
@@ -388,7 +385,6 @@ classdef EvaluationContext < handle
             obj.InputClock = clock;
             obj.InputRevision = revision;
             obj.Registry = registry;
-            obj.RegistryRevision = registry.Revision;
             obj.TransitionToken = token;
             obj.TransitionOwner = ownerId;
             obj.TransitionPaths = paths;
@@ -442,7 +438,6 @@ classdef EvaluationContext < handle
                 current = isfield(document.Metadata, field) && document.Metadata.(field);
                 if old ~= current, checked = ids; affected = ids; break, end
             end
-            if obj.RegistryRevision ~= obj.Registry.Revision, checked = ids; affected = ids; end
             plan = struct("Checked", unique(checked, "stable"), "Invalidated", unique([affected removed], "stable"));
         end
 
@@ -456,8 +451,7 @@ classdef EvaluationContext < handle
             end
             % Rebase only reads the baseline's context.
             previous = baseline.context();
-            if obj.Registry ~= previous.Registry || ...
-                    obj.RegistryRevision ~= previous.RegistryRevision, return, end
+            if obj.Registry ~= previous.Registry, return, end
             values = previous.stateValues();
             for name = keys(obj.Values)'
                 if startsWith(name, "states:"), obj.Values(name) = []; end
@@ -497,8 +491,7 @@ classdef EvaluationContext < handle
                 changedIds (1, :) string
                 batch (1, 1) yamada.source.SourcePatchBatch
             end
-            if obj.Registry ~= previous.Registry || ...
-                    obj.RegistryRevision ~= previous.RegistryRevision, return, end
+            if obj.Registry ~= previous.Registry, return, end
             before = previous.Key.Components; after = obj.Key.Components;
             if numel(before) ~= numel(after), return, end
             for field = ["Id", "Name", "Factory", "DeclaredType", "Origin", "ParentId", "Children"]
@@ -562,8 +555,7 @@ classdef EvaluationContext < handle
                 batch (1, 1) yamada.source.SourcePatchBatch
                 preserveDocumentStates (1, 1) logical = false
             end
-            if obj.Registry ~= previous.Registry || ...
-                    obj.RegistryRevision ~= previous.RegistryRevision
+            if obj.Registry ~= previous.Registry
                 return
             end
             before = previous.Key.Components;
@@ -589,8 +581,7 @@ classdef EvaluationContext < handle
                 obj (1, 1) yamada.model.EvaluationContext
                 previous (1, 1) yamada.model.EvaluationContext
             end
-            if obj.Registry ~= previous.Registry || ...
-                    obj.RegistryRevision ~= previous.RegistryRevision
+            if obj.Registry ~= previous.Registry
                 return
             end
             % Reparent answers retain their measured-rectangle guard; no native geometry is copied.
@@ -640,7 +631,7 @@ classdef EvaluationContext < handle
 
     methods (Static, Access = private)
         function result = sameToken(first, second)
-            % sameToken Require owner identity as well as input and catalog revision numbers.
+            % sameToken Require the same input clock, input revision, and catalog handle.
             arguments (Input)
                 first (1, 1) struct
                 second (1, 1) struct
@@ -648,14 +639,13 @@ classdef EvaluationContext < handle
             arguments (Output)
                 result (1, 1) logical
             end
-            fields = ["Clock", "Revision", "Registry", "RegistryRevision"];
+            fields = ["Clock", "Revision", "Registry"];
             result = all(isfield(first, fields)) && all(isfield(second, fields)) && ...
                 isa(first.Clock, "yamada.model.InputChangeClock") && isscalar(first.Clock) && ...
                 isa(second.Clock, "yamada.model.InputChangeClock") && isscalar(second.Clock) && ...
                 isa(first.Registry, "yamada.model.ComponentRegistry") && isscalar(first.Registry) && ...
                 isa(second.Registry, "yamada.model.ComponentRegistry") && isscalar(second.Registry) && ...
-                isequal(first.Revision, second.Revision) && isequal(first.RegistryRevision, second.RegistryRevision) && ...
-                first.Clock == second.Clock && first.Registry == second.Registry;
+                yamada.model.RevisionToken.isSame(first, second);
         end
 
         function key = capture(document)

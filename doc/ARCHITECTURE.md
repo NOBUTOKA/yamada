@@ -328,6 +328,8 @@ The review applicator can retain passed, release-specific `setterAccess` evidenc
 - Loads of unchanged files return one shared registry. Only the loader constructs, changes, or deletes a registry, so no consumer can change or destroy a registry that others hold.
 - `load(release)` validates a release catalog and makes it the current catalog that `current()` returns without reading files; `current()` loads the running release on first use. `loadReference(reference)` reads a catalog for reference without changing the current catalog: a release name is validated by fingerprint only on its first load in a session, because per-component queries reach it repeatedly, and a folder path is validated on every call.
 - A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared with every consumer. Call-form lookups read the current catalog's forms, so they follow its lifetime and need no cache of their own.
+- A registry has no revision number, because its definitions never change after the loader returns it. A result that may be reused after the current catalog changes records the registry handle it was computed with and is reused only for the same handle (`==`). An object that keeps the catalog it was constructed with does not check that catalog again.
+- Revision tokens and cache keys that hold handles, such as the catalog, the input clock or a document, are compared with `yamada.model.RevisionToken.isSame`, never with `isequal` or `isequaln`. Those functions treat two distinct handle objects as equal when their property values are equal, so they would accept a result computed with another catalog whose definitions happen to match, and would walk the catalog's contents to decide.
 
 **Explanation**
 

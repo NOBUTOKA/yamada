@@ -7,7 +7,6 @@ classdef DocumentValidationProof
         ClassName string
         RootName string
         Catalog yamada.model.ComponentRegistry
-        CatalogRevision uint64
         Owners struct
         Diagnostics yamada.model.Diagnostic
     end
@@ -24,7 +23,7 @@ classdef DocumentValidationProof
             registry = yamada.model.ComponentRegistry.current();
             obj.SourceText = document.CurrentText; obj.ClassName = document.ClassName;
             obj.RootName = document.getComponent(document.RootComponentId).Name;
-            obj.Catalog = registry; obj.CatalogRevision = registry.Revision;
+            obj.Catalog = registry;
             obj.Diagnostics = diagnostics;
             obj.Owners = struct("Id", {}, "Name", {}, "Factory", {}, "DeclaredType", {}, "ParentName", {}, "ChildNames", {}, ...
                 "CreationArguments", {}, "IsEditable", {}, "Spans", {}, "Settings", {}, "Properties", {}, "Resolved", {});
@@ -58,7 +57,7 @@ classdef DocumentValidationProof
             end
             registry = yamada.model.ComponentRegistry.current();
             owners = struct("ComponentId", {}, "Resolved", {}); diagnostics = yamada.model.Diagnostic.empty; ready = false;
-            if obj.Catalog ~= registry || obj.CatalogRevision ~= registry.Revision || ...
+            if obj.Catalog ~= registry || ...
                     obj.ClassName ~= document.ClassName || numel(obj.Owners) ~= numel(document.Components), return, end
             mapping = yamada.source.SourcePatchBatch.empty;
             if obj.SourceText ~= document.CurrentText

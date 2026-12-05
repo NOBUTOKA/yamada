@@ -40,7 +40,6 @@ classdef SourceLiteralTransaction
         InputClock yamada.model.InputChangeClock
         InputRevision uint64
         InputsTracked logical = false
-        CatalogRevision uint64
     end
 
     methods
@@ -126,7 +125,6 @@ classdef SourceLiteralTransaction
             obj.ComponentId = id;
             obj.Changes = changes;
             obj.Catalog = registry;
-            obj.CatalogRevision = registry.Revision;
             if obj.NeedsDocumentValidation
                 obj.PreparedValidation = document.validateIndexedCandidate(obj.Settings, obj.FactoryArguments, ...
                     obj.Updates, obj.AfterSource, obj.Diagnostics, obj.Regions, obj.Metadata, id, changes, obj.Batch);
@@ -157,7 +155,7 @@ classdef SourceLiteralTransaction
             token = struct();
             if obj.InputsTracked
                 token = struct("Clock", obj.InputClock, "Revision", obj.InputRevision, ...
-                    "Registry", obj.Catalog, "RegistryRevision", obj.CatalogRevision);
+                    "Registry", obj.Catalog);
             end
         end
 
@@ -170,7 +168,7 @@ classdef SourceLiteralTransaction
             end
             registry = yamada.model.ComponentRegistry.current();
             source.assertRevision(obj.BeforeRevision, obj.BeforeStateId);
-            assert(registry == obj.Catalog && registry.Revision == obj.CatalogRevision, ...
+            assert(registry == obj.Catalog, ...
                 "yamada:SourceLiteralTransaction:StaleCatalog", "The catalog changed during source preparation.");
             for update = obj.Updates
                 update.assertCurrent(document.getComponent(update.ComponentId));

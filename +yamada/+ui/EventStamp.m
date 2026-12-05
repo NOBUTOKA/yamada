@@ -47,7 +47,7 @@ classdef EventStamp
             arguments (Output)
                 tf (1, 1) logical
             end
-            tf = isequaln(obj.Revision, revision);
+            tf = yamada.model.RevisionToken.isSame(obj.Revision, revision);
             % The issuing document must still be the displayed one.
             if tf && ~isempty(obj.Document)
                 tf = isscalar(document) && isvalid(obj.Document) && obj.Document == document;

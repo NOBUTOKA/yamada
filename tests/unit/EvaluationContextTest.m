@@ -353,8 +353,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             context = document.evaluationContext();
             [before, tracked] = context.revisionToken();
             testCase.assertTrue(tracked);
-            testCase.verifyEqual(sort(string(fieldnames(before))), ...
-                sort(["Clock"; "Revision"; "Registry"; "RegistryRevision"]));
             root.setProperty("Name", "Changed title");
             [~, tracked] = context.revisionToken();
             testCase.verifyFalse(tracked);
@@ -362,6 +360,28 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             testCase.verifyTrue(tracked);
             testCase.verifyEqual(after.Clock, before.Clock);
             testCase.verifyGreaterThan(after.Revision, before.Revision);
+        end
+
+        % Guarantee: results evaluated with one catalog are never reused after another catalog becomes current.
+        % Failure mode: unchanged document inputs let validation or Preview reuse results computed with the previous catalog.
+        function catalogChangeRejectsEarlierResults(testCase)
+            % catalogChangeRejectsEarlierResults Compare the evaluating catalog by handle, not by its contents or a counter.
+            document = yamada.model.NewAppFactory.createEmpty("CatalogChangeFixture");
+            context = document.evaluationContext();
+            [before, tracked] = context.revisionToken();
+            testCase.assertTrue(tracked);
+            testCase.assertTrue(context.matches(document));
+
+            % Make another packaged release current without touching the document inputs.
+            release = "R2023a";
+            if yamada.catalog.ComponentCatalogLoader.defaultRelease() == release, release = "R2024a"; end
+            registry = useCatalogRelease(testCase, release);
+            testCase.assertNotSameHandle(registry, before.Registry);
+            testCase.verifyFalse(context.matches(document));
+            [after, tracked] = document.evaluationContext().revisionToken();
+            testCase.verifyTrue(tracked);
+            testCase.verifySameHandle(after.Registry, registry);
+            testCase.verifyFalse(yamada.model.RevisionToken.isSame(after, before));
         end
 
         function gridProjectionKeepsValueAndPublicPlanIndependence(testCase)
@@ -411,7 +431,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         end
 
         function gridProjectionRejectsStaleOrUnownedInputs(testCase)
-            % gridProjectionRejectsStaleOrUnownedInputs Require current ownership, input state, and catalog revision.
+            % gridProjectionRejectsStaleOrUnownedInputs Require current ownership, input state, and catalog.
             for kind = ["foreign", "direct", "missing", "non-grid"]
                 document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture");
                 grid = document.insertComponent("uigridlayout", document.RootComponentId);

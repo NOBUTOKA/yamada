@@ -149,7 +149,7 @@ classdef CallbackManagerDialog < handle
         end
 
         function invoke(obj, name, selection, revision)
-            % invoke Dispatch a listed choice only while its source and catalog revision is current.
+            % invoke Dispatch a listed choice only while its source and catalog are current.
             arguments (Input)
                 obj (1, 1) yamada.ui.CallbackManagerDialog
                 name (1, 1) string
