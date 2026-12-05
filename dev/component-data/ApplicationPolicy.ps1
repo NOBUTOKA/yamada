@@ -10,15 +10,49 @@ Shared by grouping and promotion so initialization rules participate in
 capability identity without conflating them with validation or display order.
 #>
 
-# What a write does to an affected path; MATLAB's PropertyApplicationPolicy.EffectKinds must match.
-$script:EffectKinds = @('invalidate', 'setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits',
-    'reorient', 'deriveIfAutomatic', 'copyIfAutomatic', 'applyMode', 'applyModeInConstructor', 'syncGeometry',
-    'reference')
-# Effect kinds whose target is applied after the writer; MATLAB's PropertyApplicationPolicy.OrderingEffects must match.
-$script:OrderingEffects = @('setManualMode', 'setAutomaticValue', 'constrain', 'convertUnits', 'reorient',
-    'copyIfAutomatic', 'syncGeometry', 'reference')
-# Sources that may require an order regardless of the effect kind; MATLAB's OrderRequirements must match.
-$script:OrderRequirements = @('documentation')
+function Read-ApplicationEffectDefinitions {
+    param([string]$Path)
+
+    # The vocabulary is code-owned data shared with MATLAB's PropertyApplicationPolicy.
+    $data = [IO.File]::ReadAllText($Path) | ConvertFrom-Json
+    $fields = @($data.PSObject.Properties | ForEach-Object Name)
+    if ($data -isnot [pscustomobject] -or $fields.Count -ne 2 -or 'effects' -cnotin $fields -or 'orderRequirements' -cnotin $fields) {
+        throw "Effect definitions need only effects and orderRequirements: $Path"
+    }
+    $names = [Collections.Generic.List[string]]::new()
+    $ordering = [Collections.Generic.List[string]]::new()
+    foreach ($effect in @($data.effects)) {
+        $effectFields = @($effect.PSObject.Properties | ForEach-Object Name)
+        if ($effect -isnot [pscustomobject] -or $effectFields.Count -ne 2 -or 'name' -cnotin $effectFields -or 'ordersTarget' -cnotin $effectFields) {
+            throw "Each effect needs exactly a name and an ordersTarget flag: $Path"
+        }
+        if ($effect.name -isnot [string] -or $effect.name -cnotmatch '^[A-Za-z]\w*$') { throw "Effect names must be identifiers: $Path" }
+        if ($effect.ordersTarget -isnot [bool]) { throw "Effect $($effect.name) needs a boolean ordersTarget flag: $Path" }
+        if ($names.Contains($effect.name)) { throw "Effect names must be unique: $Path" }
+        $names.Add($effect.name)
+        if ($effect.ordersTarget) { $ordering.Add($effect.name) }
+    }
+    if (-not $names.Contains('invalidate') -or $ordering.Contains('invalidate')) {
+        throw "The default effect invalidate must exist and must not order its target: $Path"
+    }
+    $requirements = @($data.orderRequirements)
+    foreach ($requirement in $requirements) {
+        if ($requirement -isnot [string] -or $requirement -cnotmatch '^[A-Za-z]\w*$') { throw "orderRequirements must be identifiers: $Path" }
+    }
+    if (@($requirements | Sort-Object -Unique -CaseSensitive).Count -ne $requirements.Count) { throw "orderRequirements must be unique: $Path" }
+    return [pscustomobject]@{ EffectKinds = $names.ToArray(); OrderingEffects = $ordering.ToArray(); OrderRequirements = [string[]]$requirements }
+}
+
+# Read the shared vocabulary once when this script is dot-sourced.
+$script:ApplicationEffectsPath = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../resources/application-effects.json'))
+$definitions = Read-ApplicationEffectDefinitions $script:ApplicationEffectsPath
+# What a write does to an affected path.
+$script:EffectKinds = $definitions.EffectKinds
+# Effect kinds whose target is applied after the writer.
+$script:OrderingEffects = $definitions.OrderingEffects
+# Sources that may require an order regardless of the effect kind.
+$script:OrderRequirements = $definitions.OrderRequirements
+Remove-Variable definitions
 
 function ConvertTo-ApplicationPolicy {
     param([object]$Policy, [string]$Context = 'application')

@@ -1,0 +1,55 @@
+{
+  "effects": [
+    {
+      "name": "invalidate",
+      "ordersTarget": false
+    },
+    {
+      "name": "setManualMode",
+      "ordersTarget": true
+    },
+    {
+      "name": "setAutomaticValue",
+      "ordersTarget": true
+    },
+    {
+      "name": "constrain",
+      "ordersTarget": true
+    },
+    {
+      "name": "convertUnits",
+      "ordersTarget": true
+    },
+    {
+      "name": "reorient",
+      "ordersTarget": true
+    },
+    {
+      "name": "deriveIfAutomatic",
+      "ordersTarget": false
+    },
+    {
+      "name": "copyIfAutomatic",
+      "ordersTarget": true
+    },
+    {
+      "name": "applyMode",
+      "ordersTarget": false
+    },
+    {
+      "name": "applyModeInConstructor",
+      "ordersTarget": false
+    },
+    {
+      "name": "syncGeometry",
+      "ordersTarget": true
+    },
+    {
+      "name": "reference",
+      "ordersTarget": true
+    }
+  ],
+  "orderRequirements": [
+    "documentation"
+  ]
+}
