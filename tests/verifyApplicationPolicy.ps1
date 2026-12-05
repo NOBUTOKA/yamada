@@ -32,7 +32,7 @@ function Assert-PolicyFailure {
     Assert-Condition $failed 'An invalid application policy was accepted.'
 }
 
-# The ledger schema keeps its own enums; they must accept exactly the shared vocabulary.
+# The ledger schema keeps its own enums; they must accept exactly the shared vocabulary, in any order.
 function Get-SchemaEnums {
     param([object]$Node, [string]$Name)
     if ($Node -is [pscustomobject]) {
@@ -52,7 +52,7 @@ foreach ($pair in @(@('effect', $script:EffectKinds), @('orderRequiredBy', $scri
     $enums = @(Get-SchemaEnums $ledgerSchema $pair[0])
     Assert-Condition ($enums.Count -gt 0) "The ledger schema has no $($pair[0]) enum."
     foreach ($enum in $enums) {
-        Assert-Condition ((@($enum) -join ',') -ceq (@($pair[1]) -join ',')) "The ledger schema $($pair[0]) enum differs from application-effects.json."
+        Assert-Condition ((@($enum | Sort-Object -CaseSensitive) -join ',') -ceq (@($pair[1] | Sort-Object -CaseSensitive) -join ',')) "The ledger schema $($pair[0]) enum differs from application-effects.json."
     }
 }
 
