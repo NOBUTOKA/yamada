@@ -171,7 +171,7 @@ Model mutators implement insertion, subtree deletion and reparenting, Copy/Paste
 **Conditions to preserve**
 
 - Structural edits prepare owned source patches and history before mutating the live document. Paste and reparenting plan placement against the live destination. Delete and Cut obtain removal ranges from existing bindings and repair owned direct-parent selection in the same transaction.
-- The detached transaction candidate must not share mutable component handles with the live document. It reads the live document's accepted evaluation state only through the read-only `EvaluationBaseline`, and owns a separate `EvaluationContext` for its own results. It shares the published `SourceAnalysis` and the component registry by identity. A published analysis rejects any change to its cached execution events, because those events are determined by its text. Only a candidate whose patched source binds successfully permits one history record, clipboard publication, and selection/view changes; Paste from a literal copy configuration additionally verifies the emitted configuration. Failure preserves document state, diagnostics, generated source, history, clipboard, and selection.
+- The detached transaction candidate must not share mutable component handles with the live document. It reads the live document's accepted evaluation state only through the read-only `EvaluationBaseline`, and owns a separate `EvaluationContext` for its own results. It shares the published `SourceAnalysis` and the component registry by identity. A published analysis rejects any change to its cached execution events, because those events are determined by its text. Only a candidate whose patched source binds successfully permits one history record, clipboard publication, and selection/view changes. Failure preserves document state, diagnostics, generated source, history, clipboard, and selection.
 - Actual commands revalidate the current document even when availability results were previously computed.
 
 **Explanation**
@@ -200,11 +200,11 @@ Shared boundaries: [Shared Document Model](#shared-document-model) and [Source p
 
 **Explanation**
 
-`ComponentClipboard` retains the prepared snapshot, which holds values only. It keeps no reference to the document it was copied from. The component registry is shared by the editor window, so no document context needs checking at Paste. Document history restores the edited subtree independently of that snapshot, so Undo does not consume or rewind clipboard contents.
+`ComponentClipboard` retains the prepared snapshot, which holds independent record data and copied source fragments only. It keeps no reference to the document it was copied from. The component registry is shared by the editor window, so no document context needs checking at Paste. Document history restores the edited subtree independently of that snapshot, so Undo does not consume or rewind clipboard contents.
 
 The clipboard snapshot retains independent component records and owned initialization fragments in execution order. Each fragment carries relative ranges for tokens that Paste may rewrite. Copy, Cut, and Delete use the same non-root selection rule. Paste checks clipboard ownership and selection for availability, then resolves destination, occupancy, and name allocation when invoked. Descendants retain their internal parent context and original settings.
 
-Copy captures source fragments whenever the document has a bound current source with no pending structural or callback intentions. Every completed editor command publishes its source through `publishCurrentSource`, which clears those intentions, so ordinary editing always reaches this path. The literal `CopyConfiguration` path remains for programmatic builder documents without bound source; it omits callback bindings and rejects expressions that have no source fragment.
+Copy always captures the owned initialization fragments of the committed source in execution order. Every completed editor command publishes its source through `publishCurrentSource`, so ordinary editing reaches Copy with each change in the source text. Copy fails before the clipboard changes, and Cut before the original subtree is deleted, when the document has no current source or a copied record has no owned creation span. Paste rejects a snapshot without source fragments. Copying right after a direct model-record mutation that bypassed an editor command is unsupported and is not detected; such a Copy reads the last committed source.
 
 Deletion removes owned declaration and initialization spans. The catalog projects the per-property `metadata.referencesDirectChild` flag from the ledger and aggregates it as `ComponentDefinition.ReferencesDirectChild`. At commit, an owned selection in the surviving direct parent is retargeted or removed with the subtree in one history entry. User-written logic and unrecognized initializer references remain the source author's responsibility.
 
@@ -232,7 +232,7 @@ If the whole-root capture cannot be proved, the planner uses the previous destin
 **Conditions to preserve**
 
 - Static `SelectedTab` and `SelectedObject` refer to eligible direct children. Static `ContextMenu` refers to a context menu under the document root. Paste maps internal references to fresh identities. An external reference follows its target's identity when the destination contains that identity and the target still passes the rule Copy applied (a context menu under the document root). Otherwise the reference keeps its copied text. `ModelValidator` warns (`missing-reference-target`, `missing-callback-method`) about a static `ContextMenu` reference or callback binding whose target the document does not define, without blocking edits or Save.
-- Source-backed Copy and Cut retain callback registrations, constructor arguments, and opaque settings with the component's owned statements. Paste reuses existing callback methods. It allocates fresh setting identities when binding the inserted fragments. Delete and Cut remove the owned registration with the component and leave the existing handler method in place.
+- Copy and Cut retain callback registrations, constructor arguments, and opaque settings with the component's owned statements. Paste reuses existing callback methods. It allocates fresh setting identities when binding the inserted fragments. Delete and Cut remove the owned registration with the component and leave the existing handler method in place.
 - Reparenting may preserve owned callback source; pending callback edits on a parsed relocation target require Save + Reload Source or Undo before relocation. Arbitrary reference rewriting remains outside this boundary.
 - [`ComponentReference`](../+yamada/+source/ComponentReference.m) is the only reader of `app.<Name>` in creation targets, property assignment targets, parent arguments, and stored right-hand expressions. It accepts the spacing and `...` continuations MATLAB allows around the dot, returns the name with its original source range, and consults neither the catalog nor the hierarchy. Full parsing, editor projection, Paste binding, setting rebinding, insertion anchors, Delete retargeting, and Move all use it, so the same statement is read the same way after Open, an edit, Paste, or Reload. Copy, Paste, Delete, and Move replace only the name range. Stored `SourceExpression` text can carry continuations after a rename recovers it from the current source, and the reader normalizes both forms.
 - [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) alone holds the property, type, hierarchy, and writability rules for `SelectedTab`, `SelectedObject` (direct children whose kind is in the group's catalog `selectionMembers`), and `ContextMenu`. `findTarget` returns no target instead of failing, for callers that run after a source edit. The rules read the owner's `sourceDefinition`, so a component unavailable in the running release is checked against the catalog of its recorded release.
@@ -240,7 +240,7 @@ If the whole-root capture cannot be proved, the planner uses the previous destin
 
 **Explanation**
 
-Reference analysis distinguishes internal, outgoing external, and incoming references. Source-backed Paste rewrites recognized references using clipboard identities. Unknown expressions remain source text and Safe Preview does not evaluate them.
+Reference analysis distinguishes internal, outgoing external, and incoming references. Paste rewrites recognized references using clipboard identities. Unknown expressions remain source text and Safe Preview does not evaluate them.
 
 #### Subtree command dispatch
 
@@ -420,7 +420,7 @@ A runtime catalog can use the bundled surface catalog to identify a source varia
 
 **Explanation**
 
-Copying a subtree with an unavailable component reads the same owned source spans and preserves its source-catalog identity. Such a copy is always source-backed, because an unavailable component exists only in parsed source; the value-generated paste path rejects it.
+Copying a subtree with an unavailable component reads the same owned source spans and preserves its source-catalog identity. Such a copy is source-backed like every other copy.
 
 #### Source release inference
 
@@ -454,7 +454,7 @@ For properties with unknown review status, the resolver projects stored inputs a
 **Conditions to preserve**
 
 - The Position policies do not calculate decoration-dependent aliases. Position request comparison tolerates only floating-point roundoff; it does not accept an unrelated normalized size in place of a request.
-- Preview rendering and both pointer-resize paths consume the same geometry rules. Existing source occurrences are still edited at their original value spans, and copied configurations use the resolved native rectangle.
+- Preview rendering and both pointer-resize paths consume the same geometry rules. Existing source occurrences are still edited at their original value spans, and Paste checks the root placement against the same native size constraints.
 
 **Explanation**
 
@@ -487,14 +487,14 @@ Preview filters skipped named arguments before invoking native factories and pro
 
 `gridTracks` selects the finite `GridLayoutStatePolicy`. The parser records a global initialization sequence and certainty for each creation, including calls without named properties. The policy merges these events with explicit track and direct-child placement writes. It retains requested track baselines, pads occupied rows/columns with `1x`, and releases implicit padding after children move out. Default placement follows the last occupied cell in row-major order. Positional grid size precedes named track overrides.
 
-Preview projects known values, and the literal copy configuration for unbound builder documents freezes affected values for independent generation and verification. Grid overlay track data and track actions consume the same effective values. Single-property history wraps cell values as scalar record fields so track lists remain one Undo/Redo operation.
+Preview projects known values. Grid overlay track data and track actions consume the same effective values. Single-property history wraps cell values as scalar record fields so track lists remain one Undo/Redo operation.
 
 ### Button group selection
 
 **Conditions to preserve**
 
-- Source occurrences remain intact. New/copy generators defer selection assignments until siblings exist; the insertion planner admits proven same-group creation boundaries.
-- Copy materializes child values and omits the source-only parent handle. Mixed radio/toggle families and unresolved handles are not generalized.
+- Source occurrences remain intact. New-component generation defers selection assignments until siblings exist; Paste keeps copied statements in their original execution order. The insertion planner admits proven same-group creation boundaries.
+- Copy retains the children's owned selection statements in their source order instead of materializing effective selection values. Mixed radio/toggle families and unresolved handles are not generalized.
 
 **Explanation**
 
@@ -516,9 +516,9 @@ New subtree creation shares an execution-order anchor with grid event replay.
 **Conditions to preserve**
 
 - `PropertyStateResolver` keeps original explicit values, replacement requests, and effective values separate.
-- For new initialization, the canonical application graph applies an explicitly requested final mode after its corresponding value, while parsed settings retain their original order and token ownership. Copy retains audited automatic-mode inputs and their mode without claiming a computed getter value. The `valueMode` rule is not generalized to color modes, grid-width followers, camera properties, or unreviewed geographic behavior. `DataAspectRatio` and `PlotBoxAspectRatio` of axes and UI axes are `valueMode` pairs whose manual values are their own effective values; their automatic values stay runtime-derived. A manual `DataAspectRatio` with two or more manual limits makes MATLAB replace a manual `PlotBoxAspectRatio` while its Mode stays manual, as verified on R2023a through R2026b for axes and UI axes in 2-D and 3-D views. The resolver keeps the requested value, and `AspectRatioOverride` derives a marker for that row from the known Modes instead of refusing the settings.
+- For new initialization, the canonical application graph applies an explicitly requested final mode after its corresponding value, while parsed settings retain their original order and token ownership. Copy retains the copied automatic-mode inputs and mode statements without claiming a computed getter value. The `valueMode` rule is not generalized to color modes, grid-width followers, camera properties, or unreviewed geographic behavior. `DataAspectRatio` and `PlotBoxAspectRatio` of axes and UI axes are `valueMode` pairs whose manual values are their own effective values; their automatic values stay runtime-derived. A manual `DataAspectRatio` with two or more manual limits makes MATLAB replace a manual `PlotBoxAspectRatio` while its Mode stays manual, as verified on R2023a through R2026b for axes and UI axes in 2-D and 3-D views. The resolver keeps the requested value, and `AspectRatioOverride` derives a marker for that row from the known Modes instead of refusing the settings.
 - Held defaults carry their determining mode occurrence without becoming explicit source writes. The insertion planner preserves existing manual hold points before new upstream assignments and validated constructor additions.
-- Source-backed Paste retains the order of explicit width and mode setters. The copied component derives implicit width values from its retained source inputs.
+- Paste retains the order of explicit width and mode setters. The copied component derives implicit width values from its retained source inputs.
 
 **Explanation**
 
@@ -530,13 +530,13 @@ A reviewed color or alpha whose stored getter survives restoring auto declares n
 
 **Conditions to preserve**
 
-- Copied configuration collapses reviewed Position aliases to one effective `Position` while retaining the full original source snapshot. Placement uses that frozen configuration, and copy verification checks placement changes, including offsets, rather than excluding them.
+- Copy retains the original Position alias statements in its fragments and records the root position resolved in the original placement context. Paste places the root from that recorded position, or from supplied measured geometry, and checks the placement changes, including offsets, against native size constraints before emitting them.
 - Source relocation continues to retain the original alias statements. Source relocation reparses generated output and checks each requested placement before committing; an earlier Position overwritten by a preserved later alias cannot silently determine a different destination.
 - Native-verified zero sizes remain valid for these alias families in both model validation and placement. Other families retain their existing size constraints.
 
 **Explanation**
 
-When a grid child moves to an absolute parent, the literal copy configuration omits ignored aliases and uses layout coordinates or supplied measured geometry. Source-backed Paste uses the supplied measured geometry.
+When a grid child moves to an absolute parent, Paste uses the supplied measured geometry.
 
 ## Property Inspector
 
@@ -906,7 +906,7 @@ Component insertion, deletion/Cut, callbacks and reparenting also publish their 
 - Positive integer IDs remain stable across value replacement, position projection, and Undo/Redo. Deleted records leave tombstones; `NextId` is a high-water mark that history does not rewind. Negative IDs are temporary tokens for detached records and are replaced before registration in the canonical store.
 - Initializer event order is separate from physical source order: it includes creation, assignments, method calls and returns, certainty, and opaque boundaries. Method calls retain their callee return boundary; a statement inserted after a call executes after that return, not inside the callee.
 - Unchanged source text, statement-local code offsets, method membership, and source provenance remain independent values.
-- Numeric IDs alone do not identify a setting across documents or Reload: snapshot reuse and raw subtree copy also check source provenance, and candidate resolutions explicitly map their references back to the owning document. Imported canonical IDs are reserved before detached additions receive new addresses, including when materializing a structural candidate.
+- Numeric IDs alone do not identify a setting across documents or Reload: snapshot reuse also checks source provenance, and candidate resolutions explicitly map their references back to the owning document. Imported canonical IDs are reserved before detached additions receive new addresses, including when materializing a structural candidate.
 - Paste publishes independent value materializations of validated candidate records; a candidate-owned component or property handle must never be registered as a second live document owner.
 - Ordinary source-property history does not retain complete Settings arrays, source-position updates, execution sequence updates, or derived indexes. Position shifts, statement membership and execution numbering are derived from primary source patches, rather than stored as independent Undo operations.
 
@@ -1049,7 +1049,7 @@ Parent relocation compiles final root placement into the moved initialization bl
 **Conditions to preserve**
 
 - Component renames check the maintained member list, MATLAB identifiers, and inherited members. Dynamic member access, aliases of `app`, and members of other objects do not block a rename; they keep their text. Only static `app.<Name>` references (including across continuations, whose comments are masked), exclusively owned default callback identifiers, and their help text are replaced. Rename and Move share `ComponentReference.isAppObject`, which treats `app` as a member of another object when a dot precedes it across spaces, tabs, or continued lines, as in `other. app.Control`, but not when the dot ends a number. Move likewise ignores dynamic code outside the moved statements and refuses only when it cannot locate the parent argument or a known static reference would run before its target's creation.
-- Declaration insertions occur after complete existing line terminators, preserving CRLF ownership. The resulting independent candidate receives model/value validation and frozen-copy checks before live publication. A prepared-only publication rejects missing or stale proofs rather than silently invoking the whole-source parser.
+- Declaration insertions occur after complete existing line terminators, preserving CRLF ownership. The resulting independent candidate receives model/value validation before live publication. A prepared-only publication rejects missing or stale proofs rather than silently invoking the whole-source parser.
 - Undo/Redo derives current spans, settings and execution indexes through the same local paths; these derived updates are not additional history operations. Save As may parse the saved source and rebase primary patches, while subsequent paste/rename history replay remains local.
 - Direct model-builder literal writes are bound through local literal transactions before these commands; they are not mistaken for already published source. Initial document construction, opening, Reload and saved-source checkpoints retain their separate full-load responsibilities.
 
@@ -1057,7 +1057,7 @@ Parent relocation compiles final root placement into the moved initialization bl
 
 Loading source records class member names and inert code/help masks in `SourceAnalysis`. Literal patches project these masks without interpreting the unchanged body. Current settings, scopes, source expressions, opaque regions and positions are projected through the primary token patches; unchanged literal values and execution events retain their validation. Invalid names are rejected before publication and use the existing red rename field and explanatory Tooltip.
 
-Source-backed Paste emits new declarations and the copied initializer fragments in execution order. It rewrites only bound owner, parent, recognized reference and placement tokens. The inserted fragments are lexed and rebound locally. The existing method layout, initialization trace, execution sequence and source-position indexes are spliced and projected.
+Paste emits new declarations and the copied initializer fragments in execution order. It rewrites only bound owner, parent, recognized reference and placement tokens. The inserted fragments are lexed and rebound locally. The existing method layout, initialization trace, execution sequence and source-position indexes are spliced and projected.
 
 Paste history retains the primary forward/inverse source patches, an independent subtree value snapshot, and the detached live component handles needed to restore handle identity. Rename history retains primary identifier patches and semantic name mappings.
 

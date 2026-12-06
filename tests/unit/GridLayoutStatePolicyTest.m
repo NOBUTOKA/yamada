@@ -1,7 +1,7 @@
 classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
     % GridLayoutStatePolicyTest Verify finite grid effects and source-edit safety.
     %   Fixtures keep explicit source occurrences independent of effective tracks,
-    %   default child placement, copy configuration, and Preview projection.
+    %   default child placement, Copy/Paste, and Preview projection.
 
     methods (Test, TestTags = {'fast', 'model', 'parser', 'generation', 'roundtrip'})
         % Guarantee: shared grid results are invalidated by source, membership, and coupled changes.

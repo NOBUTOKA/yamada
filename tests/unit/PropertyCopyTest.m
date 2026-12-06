@@ -116,23 +116,6 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             for index = find(~supported), assumeCatalogSupports(testCase, cases{index, 5}); end
         end
 
-        % Guarantee: Paste uses the configuration frozen at Copy and never changes history while preparing.
-        % Failure mode: edits after Copy leak into Paste, or an unresolved conversion mutates the source document.
-        function rawSnapshotPreparationUsesFrozenRecords(testCase)
-            % rawSnapshotPreparationUsesFrozenRecords Resolve a source snapshot rather than later changes to its live component.
-            [document, registry, component, target] = testCase.fixture([ ...
-                "app.Control = uislider(app.Left);", "app.Control.Value = 20;", "app.Control.Limits = [50 100];"]);
-            snapshot = yamada.model.SubtreeSnapshot(document, component.Id);
-            document.setProperty(component.Id, "Limits", [0 100]);
-            pasted = document.pasteSubtree(snapshot, target.Id);
-            testCase.verifyEqual(pasted.getProperty("Limits").LiteralValue, [50 100]);
-            testCase.verifyEqual(pasted.getProperty("Value").LiteralValue, 50);
-            other = yamada.source.AppSourceParser.parseText(document.OriginalText);
-            otherTarget = other.getComponentByName("Right");
-            testCase.verifyError(@() other.pasteSubtree(snapshot, otherTarget.Id), "yamada:DocumentModel:UnsafeSubtreeCopy");
-            testCase.verifyEqual(other.HistoryIndex, 0);
-        end
-
         function implicitSelectionRemainsImplicit(testCase)
             % implicitSelectionRemainsImplicit Preserve both effective selection and absence of an explicit Value assignment.
             % Guarantee and failure mode: shared with copiesClampedValueAndRetainsOriginalHistory.
@@ -147,7 +130,8 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
 
         function clipboardConfigurationStaysFrozenAfterLaterEdits(testCase)
             % clipboardConfigurationStaysFrozenAfterLaterEdits Keep copied effective values independent of live settings and handles.
-            % Guarantee and failure mode: shared with rawSnapshotPreparationUsesFrozenRecords.
+            % Guarantee: Paste uses the source frozen at Copy and never changes history while copying.
+            % Failure mode: edits after Copy leak into Paste, or an unresolved conversion mutates the source document.
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uislider(app.Left);", "app.Control.Value = 20;", "app.Control.Limits = [50 100];"]);
             clipboard = yamada.model.ComponentClipboard();
@@ -181,7 +165,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
 
         function unresolvedConversionKeepsSourceWithoutChangingHistory(testCase)
             % unresolvedConversionKeepsSourceWithoutChangingHistory Retain input values without resolving native adjustments.
-            % Guarantee and failure mode: shared with rawSnapshotPreparationUsesFrozenRecords.
+            % Guarantee and failure mode: shared with clipboardConfigurationStaysFrozenAfterLaterEdits.
             [document, registry, component] = testCase.fixture([ ...
                 "app.Control = uieditfield(app.Left, 'numeric');", "app.Control.Limits = [0 1];", ...
                 "app.Control.Value = 0;", "app.Control.LowerLimitInclusive = 'off';"]);

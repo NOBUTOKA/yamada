@@ -30,16 +30,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
         end
 
         function copyDoesNotDirtyAndPasteUsesIndependentData(testCase)
-            % copyDoesNotDirtyAndPasteUsesIndependentData Freeze values and assign fresh subtree identities.
+            % copyDoesNotDirtyAndPasteUsesIndependentData Freeze committed values and assign fresh subtree identities.
             [document, registry, left, right, leaf] = ComponentClipboardTest.fixture();
-            leaf.setProperty("Text", "Copied");
+            document.setProperty(leaf.Id, "Text", "Copied");
             document.markSaved();
             clipboard = yamada.model.ComponentClipboard();
             history = document.HistoryIndex;
             clipboard.copy(document, left.Id);
             testCase.verifyFalse(document.IsDirty);
             testCase.verifyEqual(document.HistoryIndex, history);
-            leaf.setProperty("Text", "Edited");
+            % A later committed edit of the original must not reach the copied fragments.
+            document.setProperty(leaf.Id, "Text", "Edited");
+            history = document.HistoryIndex;
             pasted = clipboard.paste(document, right.Id);
             testCase.verifyNotEqual(pasted.Id, left.Id);
             testCase.verifyNotEqual(pasted.Name, left.Name);
@@ -190,7 +192,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
         % Guarantee: a subtree copied or cut from one document pastes into another, keeping external references and callback bindings as written and warning about the ones the destination does not define.
         % Failure mode: Paste into another document is refused, resolves an external reference through an identity of the first document, drops a binding, or blocks editing with an error for a missing target.
         function pasteIntoAnotherDocumentKeepsExternalReferences(testCase)
-            % pasteIntoAnotherDocumentKeepsExternalReferences Paste a source-backed subtree across documents.
+            % pasteIntoAnotherDocumentKeepsExternalReferences Paste a copied subtree across documents.
             registry = yamada.model.ComponentRegistry.current();
             source = strjoin(["classdef SourceApp < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Menu matlab.ui.container.ContextMenu", ...
@@ -256,19 +258,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             testCase.verifyEqual(numel(copied.Children), 1);
             document.undo();
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
-        end
-
-        function expressionCopyFailsWithoutDiscardingContents(testCase)
-            % expressionCopyFailsWithoutDiscardingContents Refuse expressions instead of silently dropping behavior.
-            % Guarantee and failure mode: shared with cutAndPasteEachHaveOneUndoStep.
-            [document, registry, left, right, leaf] = ComponentClipboardTest.fixture();
-            clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, leaf.Id);
-            left.getProperty("Position").setSourceExpression("computePosition(app)");
-            testCase.verifyError(@() clipboard.copy(document, left.Id), "yamada:DocumentModel:UnsafeSubtreeCopy");
-            left.getProperty("Position").setLiteral([20 20 100 30]);
-            copied = clipboard.paste(document, right.Id);
-            testCase.verifyEqual(copied.Factory, "uilabel");
         end
 
         function leafTargetResolvesParentAndGridFailurePreservesHistory(testCase)

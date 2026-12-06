@@ -9,8 +9,6 @@ classdef SubtreeSnapshot
         RootId string = ""
         % Records - Parent-first immutable component and property data.
         Records struct = struct([])
-        % CopyConfiguration - Independent effective configuration prepared for fresh generated records.
-        CopyConfiguration struct = struct([])
         % SourceFragments - Frozen owned initialization statements and their editable tokens.
         SourceFragments struct = struct([])
         % SourceParentFactory - Original parent's factory, retained even after Cut.
@@ -94,24 +92,6 @@ classdef SubtreeSnapshot
             obj.SourceFragments = fragments;
             obj.SourceParentFactory = parentFactory;
             obj.SourcePosition = position;
-        end
-
-        function obj = withCopyConfiguration(obj, configuration)
-            % withCopyConfiguration Attach a value-only copy plan without changing captured source history.
-            arguments (Input)
-                obj (1, 1) yamada.model.SubtreeSnapshot
-                configuration (1, :) struct
-            end
-            arguments (Output)
-                obj (1, 1) yamada.model.SubtreeSnapshot
-            end
-            required = ["ComponentId", "CreationArguments", "Properties", "Expected"];
-            if ~isequal(sort(string(fieldnames(configuration))), sort(required(:))) || ...
-                    ~isequal(string({configuration.ComponentId}), string({obj.Records.Id}))
-                error("yamada:SubtreeSnapshot:InvalidCopyConfiguration", "Copy configuration must cover the captured component identities in order.");
-            end
-            yamada.model.SubtreeSnapshot.validateValue(configuration);
-            obj.CopyConfiguration = configuration;
         end
 
         function components = materialize(obj)
