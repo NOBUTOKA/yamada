@@ -3364,17 +3364,19 @@ classdef yamada < handle
             end
 
             paths = strings(1, 0);
-            transaction = app.inspectorTransaction(component);
+            % Keep the unstaged snapshot as the only record of the starting values.
+            initial = app.inspectorTransaction(component);
             % A request equal to the effective value is not an edit, whatever the source holds.
-            unchanged = arrayfun(@(change) transaction.matchesInitial(string(change.Path), change.Value), changes);
+            unchanged = arrayfun(@(change) initial.matches(string(change.Path), change.Value), changes);
             changes = changes(~unchanged);
             if isempty(changes)
                 message = "";
                 return
             end
+            draft = initial;
             try
                 for index = 1:numel(changes)
-                    transaction = transaction.stage(string(changes(index).Path), changes(index).Value);
+                    draft = draft.stage(string(changes(index).Path), changes(index).Value);
                 end
             catch exception
                 message = string(exception.message);
@@ -3390,14 +3392,14 @@ classdef yamada < handle
                 end
             end
             definitions = arrayfun(@(state) state.Definition, app.inspectorStates(component));
-            transaction = app.reconcileItemSelectionValues(transaction, definitions);
-            message = yamada.validation.PropertyBatchValidator.validate(definitions, transaction);
+            draft = app.reconcileItemSelectionValues(initial, draft, definitions);
+            message = yamada.validation.PropertyBatchValidator.validate(definitions, draft);
             if strlength(message) > 0
                 app.setStatus(message);
                 return
             end
             % Carry physical geometry across Units changes, then restate diverged dependents.
-            batch = app.unitsGeometryChanges(component, transaction.changes());
+            batch = app.unitsGeometryChanges(component, draft.changes());
             batch = app.manualModeValueChanges(component, batch);
             try
                 batch = app.Document.restateDependentChanges(component.Id, batch);
@@ -3607,30 +3609,28 @@ classdef yamada < handle
             end
         end
 
-        function transaction = reconcileItemSelectionValues(app, transaction, definitions)
+        function draft = reconcileItemSelectionValues(app, initial, draft, definitions)
             % reconcileItemSelectionValues Preserve selections across Items pair edits.
             %   ItemsData changes the value domain from display labels to paired
-            %   literals. Translate the current selection by its item index and
-            %   return the updated transaction, preventing an out-of-domain stale Value.
+            %   literals. Translate the current selection by its item index from the
+            %   unstaged initial candidates to the draft candidates and return the
+            %   updated draft, preventing an out-of-domain stale Value.
             arguments (Input)
                 app (1, 1) yamada
-                transaction (1, 1) yamada.model.PropertyTransaction
+                initial (1, 1) yamada.model.PropertyTransaction
+                draft (1, 1) yamada.model.PropertyTransaction
                 definitions yamada.model.PropertyDefinition
             end
             arguments (Output)
-                transaction (1, 1) yamada.model.PropertyTransaction
+                draft (1, 1) yamada.model.PropertyTransaction
             end
 
+            % Translate only an item-selection Value after an Items pair edit.
             if isempty(app.Registry)
                 return
             end
-            changedPaths = transaction.Paths(transaction.IsStaged);
+            changedPaths = draft.Paths(draft.IsStaged);
             if ~any(changedPaths == "Items") && ~any(changedPaths == "ItemsData")
-                return
-            end
-            required = ["Value", "Items", "ItemsData"];
-            if ~all(ismember(required, transaction.Paths)) || ...
-                    ~transaction.hasValue("Value") || ~transaction.hasValue("Items")
                 return
             end
             isSelection = arrayfun(@(definition) definition.Path == "Value" && ...
@@ -3638,20 +3638,20 @@ classdef yamada < handle
             if ~any(isSelection)
                 return
             end
-
-            oldItems = transaction.InitialValues{find(transaction.Paths == "Items", 1)};
-            oldData = [];
-            oldDataIndex = find(transaction.Paths == "ItemsData", 1);
-            if transaction.KnownValues(oldDataIndex)
-                oldData = transaction.InitialValues{oldDataIndex};
+            % Both candidate lists must be known; an unknown ItemsData is not an absent one.
+            if ~initial.hasValue("Items") || ~initial.hasValue("ItemsData") || ~draft.hasValue("Value")
+                return
             end
-            [oldCandidates, oldValid] = itemSelectionCandidates(oldItems, oldData);
+
+            % Map the selected item indices from the starting candidates to the edited ones.
+            [oldCandidates, oldValid] = itemSelectionCandidates( ...
+                initial.value("Items"), initial.value("ItemsData"));
             [newCandidates, newValid] = itemSelectionCandidates( ...
-                transaction.value("Items"), transaction.value("ItemsData"));
+                draft.value("Items"), draft.value("ItemsData"));
             if ~oldValid || ~newValid || isempty(newCandidates)
                 return
             end
-            selected = itemSelectionCells(transaction.value("Value"));
+            selected = itemSelectionCells(draft.value("Value"));
             if isempty(selected)
                 return
             end
@@ -3660,8 +3660,8 @@ classdef yamada < handle
                 return
             end
             translated = itemSelectionOutput(newCandidates(indices));
-            if ~isequaln(translated, transaction.value("Value"))
-                transaction = transaction.stage("Value", translated);
+            if ~isequaln(translated, draft.value("Value"))
+                draft = draft.stage("Value", translated);
             end
         end
         function refreshInspector(app)

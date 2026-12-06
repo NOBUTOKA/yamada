@@ -372,9 +372,12 @@ classdef EditorInspectorInteractionTest < matlab.unittest.TestCase
             clear cleanup
         end
 
+        % Guarantee: an Items or ItemsData edit carries the selected item index from the starting candidates to the edited ones.
+        % Failure mode: the edited Items are read as the starting candidates, so a relabeled selection stays out of the new domain.
         function itemsDataEditRetainsAndRebindsTheCurrentSelection(testCase)
-            % itemsDataEditRetainsAndRebindsTheCurrentSelection Keep Value in ItemsData's domain.
+            % itemsDataEditRetainsAndRebindsTheCurrentSelection Keep Value in the edited Items domain.
 
+            % Insert a drop-down whose ItemsData is the known empty default.
             app = yamada(Visible="off");
             cleanup = onCleanup(@() deleteIfValid(app));
             figure = findall(0, "Type", "figure", "Tag", "yamada-editor");
@@ -386,6 +389,27 @@ classdef EditorInspectorInteractionTest < matlab.unittest.TestCase
                 "InteractionInformation", struct("Row", row)));
             drawnow;
 
+            % Select the second label, then relabel it; Value follows to the new label.
+            labels = findall(figure, "Type", "uilabel", "Tag", "yamada-inspector-property-label");
+            valueLabel = labels(string({labels.Text}) == "Value");
+            editor = findall(valueLabel.Parent, "Tag", "yamada-inspector-item-selection-editor");
+            editor.Value = char(editor.Items{2});
+            editor.ValueChangedFcn(editor, struct());
+            drawnow;
+            editItems = findall(figure, "Tag", "yamada-inspector-items-editor");
+            editItems.ButtonPushedFcn(editItems, struct());
+            dialog = findall(0, "Type", "figure", "Tag", "yamada-items-editor-dialog");
+            table = findall(dialog, "Type", "uitable", "Tag", "yamada-items-editor-table");
+            data = table.Data;
+            data(2, 1) = "Renamed";
+            table.Data = data;
+            apply = findall(dialog, "Tag", "yamada-items-editor-apply");
+            apply.ButtonPushedFcn(apply, struct());
+            drawnow;
+            component = app.Document.getComponent(app.SelectedComponentId);
+            testCase.verifyEqual(string(component.getProperty("Value").LiteralValue), "Renamed");
+
+            % Pair data values; the same second item now selects its data value.
             editItems = findall(figure, "Tag", "yamada-inspector-items-editor");
             editItems.ButtonPushedFcn(editItems, struct());
             dialog = findall(0, "Type", "figure", "Tag", "yamada-items-editor-dialog");
@@ -396,16 +420,16 @@ classdef EditorInspectorInteractionTest < matlab.unittest.TestCase
             apply = findall(dialog, "Tag", "yamada-items-editor-apply");
             apply.ButtonPushedFcn(apply, struct());
             drawnow;
+            testCase.verifyEqual(component.getProperty("Value").LiteralValue, 20);
 
-            component = app.Document.getComponent(app.SelectedComponentId);
-            testCase.verifyEqual(component.getProperty("Value").LiteralValue, 10);
+            % A native selection commits the paired data value, not the label.
             labels = findall(figure, "Type", "uilabel", "Tag", "yamada-inspector-property-label");
             valueLabel = labels(string({labels.Text}) == "Value");
             editor = findall(valueLabel.Parent, "Tag", "yamada-inspector-item-selection-editor");
-            editor.Value = char(editor.Items{2});
+            editor.Value = char(editor.Items{3});
             editor.ValueChangedFcn(editor, struct());
             drawnow;
-            testCase.verifyEqual(component.getProperty("Value").LiteralValue, 20);
+            testCase.verifyEqual(component.getProperty("Value").LiteralValue, 30);
             clear cleanup
         end
         function textAreaValueCommitPreservesAllLines(testCase)
