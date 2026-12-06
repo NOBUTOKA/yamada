@@ -4,18 +4,18 @@ classdef PropertyTransaction
     %   property snapshot, stages replacement or empty-value operations, and
     %   exposes the resulting batch for one validated document mutation. Staging
     %   returns an updated copy, so a transaction held elsewhere never changes.
+    %   A transaction answers only for its current values; a caller that needs
+    %   the starting values keeps the unstaged copy it started from.
     %   It does not read a catalog, validate values, or change a DocumentModel.
     %
     %   Example:
-    %       transaction = yamada.model.PropertyTransaction("Text", {"Ready"});
-    %       transaction = transaction.stage("Text", "Done");
-    %       changes = transaction.changes();
+    %       initial = yamada.model.PropertyTransaction("Text", {"Ready"});
+    %       draft = initial.stage("Text", "Done");
+    %       changes = draft.changes();
 
     properties (SetAccess = private)
         % Paths - Effective property paths represented by this candidate state.
         Paths string = strings(1, 0)
-        % InitialValues - Values copied from the caller's starting snapshot.
-        InitialValues cell = {}
         % DraftValues - Current candidate values, including staged replacements.
         DraftValues cell = {}
         % KnownValues - Whether each candidate value is known as a safe literal.
@@ -48,8 +48,7 @@ classdef PropertyTransaction
 
             % Keep value containers private so dialog edits cannot mutate the snapshot.
             obj.Paths = paths;
-            obj.InitialValues = reshape(values, 1, []);
-            obj.DraftValues = obj.InitialValues;
+            obj.DraftValues = reshape(values, 1, []);
             obj.KnownValues = reshape(hasValue, 1, []);
             obj.IsStaged = false(1, numel(paths));
         end
@@ -111,9 +110,9 @@ classdef PropertyTransaction
             result = ~isempty(index) && obj.KnownValues(index);
         end
 
-        function result = matchesInitial(obj, path, value)
-            % matchesInitial Report whether value equals the known starting value of path.
-            %   An unknown path or an unknown starting value never matches.
+        function result = matches(obj, path, value)
+            % matches Report whether value equals the known current value of path.
+            %   An unknown path or an unknown current value never matches.
             arguments (Input)
                 obj (1, 1) yamada.model.PropertyTransaction
                 path (1, 1) string
@@ -125,7 +124,7 @@ classdef PropertyTransaction
 
             index = find(obj.Paths == path, 1);
             result = ~isempty(index) && obj.KnownValues(index) && ...
-                isequaln(obj.InitialValues{index}, value);
+                isequaln(obj.DraftValues{index}, value);
         end
 
         function changes = changes(obj)

@@ -18,12 +18,12 @@ classdef (TestTags = {'fast', 'inspector', 'model'}) PropertyTransactionTest < m
         function stagesReplacementAndClearWithoutMutatingSnapshot(testCase)
             % stagesReplacementAndClearWithoutMutatingSnapshot Keep candidate values local to a transaction.
 
-            transaction = yamada.model.PropertyTransaction(["Items", "ItemsData"], ...
+            initial = yamada.model.PropertyTransaction(["Items", "ItemsData"], ...
                 {"First", [1 2]}, [true true]);
-            transaction = transaction.stage("Items", "Second");
+            transaction = initial.stage("Items", "Second");
             transaction = transaction.clear("ItemsData");
 
-            testCase.verifyEqual(transaction.InitialValues{1}, "First");
+            testCase.verifyEqual(initial.value("Items"), "First");
             testCase.verifyEqual(transaction.value("Items"), "Second");
             testCase.verifyEmpty(transaction.value("ItemsData"));
             changes = transaction.changes();
