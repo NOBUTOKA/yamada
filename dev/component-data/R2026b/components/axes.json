@@ -4097,7 +4097,10 @@
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
         "affectedPaths": [
-          "GridLineWidth",
+          {
+            "path": "GridLineWidth",
+            "effect": "applyMode"
+          },
           "MinorGridLineWidth"
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
@@ -4733,7 +4736,10 @@
         "defaultLiteral": "'auto'",
         "effectStatus": "modeled",
         "affectedPaths": [
-          "MinorGridLineWidth"
+          {
+            "path": "MinorGridLineWidth",
+            "effect": "applyMode"
+          }
         ],
         "effectReason": "Covered by the explicit application-policy review and its finite resolver or value validator."
       },

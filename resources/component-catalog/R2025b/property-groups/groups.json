@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2025b",
-  "inputSha256": "3ae9115f94ae4781c38f893fcc291da3f276b302648b5a4e9c10e86dcabc3fcd",
+  "inputSha256": "27ae8609a6df0ed59ec7c9c981c3e76a06bcd1942f09799693d774088a8c431b",
   "groups": [
     {
       "id": "buttonAlignment",
