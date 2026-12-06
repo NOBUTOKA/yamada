@@ -722,18 +722,6 @@ classdef DocumentModel < handle
         end
     end
 
-    methods (Access = ?yamada.model.SubtreeCopyPlanner)
-        function substituteComponent(obj, component)
-            % substituteComponent Replace the record with the same identity, or append it, in a private planning copy.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                component (1, 1) yamada.model.ComponentRecord
-            end
-            index = find(string({obj.Components.Id}) == component.Id, 1);
-            if isempty(index), obj.Components(end + 1) = component; else, obj.Components(index) = component; end
-        end
-    end
-
     methods (Access = ?yamada.source.AppSourceParser)
         function finishParsedSource(obj, diagnostics, fullValidation)
             % finishParsedSource Bind completed full-load diagnostics and resolved states to the final input revision.
@@ -2279,7 +2267,7 @@ classdef DocumentModel < handle
         end
 
         function snapshot = copySubtree(obj, id)
-            % copySubtree Freeze the owned source and component values for independent pastes.
+            % copySubtree Capture the owned source fragments of a subtree for independent pastes.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
@@ -2291,50 +2279,25 @@ classdef DocumentModel < handle
                 error("yamada:DocumentModel:UnsafeSubtreeCopy", "The document root cannot be copied.");
             end
             snapshot = yamada.model.SubtreeSnapshot(obj, id, false);
-            if ~isempty(obj.CurrentSource) && isempty(obj.PendingEdits) && ...
-                    isempty(obj.CallbackEdits)
-                bound = true;
-                for record = snapshot.Records
-                    current = obj.getComponent(record.Id).Settings;
-                    if isempty(record.SourceSpans.Creation) || any(string({current.Method}) == "generated")
-                        bound = false;
-                        break
-                    end
-                    for entry = record.Properties
-                        if ~isfield(entry.Metadata, "SourceSettingId"), bound = false; break, end
-                        settings = current([current.Id] == entry.Metadata.SourceSettingId);
-                        if isscalar(settings) && settings.IsEditable && ...
-                                (settings.ValueKind ~= entry.ValueKind || ~isequaln(settings.LiteralValue, entry.LiteralValue) || ...
-                                 settings.SourceExpression ~= entry.SourceExpression)
-                            bound = false;
-                            break
-                        end
-                    end
-                    if ~bound, break, end
-                end
-                if bound
-                    root = obj.getComponent(id);
-                    parent = obj.getComponent(root.ParentId);
-                    position = [];
-                    if parent.Factory ~= "uigridlayout" && ~root.isReleaseUnavailable()
-                        states = obj.getEffectivePropertyStates(id);
-                        state = states(arrayfun(@(item) item.Definition.Path == "Position", states));
-                        if isscalar(state) && state.Resolution.IsKnown, position = state.Resolution.EffectiveValue; end
-                    end
-                    snapshot = snapshot.withSourceFragments( ...
-                        yamada.source.SubtreeSourceEdits.capture(obj, snapshot), parent.Factory, position);
-                    return
-                end
+            % Copy reads the committed source; check every owned creation span before capturing.
+            if isempty(obj.CurrentSource)
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Copy requires the current document source.");
             end
-            % Programmatic model builders may still stage values without source spans.
             for record = snapshot.Records
-                for entry = record.Properties
-                    if entry.ValueKind == "expression" && ~isfield(entry.Metadata, "SubtreeReferenceId")
-                        error("yamada:DocumentModel:UnsafeSubtreeCopy", "An unbound expression has no source fragment to copy.");
-                    end
+                if isempty(record.SourceSpans.Creation)
+                    error("yamada:DocumentModel:UnsafeSubtreeCopy", "Every copied component needs its owned creation statement.");
                 end
             end
-            snapshot = snapshot.withCopyConfiguration(yamada.model.SubtreeCopyPlanner.prepare(obj, snapshot));
+            root = obj.getComponent(id);
+            parent = obj.getComponent(root.ParentId);
+            position = [];
+            if parent.Factory ~= "uigridlayout" && ~root.isReleaseUnavailable()
+                states = obj.getEffectivePropertyStates(id);
+                state = states(arrayfun(@(item) item.Definition.Path == "Position", states));
+                if isscalar(state) && state.Resolution.IsKnown, position = state.Resolution.EffectiveValue; end
+            end
+            snapshot = snapshot.withSourceFragments( ...
+                yamada.source.SubtreeSourceEdits.capture(obj, snapshot), parent.Factory, position);
         end
 
         function component = pasteSubtree(obj, snapshot, parentId, measuredPosition, offset, preserveNames)
@@ -2350,21 +2313,12 @@ classdef DocumentModel < handle
             arguments (Output)
                 component (1, 1) yamada.model.ComponentRecord
             end
-            registry = yamada.model.ComponentRegistry.current();
+            % Paste inserts only fragments captured from committed source.
+            if isempty(snapshot.SourceFragments)
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Paste requires a snapshot with copied source fragments.");
+            end
             obj.ensureCurrentSource();
             [base, staged] = obj.prepareStagedLiterals();
-            configuration = snapshot.CopyConfiguration;
-            sourceBacked = ~isempty(snapshot.SourceFragments);
-            if isempty(configuration) && ~sourceBacked
-                configuration = yamada.model.SubtreeCopyPlanner.prepare(obj, snapshot);
-            end
-            if ~sourceBacked
-                % Unavailable components exist only in parsed source, so their copies stay source-backed.
-                if any(arrayfun(@(record) isfield(record.Metadata, "UnavailableRelease"), snapshot.Records))
-                    error("yamada:DocumentModel:UnsafeSubtreeCopy", "A component unavailable in this release can be copied only with its source.");
-                end
-                snapshot = snapshot.withCopyConfiguration(configuration);
-            end
             plan = yamada.model.SubtreePlacementPlanner.prepare(base, snapshot, parentId, ...
                 strings(1, 0), measuredPosition, offset);
             candidate = base.structuralCandidate();
@@ -2406,39 +2360,10 @@ classdef DocumentModel < handle
             for index = 1:numel(oldIds)
                 record = snapshot.Records(index);
                 fresh = yamada.model.ComponentRecord(newIds(index), newNames(index), record.Factory, record.DeclaredType, "generated");
-                % Source-backed components recover their settings from the inserted statements.
-                if sourceBacked
-                    fresh.CreationArguments = record.CreationArguments;
-                    entries = record.Properties([]);
-                else
-                    fresh.CreationArguments = configuration(index).CreationArguments;
-                    entries = configuration(index).Properties;
-                end
+                % Components recover their settings from the inserted statements.
+                fresh.CreationArguments = record.CreationArguments;
                 fresh.Metadata = record.Metadata;
                 fresh.IsEditable = record.IsEditable;
-                for property = entries
-                    if property.ValueKind == "expression" && isfield(property.Metadata, "SubtreeReferenceId")
-                        targetId = string(property.Metadata.SubtreeReferenceId);
-                        mapped = find(oldIds == targetId, 1);
-                        if ~isempty(mapped)
-                            targetId = newIds(mapped);
-                            targetName = newNames(mapped);
-                        else
-                            target = obj.getComponent(targetId);
-                            if isempty(target), error("yamada:DocumentModel:UnsafeSubtreeCopy", "Reference target no longer exists."); end
-                            targetName = target.Name;
-                        end
-                        entry = fresh.setProperty(property.Path, []);
-                        entry.setSourceExpression("app." + targetName);
-                        entry.Metadata.SubtreeReferenceId = targetId;
-                        continue
-                    end
-                    if property.ValueKind ~= "literal" || ...
-                            registry.isReadOnlyProperty(record.Factory, property.Path, record.CreationArguments)
-                        error("yamada:DocumentModel:UnsafeSubtreeCopy", "Paste requires a validated literal snapshot.");
-                    end
-                    fresh.setProperty(property.Path, property.LiteralValue);
-                end
                 destinationId = parentId;
                 if index > 1, destinationId = newIds(oldIds == record.ParentId); end
                 candidate.addComponent(fresh, destinationId);
@@ -2450,16 +2375,10 @@ classdef DocumentModel < handle
             end
             % Emit and recognize only the newly inserted component block.
             obj.ensureCurrentSource();
-            fragments = strings(1, 0);
-            if sourceBacked
-                fragments = yamada.source.SubtreeSourceEdits.insertion(snapshot, candidate, newNames, parentId, plan.Changes);
-            end
+            fragments = yamada.source.SubtreeSourceEdits.insertion(snapshot, candidate, newNames, parentId, plan.Changes);
             edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, inserted, fragments);
             batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
             [candidate, state] = base.prepareComponentPublication(candidate, batch, newNames, "", obj);
-            if ~sourceBacked
-                yamada.model.SubtreeCopyPlanner.verify(candidate, configuration, inserted, plan.Changes);
-            end
             frozen = yamada.model.SubtreeSnapshot(candidate, component.Id);
             inserted = frozen.materialize(); component = inserted(1);
             parent = obj.getComponent(parentId); beforeChildren = parent.Children;

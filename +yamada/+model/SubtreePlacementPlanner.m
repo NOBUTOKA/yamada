@@ -232,17 +232,12 @@ classdef SubtreePlacementPlanner
                             any(definitions(find(paths == "Position", 1)).Application.ValuePolicy == ...
                             ["positionInput", "sliderPosition", "squarePosition", "switchPosition", "semicircularPosition", "linearPosition"])) && ...
                             ~sourcePaste && ~movingSourceOnly && ~wasGrid && ~hasGridPlacement && isempty(targetPosition)
-                        if ~isempty(snapshot.CopyConfiguration)
-                            position = yamada.model.SubtreePlacementPlanner.literal( ...
-                                snapshot.CopyConfiguration(1).Properties, "Position", []);
-                        else
-                            states = document.getEffectivePropertyStates(root.Id);
-                            state = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
-                            if ~state.IsKnown
-                                error("yamada:SubtreePlacementPlanner:MissingGeometry", "Cannot place unresolved position: %s", state.Reason);
-                            end
-                            position = state.EffectiveValue;
+                        states = document.getEffectivePropertyStates(root.Id);
+                        state = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
+                        if ~state.IsKnown
+                            error("yamada:SubtreePlacementPlanner:MissingGeometry", "Cannot place unresolved position: %s", state.Reason);
                         end
+                        position = state.EffectiveValue;
                     end
                     if wasGrid || hasGridPlacement
                         if ~isempty(measuredPosition), position = measuredPosition; end
@@ -264,9 +259,6 @@ classdef SubtreePlacementPlanner
                     if yamada.model.PositionGeometry.applies(policy)
                         orientation = ""; known = false;
                         configuration = root.Properties;
-                        if ~isempty(snapshot.CopyConfiguration)
-                            configuration = snapshot.CopyConfiguration(1).Properties;
-                        end
                         entry = configuration(string({configuration.Path}) == "Orientation");
                         if isscalar(entry) && entry.ValueKind == "literal"
                             orientation = string(entry.LiteralValue); known = true;
