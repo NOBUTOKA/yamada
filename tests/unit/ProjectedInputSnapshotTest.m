@@ -81,8 +81,11 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
             foreign = first.evaluationContext().revisionToken();
             own = second.evaluationContext().revisionToken();
             testCase.verifyEqual(foreign.Revision, own.Revision);
+            % The same edit in both documents keeps the tokens equal by value; only clock identity tells them apart.
+            first.setProperty(first.getComponentByName("TopLeftLabel").Id, "Text", "Changed");
             owner = second.getComponentByName("TopLeftLabel");
             second.setProperty(owner.Id, "Text", "Changed");
+            testCase.assertTrue(isequaln(foreign, own));
             context = second.evaluationContext();
             request = yamada.ui.RefreshRequest("properties", owner.Id, "Text");
             testCase.verifyTrue(context.isLiteralTransition(own, request));
