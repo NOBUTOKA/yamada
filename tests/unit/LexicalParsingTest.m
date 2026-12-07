@@ -93,8 +93,16 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(nnz(tokens.Kind == "string"), 1);
             testCase.verifyEqual(tokens.Stop(3) - tokens.Start(3) + 1, strlength("'it''s'"));
             testCase.verifyEqual(tokens.Partner(2), numel(tokens.Kind));
-            paired = find(tokens.Partner > 0);
-            testCase.verifyEqual(tokens.Partner(tokens.Partner(paired)), paired);
+            % Every bracket outside text pairs with its own kind, symmetrically.
+            openers = ["(", "[", "{"];
+            closers = [")", "]", "}"];
+            brackets = find(ismember(tokens.Kind, [openers closers]));
+            testCase.verifyNumElements(brackets, 8);
+            testCase.assertTrue(all(tokens.Partner(brackets) > 0));
+            testCase.verifyEqual(tokens.Partner(tokens.Partner(brackets)), brackets);
+            opened = brackets(ismember(tokens.Kind(brackets), openers));
+            [~, kind] = ismember(tokens.Kind(opened), openers);
+            testCase.verifyEqual(tokens.Kind(tokens.Partner(opened)), closers(kind));
 
             % A quote after white space opens text; one touching an expression end is a transpose.
             tokens = scanner("['a' '('] + a''' + b.'");
