@@ -54,6 +54,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             testCase.verifyEmpty(document.getComponent(pasted.Id));
             document.redo();
             testCase.verifyEqual(document.getComponent(pasted.Id), pasted);
+            % Editing a pasted copy must not reach the clipboard either.
+            document.setProperty(copiedLeaf.Id, "Text", "Pasted");
+            second = clipboard.paste(document, right.Id);
+            testCase.verifyEqual(document.getComponent(second.Children(1)).getProperty("Text").LiteralValue, "Copied");
         end
 
         % Guarantee: pasted names and ids are valid, unique, and stable for Cut.

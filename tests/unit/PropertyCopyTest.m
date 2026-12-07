@@ -128,25 +128,6 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
             testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 10);
         end
 
-        function clipboardConfigurationStaysFrozenAfterLaterEdits(testCase)
-            % clipboardConfigurationStaysFrozenAfterLaterEdits Keep copied effective values independent of live settings and handles.
-            % Guarantee: Paste uses the source frozen at Copy and never changes history while copying.
-            % Failure mode: edits after Copy leak into Paste, or an unresolved conversion mutates the source document.
-            [document, registry, component, target] = testCase.fixture([ ...
-                "app.Control = uislider(app.Left);", "app.Control.Value = 20;", "app.Control.Limits = [50 100];"]);
-            clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, component.Id);
-            document.setProperty(component.Id, "Limits", [0 100]);
-            pasted = clipboard.paste(document, target.Id);
-            testCase.verifyEqual(pasted.getProperty("Limits").LiteralValue, [50 100]);
-            testCase.verifyEqual(pasted.getProperty("Value").LiteralValue, 20);
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, pasted.Id), 50);
-            pasted.getProperty("Value").setLiteral(75);
-            second = clipboard.paste(document, target.Id);
-            testCase.verifyEqual(second.getProperty("Value").LiteralValue, 20);
-            testCase.verifyEqual(PropertyCopyTest.effectiveValue(document, second.Id), 50);
-        end
-
         function automaticTicksRetainModeWithoutInventingComputedValues(testCase)
             % automaticTicksRetainModeWithoutInventingComputedValues Retain the last input and mode without asserting a computed array.
             % Guarantee and failure mode: shared with copiesClampedValueAndRetainsOriginalHistory.
@@ -165,7 +146,8 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyCopyTest
 
         function unresolvedConversionKeepsSourceWithoutChangingHistory(testCase)
             % unresolvedConversionKeepsSourceWithoutChangingHistory Retain input values without resolving native adjustments.
-            % Guarantee and failure mode: shared with clipboardConfigurationStaysFrozenAfterLaterEdits.
+            % Guarantee: Copy never changes the source settings, history, or saved state, even when a value cannot be resolved.
+            % Failure mode: an unresolved conversion during Copy mutates the source document.
             [document, registry, component] = testCase.fixture([ ...
                 "app.Control = uieditfield(app.Left, 'numeric');", "app.Control.Limits = [0 1];", ...
                 "app.Control.Value = 0;", "app.Control.LowerLimitInclusive = 'off';"]);
