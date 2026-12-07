@@ -52,8 +52,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             [document, button, registry] = ComponentRenameTest.newButton();
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
             source = yamada.source.NewAppGenerator().generate(document);
+            generated = source;
             source = replace(source, "        Button matlab.ui.control.Button", ...
-                "        % Button - UI component handle." + newline + "        Button matlab.ui.control.Button");
+                "        %{" + newline + "        % Button - UI component handle." + newline + "        %}" + newline + ...
+                "        Button matlab.ui.control.Button % Button trailing prose");
             source = replace(source, "% ButtonPushed Handle the ButtonPushedFcn callback.", ...
                 "% ButtonPushed Handle the ButtonPushedFcn callback." + newline + ...
                 "            %   Example: ButtonPushed(app, event); app.Button.Text = 'Run';");
@@ -74,6 +76,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 "            %{"; "            %{"; "            app.Button nested"; "            %}"; ...
                 "            app.Button still nested"; "            %}"; ...
                 "            %{"; "            %} app.Button still a comment"; "            app.Button after text"; "            %}"; ...
+                "            properties char"; "            % Button stays prose after a command."; ...
                 "            z = app.Button.Text;"];
             source = replace(source, "            % Add callback behavior here.", strjoin(body, newline));
             parsed = yamada.source.AppSourceParser.parseText(source);
@@ -81,8 +84,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             parsed.renameComponent(button.Id, "GoButton");
             result = parsed.GeneratedText;
             testCase.verifyEqual(parsed.OriginalText, source);
+            % Property help is the run of percent lines before the declaration, block markers included.
             testCase.verifySubstring(result, "% GoButton - UI component handle.");
-            testCase.verifySubstring(result, "GoButton matlab.ui.control.Button");
+            testCase.verifySubstring(result, "GoButton matlab.ui.control.Button % Button trailing prose");
+            testCase.verifySubstring(result, "% Button stays prose after a command.");
             testCase.verifySubstring(result, "x = app.GoButton.Position'");
             testCase.verifySubstring(result, "y = app . GoButton.Text");
             testCase.verifySubstring(result, "z = app.GoButton.Text");
@@ -108,6 +113,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifySubstring(result, "%   Example: GoButtonPushed(app, event); app.GoButton.Text = 'Run';");
             parsed.undo();
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(parsed), source);
+            % Without preceding help, the trailing comment of the line where a declaration starts first is its help.
+            source = replace(generated, "        Button matlab.ui.control.Button", ...
+                "        Button matlab.ui.control.Button % Button - Run button.");
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "GoButton matlab.ui.control.Button % GoButton - Run button.");
         end
 
         function customAndSharedCallbackNamesRemainUnchanged(testCase)

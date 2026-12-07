@@ -145,6 +145,10 @@ classdef ComponentNameRewriter
 
         function result = canRenameHandler(source, handler, code)
             % canRenameHandler Reject local identifiers that shadow a candidate callback method.
+            %   The code mask locates candidates; the tokens of the statement that
+            %   holds each candidate decide whether it is a function header name,
+            %   a handle, a member of an object, or a direct call with the app as
+            %   its first argument.
             arguments (Input)
                 source (1, 1) string
                 handler (1, 1) string
@@ -154,22 +158,39 @@ classdef ComponentNameRewriter
                 result (1, 1) logical
             end
 
-            if isempty(code), code = yamada.source.ComponentNameRewriter.codeMask(source); end
-            declaration = regexp(code, '^\s*classdef(?:\s*\([^)]*\))?\s+(\w+)', 'tokens', 'once');
-            className = "";
-            if ~isempty(declaration), className = string(declaration{1}); end
-            [starts, ends] = regexp(code, '(?<!\w)' + regexptranslate('escape', handler) + '(?!\w)');
-            [starts, ends] = yamada.source.ComponentNameRewriter.excludeForeignMembers(code, starts, ends, className);
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            if isempty(code), code = yamada.source.ComponentNameRewriter.codeMask(source, statements); end
+            starts = regexp(code, '(?<!\w)' + regexptranslate('escape', handler) + '(?!\w)');
             result = true;
-            for index = 1:numel(starts)
-                prefix = code(1:starts(index) - 1);
-                suffix = code(ends(index) + 1:end);
-                declarationName = ~isempty(regexp(prefix, ...
-                    '(?m)^[ \t]*function\s+(?:(?:\[[^\]]*\]|\w+)\s*=\s*)?$', 'once'));
-                handleName = ~isempty(regexp(prefix, '@\s*$', 'once'));
-                qualifiedName = ~isempty(regexp(prefix, '\.\s*$', 'once'));
-                directCall = ~isempty(regexp(suffix, '^\s*\(\s*app(?!\w)', 'once'));
-                if ~(declarationName || handleName || qualifiedName || directCall)
+            if isempty(starts), return, end
+
+            % Map each source offset to its statement and position in the statement text.
+            owner = zeros(1, numel(code));
+            position = zeros(1, numel(code));
+            for index = 1:numel(statements)
+                offsets = statements(index).CodeOffsets;
+                owner(offsets) = index;
+                position(offsets) = 1:numel(offsets);
+            end
+
+            % Judge each candidate by the neighboring tokens of its own statement.
+            for first = starts
+                if owner(first) == 0, continue, end
+                statement = statements(owner(first));
+                tokens = yamada.source.MatlabLexicalScanner.tokenize(statement.Text);
+                at = find(tokens.Start == position(first), 1);
+                if isempty(at), continue, end
+                kinds = tokens.Kind;
+                previous = "";
+                if at > 1, previous = kinds(at - 1); end
+                % A member of the app object or of another object never shadows the handler.
+                if previous == ".", continue, end
+                handleName = previous == "@";
+                declarationName = kinds(1) == "identifier" && extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1)) == "function" ...
+                    && (at == 2 || previous == "=");
+                directCall = at + 2 <= numel(kinds) && kinds(at + 1) == "(" && kinds(at + 2) == "identifier" ...
+                    && extractBetween(statement.Text, tokens.Start(at + 2), tokens.Stop(at + 2)) == "app";
+                if ~(declarationName || handleName || directCall)
                     result = false;
                     return
                 end
@@ -270,7 +291,7 @@ classdef ComponentNameRewriter
                 names (1, 1) struct
             end
             names = struct("Code", yamada.source.ComponentNameRewriter.codeMask(source, statements), ...
-                "Documentation", yamada.source.ComponentNameRewriter.documentationMask(source), ...
+                "Documentation", yamada.source.ComponentNameRewriter.documentationMask(source, statements), ...
                 "Members", yamada.source.ComponentNameRewriter.memberNames(statements));
         end
 
@@ -296,14 +317,15 @@ classdef ComponentNameRewriter
                 if contains(edit.Text, newline)
                     context = strings(1, 0);
                     if ~isempty(analysis), context = analysis.blocksAt(edit.Start); end
-                    code = yamada.source.ComponentNameRewriter.codeMask(edit.Text, ...
-                        yamada.source.MatlabLexicalScanner.splitStatements(edit.Text, context));
+                    statements = yamada.source.MatlabLexicalScanner.splitStatements(edit.Text, context);
+                    code = yamada.source.ComponentNameRewriter.codeMask(edit.Text, statements);
+                    help = yamada.source.ComponentNameRewriter.documentationMask(edit.Text, statements);
                 elseif edit.End >= edit.Start && all(isspace(names.Code(edit.Start:edit.End)))
                     code = repmat(' ', 1, strlength(edit.Text));
                 else
                     code = yamada.source.ComponentNameRewriter.expressionMask(edit.Text);
                 end
-                help = yamada.source.ComponentNameRewriter.documentationMask(edit.Text);
+                if ~contains(edit.Text, newline), help = repmat(' ', 1, strlength(edit.Text)); end
                 if ~isempty(mappings) && edit.End >= edit.Start && any(~isspace(names.Documentation(edit.Start:edit.End)))
                     help = char(edit.Text);
                     code(~ismember(code, [newline char(13)])) = ' ';
@@ -345,48 +367,76 @@ classdef ComponentNameRewriter
             ends = ends(keep);
         end
 
-        function documentation = documentationMask(source)
-            % documentationMask Identify help immediately following declarations or preceding properties.
+        function documentation = documentationMask(source, statements)
+            % documentationMask Identify the help that MATLAB shows for declarations.
+            %   STATEMENTS are the lexical statements of SOURCE. Class and function
+            %   help is the run of comment lines right after the header. Property
+            %   help follows the help command: the unbroken run of lines that start
+            %   with a percent sign right before the declaration, block comment
+            %   markers included; or, only without such lines, the comment at the
+            %   end of the physical line where the declaration starts first.
             arguments (Input)
                 source (1, 1) string
+                statements yamada.source.SourceStatement = yamada.source.MatlabLexicalScanner.splitStatements(source)
             end
             arguments (Output)
                 documentation char
             end
 
+            % Index the physical lines and those that start with a percent sign.
             text = char(source);
-            code = yamada.source.ComponentNameRewriter.codeMask(source);
-            documentation = code;
-            documentation(~ismember(documentation, [newline char(13)])) = ' ';
-            [starts, ends] = regexp(text, '[^\r\n]+');
-            inHelp = false;
-            inProperties = false;
-            pending = [];
+            documentation = repmat(' ', size(text));
+            breaks = ismember(text, [newline char(13)]);
+            documentation(breaks) = text(breaks);
+            feeds = find(text == newline);
+            starts = [1, feeds + 1];
+            ends = [feeds - 1, numel(text)];
+            returns = ends >= starts & ends >= 1;
+            returns(returns) = text(ends(returns)) == char(13);
+            ends(returns) = ends(returns) - 1;
+            lineOf = zeros(1, numel(text));
+            for index = 1:numel(starts), lineOf(starts(index):ends(index)) = index; end
+            commented = false(1, numel(starts));
             for index = 1:numel(starts)
-                line = text(starts(index):ends(index));
-                codeLine = strtrim(code(starts(index):ends(index)));
-                comment = ~isempty(regexp(line, '^\s*%(?![{}])', 'once'));
-                if index > 1 && numel(regexp(text(ends(index - 1) + 1:starts(index) - 1), '\r\n|\n|\r', 'match')) > 1
-                    inHelp = false;
-                    pending = [];
-                end
-                if comment && inHelp
-                    documentation(starts(index):ends(index)) = line;
-                elseif ~comment
-                    inHelp = ~isempty(regexp(codeLine, '^(classdef|function)(?!\w)', 'once'));
-                end
-                if ~isempty(regexp(codeLine, '^properties(?:\s*\([^)]*=[^)]*\))?\s*$', 'once'))
-                    inProperties = true;
-                elseif inProperties && strcmp(codeLine, 'end')
-                    inProperties = false;
-                    pending = [];
-                elseif inProperties && comment
-                    pending(end + 1) = index; %#ok<AGROW>
-                elseif inProperties && ~isempty(codeLine)
-                    for previous = pending
-                        documentation(starts(previous):ends(previous)) = text(starts(previous):ends(previous));
+                commented(index) = ~isempty(regexp(text(starts(index):ends(index)), '^\s*%', 'once'));
+            end
+            % The last code on each line bounds where its trailing comment can start.
+            lastCode = starts - 1;
+            offsets = [statements.CodeOffsets];
+            offsets = offsets(lineOf(offsets) > 0);
+            if ~isempty(offsets)
+                last = accumarray(lineOf(offsets)', offsets', [numel(starts) 1], @max)';
+                lastCode = max(lastCode, last);
+            end
+
+            claimed = false(1, numel(starts));
+            for statement = statements
+                tokens = yamada.source.MatlabLexicalScanner.tokenize(statement.Text);
+                if isempty(tokens.Kind), continue, end
+                head = extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1));
+                if ismember(head, ["classdef", "function"]) && tokens.Kind(1) == "identifier" ...
+                        && ~(~isempty(statement.Blocks) && statement.Blocks(end) == "properties")
+                    % Class and function help follows the header, apart from block comment markers.
+                    line = lineOf(statement.Span.EndOffset) + 1;
+                    while line <= numel(starts) && commented(line) ...
+                            && isempty(regexp(text(starts(line):ends(line)), '^\s*%[{}]\s*$', 'once'))
+                        documentation(starts(line):ends(line)) = text(starts(line):ends(line));
+                        line = line + 1;
                     end
-                    pending = [];
+                elseif ~isempty(statement.Blocks) && statement.Blocks(end) == "properties" && head ~= "end"
+                    % Property help precedes the declaration without a break.
+                    line = lineOf(statement.Span.StartOffset);
+                    previous = line - 1;
+                    while previous >= 1 && commented(previous)
+                        documentation(starts(previous):ends(previous)) = text(starts(previous):ends(previous));
+                        previous = previous - 1;
+                    end
+                    first = ~claimed(line);
+                    claimed(line) = true;
+                    if previous < line - 1 || ~first || lineOf(statement.Span.EndOffset) ~= line, continue, end
+                    % Otherwise the trailing comment of the line where it starts first is its help.
+                    comment = lastCode(line) + find(text(lastCode(line) + 1:ends(line)) == '%', 1);
+                    if ~isempty(comment), documentation(comment:ends(line)) = text(comment:ends(line)); end
                 end
             end
         end
