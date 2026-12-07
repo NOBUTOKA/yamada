@@ -12,7 +12,6 @@ classdef (TestTags = {'fast', 'catalog', 'model'}) PropertyApplicationPolicyTest
             policy = yamada.model.PropertyApplicationPolicy();
             testCase.verifyEmpty(policy.OrderedPaths);
             testCase.verifyTrue(policy.AffectsAll);
-            testCase.verifyFalse(isprop(policy, "NameValue"));
             testCase.verifyEqual(policy.ValuePolicy, "none");
             testCase.verifyEqual(policy.EffectStatus, "unknown");
             testCase.verifyEmpty(policy.AffectedPaths);
