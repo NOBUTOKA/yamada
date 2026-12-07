@@ -168,12 +168,13 @@ Begin each new test with a brief comment that states the property it guarantees 
 
 ### Test Admission
 
-Apply these rules when adding a test and when reviewing existing tests. A test that fails one of them is not added, or is removed.
+Apply these rules when adding a test and when reviewing existing tests. A test that fails one of them is not added, or is removed, unless the maintainer has approved it as an exception, naming the test and the reason. An approved exception is kept within the scope of that approval.
 
 - **Reachable failure modes only.** The failure mode must be reachable from a public editor command or from input source. Do not add a test whose failure requires private state, a direct assignment that no command performs, or registry or catalog changes after first use, because such a test protects code that users cannot exercise. When a test needs such a state, review the code that handles it: remove that code, or make the state unrepresentable through access restrictions or documented preconditions, as `ComponentRegistry` does by letting only the catalog loader change or delete a registry.
 - **No mirrored implementation or data.** Do not compare fixed source text, catalog data, or internal routing verbatim, because such a test fails on every intentional edit and detects nothing else. When fixed text is part of a contract, keep it in a reviewed artifact, such as `resources/NewAppTemplate.txt`, and test properties of the result, such as reparsing or safe execution. Reviewed golden data, such as the component ledger comparison, is a contract and remains allowed.
 - **No duplicate guarantees.** Do not add a test whose failure mode an existing test already detects. Before adding a test, search `tests` for the public entry point it exercises, such as the editor command, `DocumentModel` method, or parser or generator function. If a test exercises the same entry point, extend it with a case or state in the new comment what the new test detects that it does not. If no test exercises it, no reference is needed.
 - **Scratch checks stay local.** Checks written to observe behavior while developing are not regression tests. Commit a test only when it satisfies the rules above.
+- **Documented exceptions.** Record an approved exception in the comment block immediately before the test declaration, with its `Guarantee:` and `Failure mode:` lines: start a line with `Admission exception:`, name the rule the test violates, and explain why it is kept. The MATLAB help immediately after the declaration still starts with the method name. A pull request that adds an exception, designates an existing test as one for the first time, or widens an existing exception lists it in its description.
 
 Before each commit, run the tests relevant to your changes. Include the results in the pull request as described in Pull Request Validation. If you could not run a test, name it and explain why in the pull request.
 

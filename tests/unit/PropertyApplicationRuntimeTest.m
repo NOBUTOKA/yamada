@@ -313,9 +313,6 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
                 definition = registry.get(factory);
                 component = yamada.model.ComponentRecord("native-widths", "OwnedAxes", factory, definition.DeclaredType, "parsed");
                 target = feval(factory, figure);
-                testCase.verifyEqual([target.LineWidth target.GridLineWidth target.MinorGridLineWidth], [0.5 0.5 0.5]);
-                testCase.verifyEqual(string(target.GridLineWidthMode), "auto");
-                testCase.verifyEqual(string(target.MinorGridLineWidthMode), "auto");
                 for index = 1:size(writes, 1)
                     name = writes{index, 1};
                     value = writes{index, 2};

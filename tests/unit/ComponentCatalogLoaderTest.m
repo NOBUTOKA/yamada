@@ -160,7 +160,6 @@ classdef (TestTags = {'fast', 'catalog'}) ComponentCatalogLoaderTest < matlab.un
                 ["Position", "Visible", "Text", "Layout.Row", "Layout.Column"]);
             policy = definition.getProperty("Text").Application;
             testCase.verifyEqual(policy.OrderedPaths, "Visible");
-            testCase.verifyFalse(isprop(policy, "NameValue"));
         end
 
         function rejectsMissingAndCyclicApplicationDependencies(testCase)

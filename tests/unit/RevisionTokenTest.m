@@ -3,20 +3,22 @@ classdef (TestTags = {'fast', 'model'}) RevisionTokenTest < matlab.unittest.Test
     %   Every cache that reuses results across catalog or input changes relies
     %   on RevisionToken.isSame to tell distinct owners apart.
     methods (Test)
-        % Guarantee: tokens that name distinct handle objects never match, even when the objects hold equal values.
+        % Guarantee: tokens that hold distinct handle objects inside a cell element never match, even when the objects hold equal values.
         % Failure mode: a cache compares tokens by value and reuses a result computed with another catalog or input clock whose contents happen to match.
+        % Admission exception: Reachable failure modes only. The case that tells distinct handles apart inside a cell or
+        % structure-array element has no current caller: the grid overlay cache passes structure arrays and cells, but holds
+        % its only handle at the top level. EventStamp.Revision is defined by each issuer and does not exclude nested
+        % handles, so isSame keeps comparing every nested handle by identity. Approved by the maintainer.
         function distinctHandlesWithEqualValuesDoNotMatch(testCase)
-            % distinctHandlesWithEqualValuesDoNotMatch Reject value-equal handles nested in structures and cell arrays.
+            % distinctHandlesWithEqualValuesDoNotMatch Reject value-equal handles nested in a cell element.
             first = yamada.model.InputChangeClock();
             second = yamada.model.InputChangeClock();
             token = struct("Clock", first, "Revision", NaN, "Nested", {{struct("Owner", first)}});
-            other = struct("Clock", second, "Revision", NaN, "Nested", {{struct("Owner", first)}});
             nested = struct("Clock", first, "Revision", NaN, "Nested", {{struct("Owner", second)}});
 
             % The fixture is meaningful only while value comparison cannot tell the handles apart.
             testCase.assertTrue(isequaln(first, second));
-            testCase.assertTrue(isequaln(token, other));
-            testCase.verifyFalse(yamada.model.RevisionToken.isSame(token, other));
+            testCase.assertTrue(isequaln(token, nested));
             testCase.verifyFalse(yamada.model.RevisionToken.isSame(token, nested));
 
             % The same handles match, and values without identity still compare as isequaln does.

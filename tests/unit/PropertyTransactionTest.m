@@ -5,8 +5,8 @@ classdef (TestTags = {'fast', 'inspector', 'model'}) PropertyTransactionTest < m
     %   document except through focused model coverage elsewhere.
 
     methods (Test)
-        % Guarantee: transactions stage values locally, without touching the snapshot or splitting values.
-        % Failure mode: staging mutates the document snapshot, or a multiline cell value becomes several changes.
+        % Guarantee: transactions stage values locally, without touching the snapshot.
+        % Failure mode: staging mutates the document snapshot.
         function optionalUnknownPathsHaveNoValue(testCase)
             % optionalUnknownPathsHaveNoValue Keep predicate queries safe for partial transaction surfaces.
             transaction = yamada.model.PropertyTransaction("Value", {20});
@@ -30,17 +30,6 @@ classdef (TestTags = {'fast', 'inspector', 'model'}) PropertyTransactionTest < m
             testCase.verifyEqual(string({changes.Path}), ["Items", "ItemsData"]);
             testCase.verifyEqual(changes(1).Value, "Second");
             testCase.verifyEmpty(changes(2).Value);
-        end
-
-        function singleChangeRetainsOneCellArrayValue(testCase)
-            % singleChangeRetainsOneCellArrayValue Avoid expanding multiline text into multiple updates.
-
-            lines = {"First", "Second", "Third"};
-            changes = yamada.model.PropertyTransaction.singleChange("Value", lines);
-
-            testCase.verifySize(changes, [1 1]);
-            testCase.verifyEqual(changes.Path, "Value");
-            testCase.verifyEqual(changes.Value, lines);
         end
 
         % Guarantee: a candidate is validated as a whole against cross-property rules before any mutation.

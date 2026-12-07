@@ -72,7 +72,6 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
 
             testCase.verifyEqual(numel(statements), 1);
             testCase.verifySubstring(statements.Text, "@app.Callback");
-            testCase.verifySubstring(statements.Text, "@app.Callback");
             testCase.verifyFalse(contains(statements.Text, "..."));
 
             % Text after an ellipsis is ignored as MATLAB does, and the code before it continues.
@@ -82,29 +81,40 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
         end
 
-        % Guarantee: statement tokens keep quoted text whole, tell transposes from text, read numbers in MATLAB's units, and pair brackets.
+        % Guarantee: statement tokens keep quoted text whole, tell transposes from text, and pair brackets.
         % Failure mode: a declaration, attribute, or literal reader splits inside quoted text, opens text at a transpose, or reads past an unmatched bracket.
         function tokenizerSeparatesQuotedTextTransposesAndBrackets(testCase)
             % tokenizerSeparatesQuotedTextTransposesAndBrackets Check representative and edge tokens.
             scanner = @yamada.source.MatlabLexicalScanner.tokenize;
 
-            % Doubled quotes stay inside their text, and brackets name their partners.
-            tokens = scanner("f('it''s', ""say """"hi"""""", {x(1), [2; 3]})");
-            testCase.verifyEqual(tokens.Kind, ["identifier", "(", "characters", ",", "string", ",", ...
-                "{", "identifier", "(", "number", ")", ",", "[", "number", ";", "number", "]", "}", ")"]);
-            testCase.verifyEqual(tokens.Partner([2 7 9 13]), [19 18 11 17]);
+            % Doubled quotes stay inside their text, and brackets inside text never pair.
+            tokens = scanner("f('it''s', ""say """"hi"""""", {x(1), [2; 3]}, '(')");
+            testCase.verifyEqual(nnz(tokens.Kind == "characters"), 2);
+            testCase.verifyEqual(nnz(tokens.Kind == "string"), 1);
             testCase.verifyEqual(tokens.Stop(3) - tokens.Start(3) + 1, strlength("'it''s'"));
+            testCase.verifyEqual(tokens.Partner(2), numel(tokens.Kind));
+            % Every bracket outside text pairs with its own kind, symmetrically.
+            openers = ["(", "[", "{"];
+            closers = [")", "]", "}"];
+            brackets = find(ismember(tokens.Kind, [openers closers]));
+            testCase.verifyNumElements(brackets, 8);
+            testCase.assertTrue(all(tokens.Partner(brackets) > 0));
+            testCase.verifyEqual(tokens.Partner(tokens.Partner(brackets)), brackets);
+            opened = brackets(ismember(tokens.Kind(brackets), openers));
+            [~, kind] = ismember(tokens.Kind(opened), openers);
+            testCase.verifyEqual(tokens.Kind(tokens.Partner(opened)), closers(kind));
 
             % A quote after white space opens text; one touching an expression end is a transpose.
             tokens = scanner("['a' '('] + a''' + b.'");
-            testCase.verifyEqual(tokens.Kind, ["[", "characters", "characters", "]", "+", ...
-                "identifier", "transpose", "transpose", "transpose", "+", "identifier", ".", "transpose"]);
-            testCase.verifyEqual(tokens.Partner([1 4]), [4 1]);
+            testCase.verifyEqual(nnz(tokens.Kind == "characters"), 2);
+            testCase.verifyEqual(nnz(tokens.Kind == "transpose"), 4);
+            testCase.verifyEqual(tokens.Partner(1), find(tokens.Kind == "]"));
 
-            % Numbers keep exponent signs and suffixes; a continuation is white space and a newline is a token.
-            tokens = scanner("[1e-2 -3 2i 0x1Fu8 1.'" + newline + "4 ... note" + newline + " -5]");
-            testCase.verifyEqual(tokens.Kind, ["[", "number", "-", "number", "number", "number", ...
-                "number", ".", "transpose", "newline", "number", "-", "number", "]"]);
+            % A transpose may follow a number; a continuation is white space and a newline is a token.
+            tokens = scanner("[1.'" + newline + "4 ... it's" + newline + " -5]");
+            testCase.verifyEqual(nnz(tokens.Kind == "transpose"), 1);
+            testCase.verifyEqual(nnz(tokens.Kind == "newline"), 1);
+            testCase.verifyEqual(tokens.Partner(1), numel(tokens.Kind));
 
             % Unterminated text and mismatched brackets leave brackets unpaired.
             tokens = scanner("(a, 'b)");

@@ -3,30 +3,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
     %   References are emitted after target creation without evaluating expressions.
 
     methods (Test)
-        % Guarantee: references inside a copied subtree point to the copied targets, and deletion repairs them in the same undo step.
-        % Failure mode: a copied group selects the original tab, or deleting its selected tab leaves a dangling reference.
-        function selectedTabMapsToCopiedChildAndReopens(testCase)
-            % selectedTabMapsToCopiedChildAndReopens Bind the copied group to its own copied tab.
-            [document, registry, group] = SubtreeReferenceTest.fixture();
-            clipboard = yamada.model.ComponentClipboard();
-            clipboard.copy(document, group.Id);
-            copied = clipboard.paste(document, document.RootComponentId);
-            entry = copied.getProperty("SelectedTab");
-            target = document.getComponent(entry.Metadata.SubtreeReferenceId);
-            testCase.verifyEqual(target.ParentId, copied.Id);
-            testCase.verifyNotEqual(target.Id, document.getComponentByName("SecondTab").Id);
-            testCase.verifySubstring(document.GeneratedText, "app." + copied.Name + ".SelectedTab = app." + target.Name + ";");
-            creation = strfind(document.GeneratedText, "app." + target.Name + " = uitab(");
-            assignment = strfind(document.GeneratedText, "app." + copied.Name + ".SelectedTab =");
-            testCase.verifyLessThan(creation, assignment);
-            reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
-            testCase.verifyEqual(reopened.getComponentByName(copied.Name).getProperty("SelectedTab").SourceExpression, "app." + target.Name);
-        end
-
         function dottedSpellingsMapToCopiedChildAndKeepComments(testCase)
             % dottedSpellingsMapToCopiedChildAndKeepComments Read spaced and continued references as their plain spelling.
-            % Guarantee: spacing and continuations around a dot name the same component in parsing, Copy, Paste, and reopening, also after a rename.
-            % Failure mode: the pasted group selects the original tab, loses its child, or drops a continuation comment.
+            % Guarantee: spacing and continuations around a dot name the same component in parsing, Copy, Paste, and reopening, also after a rename, and a pasted group selects its own copied tab only after creating it.
+            % Failure mode: the pasted group selects the original tab or selects its tab before creating it, loses its child, or drops a continuation comment.
             [original, ~, group] = SubtreeReferenceTest.fixture();
             source = replace(original.OriginalText, "app." + group.Name + ".SelectedTab = app.SecondTab;", ...
                 "app . " + group.Name + ".SelectedTab = app. ... keep" + newline + "            SecondTab;");
@@ -48,6 +28,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyNotEqual(target.Id, tab.Id);
             testCase.verifySubstring(document.CurrentText, "app. ... keep" + newline + "            " + target.Name + ";");
             testCase.verifySubstring(document.CurrentText, "app . ... parent" + newline + "            " + copied.Name);
+            creation = strfind(document.CurrentText, target.Name + " = uitab(");
+            assignment = strfind(document.CurrentText, copied.Name + ".SelectedTab =");
+            testCase.assertNumElements([creation assignment], 2);
+            testCase.verifyLessThan(creation, assignment);
             reopened = yamada.source.AppSourceParser.parseText(document.CurrentText);
             reopenedGroup = reopened.getComponentByName(copied.Name);
             testCase.verifyEqual(reopened.getComponentByName(target.Name).ParentId, reopenedGroup.Id);
@@ -71,7 +55,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
 
         function deletionRetargetsCopiedSelectedTab(testCase)
             % deletionRetargetsCopiedSelectedTab Repair a surviving group selection in the same undoable deletion.
-            % Guarantee and failure mode: shared with selectedTabMapsToCopiedChildAndReopens.
+            % Guarantee: deleting the tab a copied group selects retargets the selection in the same undo step.
+            % Failure mode: the deletion leaves a dangling SelectedTab reference or needs a second undo step.
             [document, registry, group] = SubtreeReferenceTest.fixture();
             clipboard = yamada.model.ComponentClipboard();
             clipboard.copy(document, group.Id);
@@ -97,21 +82,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEmpty(copied.getProperty("SelectedTab"));
             document.undo();
             testCase.verifyEqual(document.CurrentText, after);
-        end
-
-        % Guarantee: relocation emits references only after their targets exist, and otherwise rejects without change.
-        % Failure mode: a move emits a forward reference or relocates an unsupported internal reference.
-        function parsedGroupMovesWithReferenceAfterTargetCreation(testCase)
-            % parsedGroupMovesWithReferenceAfterTargetCreation Preserve initialization dependency order when relocating a group.
-            [document, registry, group] = SubtreeReferenceTest.fixture();
-            panel = document.insertComponent("uipanel", document.RootComponentId);
-            document.reparentSubtree(group.Id, panel.Id);
-            source = document.GeneratedText;
-            creation = strfind(source, "app.SecondTab = uitab(");
-            assignment = strfind(source, "app." + group.Name + ".SelectedTab = app.SecondTab;");
-            testCase.verifyLessThan(creation, assignment);
-            reopened = yamada.source.AppSourceParser.parseText(source);
-            testCase.verifyEqual(reopened.getComponentByName(group.Name).ParentId, reopened.getComponentByName(panel.Name).Id);
         end
 
         % Guarantee: a moved owner keeps its static and dynamic writes to one reference property in source order, each after the targets it names.
@@ -161,6 +131,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
 
         function unsupportedInternalReferenceBlocksRelocation(testCase)
             % unsupportedInternalReferenceBlocksRelocation Preserve opaque dependencies rather than emitting forward references.
+            % Guarantee: a move that would relocate an unsupported internal reference is rejected without change.
+            % Failure mode: the move emits an opaque reference before the target it names.
             [original, registry, group] = SubtreeReferenceTest.fixture();
             source = replace(original.OriginalText, ".SelectedTab = app.SecondTab;", ".UserData = app.SecondTab;");
             document = yamada.source.AppSourceParser.parseText(source);

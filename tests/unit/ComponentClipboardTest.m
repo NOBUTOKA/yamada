@@ -54,6 +54,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             testCase.verifyEmpty(document.getComponent(pasted.Id));
             document.redo();
             testCase.verifyEqual(document.getComponent(pasted.Id), pasted);
+            % Editing a pasted copy must not reach the clipboard either.
+            document.setProperty(copiedLeaf.Id, "Text", "Pasted");
+            second = clipboard.paste(document, right.Id);
+            testCase.verifyEqual(document.getComponent(second.Children(1)).getProperty("Text").LiteralValue, "Copied");
         end
 
         % Guarantee: pasted names and ids are valid, unique, and stable for Cut.
@@ -223,14 +227,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
                 reopened = yamada.source.AppSourceParser.parseText(other.GeneratedText);
                 testCase.verifyNotEmpty(reopened.getComponentByName(button.Name));
             end
-            % A destination button parsed under the copied menu's name and then renamed is an unrelated component, not the target.
+            % A destination context menu parsed under the copied menu's name and then renamed is an
+            % unrelated component of the accepted type, so only its identity tells it from the target.
             other = yamada.source.AppSourceParser.parseText(replace(source, "classdef SourceApp", "classdef OtherApp"));
             other.removeSubtree(other.getComponentByName("Panel").Id);
-            other.removeSubtree(other.getComponentByName("Menu").Id);
-            button = other.insertComponent("uibutton", other.RootComponentId);
-            other.renameComponent(button.Id, "Menu");
             reopened = yamada.source.AppSourceParser.parseText(other.GeneratedText);
-            reopened.renameComponent(reopened.getComponentByName("Menu").Id, "OkButton");
+            reopened.renameComponent(reopened.getComponentByName("Menu").Id, "OtherMenu");
             clipboard = yamada.model.ComponentClipboard();
             original = yamada.source.AppSourceParser.parseText(source);
             clipboard.copy(original, original.getComponentByName("Panel").Id);
