@@ -51,6 +51,25 @@ classdef SourceAnalysis < handle
             obj.NameIndex = yamada.source.ComponentNameRewriter.index(source, obj.Statements);
         end
 
+        function blocks = blocksAt(obj, offset)
+            % blocksAt Return the blocks open at OFFSET between or at the start of statements.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                offset (1, 1) double
+            end
+            arguments (Output)
+                blocks (1, :) string
+            end
+            blocks = strings(1, 0);
+            starting = find(obj.StatementStarts == offset, 1);
+            if ~isempty(starting)
+                blocks = obj.Statements(starting).Blocks;
+                return
+            end
+            previous = find(obj.StatementEnds < offset, 1, "last");
+            if ~isempty(previous), blocks = obj.Statements(previous).blocksAfter(); end
+        end
+
         function names = nameIndex(obj)
             % nameIndex Read load-time declaration and identifier data projected through owned edits.
             arguments (Input)
@@ -154,7 +173,8 @@ classdef SourceAnalysis < handle
                     mapped = [mapped(1:first - 1) points mapped(last + 1:end)];
                     offsets = [offsets(1:first - 1) repmat(edit.Start, 1, numel(inserted)) offsets(last + 1:end)];
                 end
-                statements(position) = yamada.source.SourceStatement(string(text), ranges{original(position)}, mapped);
+                statements(position) = yamada.source.SourceStatement(string(text), ranges{original(position)}, mapped, ...
+                    old.Blocks, old.CommandStart);
             end
             tags = [original -(1:numel(additions))];
             parents = [original anchors];
@@ -328,7 +348,9 @@ classdef SourceAnalysis < handle
                 tail = extractAfter(batch.AfterText, edit.Start + shift + strlength(edit.Text) - 1);
                 terminator = regexp(char(tail), '^[ \t\r]*\n', 'match', 'once');
                 if ~isempty(terminator), fragmentText = fragmentText + string(terminator); end
-                fragment = yamada.source.MatlabLexicalScanner.splitStatements(fragmentText);
+                % Emitted statements continue the blocks open after their anchor.
+                fragment = yamada.source.MatlabLexicalScanner.splitStatements(fragmentText, ...
+                    obj.Statements(anchor).blocksAfter());
                 for emitted = fragment
                     span = emitted.Span;
                     statement = emitted.withSpan(yamada.model.SourceSpan( ...
@@ -473,7 +495,18 @@ classdef SourceAnalysis < handle
                 assert(startValid && endValid);
                 if startBoundary == endBoundary, continue, end
                 fragment = extractBetween(batch.AfterText, startBoundary + 1, endBoundary);
-                scanned = yamada.source.MatlabLexicalScanner.splitStatements(fragment);
+                % Read the window in the blocks open where it starts, as the whole source would.
+                context = obj.blocksAt(first);
+                scanned = yamada.source.MatlabLexicalScanner.splitStatements(fragment, context);
+                % Owned edits add or remove whole blocks, so the blocks open after the
+                % window are those the retained statement after it recorded.
+                following = find(obj.StatementStarts > last, 1);
+                if ~isempty(following)
+                    after = context;
+                    if ~isempty(scanned), after = scanned(end).blocksAfter(); end
+                    assert(isequal(after, obj.Statements(following).Blocks), "yamada:SourceAnalysis:StructuralPatch", ...
+                        "A local rescan must leave the blocks after it unchanged.");
+                end
                 statistics.ScannedCharacters = statistics.ScannedCharacters + strlength(fragment);
                 for statement = scanned
                     span = statement.Span;

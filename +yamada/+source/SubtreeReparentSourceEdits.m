@@ -247,8 +247,13 @@ classdef SubtreeReparentSourceEdits
             createDepth = 0;
             start = 0;
             count = 0;
+            % Blocks open and close by the scanner's rule.
+            kinds = strings(1, 0);
             for index = 1:numel(statements)
                 text = char(strtrim(statements(index).Text));
+                opened = numel(kinds);
+                kinds = yamada.source.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
+                opened = numel(kinds) > opened;
                 token = regexp(text, '^([A-Za-z]\w*)(?!\w)', 'tokens', 'once');
                 if isempty(token), continue, end
                 keyword = string(token{1});
@@ -262,10 +267,7 @@ classdef SubtreeReparentSourceEdits
                     continue
                 end
                 direct(index) = createDepth > 0 && numel(stack) == createDepth;
-                if any(keyword == ["methods", "properties", "events", "enumeration"]) && ...
-                        ~(isscalar(stack) && stack(1) == "classdef"), continue, end
-                if any(keyword == ["classdef", "methods", "properties", "events", "enumeration", ...
-                        "function", "arguments", "if", "for", "parfor", "while", "switch", "try", "spmd"])
+                if opened
                     stack(end + 1) = keyword; %#ok<AGROW>
                     if keyword == "methods" && ~isempty(regexp(text, '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'))
                         stack(end) = "noninstance-methods";

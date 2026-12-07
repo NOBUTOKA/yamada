@@ -1,8 +1,9 @@
 classdef SourceStatement
     % SourceStatement Represent one lexically complete MATLAB source statement.
-    %   This immutable value class retains comment-free statement text and its
-    %   original source range. It does not interpret MATLAB syntax or evaluate
-    %   source code.
+    %   This immutable value class retains comment-free statement text, its
+    %   original source range, the blocks open before it, and where its command
+    %   arguments start when it uses command syntax. It does not interpret
+    %   MATLAB syntax further or evaluate source code.
     %
     %   Example:
     %       statement = yamada.source.SourceStatement( ...
@@ -13,6 +14,10 @@ classdef SourceStatement
         Text string = ""
         % Span - Inclusive offset range of the original statement.
         Span yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        % Blocks - Kinds of the blocks open before the statement, outermost first, as MatlabLexicalScanner.nextBlocks names them.
+        Blocks string = strings(1, 0)
+        % CommandStart - Position in Text where command arguments start, or 0 for a statement in function syntax.
+        CommandStart double = 0
     end
 
     properties (Dependent, SetAccess = private)
@@ -25,12 +30,14 @@ classdef SourceStatement
     end
 
     methods
-        function obj = SourceStatement(text, span, codeOffsets)
+        function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart)
             % SourceStatement Create an immutable statement and source range.
             arguments (Input)
                 text string = ""
                 span yamada.model.SourceSpan = yamada.model.SourceSpan.empty
                 codeOffsets (1, :) double = zeros(1, 0)
+                blocks (1, :) string = strings(1, 0)
+                commandStart (1, 1) double = 0
             end
             arguments (Output)
                 obj (1, 1) yamada.source.SourceStatement
@@ -39,6 +46,8 @@ classdef SourceStatement
             % Store lexical output without making semantic assumptions.
             obj.Text = text;
             obj.Span = span;
+            obj.Blocks = blocks;
+            obj.CommandStart = commandStart;
             if ~isempty(codeOffsets) && numel(codeOffsets) ~= strlength(text)
                 error("yamada:SourceStatement:InvalidOffsets", ...
                     "Code offsets must identify every code unit of the statement text.");
@@ -59,6 +68,17 @@ classdef SourceStatement
             base = 0;
             if ~isempty(obj.Span), base = obj.Span.StartOffset; end
             offsets = obj.RelativeCodeOffsets + base;
+        end
+
+        function blocks = blocksAfter(obj)
+            % blocksAfter Return the blocks open after the statement, where reading may resume.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceStatement
+            end
+            arguments (Output)
+                blocks (1, :) string
+            end
+            blocks = yamada.source.MatlabLexicalScanner.nextBlocks(obj.Blocks, obj.Text);
         end
 
         function obj = withSpans(obj, spans)

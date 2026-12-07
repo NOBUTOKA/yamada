@@ -209,7 +209,7 @@ classdef ComponentNameRewriter
                     for declaration = declarations(string({declarations.Name}) == mapping.OldName)
                         span = declaration.Span;
                         statements = yamada.source.MatlabLexicalScanner.splitStatements( ...
-                            extractBetween(source, span.StartOffset, span.EndOffset));
+                            extractBetween(source, span.StartOffset, span.EndOffset), ["classdef", "properties"]);
                         parsed = struct("Valid", false);
                         if isscalar(statements), parsed = yamada.source.PropertyDeclarationSyntax.read(statements.Text); end
                         if ~parsed.Valid || parsed.Name ~= mapping.OldName

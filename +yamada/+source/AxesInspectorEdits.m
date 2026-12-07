@@ -445,7 +445,7 @@ classdef AxesInspectorEdits
             newText = extractBefore(statement.Text,head) + text + extractAfter(statement.Text,tail);
             newOffsets = [offsets(1:head-1), first + (0:strlength(text)-1), offsets(tail+1:end) + delta];
             sourceSpan = yamada.model.SourceSpan(call.SourceSpan.StartOffset,call.SourceSpan.EndOffset + delta);
-            replaced = yamada.source.SourceStatement(newText,sourceSpan,newOffsets);
+            replaced = yamada.source.SourceStatement(newText,sourceSpan,newOffsets,statement.Blocks,statement.CommandStart);
             [~, ~, newTokens, newSpans, forms] = yamada.source.PropertySettingSyntax.axesCall(replaced);
             [effectPaths, values, used, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
                 forms,component.Factory,newTokens,false);

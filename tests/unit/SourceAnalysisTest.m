@@ -43,6 +43,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
                 testCase.verifyEqual(actual.Statements, expected.Statements);
                 testCase.verifyEqual(actual.Layout, expected.Layout);
             end
+            % Windows inside a method keep its blocks, around commands and an inserted method alike.
+            crlf = string(sprintf("\r\n"));
+            source = strjoin(["classdef C", "methods", "function f(app)", "disp a(b", "x = 1;", "end", "end", "end"], crlf);
+            original = yamada.source.SourceAnalysis(source);
+            assigned = strfind(source, "x = 1;");
+            closing = strfind(source, "end" + crlf + "end" + crlf + "end");
+            batches = [yamada.source.SourcePatchBatch(source, struct("Start", assigned, "End", assigned + 5, "Text", "disp c(d")), ...
+                yamada.source.SourcePatchBatch(source, struct("Start", closing + 5, "End", closing + 4, ...
+                "Text", strjoin(["function g(app)", "disp e(f", "end", ""], crlf)))];
+            for batch = batches
+                actual = original.withPatches(batch);
+                expected = yamada.source.SourceAnalysis(batch.AfterText);
+                testCase.verifyEqual(actual.Statements, expected.Statements);
+                testCase.verifyEqual(actual.Layout, expected.Layout);
+            end
             original = yamada.source.SourceAnalysis("abc");
             batch = yamada.source.SourcePatchBatch("abc", struct("Start", 4, "End", 3, "Text", "def"));
             [actual, local] = original.withPatches(batch);

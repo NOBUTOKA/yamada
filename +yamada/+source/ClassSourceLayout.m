@@ -34,8 +34,13 @@ classdef ClassSourceLayout
             stack = struct("Kind", {}, "Name", {}, "Start", {}, "Instance", {}, "Index", {});
             propertyBlocks = struct("Start", {}, "End", {}, "Assignable", {});
             constructorTry = zeros(1, numel(statements));
+            % Blocks open and close by the scanner's rule; the stack adds what the layout records.
+            kinds = strings(1, 0);
             for index = 1:numel(statements)
                 text = char(strtrim(statements(index).Text));
+                opened = numel(kinds);
+                kinds = yamada.source.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
+                opened = numel(kinds) > opened;
                 % Associate branch statements with their method, excluding nested bodies.
                 instanceBody = numel(stack) >= 3 && ...
                     stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
@@ -88,13 +93,7 @@ classdef ClassSourceLayout
                     stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
                     stack(2).Instance && stack(3).Kind == "function" && ...
                     stack(3).Name == "createComponents";
-                % Class block keywords are also ordinary introspection function names.
-                if any(keyword == ["methods", "properties", "events", "enumeration"]) && ...
-                        ~(isscalar(stack) && stack(1).Kind == "classdef")
-                    continue
-                end
-                if any(keyword == ["classdef", "methods", "properties", "events", "enumeration", ...
-                        "function", "arguments", "if", "for", "parfor", "while", "switch", "try", "spmd"])
+                if opened
                     name = "";
                     instance = false;
                     if keyword == "methods"

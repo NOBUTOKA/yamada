@@ -9,11 +9,32 @@ classdef MatlabLexicalScanner
     %       statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
     %       tokens = yamada.source.MatlabLexicalScanner.tokenize(statements(1).Text);
 
+    properties (Constant, Access = private)
+        % Keywords - Reserved words, as iskeyword lists them in R2023a through R2026b; none starts a command.
+        Keywords = ["break", "case", "catch", "classdef", "continue", "else", "elseif", "end", ...
+            "for", "function", "global", "if", "otherwise", "parfor", "persistent", "return", ...
+            "spmd", "switch", "try", "while"]
+    end
+
     methods (Static)
-        function statements = splitStatements(source)
-            % splitStatements Return complete statements with original offsets.
+        function statements = splitStatements(source, blocks)
+            % splitStatements Return complete statements with original offsets and their block context.
+            %   BLOCKS lists the kinds of the blocks open where SOURCE starts,
+            %   outermost first, as SourceStatement.Blocks records them; it is
+            %   empty at the top of a file. The innermost block decides how each
+            %   statement is read: inside a function or a control block a statement
+            %   may use command syntax, which MATLAB recognizes from the characters
+            %   after its first word, and its arguments then follow the command
+            %   rules for quotes, brackets, separators, comments, and
+            %   continuations. Class blocks and declaration blocks are read in
+            %   function syntax only. After each statement the blocks are updated
+            %   by nextBlocks, so a fragment starting inside a method is read as in
+            %   the whole file when it receives the blocks recorded there. A
+            %   control statement whose body starts on its own line without a
+            %   separator, as in "if true disp x", ends before its body.
             arguments (Input)
                 source string
+                blocks (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 statements yamada.source.SourceStatement
@@ -22,136 +43,97 @@ classdef MatlabLexicalScanner
             % Work with code units so every reported offset maps to the source.
             text = char(source);
             statements = yamada.source.SourceStatement.empty;
-            buffer = '';
-            codeOffsets = zeros(1, 0);
-            startOffset = 0;
-            parenDepth = 0;
-            bracketDepth = 0;
-            braceDepth = 0;
-            inCharacterVector = false;
-            inString = false;
             [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(text);
             index = 1;
 
-            % Scan one code unit at a time while preserving statement boundaries.
-            while index <= numel(text)
-                % Skip a block comment, which only a line holding nothing but its opening starts.
-                if opens(index) && ~inCharacterVector && ~inString
-                    index = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
-                    continue
+            % Read one statement per pass in the syntax its first characters select.
+            while true
+                index = yamada.source.MatlabLexicalScanner.statementStart(text, index, opens, closes);
+                if index > numel(text), break, end
+                commands = yamada.source.MatlabLexicalScanner.readsCommands(blocks);
+                argumentStart = 0;
+                if commands
+                    argumentStart = yamada.source.MatlabLexicalScanner.commandArguments(text, index);
                 end
-                character = text(index);
-                nextCharacter = char(0);
-                if index < numel(text)
-                    nextCharacter = text(index + 1);
-                end
-
-                % An ellipsis continues the statement: MATLAB ignores the rest of its line,
-                % including any text after it, and reads the ellipsis as one space.
-                if ~inCharacterVector && ~inString && character == '.' && ...
-                        index + 2 <= numel(text) && all(text(index + 1:index + 2) == '.')
-                    if startOffset == 0, startOffset = index; end
-                    buffer = [buffer ' ']; %#ok<AGROW>
-                    codeOffsets(end + 1) = index; %#ok<AGROW>
-                    while index <= numel(text) && text(index) ~= newline
-                        index = index + 1;
-                    end
-                    index = index + 1;
-                    continue
+                if argumentStart > 0
+                    [buffer, offsets, stop, next] = yamada.source.MatlabLexicalScanner.commandEnd( ...
+                        text, index, argumentStart, opens, closes);
+                else
+                    [buffer, offsets, stop, next] = yamada.source.MatlabLexicalScanner.expressionEnd( ...
+                        text, index, opens, closes);
                 end
 
-                % Ignore line comments while allowing the newline to finish code. A %{ or %}
-                % that shares its line with other text also starts a line comment.
-                if ~inCharacterVector && ~inString && character == '%'
-                    while index <= numel(text) && text(index) ~= newline
-                        index = index + 1;
-                    end
-                    continue
-                end
+                % Trim the statement text; it starts at code, so only its end can hold white space.
+                last = find(~isspace(buffer), 1, "last");
+                commandStart = 0;
+                if argumentStart > 0, commandStart = argumentStart - index + 1; end
+                statement = yamada.source.SourceStatement(string(buffer(1:last)), ...
+                    yamada.model.SourceSpan(index, stop), offsets(1:last), blocks, commandStart);
 
-                % Establish the span at the first non-whitespace code unit.
-                if startOffset == 0 && ~isspace(character)
-                    startOffset = index;
+                % A control statement followed on its line by its body ends before the body.
+                if commands && argumentStart == 0
+                    [statement, bodyStart] = yamada.source.MatlabLexicalScanner.headerOnly(statement);
+                    if bodyStart > 0, next = bodyStart; end
                 end
+                statements(end + 1) = statement; %#ok<AGROW>
+                blocks = yamada.source.MatlabLexicalScanner.nextBlocks(blocks, statement.Text);
+                index = next;
+            end
+        end
 
-                % Respect MATLAB's doubled quote escaping in both text forms.
-                if character == '''' && ~inString
-                    if inCharacterVector && nextCharacter == ''''
-                        buffer = [buffer '''''']; %#ok<AGROW>
-                        codeOffsets = [codeOffsets index index + 1]; %#ok<AGROW>
-                        index = index + 2;
-                        continue
-                    end
-                    % Adjacent expression-ending characters distinguish transpose from text.
-                    isTranspose = ~inCharacterVector && ...
-                        ~yamada.source.MatlabLexicalScanner.opensQuotedText(text, index);
-                    if ~isTranspose, inCharacterVector = ~inCharacterVector; end
-                elseif character == '"' && ~inCharacterVector
-                    if inString && nextCharacter == '"'
-                        buffer = [buffer '""']; %#ok<AGROW>
-                        codeOffsets = [codeOffsets index index + 1]; %#ok<AGROW>
-                        index = index + 2;
-                        continue
-                    end
-                    inString = ~inString;
+        function blocks = nextBlocks(blocks, text)
+            % nextBlocks Return the blocks open after a statement with TEXT read inside BLOCKS.
+            %   BLOCKS lists block kinds, outermost first. A class opens
+            %   "classdef"; inside it "methods", "properties", "events", and
+            %   "enumeration" open blocks. A function opens "function" at the top
+            %   of a file, inside a methods block, or in a function body; it stays
+            %   "function" while arguments blocks may still open and becomes
+            %   "function-body" at its first other statement. Inside a function
+            %   body, if, for, parfor, while, switch, try, and spmd open blocks of
+            %   their own kind. A statement that is exactly "end" closes the
+            %   innermost block. Every other statement leaves the blocks as they
+            %   are; in particular "properties" or "methods" inside a function body
+            %   is a function call, not a block.
+            arguments (Input)
+                blocks (1, :) string
+                text (1, 1) string
+            end
+            arguments (Output)
+                blocks (1, :) string
+            end
+            code = strtrim(text);
+            keyword = string(regexp(code, '^[A-Za-z]\w*', 'match', 'once'));
+            top = "";
+            if ~isempty(blocks), top = blocks(end); end
+
+            % Arguments blocks may open only before the first other statement of a function.
+            if top == "function"
+                if keyword == "arguments" && ~isempty(regexp(code, '^arguments\s*(\(.*\))?$', 'once'))
+                    blocks(end + 1) = "arguments";
+                    return
                 end
-
-                % Count delimiters only outside quoted text.
-                if ~inCharacterVector && ~inString
-                    switch character
-                        case '('
-                            parenDepth = parenDepth + 1;
-                        case ')'
-                            parenDepth = max(parenDepth - 1, 0);
-                        case '['
-                            bracketDepth = bracketDepth + 1;
-                        case ']'
-                            bracketDepth = max(bracketDepth - 1, 0);
-                        case '{'
-                            braceDepth = braceDepth + 1;
-                        case '}'
-                            braceDepth = max(braceDepth - 1, 0);
-                    end
-                end
-
-                % A top-level semicolon or comma always completes the current statement, also in
-                % command syntax such as "axis equal, grid on". Like the semicolon, the comma
-                % stays in the span, so a setting inserted after the statement follows it.
-                if (character == ';' || character == ',') && ~inCharacterVector && ~inString && ...
-                        parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
-                    statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
-                        statements, buffer, startOffset, index, codeOffsets);
-                    buffer = '';
-                    codeOffsets = zeros(1, 0);
-                    startOffset = 0;
-                    index = index + 1;
-                    continue
-                end
-
-                % A top-level newline completes a statement.
-                if character == newline && ~inCharacterVector && ~inString && ...
-                        parenDepth == 0 && bracketDepth == 0 && braceDepth == 0
-                    % The CR of a CRLF line ending belongs to the line break, not the statement,
-                    % so a setting inserted at the end of the line stays outside this span.
-                    endOffset = index - 1;
-                    if endOffset >= 1 && text(endOffset) == char(13), endOffset = endOffset - 1; end
-                    statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
-                        statements, buffer, startOffset, endOffset, codeOffsets);
-                    buffer = '';
-                    codeOffsets = zeros(1, 0);
-                    startOffset = 0;
-                    index = index + 1;
-                    continue
-                end
-
-                buffer = [buffer character]; %#ok<AGROW>
-                codeOffsets(end + 1) = index; %#ok<AGROW>
-                index = index + 1;
+                blocks(end) = "function-body";
+                top = "function-body";
+            end
+            if code == "end"
+                if ~isempty(blocks), blocks(end) = []; end
+                return
             end
 
-            % Retain a final unterminated statement for conservative diagnostics.
-            statements = yamada.source.MatlabLexicalScanner.appendStatement( ...
-                statements, buffer, startOffset, numel(text), codeOffsets);
+            % Open the block that the innermost context allows for this keyword.
+            opened = "";
+            if top == ""
+                if any(keyword == ["classdef", "function"]), opened = keyword; end
+            elseif top == "classdef"
+                if any(keyword == ["methods", "properties", "events", "enumeration"]), opened = keyword; end
+            elseif top == "methods"
+                if keyword == "function", opened = keyword; end
+            elseif yamada.source.MatlabLexicalScanner.readsCommands(blocks)
+                if any(keyword == ["function", "if", "for", "parfor", "while", "switch", "try", "spmd"])
+                    opened = keyword;
+                end
+            end
+            if opened ~= "", blocks(end + 1) = opened; end
         end
 
         function tokens = tokenize(text)
@@ -381,6 +363,445 @@ classdef MatlabLexicalScanner
     end
 
     methods (Static, Access = private)
+        function result = readsCommands(blocks)
+            % readsCommands Tell whether a statement inside BLOCKS may use command syntax.
+            %   The top of a file, a function body, and the control blocks inside it
+            %   execute statements; class blocks and declaration blocks do not.
+            arguments (Input)
+                blocks (1, :) string
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = isempty(blocks) || any(blocks(end) == ["function", "function-body", ...
+                "if", "for", "parfor", "while", "switch", "try", "spmd"]);
+        end
+
+        function index = statementStart(text, index, opens, closes)
+            % statementStart Skip white space, separators, comments, and empty continuations before a statement.
+            arguments (Input)
+                text char
+                index (1, 1) double
+                opens (1, :) logical
+                closes (1, :) logical
+            end
+            arguments (Output)
+                index (1, 1) double
+            end
+            count = numel(text);
+            while index <= count
+                character = text(index);
+                if opens(index)
+                    index = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
+                elseif isspace(character) || character == ';' || character == ','
+                    index = index + 1;
+                elseif character == '%' || (character == '.' && index + 2 <= count && all(text(index + 1:index + 2) == '.'))
+                    % A line comment or a continuation with nothing before it holds no code.
+                    while index <= count && text(index) ~= newline
+                        index = index + 1;
+                    end
+                else
+                    return
+                end
+            end
+        end
+
+        function argumentStart = commandArguments(text, index)
+            % commandArguments Return where command arguments start for the statement at INDEX, or 0.
+            %   MATLAB reads a statement as a command when it starts with a name
+            %   that is not a keyword, followed by horizontal white space and a
+            %   character that cannot continue an expression there. A name followed
+            %   by "(", ")", "=", an ellipsis, or the end of the statement is read
+            %   in function syntax. Before ".name" or "{", the rest of the line is
+            %   searched for an equals sign outside quotes and brackets, which
+            %   makes an assignment or comparison. An operator whose meaning
+            %   depends on white space selects function syntax when white space
+            %   follows it and more code follows on the line, as in "x - 1",
+            %   while "x -1" and "x -" are commands.
+            arguments (Input)
+                text char
+                index (1, 1) double
+            end
+            arguments (Output)
+                argumentStart (1, 1) double
+            end
+            argumentStart = 0;
+            count = numel(text);
+            letter = @(c) (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+            if ~letter(text(index)), return, end
+
+            % Read the first name and reject keywords.
+            last = index;
+            while last < count && (letter(text(last + 1)) || text(last + 1) == '_' || ...
+                    (text(last + 1) >= '0' && text(last + 1) <= '9'))
+                last = last + 1;
+            end
+            if any(strcmp(text(index:last), yamada.source.MatlabLexicalScanner.Keywords)), return, end
+            position = last + 1;
+            if position > count || ~any(text(position) == [' ', char(9)]), return, end
+            while position <= count && any(text(position) == [' ', char(9)])
+                position = position + 1;
+            end
+
+            % Characters that end the statement or continue an expression select function syntax.
+            if position > count, return, end
+            character = text(position);
+            following = char(0);
+            if position < count, following = text(position + 1); end
+            if any(character == [newline, char(13), '%', ',', ';', '(', ')']) || ...
+                    (character == '=' && following ~= '=') || ...
+                    (position + 2 <= count && all(text(position:position + 2) == '...'))
+                return
+            end
+            if character == '{' || (character == '.' && (letter(following) || any(following == [' ', char(9)])))
+                if yamada.source.MatlabLexicalScanner.equalsAhead(text, position), return, end
+                argumentStart = position;
+                return
+            end
+
+            % An operator followed by white space and more code on the line is binary.
+            operators = ["&&", "||", "==", "~=", "<=", ">=", ".*", "./", ".\", ".^", ...
+                "+", "-", "*", "/", "\", "^", "&", "|", "<", ">", ":"];
+            for operator = operators
+                width = strlength(operator);
+                if position + width - 1 <= count && strcmp(text(position:position + width - 1), operator)
+                    after = position + width;
+                    if after <= count && any(text(after) == [' ', char(9)])
+                        while after <= count && any(text(after) == [' ', char(9)])
+                            after = after + 1;
+                        end
+                        if after <= count && ~any(text(after) == [newline, char(13), '%', ',', ';'])
+                            return
+                        end
+                    end
+                    break
+                end
+            end
+            argumentStart = position;
+        end
+
+        function found = equalsAhead(text, position)
+            % equalsAhead Tell whether an equals sign follows on the line outside quotes and brackets.
+            %   Any quote outside quoted text opens text of its own kind here, even
+            %   where an expression would read a transpose, and a doubled quote stays
+            %   inside the text. The search ends at a line break, a comment, a
+            %   continuation, or a separator outside brackets.
+            arguments (Input)
+                text char
+                position (1, 1) double
+            end
+            arguments (Output)
+                found (1, 1) logical
+            end
+            found = false;
+            count = numel(text);
+            quote = char(0);
+            depth = 0;
+            while position <= count
+                character = text(position);
+                if quote ~= char(0)
+                    if any(character == [newline, char(13)]), return, end
+                    if character == quote
+                        if position < count && text(position + 1) == quote
+                            position = position + 2;
+                            continue
+                        end
+                        quote = char(0);
+                    end
+                elseif any(character == [newline, char(13), '%']) || ...
+                        (position + 2 <= count && all(text(position:position + 2) == '...')) || ...
+                        (any(character == ',;') && depth <= 0)
+                    return
+                elseif any(character == '''"')
+                    quote = character;
+                elseif any(character == '([{')
+                    depth = depth + 1;
+                elseif any(character == ')]}')
+                    depth = depth - 1;
+                elseif character == '=' && depth <= 0
+                    found = true;
+                    return
+                end
+                position = position + 1;
+            end
+        end
+
+        function [buffer, offsets, stop, next] = commandEnd(text, index, argumentStart, opens, closes)
+            % commandEnd Read a command statement from INDEX whose arguments start at ARGUMENTSTART.
+            %   Outside quoted text, brackets of every kind count one depth up or
+            %   down, and a single quote at depth zero opens quoted text, even in
+            %   the middle of an argument. Inside quoted text a doubled quote is one
+            %   quote and every other character, including separators and percent
+            %   signs, is argument text. Outside quoted text a line break ends the
+            %   statement, as a semicolon does at any depth and a comma at depth
+            %   zero; a percent sign starts a line comment; and an ellipsis
+            %   continues the statement on the next line, where depth counts from
+            %   zero again. A double quote is an ordinary argument character.
+            arguments (Input)
+                text char
+                index (1, 1) double
+                argumentStart (1, 1) double
+                opens (1, :) logical
+                closes (1, :) logical
+            end
+            arguments (Output)
+                buffer char
+                offsets (1, :) double
+                stop (1, 1) double
+                next (1, 1) double
+            end
+            count = numel(text);
+            buffer = text(index:argumentStart - 1);
+            offsets = index:argumentStart - 1;
+            position = argumentStart;
+            depth = 0;
+            quoted = false;
+            while position <= count
+                if opens(position) && ~quoted
+                    position = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, position, opens, closes);
+                    continue
+                end
+                character = text(position);
+                if character == newline
+                    % A line break ends the statement, also inside unterminated quoted text.
+                    stop = position - 1;
+                    if stop >= 1 && text(stop) == char(13), stop = stop - 1; end
+                    next = position + 1;
+                    return
+                end
+                if quoted
+                    if character == ''''
+                        if position < count && text(position + 1) == ''''
+                            buffer = [buffer ''''''];  %#ok<AGROW>
+                            offsets = [offsets position position + 1]; %#ok<AGROW>
+                            position = position + 2;
+                            continue
+                        end
+                        quoted = false;
+                    end
+                elseif character == '%'
+                    while position <= count && text(position) ~= newline
+                        position = position + 1;
+                    end
+                    continue
+                elseif character == '.' && position + 2 <= count && all(text(position + 1:position + 2) == '.')
+                    % Read the continuation as one space and resume counting brackets from zero.
+                    buffer = [buffer ' ']; %#ok<AGROW>
+                    offsets(end + 1) = position; %#ok<AGROW>
+                    while position <= count && text(position) ~= newline
+                        position = position + 1;
+                    end
+                    position = position + 1;
+                    depth = 0;
+                    continue
+                elseif character == ';' || (character == ',' && depth == 0)
+                    stop = position;
+                    next = position + 1;
+                    return
+                elseif character == '''' && depth == 0
+                    quoted = true;
+                elseif any(character == '([{')
+                    depth = depth + 1;
+                elseif any(character == ')]}')
+                    depth = depth - 1;
+                end
+                buffer = [buffer character]; %#ok<AGROW>
+                offsets(end + 1) = position; %#ok<AGROW>
+                position = position + 1;
+            end
+            stop = count;
+            next = count + 1;
+        end
+
+        function [statement, bodyStart] = headerOnly(statement)
+            % headerOnly End a control statement before a body that starts on its line without a separator.
+            %   After else, otherwise, and try the body starts at the next token.
+            %   After catch, a name followed by more code after white space starts
+            %   the body, while a name alone names the exception. After if, elseif,
+            %   while, for, and parfor the condition ends where an operand follows
+            %   another operand after white space outside brackets, as in
+            %   "if x disp y". BODYSTART is the source offset of the body, or 0
+            %   when the statement has none on its line.
+            arguments (Input)
+                statement (1, 1) yamada.source.SourceStatement
+            end
+            arguments (Output)
+                statement (1, 1) yamada.source.SourceStatement
+                bodyStart (1, 1) double
+            end
+            bodyStart = 0;
+            code = char(statement.Text);
+            keyword = regexp(code, '^(else|otherwise|try|catch|if|elseif|while|for|parfor)(?![\w])', 'match', 'once');
+            if isempty(keyword), return, end
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(statement.Text);
+            count = numel(tokens.Kind);
+            if count < 2, return, end
+
+            % Find the first token of the body.
+            body = 0;
+            switch keyword
+                case {'else', 'otherwise', 'try'}
+                    body = 2;
+                case 'catch'
+                    if count >= 3 && tokens.Kind(2) == "identifier" && tokens.Start(3) > tokens.Stop(2) + 1
+                        body = 2;
+                    end
+                otherwise
+                    operandEnds = ["identifier", "number", "characters", "string", "transpose", ")", "]", "}"];
+                    operandStarts = ["identifier", "number", "characters", "string"];
+                    index = 2;
+                    while index <= count
+                        if any(tokens.Kind(index) == ["(", "[", "{"])
+                            if tokens.Partner(index) == 0, return, end
+                            index = tokens.Partner(index);
+                        end
+                        if index < count && any(tokens.Kind(index) == operandEnds) && ...
+                                any(tokens.Kind(index + 1) == operandStarts) && tokens.Start(index + 1) > tokens.Stop(index) + 1
+                            body = index + 1;
+                            break
+                        end
+                        index = index + 1;
+                    end
+            end
+            if body == 0, return, end
+
+            % Keep the header up to its last code unit before the body.
+            offsets = statement.CodeOffsets;
+            last = find(~isspace(code(1:tokens.Start(body) - 1)), 1, "last");
+            bodyStart = offsets(tokens.Start(body));
+            statement = yamada.source.SourceStatement(string(code(1:last)), ...
+                yamada.model.SourceSpan(statement.Span.StartOffset, offsets(last)), offsets(1:last), statement.Blocks, 0);
+        end
+
+        function [buffer, offsets, stop, next] = expressionEnd(text, index, opens, closes)
+            % expressionEnd Read a statement in function syntax from INDEX to its end.
+            %   Quoted text, line comments, block comments, and continuations are
+            %   recognized; a semicolon, comma, or line break outside brackets and
+            %   quoted text ends the statement. A comma or semicolon stays in the
+            %   span, so a setting inserted after the statement follows it.
+            arguments (Input)
+                text char
+                index (1, 1) double
+                opens (1, :) logical
+                closes (1, :) logical
+            end
+            arguments (Output)
+                buffer char
+                offsets (1, :) double
+                stop (1, 1) double
+                next (1, 1) double
+            end
+            count = numel(text);
+            buffer = '';
+            offsets = zeros(1, 0);
+            parenDepth = 0;
+            bracketDepth = 0;
+            braceDepth = 0;
+            inCharacterVector = false;
+            inString = false;
+            while index <= count
+                % Skip a block comment, which only a line holding nothing but its opening starts.
+                if opens(index) && ~inCharacterVector && ~inString
+                    index = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
+                    continue
+                end
+                character = text(index);
+                nextCharacter = char(0);
+                if index < count
+                    nextCharacter = text(index + 1);
+                end
+
+                % An ellipsis continues the statement: MATLAB ignores the rest of its line,
+                % including any text after it, and reads the ellipsis as one space.
+                if ~inCharacterVector && ~inString && character == '.' && ...
+                        index + 2 <= count && all(text(index + 1:index + 2) == '.')
+                    buffer = [buffer ' ']; %#ok<AGROW>
+                    offsets(end + 1) = index; %#ok<AGROW>
+                    while index <= count && text(index) ~= newline
+                        index = index + 1;
+                    end
+                    index = index + 1;
+                    continue
+                end
+
+                % Ignore line comments while allowing the newline to finish code. A %{ or %}
+                % that shares its line with other text also starts a line comment.
+                if ~inCharacterVector && ~inString && character == '%'
+                    while index <= count && text(index) ~= newline
+                        index = index + 1;
+                    end
+                    continue
+                end
+
+                % Respect MATLAB's doubled quote escaping in both text forms.
+                if character == '''' && ~inString
+                    if inCharacterVector && nextCharacter == ''''
+                        buffer = [buffer '''''']; %#ok<AGROW>
+                        offsets = [offsets index index + 1]; %#ok<AGROW>
+                        index = index + 2;
+                        continue
+                    end
+                    % Adjacent expression-ending characters distinguish transpose from text.
+                    isTranspose = ~inCharacterVector && ...
+                        ~yamada.source.MatlabLexicalScanner.opensQuotedText(text, index);
+                    if ~isTranspose, inCharacterVector = ~inCharacterVector; end
+                elseif character == '"' && ~inCharacterVector
+                    if inString && nextCharacter == '"'
+                        buffer = [buffer '""']; %#ok<AGROW>
+                        offsets = [offsets index index + 1]; %#ok<AGROW>
+                        index = index + 2;
+                        continue
+                    end
+                    inString = ~inString;
+                end
+
+                % Count delimiters only outside quoted text.
+                if ~inCharacterVector && ~inString
+                    switch character
+                        case '('
+                            parenDepth = parenDepth + 1;
+                        case ')'
+                            parenDepth = max(parenDepth - 1, 0);
+                        case '['
+                            bracketDepth = bracketDepth + 1;
+                        case ']'
+                            bracketDepth = max(bracketDepth - 1, 0);
+                        case '{'
+                            braceDepth = braceDepth + 1;
+                        case '}'
+                            braceDepth = max(braceDepth - 1, 0);
+                    end
+                end
+                topLevel = ~inCharacterVector && ~inString && ...
+                    parenDepth == 0 && bracketDepth == 0 && braceDepth == 0;
+
+                % A top-level semicolon or comma always completes the current statement.
+                if (character == ';' || character == ',') && topLevel
+                    stop = index;
+                    next = index + 1;
+                    return
+                end
+
+                % A top-level newline completes a statement. The CR of a CRLF line ending
+                % belongs to the line break, so a setting inserted at the end of the line
+                % stays outside this span.
+                if character == newline && topLevel
+                    stop = index - 1;
+                    if stop >= 1 && text(stop) == char(13), stop = stop - 1; end
+                    next = index + 1;
+                    return
+                end
+
+                buffer = [buffer character]; %#ok<AGROW>
+                offsets(end + 1) = index; %#ok<AGROW>
+                index = index + 1;
+            end
+
+            % Retain a final unterminated statement for conservative diagnostics.
+            stop = count;
+            next = count + 1;
+        end
+
         function opens = opensQuotedText(text, index)
             % opensQuotedText Tell whether the quote at INDEX of code outside quoted text opens text.
             %   A double quote always opens text. A single quote is a transpose only when it
@@ -461,29 +882,6 @@ classdef MatlabLexicalScanner
             if last < count && any(code(last + 1) == 'ijIJ')
                 last = last + 1;
             end
-        end
-
-        function statements = appendStatement(statements, buffer, startOffset, endOffset, codeOffsets)
-            % appendStatement Append nonempty trimmed text with a valid span.
-            arguments (Input)
-                statements yamada.source.SourceStatement
-                buffer char
-                startOffset double
-                endOffset double
-                codeOffsets (1, :) double
-            end
-            arguments (Output)
-                statements yamada.source.SourceStatement
-            end
-
-            % Ignore whitespace-only regions created by comments and separators.
-            text = string(strtrim(buffer));
-            if strlength(text) == 0 || startOffset == 0 || endOffset < startOffset
-                return
-            end
-            statements(end + 1) = yamada.source.SourceStatement( ...
-                text, yamada.model.SourceSpan(startOffset, endOffset), ...
-                codeOffsets(find(~isspace(buffer), 1):find(~isspace(buffer), 1, "last")));
         end
     end
 end
