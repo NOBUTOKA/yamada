@@ -21,12 +21,17 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             if ~isempty(statementCase.Blocks)
                 testCase.verifyEqual(arrayfun(@(statement) strjoin(statement.Blocks, "/"), statements), statementCase.Blocks);
             end
+            if ~isempty(statementCase.Terminated)
+                testCase.verifyEqual([statements.Terminated], statementCase.Terminated);
+            end
 
             % Every code unit of a statement maps to the same source unit, except continuation spaces.
             source = char(statementCase.Source);
             for statement = statements
                 text = char(statement.Text);
                 testCase.verifyTrue(all(source(statement.CodeOffsets) == text | text == ' '));
+                % A statement that the scanner ended with a separator ends its span with it.
+                if statement.Terminated, testCase.verifyTrue(any(source(statement.Span.EndOffset) == ';,')); end
             end
         end
 
@@ -348,6 +353,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % A semicolon ends a command at any depth and a comma only at depth zero.
             cases.commandSeparators = statementCase("q a(x; disp(456)" + n + "q a(1,2) b, disp(456)" + n + "q a(x], disp(456)" + n + "q a)q, disp(456)", ...
                 ["q a(x", "disp(456)", "q a(1,2) b", "disp(456)", "q a(x]", "disp(456)", "q a)q, disp(456)"], [true false true false true false true]);
+            cases.continuedSeparator = statementCase("q hello ..." + n + "; disp(456);" + n + "x = 1 % a;", ["q hello", "disp(456)", "x = 1"], ...
+                [true false false], strings(1, 0), strings(1, 0), [true true false]);
             cases.commandContinuationAndComment = statementCase("q a..." + n + "b" + n + "q a %{ x" + n + "q b", ["q a b", "q a", "q b"], [true true true]);
 
             % A control statement ends before a body that follows on its line without a separator.
@@ -363,6 +370,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             cases.catchNames = statementCase("try" + n + "catch ME" + n + "end" + n + "try" + n + "catch ME, q a(b" + n + "end" + n + ...
                 "try" + n + "catch ME q a(b" + n + "end", ...
                 ["try", "catch ME", "end", "try", "catch ME", "q a(b", "end", "try", "catch", "ME q a(b", "end"]);
+            cases.catchBodies = statementCase("try, error('x'), catch q(1), end" + n + "try, catch q (1), end" + n + "try, catch q=1, end", ...
+                ["try", "error('x')", "catch", "q(1)", "end", "try", "catch", "q (1)", "end", "try", "catch", "q=1", "end"]);
 
             % Declarations never use command syntax, so the blocks open where reading starts matter.
             cases.declarationContext = statementCase("Value double = [1" + n + "2]", "Value double = [1" + n + "2]", false, ["classdef", "properties"]);
@@ -383,22 +392,24 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
     end
 end
 
-function value = statementCase(source, texts, commands, context, blocks)
+function value = statementCase(source, texts, commands, context, blocks, terminated)
 % statementCase Pair a source with the statements expected from it.
 %   COMMANDS tells which statements use command syntax, CONTEXT gives the
 %   blocks open where reading starts, and BLOCKS joins the blocks each
-%   statement records with "/". An empty COMMANDS or BLOCKS is not checked.
+%   statement records with "/". TERMINATED tells which statements end with
+%   a separator. An empty COMMANDS, BLOCKS, or TERMINATED is not checked.
 arguments (Input)
     source (1, 1) string
     texts (1, :) string
     commands (1, :) logical = false(1, 0)
     context (1, :) string = strings(1, 0)
     blocks (1, :) string = strings(1, 0)
+    terminated (1, :) logical = false(1, 0)
 end
 arguments (Output)
     value (1, 1) struct
 end
-value = struct("Source", source, "Texts", texts, "Commands", commands, "Context", context, "Blocks", blocks);
+value = struct("Source", source, "Texts", texts, "Commands", commands, "Context", context, "Blocks", blocks, "Terminated", terminated);
 end
 
 %{

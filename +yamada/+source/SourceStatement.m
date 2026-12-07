@@ -1,8 +1,9 @@
 classdef SourceStatement
     % SourceStatement Represent one lexically complete MATLAB source statement.
     %   This immutable value class retains comment-free statement text, its
-    %   original source range, the blocks open before it, and where its command
-    %   arguments start when it uses command syntax. It does not interpret
+    %   original source range, the blocks open before it, where its command
+    %   arguments start when it uses command syntax, and whether it ends with
+    %   a separator. It does not interpret
     %   MATLAB syntax further or evaluate source code.
     %
     %   Example:
@@ -18,6 +19,8 @@ classdef SourceStatement
         Blocks string = strings(1, 0)
         % CommandStart - Position in Text where command arguments start, or 0 for a statement in function syntax.
         CommandStart double = 0
+        % Terminated - Whether the last code unit of Span is the semicolon or comma that the scanner ended the statement with.
+        Terminated logical = false
     end
 
     properties (Dependent, SetAccess = private)
@@ -30,7 +33,7 @@ classdef SourceStatement
     end
 
     methods
-        function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart)
+        function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart, terminated)
             % SourceStatement Create an immutable statement and source range.
             arguments (Input)
                 text string = ""
@@ -38,6 +41,7 @@ classdef SourceStatement
                 codeOffsets (1, :) double = zeros(1, 0)
                 blocks (1, :) string = strings(1, 0)
                 commandStart (1, 1) double = 0
+                terminated (1, 1) logical = false
             end
             arguments (Output)
                 obj (1, 1) yamada.source.SourceStatement
@@ -48,6 +52,7 @@ classdef SourceStatement
             obj.Span = span;
             obj.Blocks = blocks;
             obj.CommandStart = commandStart;
+            obj.Terminated = terminated;
             if ~isempty(codeOffsets) && numel(codeOffsets) ~= strlength(text)
                 error("yamada:SourceStatement:InvalidOffsets", ...
                     "Code offsets must identify every code unit of the statement text.");

@@ -154,7 +154,7 @@ classdef IndexedSettingEdit
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
                         assert(isscalar(anchor), "yamada:SourceLiteralTransaction:WiderProof", "Insertion has no retained statement anchor.");
                         additions(end + 1) = yamada.source.SourceStatement(raw, location.SourceSpan, first + (0:strlength(raw) - 1), ...
-                            analysis.Statements(anchor).blocksAfter()); %#ok<AGROW>
+                            analysis.Statements(anchor).blocksAfter(), 0, true); %#ok<AGROW>
                         anchors(end + 1) = anchor; %#ok<AGROW>
                     elseif placement.Method == "functionCall"
                         % A reviewed call form owns its argument and records its implied effects.
@@ -177,7 +177,7 @@ classdef IndexedSettingEdit
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
                         assert(isscalar(anchor), "yamada:SourceLiteralTransaction:WiderProof", "Insertion has no retained statement anchor.");
                         additions(end + 1) = yamada.source.SourceStatement(raw, sourceSpan, first + (0:strlength(raw) - 1), ...
-                            analysis.Statements(anchor).blocksAfter()); %#ok<AGROW>
+                            analysis.Statements(anchor).blocksAfter(), 0, true); %#ok<AGROW>
                         anchors(end + 1) = anchor; %#ok<AGROW>
                         continue
                     else

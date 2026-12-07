@@ -56,10 +56,10 @@ classdef MatlabLexicalScanner
                     argumentStart = yamada.source.MatlabLexicalScanner.commandArguments(text, index);
                 end
                 if argumentStart > 0
-                    [buffer, offsets, stop, next] = yamada.source.MatlabLexicalScanner.commandEnd( ...
+                    [buffer, offsets, stop, next, terminated] = yamada.source.MatlabLexicalScanner.commandEnd( ...
                         text, index, argumentStart, opens, closes);
                 else
-                    [buffer, offsets, stop, next] = yamada.source.MatlabLexicalScanner.expressionEnd( ...
+                    [buffer, offsets, stop, next, terminated] = yamada.source.MatlabLexicalScanner.expressionEnd( ...
                         text, index, opens, closes);
                 end
 
@@ -68,7 +68,7 @@ classdef MatlabLexicalScanner
                 commandStart = 0;
                 if argumentStart > 0, commandStart = argumentStart - index + 1; end
                 statement = yamada.source.SourceStatement(string(buffer(1:last)), ...
-                    yamada.model.SourceSpan(index, stop), offsets(1:last), blocks, commandStart);
+                    yamada.model.SourceSpan(index, stop), offsets(1:last), blocks, commandStart, terminated);
 
                 % A control statement followed on its line by its body ends before the body.
                 if commands && argumentStart == 0
@@ -526,7 +526,7 @@ classdef MatlabLexicalScanner
             end
         end
 
-        function [buffer, offsets, stop, next] = commandEnd(text, index, argumentStart, opens, closes)
+        function [buffer, offsets, stop, next, terminated] = commandEnd(text, index, argumentStart, opens, closes)
             % commandEnd Read a command statement from INDEX whose arguments start at ARGUMENTSTART.
             %   Outside quoted text, brackets of every kind count one depth up or
             %   down, and a single quote at depth zero opens quoted text, even in
@@ -549,8 +549,10 @@ classdef MatlabLexicalScanner
                 offsets (1, :) double
                 stop (1, 1) double
                 next (1, 1) double
+                terminated (1, 1) logical
             end
             count = numel(text);
+            terminated = false;
             buffer = text(index:argumentStart - 1);
             offsets = index:argumentStart - 1;
             position = argumentStart;
@@ -597,6 +599,7 @@ classdef MatlabLexicalScanner
                 elseif character == ';' || (character == ',' && depth == 0)
                     stop = position;
                     next = position + 1;
+                    terminated = true;
                     return
                 elseif character == '''' && depth == 0
                     quoted = true;
@@ -616,8 +619,9 @@ classdef MatlabLexicalScanner
         function [statement, bodyStart] = headerOnly(statement)
             % headerOnly End a control statement before a body that starts on its line without a separator.
             %   After else, otherwise, and try the body starts at the next token.
-            %   After catch, a name followed by more code after white space starts
-            %   the body, while a name alone names the exception. After if, elseif,
+            %   After catch, a name followed by more code on its line starts the
+            %   body, as in "catch q(1)" or "catch q=1", while a name alone names
+            %   the exception. After if, elseif,
             %   while, for, and parfor the condition ends where an operand follows
             %   another operand after white space outside brackets, as in
             %   "if x disp y". BODYSTART is the source offset of the body, or 0
@@ -643,9 +647,7 @@ classdef MatlabLexicalScanner
                 case {'else', 'otherwise', 'try'}
                     body = 2;
                 case 'catch'
-                    if count >= 3 && tokens.Kind(2) == "identifier" && tokens.Start(3) > tokens.Stop(2) + 1
-                        body = 2;
-                    end
+                    if count >= 3, body = 2; end
                 otherwise
                     operandEnds = ["identifier", "number", "characters", "string", "transpose", ")", "]", "}"];
                     operandStarts = ["identifier", "number", "characters", "string"];
@@ -673,7 +675,7 @@ classdef MatlabLexicalScanner
                 yamada.model.SourceSpan(statement.Span.StartOffset, offsets(last)), offsets(1:last), statement.Blocks, 0);
         end
 
-        function [buffer, offsets, stop, next] = expressionEnd(text, index, opens, closes)
+        function [buffer, offsets, stop, next, terminated] = expressionEnd(text, index, opens, closes)
             % expressionEnd Read a statement in function syntax from INDEX to its end.
             %   Quoted text, line comments, block comments, and continuations are
             %   recognized; a semicolon, comma, or line break outside brackets and
@@ -690,8 +692,10 @@ classdef MatlabLexicalScanner
                 offsets (1, :) double
                 stop (1, 1) double
                 next (1, 1) double
+                terminated (1, 1) logical
             end
             count = numel(text);
+            terminated = false;
             buffer = '';
             offsets = zeros(1, 0);
             parenDepth = 0;
@@ -779,6 +783,7 @@ classdef MatlabLexicalScanner
                 if (character == ';' || character == ',') && topLevel
                     stop = index;
                     next = index + 1;
+                    terminated = true;
                     return
                 end
 

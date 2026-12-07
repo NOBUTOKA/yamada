@@ -34,9 +34,8 @@ classdef ComponentNameRewriter
                 offsets = statement.CodeOffsets;
                 if isempty(offsets), continue, end
                 code(offsets) = yamada.source.ComponentNameRewriter.statementMask(statement);
-                stop = statement.Span.EndOffset;
-                if stop > offsets(end) && stop <= numel(text) && any(text(stop) == ';,') && ...
-                        all(isspace(text(offsets(end) + 1:stop - 1)))
+                if statement.Terminated
+                    stop = statement.Span.EndOffset;
                     code(stop) = text(stop);
                 end
             end
@@ -143,42 +142,44 @@ classdef ComponentNameRewriter
             stem = extractBefore(stem, min(strlength(stem) + 1, namelengthmax - 8));
         end
 
-        function result = canRenameHandler(source, handler, code)
+        function result = canRenameHandler(source, handler, code, statements)
             % canRenameHandler Reject local identifiers that shadow a candidate callback method.
             %   The code mask locates candidates; the tokens of the statement that
             %   holds each candidate decide whether it is a function header name,
             %   a handle, a member of an object, or a direct call with the app as
-            %   its first argument.
+            %   its first argument. STATEMENTS are the lexical statements of
+            %   SOURCE and CODE is their code mask; both are derived from SOURCE
+            %   when omitted, and STATEMENTS are split only when a candidate exists.
             arguments (Input)
                 source (1, 1) string
                 handler (1, 1) string
                 code char = ''
+                statements yamada.source.SourceStatement = yamada.source.SourceStatement.empty
             end
             arguments (Output)
                 result (1, 1) logical
             end
 
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
-            if isempty(code), code = yamada.source.ComponentNameRewriter.codeMask(source, statements); end
+            if isempty(code)
+                if isempty(statements), statements = yamada.source.MatlabLexicalScanner.splitStatements(source); end
+                code = yamada.source.ComponentNameRewriter.codeMask(source, statements);
+            end
             starts = regexp(code, '(?<!\w)' + regexptranslate('escape', handler) + '(?!\w)');
             result = true;
             if isempty(starts), return, end
-
-            % Map each source offset to its statement and position in the statement text.
-            owner = zeros(1, numel(code));
-            position = zeros(1, numel(code));
-            for index = 1:numel(statements)
-                offsets = statements(index).CodeOffsets;
-                owner(offsets) = index;
-                position(offsets) = 1:numel(offsets);
-            end
+            if isempty(statements), statements = yamada.source.MatlabLexicalScanner.splitStatements(source); end
 
             % Judge each candidate by the neighboring tokens of its own statement.
+            spans = [statements.Span];
+            firsts = [spans.StartOffset];
             for first = starts
-                if owner(first) == 0, continue, end
-                statement = statements(owner(first));
+                holder = find(firsts <= first, 1, 'last');
+                if isempty(holder), continue, end
+                statement = statements(holder);
+                position = find(statement.CodeOffsets == first, 1);
+                if isempty(position), continue, end
                 tokens = yamada.source.MatlabLexicalScanner.tokenize(statement.Text);
-                at = find(tokens.Start == position(first), 1);
+                at = find(tokens.Start == position, 1);
                 if isempty(at), continue, end
                 kinds = tokens.Kind;
                 previous = "";
@@ -433,8 +434,9 @@ classdef ComponentNameRewriter
                     end
                     first = ~claimed(line);
                     claimed(line) = true;
-                    if previous < line - 1 || ~first || lineOf(statement.Span.EndOffset) ~= line, continue, end
-                    % Otherwise the trailing comment of the line where it starts first is its help.
+                    if previous < line - 1 || ~first, continue, end
+                    % Otherwise the trailing comment of the line where it starts first is its help,
+                    % also after a continuation that carries the declaration to later lines.
                     comment = lastCode(line) + find(text(lastCode(line) + 1:ends(line)) == '%', 1);
                     if ~isempty(comment), documentation(comment:ends(line)) = text(comment:ends(line)); end
                 end

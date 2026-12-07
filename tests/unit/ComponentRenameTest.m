@@ -115,11 +115,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(parsed), source);
             % Without preceding help, the trailing comment of the line where a declaration starts first is its help.
             source = replace(generated, "        Button matlab.ui.control.Button", ...
-                "        Button matlab.ui.control.Button % Button - Run button.");
+                "        Button matlab.ui.control.Button % Button - Run button." + newline + ...
+                "        Extra = ... % See Button here." + newline + "            1;");
             parsed = yamada.source.AppSourceParser.parseText(source);
             button = parsed.getComponentByName("Button");
             parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "GoButton matlab.ui.control.Button % GoButton - Run button.");
+            % A declaration continued to later lines takes the comment after the continuation on its first line.
+            testCase.verifySubstring(parsed.GeneratedText, "Extra = ... % See GoButton here.");
         end
 
         function customAndSharedCallbackNamesRemainUnchanged(testCase)

@@ -1835,7 +1835,7 @@ classdef DocumentModel < handle
                         % Extra static calls may prevent deletion without preventing a rename.
                         handles = regexp(code, '@(?:app\s*\.\s*)?' + handler + '(?!\w)', 'match');
                         if ~any(members == handler) || numel(handles) ~= 1 || ...
-                                ~yamada.source.ComponentNameRewriter.canRenameHandler(source, handler, code)
+                                ~yamada.source.ComponentNameRewriter.canRenameHandler(source, handler, code, analysis.Statements)
                             continue
                         end
                     end

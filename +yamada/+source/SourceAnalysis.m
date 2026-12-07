@@ -174,7 +174,7 @@ classdef SourceAnalysis < handle
                     offsets = [offsets(1:first - 1) repmat(edit.Start, 1, numel(inserted)) offsets(last + 1:end)];
                 end
                 statements(position) = yamada.source.SourceStatement(string(text), ranges{original(position)}, mapped, ...
-                    old.Blocks, old.CommandStart);
+                    old.Blocks, old.CommandStart, old.Terminated);
             end
             tags = [original -(1:numel(additions))];
             parents = [original anchors];
