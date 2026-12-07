@@ -18,7 +18,7 @@ classdef SourceEffectSummary
                 if ~sourceOnly, concrete = registry.get(member.Factory, member.CreationArguments); end
                 for setting = member.Settings
                     if setting.ValueKind == "expression"
-                        expression = strtrim(string(yamada.source.ComponentNameRewriter.codeMask(setting.SourceExpression)));
+                        expression = strtrim(string(yamada.source.ComponentNameRewriter.expressionMask(setting.SourceExpression)));
                         deferred = startsWith(expression, "@");
                         blocked = string({document.Metadata.InitializationContext.Layout.Methods.Name});
                         inert = yamada.source.InitializationSourceAnalyzer.isLiteralDataCall(setting.SourceExpression, blocked);

@@ -300,7 +300,7 @@ classdef SourceAnalysis < handle
                 end
             end
             analysis.Layout = layout;
-            analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings);
+            analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
             analysis.Facts = facts;
             analysis.indexStatements(); analysis.Trace = trace; analysis.HasTrace = true;
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, obj.TraceOffsets));
@@ -431,7 +431,7 @@ classdef SourceAnalysis < handle
             deleted = strings(1, 0);
             if ~isempty(removed), deleted = names; end
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
-                struct("OldName", {}, "NewName", {}), inserted, deleted);
+                struct("OldName", {}, "NewName", {}), inserted, deleted, obj);
         end
 
         function [analysis, local, statistics] = withPatches(obj, batch, editorOwned)
@@ -572,7 +572,7 @@ classdef SourceAnalysis < handle
                 current = [string({analysis.Layout.Methods.Name}) yamada.source.EditorSourceProjection.changedMembers(analysis, ...
                     setdiff(1:numel(analysis.Statements), mapping(mapping > 0)))];
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
-                    struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current));
+                    struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current), obj);
             else
                 analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText, statements);

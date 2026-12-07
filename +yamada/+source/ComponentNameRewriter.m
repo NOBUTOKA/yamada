@@ -5,60 +5,77 @@ classdef ComponentNameRewriter
     %   rejected before mutation. Only member help comments follow a rename.
 
     methods (Static)
-        function code = codeMask(source)
-            % codeMask Preserve code offsets while hiding comments and literals.
+        function code = codeMask(source, statements)
+            % codeMask Mark where identifiers can occur in code, keeping source offsets.
+            %   The mask is SOURCE with every code unit outside code blanked:
+            %   comments, continuations and their trailing text, quoted text, and
+            %   the arguments of commands. Line breaks are kept, as are the
+            %   semicolons and commas that the scanner found to end statements.
+            %   STATEMENTS are the lexical statements of SOURCE; they are split
+            %   from SOURCE when omitted. The mask is an index of candidate
+            %   positions; readers decide what a candidate is from the tokens of
+            %   the statement that holds it.
             arguments (Input)
                 source (1, 1) string
+                statements yamada.source.SourceStatement = yamada.source.MatlabLexicalScanner.splitStatements(source)
             end
             arguments (Output)
                 code char
             end
 
+            % Start from a blank mask that keeps the line structure.
             text = char(source);
-            code = text;
-            index = 1;
-            [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(text);
-            while index <= numel(text)
-                if opens(index)
-                    % Hide a whole block comment under the scanner's rule, keeping its line breaks.
-                    next = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
-                    hidden = index:next - 1;
-                    hidden = hidden(~ismember(text(hidden), [char(10) char(13)]));
-                    code(hidden) = ' ';
-                    index = next;
-                elseif index + 2 <= numel(text) && strcmp(text(index:index + 2), '...')
-                    % Continuations and their trailing text do not participate in references.
-                    while index <= numel(text) && ~ismember(text(index), [char(10) char(13)])
-                        code(index) = ' ';
-                        index = index + 1;
-                    end
-                elseif text(index) == '%'
-                    while index <= numel(text) && ~ismember(text(index), [char(10) char(13)])
-                        code(index) = ' ';
-                        index = index + 1;
-                    end
-                elseif text(index) == '"' || (text(index) == '''' && ...
-                        ~(index > 1 && ~isempty(regexp(text(index - 1), '[\w\]\)}."]', 'once'))))
-                    % An adjacent expression-ending character makes a quote a transpose.
-                    quote = text(index);
-                    code(index) = ' ';
-                    index = index + 1;
-                    while index <= numel(text)
-                        character = text(index);
-                        if ~ismember(character, [char(10) char(13)]), code(index) = ' '; end
-                        index = index + 1;
-                        if character == quote
-                            if index <= numel(text) && text(index) == quote
-                                code(index) = ' ';
-                                index = index + 1;
-                            else
-                                break
-                            end
-                        end
-                    end
-                else
-                    index = index + 1;
+            breaks = text == newline | text == char(13);
+            code = repmat(' ', 1, numel(text));
+            code(breaks) = text(breaks);
+
+            % Write back the code of each statement and the separator that ended it.
+            for statement = statements
+                offsets = statement.CodeOffsets;
+                if isempty(offsets), continue, end
+                code(offsets) = yamada.source.ComponentNameRewriter.statementMask(statement);
+                stop = statement.Span.EndOffset;
+                if stop > offsets(end) && stop <= numel(text) && any(text(stop) == ';,') && ...
+                        all(isspace(text(offsets(end) + 1:stop - 1)))
+                    code(stop) = text(stop);
                 end
+            end
+            code(breaks) = text(breaks);
+        end
+
+        function code = statementMask(statement)
+            % statementMask Mask the text of one statement, blanking quoted text and command arguments.
+            arguments (Input)
+                statement (1, 1) yamada.source.SourceStatement
+            end
+            arguments (Output)
+                code char
+            end
+            code = yamada.source.ComponentNameRewriter.expressionMask(statement.Text);
+            if statement.CommandStart > 0
+                range = statement.CommandStart:numel(code);
+                code(range(code(range) ~= newline)) = ' ';
+            end
+        end
+
+        function code = expressionMask(text)
+            % expressionMask Mask expression text from its tokens, keeping offsets and line breaks.
+            %   Only tokens other than quoted text are kept, so quoted text,
+            %   comments, continuations with their trailing text, and white space
+            %   are blank. TEXT may be taken from source and span lines.
+            arguments (Input)
+                text (1, 1) string
+            end
+            arguments (Output)
+                code char
+            end
+            source = char(text);
+            breaks = source == newline | source == char(13);
+            code = repmat(' ', 1, numel(source));
+            code(breaks) = source(breaks);
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
+            for index = find(~ismember(tokens.Kind, ["characters", "string", "unterminated"]))
+                code(tokens.Start(index):tokens.Stop(index)) = source(tokens.Start(index):tokens.Stop(index));
             end
         end
 
@@ -252,25 +269,40 @@ classdef ComponentNameRewriter
             arguments (Output)
                 names (1, 1) struct
             end
-            names = struct("Code", yamada.source.ComponentNameRewriter.codeMask(source), ...
+            names = struct("Code", yamada.source.ComponentNameRewriter.codeMask(source, statements), ...
                 "Documentation", yamada.source.ComponentNameRewriter.documentationMask(source), ...
                 "Members", yamada.source.ComponentNameRewriter.memberNames(statements));
         end
 
-        function names = projectIndex(names, batch, mappings, added, removed)
+        function names = projectIndex(names, batch, mappings, added, removed, analysis)
             % projectIndex Carry masks and reserved members through editor-owned patches only.
+            %   ANALYSIS describes the source before BATCH; inserted lines are read
+            %   as statements in the blocks open where they are inserted. A change
+            %   within a line keeps a blank mask when it replaces text outside
+            %   code, such as a literal or a command argument, and is otherwise
+            %   masked as an expression.
             arguments (Input)
                 names (1, 1) struct
                 batch (1, 1) yamada.source.SourcePatchBatch
                 mappings struct = struct("OldName", {}, "NewName", {})
                 added string = strings(1, 0)
                 removed string = strings(1, 0)
+                analysis yamada.source.SourceAnalysis = yamada.source.SourceAnalysis.empty
             end
             arguments (Output)
                 names (1, 1) struct
             end
             for edit = fliplr(batch.Edits)
-                code = yamada.source.ComponentNameRewriter.codeMask(edit.Text);
+                if contains(edit.Text, newline)
+                    context = strings(1, 0);
+                    if ~isempty(analysis), context = analysis.blocksAt(edit.Start); end
+                    code = yamada.source.ComponentNameRewriter.codeMask(edit.Text, ...
+                        yamada.source.MatlabLexicalScanner.splitStatements(edit.Text, context));
+                elseif edit.End >= edit.Start && all(isspace(names.Code(edit.Start:edit.End)))
+                    code = repmat(' ', 1, strlength(edit.Text));
+                else
+                    code = yamada.source.ComponentNameRewriter.expressionMask(edit.Text);
+                end
                 help = yamada.source.ComponentNameRewriter.documentationMask(edit.Text);
                 if ~isempty(mappings) && edit.End >= edit.Start && any(~isspace(names.Documentation(edit.Start:edit.End)))
                     help = char(edit.Text);

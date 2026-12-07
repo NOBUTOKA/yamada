@@ -29,17 +29,15 @@ classdef ComponentReference
 
             name = ""; first = 0; last = -1;
             if ~isscalar(expression) || ismissing(expression) || strlength(expression) == 0, return, end
-            if ~contains(expression, "...")
-                [name, first, last] = yamada.source.ComponentReference.expressionText(expression);
+            % An expression is not a statement: read its tokens, in which continuations and comments are white space.
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(expression);
+            code = char(expression);
+            if ~isequal(tokens.Kind, ["identifier", ".", "identifier"]) || ...
+                    ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'app')
                 return
             end
-            % Continuations are normalized by the scanner exactly as in full parsing.
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(expression);
-            if ~isscalar(statements), return, end
-            [name, nameFirst, nameLast] = yamada.source.ComponentReference.expressionText(statements.Text);
-            if strlength(name) == 0, return, end
-            offsets = statements.CodeOffsets;
-            first = offsets(nameFirst); last = offsets(nameLast);
+            name = string(code(tokens.Start(3):tokens.Stop(3)));
+            first = tokens.Start(3); last = tokens.Stop(3);
         end
 
         function [name, first, last] = expressionText(text)

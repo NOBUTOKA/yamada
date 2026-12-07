@@ -256,7 +256,7 @@ classdef CallbackSourceAnalyzer
             if numel(methods) ~= 1, return, end
             count = 0;
             for statement = statements(:)'
-                code = yamada.source.ComponentNameRewriter.codeMask(statement.Text);
+                code = yamada.source.ComponentNameRewriter.statementMask(statement);
                 count = count + numel(regexp(code, '(?<!\w)' + handler + '(?!\w)', 'match'));
             end
             if count ~= 2, return, end

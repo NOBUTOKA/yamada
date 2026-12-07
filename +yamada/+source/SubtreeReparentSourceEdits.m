@@ -108,7 +108,7 @@ classdef SubtreeReparentSourceEdits
             if anchor == 0, error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization insertion anchor is unavailable."); end
             anchor = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, yamada.model.SourceSpan(anchor, anchor)).EndOffset;
             % Only known static references constrain the order; dynamic spellings stay as written.
-            code = yamada.source.ComponentNameRewriter.codeMask(source);
+            code = yamada.source.ComponentNameRewriter.codeMask(source, statements);
             for name = names
                 positions = regexp(code, '(?<!\w)app\s*\.\s*' + name + '(?!\w)', 'start');
                 positions = positions(arrayfun(@(item) yamada.source.ComponentReference.isAppObject(code, item), positions));
@@ -362,7 +362,7 @@ classdef SubtreeReparentSourceEdits
                             "Placement", false, "Path", setting.Path, "Reference", isReference, "TargetId", targetId); %#ok<AGROW>
                         continue
                     end
-                    expressionCode = yamada.source.ComponentNameRewriter.codeMask(setting.SourceExpression);
+                    expressionCode = yamada.source.ComponentNameRewriter.expressionMask(setting.SourceExpression);
                     [references, starts] = regexp(expressionCode, '(?<!\w)app\s*\.\s*([A-Za-z]\w*)', 'tokens', 'start');
                     for match = find(arrayfun(@(item) yamada.source.ComponentReference.isAppObject(expressionCode, item), starts))
                         if any(names == string(references{match}{1}))

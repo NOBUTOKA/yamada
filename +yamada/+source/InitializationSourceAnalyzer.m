@@ -144,7 +144,7 @@ classdef InitializationSourceAnalyzer
                 reason (1, 1) string
             end
 
-            code = strtrim(string(yamada.source.ComponentNameRewriter.codeMask(source)));
+            code = strtrim(string(yamada.source.ComponentNameRewriter.expressionMask(source)));
             target = "";
             reason = "";
             % Argument declarations are structural syntax, never executable instance calls.
