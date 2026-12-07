@@ -17,17 +17,15 @@ classdef ComponentNameRewriter
             text = char(source);
             code = text;
             index = 1;
-            block = false;
+            [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(text);
             while index <= numel(text)
-                if block
-                    if index < numel(text) && strcmp(text(index:index + 1), '%}')
-                        code(index:index + 1) = '  ';
-                        index = index + 2;
-                        block = false;
-                    else
-                        if ~ismember(text(index), [char(10) char(13)]), code(index) = ' '; end
-                        index = index + 1;
-                    end
+                if opens(index)
+                    % Hide a whole block comment under the scanner's rule, keeping its line breaks.
+                    next = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
+                    hidden = index:next - 1;
+                    hidden = hidden(~ismember(text(hidden), [char(10) char(13)]));
+                    code(hidden) = ' ';
+                    index = next;
                 elseif index + 2 <= numel(text) && strcmp(text(index:index + 2), '...')
                     % Continuations and their trailing text do not participate in references.
                     while index <= numel(text) && ~ismember(text(index), [char(10) char(13)])
@@ -35,9 +33,6 @@ classdef ComponentNameRewriter
                         index = index + 1;
                     end
                 elseif text(index) == '%'
-                    if index < numel(text) && text(index + 1) == '{'
-                        block = true;
-                    end
                     while index <= numel(text) && ~ismember(text(index), [char(10) char(13)])
                         code(index) = ' ';
                         index = index + 1;

@@ -30,32 +30,20 @@ classdef MatlabLexicalScanner
             braceDepth = 0;
             inCharacterVector = false;
             inString = false;
-            inBlockComment = false;
+            [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(text);
             index = 1;
 
             % Scan one code unit at a time while preserving statement boundaries.
             while index <= numel(text)
+                % Skip a block comment, which only a line holding nothing but its opening starts.
+                if opens(index) && ~inCharacterVector && ~inString
+                    index = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
+                    continue
+                end
                 character = text(index);
                 nextCharacter = char(0);
                 if index < numel(text)
                     nextCharacter = text(index + 1);
-                end
-
-                % Ignore block comments without treating their delimiters as code.
-                if inBlockComment
-                    if character == '%' && nextCharacter == '}'
-                        inBlockComment = false;
-                        index = index + 2;
-                    else
-                        index = index + 1;
-                    end
-                    continue
-                end
-                if ~inCharacterVector && ~inString && ...
-                        character == '%' && nextCharacter == '{'
-                    inBlockComment = true;
-                    index = index + 2;
-                    continue
                 end
 
                 % An ellipsis continues the statement: MATLAB ignores the rest of its line,
@@ -72,7 +60,8 @@ classdef MatlabLexicalScanner
                     continue
                 end
 
-                % Ignore line comments while allowing the newline to finish code.
+                % Ignore line comments while allowing the newline to finish code. A %{ or %}
+                % that shares its line with other text also starts a line comment.
                 if ~inCharacterVector && ~inString && character == '%'
                     while index <= numel(text) && text(index) ~= newline
                         index = index + 1;
@@ -166,7 +155,7 @@ classdef MatlabLexicalScanner
         end
 
         function tokens = tokenize(text)
-            % tokenize Split comment-free statement text into lexical tokens without evaluating it.
+            % tokenize Split statement or expression text into lexical tokens without evaluating it.
             %   TOKENS holds one entry per token in four row vectors of equal length:
             %   Kind, Start, Stop, and Partner. Start and Stop are code-unit offsets in
             %   TEXT; use SourceStatement.CodeOffsets to map them to the source.
@@ -183,7 +172,12 @@ classdef MatlabLexicalScanner
             %   is a transpose, and quoted text consumes its doubled quotes. A newline is
             %   a token because it separates rows inside brackets. An ellipsis and the
             %   rest of its line, including the newline, are white space, as MATLAB
-            %   reads a continuation. White space only separates tokens; a reader that
+            %   reads a continuation. Comments are white space under the rules of
+            %   splitStatements: a line comment ends before its newline, and a block
+            %   comment, including the newline of its closing line, is skipped. So text
+            %   taken from source, such as an expression spanning lines, can be read
+            %   as well as the comment-free text of a statement. White space only
+            %   separates tokens; a reader that
             %   needs to know whether two tokens touch compares their offsets. The
             %   tokens do not decide what brackets build or which white space separates
             %   elements; readers of the few statement forms yamada owns decide that.
@@ -210,14 +204,25 @@ classdef MatlabLexicalScanner
             letters = (code >= 'a' & code <= 'z') | (code >= 'A' & code <= 'Z');
             wordUnits = letters | digits | code == '_';
 
-            % Read one token per pass; white space and continuations produce none.
+            [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(code);
+
+            % Read one token per pass; white space, comments, and continuations produce none.
             while position <= count
                 character = code(position);
                 last = position;
-                if character == newline
+                if opens(position)
+                    position = yamada.source.MatlabLexicalScanner.blockCommentEnd(code, position, opens, closes);
+                    continue
+                elseif character == newline
                     kind = "newline";
                 elseif isspace(character)
                     position = position + 1;
+                    continue
+                elseif character == '%'
+                    % A line comment ends before its line break, which stays a token.
+                    while position <= count && code(position) ~= newline
+                        position = position + 1;
+                    end
                     continue
                 elseif character == '.' && position + 2 <= count && all(code(position + 1:position + 2) == '.')
                     while position <= count && code(position) ~= newline
@@ -318,6 +323,59 @@ classdef MatlabLexicalScanner
                     indices(end + 1) = index; %#ok<AGROW>
                 end
                 index = index + 1;
+            end
+        end
+    end
+
+    methods (Static, Access = {?yamada.source.ComponentNameRewriter})
+        function [opens, closes] = blockCommentLines(text)
+            % blockCommentLines Mark the first code unit of each line that opens or closes a block comment.
+            %   A line is a block comment delimiter only when it holds %{ or %} and
+            %   nothing else except horizontal white space, as MATLAB reads it; a
+            %   delimiter that shares its line with other text is a line comment.
+            %   OPENS and CLOSES are logical rows as long as TEXT.
+            arguments (Input)
+                text char
+            end
+            arguments (Output)
+                opens (1, :) logical
+                closes (1, :) logical
+            end
+            opens = false(1, numel(text));
+            closes = opens;
+            opens(regexp(text, '(?m)^[ \t]*%\{[ \t]*\r?$', 'start')) = true;
+            closes(regexp(text, '(?m)^[ \t]*%\}[ \t]*\r?$', 'start')) = true;
+        end
+
+        function next = blockCommentEnd(text, index, opens, closes)
+            % blockCommentEnd Return the code unit after the line that closes the block comment opened at INDEX.
+            %   Block comments nest: each opening line inside the comment needs its
+            %   own closing line. The closing line's line break belongs to the
+            %   comment, so a continued statement resumes on the next code line. An
+            %   unclosed comment runs to the end of TEXT.
+            arguments (Input)
+                text char
+                index (1, 1) double
+                opens (1, :) logical
+                closes (1, :) logical
+            end
+            arguments (Output)
+                next (1, 1) double
+            end
+            % Walk whole lines from the opening line, counting nested delimiters.
+            breaks = find(text == newline);
+            line = find(breaks >= index, 1);
+            depth = 0;
+            next = index;
+            while next <= numel(text)
+                depth = depth + opens(next) - closes(next);
+                if isempty(line) || line > numel(breaks)
+                    next = numel(text) + 1;
+                    return
+                end
+                next = breaks(line) + 1;
+                line = line + 1;
+                if depth == 0, return, end
             end
         end
     end

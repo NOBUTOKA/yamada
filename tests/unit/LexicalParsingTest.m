@@ -3,7 +3,27 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
     %   This test class covers statement boundaries around quoted text, comments,
     %   continuations, and the conservative literal subset used by source parsing.
 
+    properties (TestParameter)
+        % statementCase - Sources whose statement boundaries were observed in MATLAB R2023a and R2026b.
+        statementCase = LexicalParsingTest.statementCases()
+    end
+
     methods (Test)
+        % Guarantee: statements split where MATLAB R2023a and R2026b end them, with code offsets into the source.
+        % Failure mode: a comment or command form hides or merges later statements, so components after it are not read or a rename misses or invents references.
+        function scannerSplitsStatementsAsMatlab(testCase, statementCase)
+            % scannerSplitsStatementsAsMatlab Compare statement texts with the observed boundaries.
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(statementCase.Source);
+            testCase.verifyEqual([statements.Text], statementCase.Texts);
+
+            % Every code unit of a statement maps to the same source unit, except continuation spaces.
+            source = char(statementCase.Source);
+            for statement = statements
+                text = char(statement.Text);
+                testCase.verifyTrue(all(source(statement.CodeOffsets) == text | text == ' '));
+            end
+        end
+
         % Guarantee: encoded literals parse back to equal values of the same class and shape.
         % Failure mode: an edit writes source that reparses differently, such as cell(0,2) as {}, strings as char, Inf as a name, or dates with time.
         function literalEncoderRoundTripsEmptyCells(testCase)
@@ -115,6 +135,10 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(nnz(tokens.Kind == "transpose"), 1);
             testCase.verifyEqual(nnz(tokens.Kind == "newline"), 1);
             testCase.verifyEqual(tokens.Partner(1), numel(tokens.Kind));
+
+            % Comments in an expression taken from source are white space, and a newline stays a row break.
+            tokens = scanner("[x % fake(1)" + newline + "2 %{ line" + newline + "%{" + newline + "fake(2)" + newline + "%}" + newline + "3]");
+            testCase.verifyEqual(tokens.Kind, ["[", "identifier", "newline", "number", "newline", "number", "]"]);
 
             % Unterminated text and mismatched brackets leave brackets unpaired.
             tokens = scanner("(a, 'b)");
@@ -266,6 +290,42 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEmpty(invalidDate);
         end
     end
+
+    methods (Static, Access = private)
+        function cases = statementCases()
+            % statementCases Build sources with the statement texts MATLAB R2023a and R2026b read from them.
+            arguments (Output)
+                cases (1, 1) struct
+            end
+            n = newline;
+            crlf = string(sprintf('\r\n'));
+            cases = struct();
+
+            % Block comments open and close only on lines of their own, nest, and hide whole lines.
+            cases.ownLineBlockComment = statementCase("q a" + n + "%{" + n + "q inside" + n + "%}" + n + "q after", ...
+                ["q a", "q after"]);
+            cases.midLineBlockOpenIsLineComment = statementCase("disp(1); %{" + n + "q next", ["disp(1)", "q next"]);
+            cases.nestedBlockComment = statementCase("%{" + n + "%{" + n + "q x" + n + "%}" + n + "q still" + n + "%}" + n + "q after", ...
+                "q after");
+            cases.closeWithTextStaysInComment = statementCase("%{" + n + "%} still" + n + "q x" + n + "%}" + n + "q after", "q after");
+            cases.indentedDelimiters = statementCase("  %{  " + n + "q x" + n + sprintf('\t%%}\t') + n + "q after", "q after");
+            cases.crlfBlockComment = statementCase("%{" + crlf + "q x" + crlf + "%}" + crlf + "q after", "q after");
+            cases.blockCommentInsideBrackets = statementCase("x = [1" + n + "%{" + n + "2" + n + "%}" + n + "3];", "x = [1" + n + "3]");
+            cases.continuationAcrossBlockComment = statementCase("y = 1 + ..." + n + "%{" + n + "q x" + n + "%}" + n + "2", "y = 1 +  2");
+        end
+    end
+end
+
+function value = statementCase(source, texts)
+% statementCase Pair a source with the statement texts expected from it.
+arguments (Input)
+    source (1, 1) string
+    texts (1, :) string
+end
+arguments (Output)
+    value (1, 1) struct
+end
+value = struct("Source", source, "Texts", texts);
 end
 
 %{
