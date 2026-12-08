@@ -254,11 +254,8 @@ classdef CallbackSourceAnalyzer
             methods = layout.Methods(string({layout.Methods.Name}) == handler);
             reason = "The callback method is missing, shared, or referenced elsewhere.";
             if numel(methods) ~= 1, return, end
-            count = 0;
-            for statement = statements(:)'
-                count = count + numel(yamada.source.ComponentReference.occurrences( ...
-                    yamada.source.ComponentReference.statementReading(statement), handler));
-            end
+            count = numel(yamada.source.ComponentReference.statementOccurrences(statements, ...
+                analysis.methodReferences(handler), handler));
             if count ~= 2, return, end
             methodSpan = methods.Span;
             state = "editable";

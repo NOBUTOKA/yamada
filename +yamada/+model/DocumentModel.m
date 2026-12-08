@@ -1833,11 +1833,12 @@ classdef DocumentModel < handle
                     if strlength(handler) == 0, continue, end
                     if state.State ~= "editable"
                         % Extra static calls may prevent deletion without preventing a rename.
-                        found = yamada.source.ComponentReference.sourceOccurrences(source, analysis.Statements, code, handler);
+                        found = yamada.source.ComponentReference.statementOccurrences(analysis.Statements, ...
+                            analysis.methodReferences(handler), handler);
                         handles = arrayfun(@(entry) entry.Handle && (~entry.Dotted || ...
                             (entry.Owner == "app" && ~entry.OwnerQualified)), found);
                         if ~any(members == handler) || nnz(handles) ~= 1 || ...
-                                ~yamada.source.ComponentNameRewriter.canRenameHandler(source, handler, code, analysis.Statements)
+                                ~yamada.source.ComponentNameRewriter.canRenameHandler(found, code)
                             continue
                         end
                     end
@@ -1866,7 +1867,7 @@ classdef DocumentModel < handle
                 if ~isempty(component.SourceSpans.Declaration)
                     declarations = struct("Name", oldName, "Span", component.SourceSpans.Declaration);
                 end
-                [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations, analysis.Statements);
+                [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations, analysis);
                 batch = yamada.source.SourcePatchBatch(source, edits);
                 execution = analysis.executionIndex();
                 [projected, ~] = analysis.withLiteralPatches(batch, yamada.source.SourceStatement.empty, ...

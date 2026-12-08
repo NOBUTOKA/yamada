@@ -106,45 +106,42 @@ classdef ComponentNameRewriter
             stem = extractBefore(stem, min(strlength(stem) + 1, namelengthmax - 8));
         end
 
-        function result = canRenameHandler(source, handler, code, statements)
+        function result = canRenameHandler(found, code)
             % canRenameHandler Reject local identifiers that shadow a candidate callback method.
-            %   The handler can be renamed when every reference to it that is not
-            %   a member of another object is one that rewrite renames, as
-            %   handlerTargets decides. STATEMENTS are the lexical statements of
-            %   SOURCE and CODE is their code mask; both are derived from SOURCE
-            %   when omitted.
+            %   FOUND holds the occurrences of the handler name, as
+            %   ComponentReference.statementOccurrences reports them for the
+            %   statements SourceAnalysis.methodReferences indexes. The handler
+            %   can be renamed when every reference to it that is not a member of
+            %   another object is one that rewrite renames, as handlerTargets
+            %   decides. CODE is the code mask of the source.
             arguments (Input)
-                source (1, 1) string
-                handler (1, 1) string
-                code char = ''
-                statements yamada.source.SourceStatement = yamada.source.SourceStatement.empty
+                found struct
+                code char
             end
             arguments (Output)
                 result (1, 1) logical
             end
 
-            if isempty(statements), statements = yamada.source.MatlabLexicalScanner.splitStatements(source); end
-            if isempty(code), code = yamada.source.ComponentNameRewriter.codeMask(source, statements); end
-            found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, handler);
             [~, blocking] = yamada.source.ComponentNameRewriter.handlerTargets(found, ...
                 yamada.source.ComponentNameRewriter.className(code));
             result = ~any(blocking);
         end
 
-        function [rewritten, edits] = rewrite(source, mappings, names, declarations, statements)
+        function [rewritten, edits] = rewrite(source, mappings, names, declarations, analysis)
             % rewrite Apply simultaneous member renames and update their H1 help lines.
             %   DECLARATIONS lists the property declarations to rename as Name and
             %   Span pairs. Each Span is the recorded declaration statement, which
             %   is read with PropertyDeclarationSyntax to find the name.
-            %   STATEMENTS are the lexical statements of SOURCE; they are split
-            %   from SOURCE when omitted. A component is renamed where app, not
-            %   itself a member, owns it; a method where handlerTargets finds it.
+            %   ANALYSIS is the SourceAnalysis of SOURCE; it is built when
+            %   omitted. A component is renamed where app, not itself a member,
+            %   owns it; a method where handlerTargets finds it among the
+            %   statements that ANALYSIS indexes for its name.
             arguments (Input)
                 source (1, 1) string
                 mappings struct
                 names (1, 1) struct = struct()
                 declarations struct = struct("Name", {}, "Span", {})
-                statements yamada.source.SourceStatement = yamada.source.SourceStatement.empty
+                analysis yamada.source.SourceAnalysis = yamada.source.SourceAnalysis.empty
             end
             arguments (Output)
                 rewritten (1, 1) string
@@ -154,7 +151,8 @@ classdef ComponentNameRewriter
             edits = struct("Start", {}, "End", {}, "Text", {});
             rewritten = source;
             if isempty(mappings), return, end
-            if isempty(statements), statements = yamada.source.MatlabLexicalScanner.splitStatements(source); end
+            if isempty(analysis), analysis = yamada.source.SourceAnalysis(source); end
+            statements = analysis.Statements;
             if isempty(fieldnames(names)), names = yamada.source.ComponentNameRewriter.index(source, statements); end
             text = char(source);
             code = names.Code;
@@ -163,10 +161,12 @@ classdef ComponentNameRewriter
             for mapping = mappings(:)'
                 if mapping.OldName == mapping.NewName, continue, end
                 token = regexptranslate('escape', char(mapping.OldName));
-                found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, mapping.OldName);
                 if mapping.Kind == "method"
+                    found = yamada.source.ComponentReference.statementOccurrences(statements, ...
+                        analysis.methodReferences(mapping.OldName), mapping.OldName);
                     targets = yamada.source.ComponentNameRewriter.handlerTargets(found, className);
                 else
+                    found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, mapping.OldName);
                     targets = yamada.source.ComponentNameRewriter.componentTargets(found);
                 end
                 starts = [found(targets).Start];

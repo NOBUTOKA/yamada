@@ -29,6 +29,7 @@ classdef SourceAnalysis < handle
         CallbackInsertion logical = false
         HasCallbackInsertion logical = false
         CallbackCandidates dictionary = dictionary(string([]), {})
+        MethodReferences dictionary = dictionary(string([]), {})
         NameIndex struct = struct()
         StatementStarts double = []
         StatementEnds double = []
@@ -307,6 +308,7 @@ classdef SourceAnalysis < handle
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
                 arrayfun(@(item) item.Span.StartOffset, additions(addedKinds == "creation"))]);
             analysis.Execution = execution;
+            analysis.projectMethodReferences(obj, mapping);
         end
 
         function [analysis, additions] = withComponentPatches(obj, batch, names, document, relocating)
@@ -556,10 +558,13 @@ classdef SourceAnalysis < handle
                 statistics.ReusedStatements = 0;
                 return
             end
+            % Record which earlier statement each retained statement was, for the reference index.
+            origin = [zeros(1, numel(statements) - nnz(retained)) find(retained)];
             if ~isempty(statements)
                 spans = [statements.Span];
                 [~, order] = sort([spans.StartOffset]);
                 statements = statements(order);
+                origin = origin(order);
             end
             analysis = yamada.source.SourceAnalysis();
             analysis.Source = batch.AfterText;
@@ -579,6 +584,9 @@ classdef SourceAnalysis < handle
             end
             if editorOwned, analysis.compileStatementFacts(obj, batch);
             else, analysis.compileStatementFacts(); end
+            mapping = zeros(1, numel(obj.Statements));
+            mapping(origin(origin > 0)) = find(origin > 0);
+            analysis.projectMethodReferences(obj, mapping);
             % Source-bound trace/callback caches are rebuilt lazily from this exact lexical revision.
         end
 
@@ -869,6 +877,74 @@ classdef SourceAnalysis < handle
                 obj.CallbackCandidates{name} = yamada.source.CallbackSourceAnalyzer.sourceCallbackCandidates(obj.Statements, name);
             end
             indices = obj.CallbackCandidates{name};
+        end
+    end
+
+    methods (Access = {?yamada.source.ComponentNameRewriter, ?yamada.source.CallbackSourceAnalyzer, ?yamada.model.DocumentModel})
+        function indices = methodReferences(obj, name)
+            % methodReferences Return the statements whose text mentions the method NAME.
+            %   The indices are candidates: ComponentReference.statementOccurrences
+            %   reads each statement's tokens to tell references from quoted text
+            %   and command arguments. They are found once per source revision and
+            %   carried through local patches by projectMethodReferences.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                name (1, 1) string
+            end
+            arguments (Output)
+                indices (1, :) double
+            end
+            if ~isKey(obj.MethodReferences, name)
+                obj.MethodReferences{name} = yamada.source.SourceAnalysis.mentioning(obj.Statements, name);
+            end
+            indices = obj.MethodReferences{name};
+        end
+    end
+
+    methods (Access = private)
+        function projectMethodReferences(obj, previous, mapping)
+            % projectMethodReferences Carry the method reference index of PREVIOUS through a local patch.
+            %   MAPPING gives the index in OBJ of each statement of PREVIOUS, or 0
+            %   for a removed one. Whether a statement mentions a name depends only
+            %   on its text, so a statement whose text is unchanged keeps its
+            %   membership under its new index and only new or changed statements
+            %   are read again. Offsets are never stored, so a shift elsewhere in
+            %   the source needs no correction.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                previous (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+            end
+            if numEntries(previous.MethodReferences) == 0, return, end
+            origin = zeros(1, numel(obj.Statements));
+            kept = find(mapping > 0);
+            origin(mapping(kept)) = kept;
+            same = origin > 0;
+            same(same) = [obj.Statements(same).Text] == [previous.Statements(origin(same)).Text];
+            fresh = find(~same);
+            for name = reshape(keys(previous.MethodReferences), 1, [])
+                carried = find(same & ismember(origin, previous.MethodReferences{name}));
+                found = fresh(yamada.source.SourceAnalysis.mentioning(obj.Statements(fresh), name));
+                obj.MethodReferences{name} = sort([carried found]);
+            end
+        end
+    end
+
+    methods (Static, Access = private)
+        function indices = mentioning(statements, name)
+            % mentioning Return the positions in STATEMENTS whose text holds NAME as a whole identifier.
+            arguments (Input)
+                statements yamada.source.SourceStatement
+                name (1, 1) string
+            end
+            arguments (Output)
+                indices (1, :) double
+            end
+            indices = zeros(1, 0);
+            if isempty(statements), return, end
+            matches = regexp([statements.Text], "(?<!\w)" + regexptranslate("escape", name) + "(?!\w)", "once");
+            if ~iscell(matches), matches = {matches}; end
+            indices = reshape(find(~cellfun(@isempty, matches)), 1, []);
         end
     end
 

@@ -295,6 +295,30 @@ classdef ComponentReference
             end
         end
 
+        function found = statementOccurrences(statements, indices, names)
+            % statementOccurrences Report identifier facts for names in the statements at INDICES.
+            %   Each statement is read by statementReading, so command arguments,
+            %   comments, and quoted text never report a name. INDICES usually
+            %   comes from an index of candidate statements such as
+            %   SourceAnalysis.methodReferences. The entries are those of
+            %   occurrences.
+            arguments (Input)
+                statements yamada.source.SourceStatement
+                indices (1, :) double
+                names string
+            end
+            arguments (Output)
+                found struct
+            end
+            found = yamada.source.ComponentReference.occurrences( ...
+                yamada.source.ComponentReference.expressionReading(""), "");
+            for index = indices
+                entries = yamada.source.ComponentReference.occurrences( ...
+                    yamada.source.ComponentReference.statementReading(statements(index)), names);
+                found = [found, entries]; %#ok<AGROW>
+            end
+        end
+
         function found = sourceOccurrences(source, statements, code, names)
             % sourceOccurrences Report identifier facts for names throughout a source.
             %   CODE, the mask of ComponentNameRewriter.codeMask, locates candidate
