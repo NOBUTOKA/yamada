@@ -234,7 +234,6 @@ classdef ComponentReference
             %     Call                an opening parenthesis follows it.
             %     Argument            the first and last token of its first call
             %                         argument, or [0 -1] without a call.
-            %     Declaration         it is the name declared by a function header.
             %     Reading             the reading, so that callers can inspect the
             %                         surrounding tokens without reading them again.
             %
@@ -253,12 +252,11 @@ classdef ComponentReference
             kinds = tokens.Kind;
             text = char(reading.Text);
             found = struct("Name", {}, "Start", {}, "Stop", {}, "Token", {}, "ChainStart", {}, "Dotted", {}, ...
-                "Owner", {}, "OwnerQualified", {}, "Handle", {}, "Call", {}, "Argument", {}, "Declaration", {}, "Reading", {});
+                "Owner", {}, "OwnerQualified", {}, "Handle", {}, "Call", {}, "Argument", {}, "Reading", {});
             identifiers = find(kinds == "identifier");
             if isempty(identifiers), return, end
             words = strings(1, numel(kinds));
             for index = identifiers, words(index) = string(text(tokens.Start(index):tokens.Stop(index))); end
-            header = words(1) == "function";
             selected = identifiers;
             if ~isempty(names), selected = identifiers(ismember(words(identifiers), names)); end
 
@@ -287,11 +285,10 @@ classdef ComponentReference
                     if ~isempty(commas), stop = commas(1) - 1; end
                     argument = [index + 2, stop];
                 end
-                declaration = header && ~dotted && (index == 2 || kinds(index - 1) == "=");
                 found(end + 1) = struct("Name", words(index), ... %#ok<AGROW>
                     "Start", reading.Offsets(tokens.Start(index)), "Stop", reading.Offsets(tokens.Stop(index)), ...
                     "Token", index, "ChainStart", chain, "Dotted", dotted, "Owner", owner, "OwnerQualified", qualified, ...
-                    "Handle", handle, "Call", call, "Argument", argument, "Declaration", declaration, "Reading", reading);
+                    "Handle", handle, "Call", call, "Argument", argument, "Reading", reading);
             end
         end
 

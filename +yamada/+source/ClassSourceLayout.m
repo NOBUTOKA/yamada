@@ -30,8 +30,8 @@ classdef ClassSourceLayout
                 "StraightLine", false(1, numel(statements)), ...
                 "Owner", strings(1, numel(statements)), "ClassName", "", ...
                 "InstanceNames", strings(1, 0), ...
-                "Methods", struct("Name", {}, "Span", {}, "Signature", {}), "MethodAnchor", 0);
-            stack = struct("Kind", {}, "Name", {}, "Start", {}, "Instance", {}, "Index", {});
+                "Methods", struct("Name", {}, "Span", {}, "Signature", {}, "NameToken", {}), "MethodAnchor", 0);
+            stack = struct("Kind", {}, "Name", {}, "Start", {}, "Instance", {}, "Index", {}, "NameToken", {});
             propertyBlocks = struct("Start", {}, "End", {}, "Assignable", {});
             constructorTry = zeros(1, numel(statements));
             % Blocks open and close by the scanner's rule; the stack adds what the layout records.
@@ -66,7 +66,8 @@ classdef ClassSourceLayout
                     if block.Kind == "function" && block.Instance
                         layout.Methods(end + 1) = struct("Name", block.Name, ...
                             "Span", yamada.model.SourceSpan(block.Start, statements(index).Span.EndOffset), ...
-                            "Signature", yamada.source.CallbackMethodSignature(statements(block.Index:index)));
+                            "Signature", yamada.source.CallbackMethodSignature(statements(block.Index:index)), ...
+                            "NameToken", block.NameToken);
                     elseif block.Kind == "properties" && isscalar(stack)
                         propertyBlocks(end + 1) = struct("Start", block.Index, "End", index, ...
                             "Assignable", yamada.source.ClassSourceLayout.assignableBlock(statements(block.Index).Text)); %#ok<AGROW>
@@ -95,18 +96,20 @@ classdef ClassSourceLayout
                     stack(3).Name == "createComponents";
                 if opened
                     name = "";
+                    nameToken = 0;
                     instance = false;
                     if keyword == "methods"
                         instance = isempty(regexp(text, '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'));
                     elseif keyword == "function"
-                        name = yamada.source.ClassSourceLayout.functionName(statements(index).Text);
+                        [name, nameToken] = yamada.source.ClassSourceLayout.functionName(statements(index).Text);
                         % Keep tracking scopes so later class members are still found.
                         if name == "", layout.Valid = false; end
                         instance = numel(stack) == 2 && stack(2).Kind == "methods" && stack(2).Instance;
                         if instance, layout.InstanceNames(end + 1) = name; end
                     end
                     stack(end + 1) = struct("Kind", keyword, "Name", name, ...
-                        "Start", statements(index).Span.StartOffset, "Instance", instance, "Index", index); %#ok<AGROW>
+                        "Start", statements(index).Span.StartOffset, "Instance", instance, "Index", index, ...
+                        "NameToken", nameToken); %#ok<AGROW>
                 end
             end
             layout.Valid = layout.Valid && isempty(stack);
@@ -169,18 +172,22 @@ classdef ClassSourceLayout
             result = true;
         end
 
-        function name = functionName(text)
+        function [name, token] = functionName(text)
             % functionName Return the name declared by a function header, or "" for another statement.
-            %   Bracketed or single outputs followed by "=" are skipped, and a get. or
-            %   set. accessor prefix touching the name is kept. The name must end the
-            %   statement or be followed by its argument list.
+            %   Bracketed or single outputs followed by "=" are skipped, so in
+            %   function out = name(app) the name is name, and a get. or set.
+            %   accessor prefix touching the name is kept. The name must end the
+            %   statement or be followed by its argument list. TOKEN is the index
+            %   of the name's first token among the tokens of TEXT, or 0.
             arguments (Input)
                 text (1, 1) string
             end
             arguments (Output)
                 name (1, 1) string
+                token (1, 1) double
             end
             name = "";
+            token = 0;
             code = char(text);
             tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
             count = numel(tokens.Kind);
@@ -205,6 +212,7 @@ classdef ClassSourceLayout
             end
             if last < count && tokens.Kind(last + 1) ~= "(", return, end
             name = string(code(tokens.Start(index):tokens.Stop(last)));
+            token = index;
         end
     end
 end

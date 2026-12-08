@@ -1838,7 +1838,7 @@ classdef DocumentModel < handle
                         handles = arrayfun(@(entry) entry.Handle && (~entry.Dotted || ...
                             (entry.Owner == "app" && ~entry.OwnerQualified)), found);
                         if ~any(members == handler) || nnz(handles) ~= 1 || ...
-                                ~yamada.source.ComponentNameRewriter.canRenameHandler(found, code)
+                                ~yamada.source.ComponentNameRewriter.canRenameHandler(found, code, analysis.Layout.Methods)
                             continue
                         end
                     end

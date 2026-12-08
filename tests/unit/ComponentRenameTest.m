@@ -175,6 +175,29 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             button = parsed.getComponentByName("Button");
             parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "GoButtonPushed ..." + newline + "                (app);");
+            % An output named like the handler in another method's header is not the handler's declaration;
+            % with no other use in that method, nothing else blocks the rename.
+            output = replace(source, "            % Add callback behavior here.", "            % Add callback behavior here." + newline + ...
+                "        end" + newline + newline + "        function ButtonPushed = unrelated(app)" + newline + ...
+                "            % unrelated Declare an output under the handler's name.");
+            parsed = yamada.source.AppSourceParser.parseText(output);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+            testCase.verifySubstring(parsed.GeneratedText, "function ButtonPushed = unrelated(app)");
+            % A local function after the class is another function, even under the handler's name and
+            % with app as its first argument, which its header declares rather than passes.
+            lines = splitlines(source);
+            last = find(strtrim(lines) == "end", 1, "last");
+            for argument = ["value", "app"]
+                local = strjoin([lines(1:last); ""; "function ButtonPushed(" + argument + ")"; ...
+                    "% ButtonPushed Show a value."; "disp(" + argument + ")"; "end"; lines(last + 1:end)], newline);
+                parsed = yamada.source.AppSourceParser.parseText(local);
+                button = parsed.getComponentByName("Button");
+                parsed.renameComponent(button.Id, "GoButton");
+                testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+                testCase.verifySubstring(parsed.GeneratedText, "function ButtonPushed(" + argument + ")");
+            end
         end
 
         % Guarantee: renames that would collide or that cannot be resolved statically are rejected without change.

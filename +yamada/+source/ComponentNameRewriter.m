@@ -106,24 +106,26 @@ classdef ComponentNameRewriter
             stem = extractBefore(stem, min(strlength(stem) + 1, namelengthmax - 8));
         end
 
-        function result = canRenameHandler(found, code)
+        function result = canRenameHandler(found, code, methods)
             % canRenameHandler Reject local identifiers that shadow a candidate callback method.
             %   FOUND holds the occurrences of the handler name, as
             %   ComponentReference.statementOccurrences reports them for the
             %   statements SourceAnalysis.methodReferences indexes. The handler
             %   can be renamed when every reference to it that is not a member of
             %   another object is one that rewrite renames, as handlerTargets
-            %   decides. CODE is the code mask of the source.
+            %   decides. CODE is the code mask of the source and METHODS the
+            %   instance methods of its class layout.
             arguments (Input)
                 found struct
                 code char
+                methods struct
             end
             arguments (Output)
                 result (1, 1) logical
             end
 
             [~, blocking] = yamada.source.ComponentNameRewriter.handlerTargets(found, ...
-                yamada.source.ComponentNameRewriter.className(code));
+                yamada.source.ComponentNameRewriter.className(code), methods);
             result = ~any(blocking);
         end
 
@@ -164,7 +166,7 @@ classdef ComponentNameRewriter
                 if mapping.Kind == "method"
                     found = yamada.source.ComponentReference.statementOccurrences(statements, ...
                         analysis.methodReferences(mapping.OldName), mapping.OldName);
-                    targets = yamada.source.ComponentNameRewriter.handlerTargets(found, className);
+                    targets = yamada.source.ComponentNameRewriter.handlerTargets(found, className, analysis.Layout.Methods);
                 else
                     found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, mapping.OldName);
                     targets = yamada.source.ComponentNameRewriter.componentTargets(found);
@@ -218,7 +220,8 @@ classdef ComponentNameRewriter
                 if mapping.OldName == mapping.NewName, continue, end
                 found = yamada.source.ComponentReference.occurrences(reading, mapping.OldName);
                 if isfield(mapping, "Kind") && mapping.Kind == "method"
-                    targets = yamada.source.ComponentNameRewriter.handlerTargets(found, "");
+                    targets = yamada.source.ComponentNameRewriter.handlerTargets(found, "", ...
+                        struct("Name", {}, "Span", {}, "NameToken", {}));
                 else
                     targets = yamada.source.ComponentNameRewriter.componentTargets(found);
                 end
@@ -350,16 +353,23 @@ classdef ComponentNameRewriter
             end
         end
 
-        function [targets, blocking] = handlerTargets(found, className)
+        function [targets, blocking] = handlerTargets(found, className, methods)
             % handlerTargets Select the references that a handler rename replaces and those that forbid it.
             %   A member of another object is neither. A member of app or of the
             %   class, a function handle, a call whose first argument is exactly
-            %   app, and the declared method name are targets. Every other use,
-            %   such as a local variable or a call with another first argument,
-            %   blocks the rename. canRenameHandler and rewrite share this choice.
+            %   app, and the name in the header of an instance method in METHODS
+            %   are targets. METHODS come from the class layout, which records
+            %   the header's start and the token of its declared name, so an
+            %   output named like the handler or a local function of that name
+            %   is not a declaration of the handler. A name in any other function
+            %   header is not a call either, so function ButtonPushed(app) after
+            %   the class blocks the rename. Every other use, such as a local
+            %   variable or a call with another first argument, blocks the
+            %   rename. canRenameHandler and rewrite share this choice.
             arguments (Input)
                 found struct
                 className (1, 1) string
+                methods struct
             end
             arguments (Output)
                 targets logical
@@ -372,14 +382,22 @@ classdef ComponentNameRewriter
             for index = 1:numel(found)
                 entry = found(index);
                 if entry.Dotted && (entry.OwnerQualified || ~ismember(entry.Owner, owners)), continue, end
+                % A name in a function header is declared there, never called, so only the
+                % layout's record of the method header can make it a target.
+                tokens = entry.Reading.Tokens;
+                inHeader = tokens.Kind(1) == "identifier" && ...
+                    extractBetween(entry.Reading.Text, tokens.Start(1), tokens.Stop(1)) == "function";
                 directCall = false;
-                if entry.Call && entry.Argument(2) == entry.Argument(1)
-                    tokens = entry.Reading.Tokens;
+                if ~inHeader && entry.Call && entry.Argument(2) == entry.Argument(1)
                     first = entry.Argument(1);
                     directCall = tokens.Kind(first) == "identifier" && ...
                         extractBetween(entry.Reading.Text, tokens.Start(first), tokens.Stop(first)) == "app";
                 end
-                targets(index) = entry.Dotted || entry.Handle || entry.Declaration || directCall;
+                % A method's header starts the method's span, and the layout records its name token.
+                header = methods(string({methods.Name}) == entry.Name);
+                declaration = any(arrayfun(@(method) method.Span.StartOffset == entry.Reading.Offsets(1) && ...
+                    method.NameToken == entry.Token, header));
+                targets(index) = entry.Dotted || entry.Handle || declaration || directCall;
                 blocking(index) = ~targets(index);
             end
         end
