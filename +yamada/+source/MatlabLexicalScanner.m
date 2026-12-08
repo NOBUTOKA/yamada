@@ -44,6 +44,7 @@ classdef MatlabLexicalScanner
             text = char(source);
             statements = yamada.source.SourceStatement.empty;
             [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(text);
+            classes = yamada.source.MatlabLexicalScanner.characterClasses(text);
             index = 1;
 
             % Read one statement per pass in the syntax its first characters select.
@@ -54,7 +55,7 @@ classdef MatlabLexicalScanner
                 argumentStart = 0;
                 bodyStart = 0;
                 if commands
-                    bodyStart = yamada.source.MatlabLexicalScanner.headerBody(text, index, opens, closes);
+                    bodyStart = yamada.source.MatlabLexicalScanner.headerBody(text, index, opens, closes, classes);
                     if bodyStart == 0
                         argumentStart = yamada.source.MatlabLexicalScanner.commandArguments(text, index);
                     end
@@ -187,78 +188,22 @@ classdef MatlabLexicalScanner
             stops = zeros(1, count);
             total = 0;
             position = 1;
-            % Classify code units once instead of calling a helper per code unit.
-            digits = code >= '0' & code <= '9';
-            letters = (code >= 'a' & code <= 'z') | (code >= 'A' & code <= 'Z');
-            wordUnits = letters | digits | code == '_';
-
+            classes = yamada.source.MatlabLexicalScanner.characterClasses(code);
             [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(code);
 
             % Read one token per pass; white space, comments, and continuations produce none.
-            while position <= count
-                character = code(position);
-                last = position;
-                if opens(position)
-                    position = yamada.source.MatlabLexicalScanner.blockCommentEnd(code, position, opens, closes);
-                    continue
-                elseif character == newline
-                    kind = "newline";
-                elseif isspace(character)
-                    position = position + 1;
-                    continue
-                elseif character == '%'
-                    % A line comment ends before its line break, which stays a token.
-                    while position <= count && code(position) ~= newline
-                        position = position + 1;
-                    end
-                    continue
-                elseif character == '.' && position + 2 <= count && all(code(position + 1:position + 2) == '.')
-                    while position <= count && code(position) ~= newline
-                        position = position + 1;
-                    end
-                    position = position + 1;
-                    continue
-                elseif character == '"' || (character == '''' && ~(total > 0 && ...
-                        stops(total) == position - 1 && any(kinds(total) == ...
-                        ["identifier", "number", ")", "]", "}", "characters", "string", "transpose", "."])))
-                    % Quoted text ends at the first quote that is not doubled.
-                    kind = "unterminated";
-                    last = count;
-                    scan = position + 1;
-                    while scan <= count
-                        if code(scan) == character
-                            if scan < count && code(scan + 1) == character
-                                scan = scan + 2;
-                                continue
-                            end
-                            kind = "characters";
-                            if character == '"', kind = "string"; end
-                            last = scan;
-                            break
-                        end
-                        scan = scan + 1;
-                    end
-                elseif character == ''''
-                    kind = "transpose";
-                elseif digits(position) || (character == '.' && position < count && digits(position + 1))
-                    kind = "number";
-                    last = yamada.source.MatlabLexicalScanner.numberEnd(code, digits, position);
-                elseif letters(position)
-                    kind = "identifier";
-                    while last < count && wordUnits(last + 1)
-                        last = last + 1;
-                    end
-                elseif position < count && any(string(code(position:position + 1)) == ...
-                        ["==", "~=", "<=", ">=", "&&", "||", ".*", "./", ".\", ".^"])
-                    last = position + 1;
-                    kind = string(code(position:last));
-                else
-                    kind = string(character);
-                end
+            previous = "";
+            previousStop = 0;
+            while true
+                [kind, first, last] = yamada.source.MatlabLexicalScanner.nextToken( ...
+                    code, position, opens, closes, classes, previous, previousStop);
+                if kind == "", break, end
                 total = total + 1;
                 kinds(total) = kind;
-                starts(total) = position;
+                starts(total) = first;
                 stops(total) = last;
+                previous = kind;
+                previousStop = last;
                 position = last + 1;
             end
             kinds = kinds(1:total);
@@ -622,14 +567,15 @@ classdef MatlabLexicalScanner
             next = count + 1;
         end
 
-        function bodyStart = headerBody(text, index, opens, closes)
+        function bodyStart = headerBody(text, index, opens, closes, classes)
             % headerBody Find where the body of a control statement starts on its header's line.
             %   INDEX is the start of a statement. When it starts with a control
             %   keyword whose body follows without a separator, BODYSTART is the
             %   offset of the body's first character; it is 0 when the statement
             %   is not a control statement, has no such body, or is a form MATLAB
             %   rejects, which then stays one statement. The header is read
-            %   token by token and the body is not read:
+            %   token by token with nextToken, which skips white space, comments,
+            %   and continuations as tokenize does, and the body is not read:
             %     else, otherwise, try   the header is the keyword alone.
             %     catch                  one identifier alone before the end of
             %                            the statement names the exception; any
@@ -642,11 +588,13 @@ classdef MatlabLexicalScanner
             %                            the condition or starts the body.
             %   A case value is read to its separator, since MATLAB rejects a body
             %   after it without one. These rules follow R2023a and R2026b.
+            %   CLASSES comes from characterClasses(TEXT).
             arguments (Input)
                 text char
                 index (1, 1) double
                 opens (1, :) logical
                 closes (1, :) logical
+                classes (1, 1) struct
             end
             arguments (Output)
                 bodyStart (1, 1) double
@@ -656,185 +604,129 @@ classdef MatlabLexicalScanner
                 '^(else|otherwise|try|catch|spmd|switch|if|elseif|while|for|parfor)(?!\w)', 'match', 'once');
             if isempty(keyword), return, end
             position = index + numel(keyword);
+            stop = position - 1;
             switch keyword
                 case {'else', 'otherwise', 'try'}
-                    [position, ends] = yamada.source.MatlabLexicalScanner.skipSpace(text, position, opens, closes);
-                    if ~ends, bodyStart = position; end
+                    [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "identifier", stop);
+                    if ~yamada.source.MatlabLexicalScanner.endsHeader(kind), bodyStart = first; end
                 case 'catch'
-                    [position, ends] = yamada.source.MatlabLexicalScanner.skipSpace(text, position, opens, closes);
-                    if ends, return, end
-                    if ~isletter(text(position))
-                        bodyStart = position;
+                    [kind, first, last] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "identifier", stop);
+                    if yamada.source.MatlabLexicalScanner.endsHeader(kind), return, end
+                    if kind ~= "identifier"
+                        bodyStart = first;
                         return
                     end
-                    name = position;
-                    while position <= numel(text) && (isletter(text(position)) || isstrprop(text(position), 'digit') || text(position) == '_')
-                        position = position + 1;
-                    end
-                    [after, ends, continued] = yamada.source.MatlabLexicalScanner.skipSpace(text, position, opens, closes);
+                    [after, next] = yamada.source.MatlabLexicalScanner.nextToken(text, last + 1, opens, closes, classes, kind, last);
+                    % A line break inside the gap belongs to a continuation, since a
+                    % line break that ends the statement is a token of its own.
+                    continued = any(text(last + 1:next - 1) == newline);
                     % A name continued by another name is rejected by MATLAB and stays one statement.
-                    if ~ends && ~(continued && isletter(text(after))), bodyStart = name; end
-                case 'spmd'
-                    [position, ends] = yamada.source.MatlabLexicalScanner.skipSpace(text, position, opens, closes);
-                    if ends, return, end
-                    if text(position) == '('
-                        position = yamada.source.MatlabLexicalScanner.headerEnd(text, position, opens, closes, true);
-                        if position == 0, return, end
-                        [position, ends] = yamada.source.MatlabLexicalScanner.skipSpace(text, position, opens, closes);
-                        if ends, return, end
+                    if ~yamada.source.MatlabLexicalScanner.endsHeader(after) && ...
+                            ~(continued && after == "identifier")
+                        bodyStart = first;
                     end
-                    bodyStart = position;
+                case 'spmd'
+                    [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "identifier", stop);
+                    if yamada.source.MatlabLexicalScanner.endsHeader(kind), return, end
+                    if kind == "("
+                        position = yamada.source.MatlabLexicalScanner.headerEnd(text, first, opens, closes, classes, true);
+                        if position == 0, return, end
+                        [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, ")", position - 1);
+                        if yamada.source.MatlabLexicalScanner.endsHeader(kind), return, end
+                    end
+                    bodyStart = first;
                 case 'switch'
-                    bodyStart = yamada.source.MatlabLexicalScanner.headerEnd(text, position, opens, closes, false);
+                    bodyStart = yamada.source.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
                     if bodyStart > 0 && isempty(regexp(text(bodyStart:min(numel(text), bodyStart + 9)), ...
                             '^(case|otherwise)(?!\w)', 'once'))
                         bodyStart = 0;
                     end
                 otherwise
-                    bodyStart = yamada.source.MatlabLexicalScanner.headerEnd(text, position, opens, closes, false);
+                    bodyStart = yamada.source.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
             end
         end
 
-        function [position, ends, continued] = skipSpace(text, position, opens, closes)
-            % skipSpace Skip spaces, tabs, continuations, and block comments within a statement.
-            %   ENDS tells that the statement ends at POSITION: at a separator, a
-            %   line break, a comment, or the end of TEXT. CONTINUED tells that a
-            %   continuation was skipped.
+        function result = endsHeader(kind)
+            % endsHeader Tell whether a token of KIND outside brackets ends a control header's statement.
             arguments (Input)
-                text char
-                position (1, 1) double
-                opens (1, :) logical
-                closes (1, :) logical
+                kind (1, 1) string
             end
             arguments (Output)
-                position (1, 1) double
-                ends (1, 1) logical
-                continued (1, 1) logical
+                result (1, 1) logical
             end
-            continued = false;
-            count = numel(text);
-            while position <= count
-                if opens(position)
-                    position = yamada.source.MatlabLexicalScanner.blockCommentEnd(text, position, opens, closes);
-                elseif text(position) == ' ' || text(position) == char(9)
-                    position = position + 1;
-                elseif text(position) == '.' && position + 2 <= count && all(text(position + 1:position + 2) == '.')
-                    while position <= count && text(position) ~= newline
-                        position = position + 1;
-                    end
-                    position = position + 1;
-                    continued = true;
-                else
-                    break
-                end
-            end
-            ends = position > count || any(text(position) == [',;%' newline char(13)]);
+            result = any(kind == ["", "newline", ",", ";", "unterminated"]);
         end
 
-        function bodyStart = headerEnd(text, position, opens, closes, group)
+        function bodyStart = headerEnd(text, position, opens, closes, classes, group)
             % headerEnd Read a control header expression and return where a same-line body starts.
             %   Outside brackets, after an operand followed by white space, a binary
             %   operator, an indexing parenthesis or brace, a member dot, or a
             %   transpose continues the expression. An identifier, a number, quoted
             %   text, an opening square bracket, a unary ~, a shell escape !, or an
             %   @ after anything but an identifier starts the body. BODYSTART is 0
-            %   when the header ends at a separator, a line break, a comment, or
-            %   the end of TEXT. With GROUP, POSITION is an opening parenthesis and
-            %   BODYSTART is the position after its matching parenthesis.
+            %   when the header ends at a separator, a line break, or the end of
+            %   TEXT outside brackets. With GROUP, POSITION is an opening
+            %   parenthesis and BODYSTART is the position after its matching
+            %   parenthesis. Tokens come from nextToken, so a comment inside
+            %   brackets is skipped like any other white space.
             arguments (Input)
                 text char
                 position (1, 1) double
                 opens (1, :) logical
                 closes (1, :) logical
+                classes (1, 1) struct
                 group (1, 1) logical
             end
             arguments (Output)
                 bodyStart (1, 1) double
             end
-            count = numel(text);
-            digits = isstrprop(text, 'digit');
             depth = 0;
             last = "";
-            spaced = false;
+            previous = "identifier";
+            previousStop = position - 1;
             bodyStart = 0;
-            while position <= count
-                character = text(position);
-                % White space, continuations, and comments separate tokens.
-                if opens(position) || character == ' ' || character == char(9) || ...
-                        (character == '.' && position + 2 <= count && all(text(position + 1:position + 2) == '.'))
-                    [position, ~, ~] = yamada.source.MatlabLexicalScanner.skipSpace(text, position, opens, closes);
-                    spaced = true;
-                    continue
-                end
-                if character == '%' || ((character == newline || character == char(13)) && depth == 0) || ...
-                        (any(character == ',;') && depth == 0)
+            while true
+                [kind, first, stop] = yamada.source.MatlabLexicalScanner.nextToken( ...
+                    text, position, opens, closes, classes, previous, previousStop);
+                if kind == "" || kind == "unterminated" || ...
+                        (depth == 0 && yamada.source.MatlabLexicalScanner.endsHeader(kind))
                     return
-                end
-                if character == newline || character == char(13)
-                    position = position + 1;
-                    spaced = true;
-                    continue
                 end
 
                 % Decide whether a token after an operand and white space starts the body.
-                if depth == 0 && spaced && last ~= ""
-                    next = ' ';
-                    if position < count, next = text(position + 1); end
-                    starts = isletter(character) || digits(position) || any(character == '''"![') || ...
-                        (character == '.' && digits(min(position + 1, count)) && position < count) || ...
-                        (character == '~' && next ~= '=') || (character == '@' && last ~= "identifier");
+                if depth == 0 && last ~= "" && first > previousStop + 1
+                    starts = any(kind == ["identifier", "number", "characters", "string", "!", "[", "~"]) || ...
+                        (kind == "@" && last ~= "identifier");
                     if starts
-                        bodyStart = position;
+                        bodyStart = first;
                         return
                     end
                 end
-                spaced = false;
 
-                % Consume one token and remember whether it ends an operand.
-                if isletter(character)
-                    while position <= count && (isletter(text(position)) || digits(position) || text(position) == '_')
-                        position = position + 1;
-                    end
-                    last = "identifier";
-                elseif digits(position) || (character == '.' && position < count && digits(position + 1))
-                    position = yamada.source.MatlabLexicalScanner.numberEnd(text, digits, position) + 1;
-                    last = "operand";
-                elseif character == '"' || (character == '''' && yamada.source.MatlabLexicalScanner.opensQuotedText(text, position))
-                    position = position + 1;
-                    while position <= count && text(position) ~= newline
-                        if text(position) == character
-                            if position < count && text(position + 1) == character
-                                position = position + 1;
-                            else
-                                break
-                            end
+                % Remember whether the token ends an operand.
+                switch kind
+                    case "identifier"
+                        last = "identifier";
+                    case {"number", "characters", "string", "transpose"}
+                        last = "operand";
+                    case {"(", "[", "{"}
+                        depth = depth + 1;
+                        last = "";
+                    case {")", "]", "}"}
+                        depth = depth - 1;
+                        last = "operand";
+                        if group && depth == 0
+                            bodyStart = stop + 1;
+                            return
                         end
-                        position = position + 1;
-                    end
-                    position = position + 1;
-                    last = "operand";
-                elseif character == ''''
-                    position = position + 1;
-                    last = "operand";
-                elseif any(character == '([{')
-                    depth = depth + 1;
-                    position = position + 1;
-                    last = "";
-                elseif any(character == ')]}')
-                    depth = depth - 1;
-                    position = position + 1;
-                    last = "operand";
-                    if group && depth == 0
-                        bodyStart = position;
-                        return
-                    end
-                elseif character == '.' && position < count && text(position + 1) == ''''
-                    position = position + 2;
-                    last = "operand";
-                else
-                    position = position + 1;
-                    last = "";
+                    case "newline"
+                        % A line break inside brackets separates rows and keeps the last operand.
+                    otherwise
+                        last = "";
                 end
+                previous = kind;
+                previousStop = stop;
+                position = stop + 1;
             end
         end
 
@@ -968,6 +860,117 @@ classdef MatlabLexicalScanner
             % Retain a final unterminated statement for conservative diagnostics.
             stop = count;
             next = count + 1;
+        end
+
+        function classes = characterClasses(code)
+            % characterClasses Classify the code units of CODE once for nextToken.
+            arguments (Input)
+                code char
+            end
+            arguments (Output)
+                classes (1, 1) struct
+            end
+            digits = code >= '0' & code <= '9';
+            letters = (code >= 'a' & code <= 'z') | (code >= 'A' & code <= 'Z');
+            classes = struct("Digits", digits, "Letters", letters, "WordUnits", letters | digits | code == '_');
+        end
+
+        function [kind, first, last] = nextToken(code, position, opens, closes, classes, previous, previousStop)
+            % nextToken Read the token that starts at or after POSITION.
+            %   White space, line comments, block comments, and continuations
+            %   before the token are skipped; this is the one place where they
+            %   are recognized between tokens, shared by tokenize and the reading
+            %   of control headers. KIND is "" at the end of CODE. A line comment
+            %   ends before its line break, which is a "newline" token, and a
+            %   continuation consumes the rest of its line with its line break.
+            %   PREVIOUS and PREVIOUSSTOP describe the token before, which decides
+            %   whether a single quote is a transpose. CLASSES comes from
+            %   characterClasses(CODE). The kinds are those of tokenize.
+            arguments (Input)
+                code char
+                position (1, 1) double
+                opens (1, :) logical
+                closes (1, :) logical
+                classes (1, 1) struct
+                previous (1, 1) string
+                previousStop (1, 1) double
+            end
+            arguments (Output)
+                kind (1, 1) string
+                first (1, 1) double
+                last (1, 1) double
+            end
+            count = numel(code);
+
+            % Skip white space, comments, and continuations before the token.
+            while position <= count
+                character = code(position);
+                if opens(position)
+                    position = yamada.source.MatlabLexicalScanner.blockCommentEnd(code, position, opens, closes);
+                elseif character == newline
+                    break
+                elseif character == ' ' || character == char(9) || character == char(13) || isspace(character)
+                    position = position + 1;
+                elseif character == '%'
+                    while position <= count && code(position) ~= newline
+                        position = position + 1;
+                    end
+                elseif character == '.' && position + 2 <= count && code(position + 1) == '.' && code(position + 2) == '.'
+                    while position <= count && code(position) ~= newline
+                        position = position + 1;
+                    end
+                    position = position + 1;
+                else
+                    break
+                end
+            end
+            first = position;
+            last = position;
+            if position > count
+                kind = "";
+                return
+            end
+
+            % Classify the token at POSITION.
+            character = code(position);
+            if character == newline
+                kind = "newline";
+            elseif character == '"' || (character == '''' && ~(previousStop == position - 1 && any(previous == ...
+                    ["identifier", "number", ")", "]", "}", "characters", "string", "transpose", "."])))
+                % Quoted text ends at the first quote that is not doubled.
+                kind = "unterminated";
+                last = count;
+                scan = position + 1;
+                while scan <= count
+                    if code(scan) == character
+                        if scan < count && code(scan + 1) == character
+                            scan = scan + 2;
+                            continue
+                        end
+                        kind = "characters";
+                        if character == '"', kind = "string"; end
+                        last = scan;
+                        break
+                    end
+                    scan = scan + 1;
+                end
+            elseif character == ''''
+                kind = "transpose";
+            elseif classes.Digits(position) || (character == '.' && position < count && classes.Digits(position + 1))
+                kind = "number";
+                last = yamada.source.MatlabLexicalScanner.numberEnd(code, classes.Digits, position);
+            elseif classes.Letters(position)
+                kind = "identifier";
+                while last < count && classes.WordUnits(last + 1)
+                    last = last + 1;
+                end
+            elseif position < count && any(string(code(position:position + 1)) == ...
+                    ["==", "~=", "<=", ">=", "&&", "||", ".*", "./", ".\", ".^"])
+                last = position + 1;
+                kind = string(code(position:last));
+            else
+                kind = string(character);
+            end
         end
 
         function opens = opensQuotedText(text, index)

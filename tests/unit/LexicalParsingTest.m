@@ -397,6 +397,10 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
                 ["switch 1", "case 1", "a=1", "end", "switch 1", "otherwise", "a=1", "end", "switch 1", "case 1 a=1", "end", ...
                 "spmd (1)", "a=1", "end", "spmd(1)", "a=1", "end", "spmd", "a=1", "end"]);
 
+            % A comment inside the square brackets of a header is white space, so the body after them still starts a statement.
+            cases.headerBracketComment = statementCase("if all([a % note" + n + "b]) disp(11)" + n + "switch [a % note" + n + "] case 1, end" + n + "while [a % note" + n + "] disp(14), end", ...
+                ["if all([a " + n + "b])", "disp(11)", "switch [a " + n + "]", "case 1", "end", "while [a " + n + "]", "disp(14)", "end"]);
+
             % Declarations never use command syntax, so the blocks open where reading starts matter.
             cases.declarationContext = statementCase("Value double = [1" + n + "2]", "Value double = [1" + n + "2]", false, ["classdef", "properties"]);
             cases.executableContext = statementCase("Value double = [1" + n + "2]", ["Value double = [1", "2]"], [true false]);
