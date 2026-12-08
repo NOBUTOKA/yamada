@@ -2,29 +2,84 @@
 
 For contributors changing yamada, this reference explains the internal structure and conditions to preserve during development.
 
+Each section starts with **Conditions to preserve**, the rules a change must not break, followed by **Details** that explain how the current code meets them. Read the conditions of every section your change touches; read the details when you need to change the mechanism itself.
+
+## Where to Look
+
+Find the change you are making in the first column. Read the main section, then the related sections whose conditions the change also relies on.
+
+| Change | Main section | Also read |
+| --- | --- | --- |
+| Add a component or property, or change its capabilities | [Component Catalog](#component-catalog) | [Effective values](#effective-values-and-effect-status), [Add or change a component or property](#add-or-change-a-component-or-property) |
+| Support another MATLAB release | [Release boundaries](#release-boundaries) | [Catalog release selection](#catalog-release-selection), [Preview Layout Completion](#preview-layout-completion), [Figure host](#figure-host) |
+| Open or parse more source syntax | [Opened documents](#opened-documents) | [Statement scanning](#statement-scanning), [Extend source syntax](#extend-source-syntax) |
+| Reload or detect external changes | [Reload and external changes](#reload-and-external-changes) | [Source publication and history](#source-publication-and-history) |
+| Open an app that uses a newer release | [Release-unavailable source](#release-unavailable-source) | [Catalog release selection](#catalog-release-selection) |
+| Change where a new setting is written | [Setting placement](#setting-placement) | [Ordering of new settings](#ordering-of-new-settings), [Insertion proof](#insertion-proof-and-validation-scope) |
+| Change axes setting calls such as `xlim` or `axis` | [Axes setting calls](#axes-setting-calls) | [Value modes and automatic followers](#value-modes-and-automatic-followers) |
+| Change a property policy or effective value | [Property Resolution and Geometry](#property-resolution-and-geometry) | [Validation and Diagnostics](#validation-and-diagnostics) |
+| Change Position, aliases, or size rules | [Position geometry](#position-geometry) | [Position editing](#position-editing), [Copied and moved geometry](#copied-and-moved-geometry) |
+| Add or change an Inspector editor | [Property Inspector](#property-inspector) | [Add an Inspector editor](#add-an-inspector-editor), [Property transactions](#property-transactions) |
+| Change Copy, Cut, Paste, Delete, or Move | [Subtree Editing](#subtree-editing) | [Source Transactions](#source-transactions-and-incremental-evaluation) |
+| Change Rename | [Paste and rename publication](#paste-and-rename-publication) | [Component references](#component-references) |
+| Change callback management | [Callback Management](#callback-management) | [Source publication and history](#source-publication-and-history) |
+| Change Preview rendering | [Safe Preview and Canvas Overlay](#safe-preview-and-canvas-overlay) | [Preview synchronization](#preview-synchronization), [Preview Layout Completion](#preview-layout-completion) |
+| Change canvas gestures or the HTML overlay | [Canvas overlay](#canvas-overlay) | [Overlay revisions and tabs](#overlay-revisions-and-tabs) |
+| Change Grid Layout editing | [Grid Layout Visual Editor](#grid-layout-visual-editor) | [Grid track state](#grid-track-state) |
+| Change source edits or Undo/Redo | [Source Transactions](#source-transactions-and-incremental-evaluation) | [Shared Document Model](#shared-document-model) |
+| Change generation, Diff, or Save | [Generation, Diff, and Save](#generation-diff-and-save) | [Saved-source checkpoints](#saved-source-checkpoints) |
+| Change packaging or resources | [Resources and Packaging](#resources-and-packaging) | [Release boundaries](#release-boundaries) |
+| Add or change tests | [Verification Boundaries](#verification-boundaries) | The Testing section of [CONTRIBUTING.md](../CONTRIBUTING.md#testing) |
+
+## Terms
+
+These words have a narrower meaning here than in general MATLAB use. Names of UI features, such as the row and column settings buttons, keep their everyday meaning.
+
+| Term | Meaning |
+| --- | --- |
+| Setting, occurrence | One place in the source that sets a property: an assignment, a name-value argument, or an effect of an axes call such as `xlim`. [`PropertySetting`](../+yamada/+model/PropertySetting.m) records it. A *pending* setting is one yamada will add and is not in the source yet. |
+| Literal, expression | A literal is a value yamada reads without evaluation, such as `[10 20 100 22]` or `"on"`; it is editable. Anything else is an expression, kept as read-only text. |
+| Certain | Set by straight-line constructor code: not inside a branch, loop, `try`, or a call yamada cannot follow. Only certain literals are editable. |
+| Owner | The component a setting, statement, or source token configures. |
+| Owned | Proven to belong to one component and one purpose, so yamada may rewrite it. Source that is not owned is never changed. |
+| Source span | The character range of a statement or token in the source text. |
+| Effective value | The value a property has once construction finishes, resolved from settings, catalog defaults, and setter effects without running code. It is *unknown* when the source does not decide it. |
+| Effect | What writing one property does to other properties, such as `XLim` switching `XLimMode` to manual. The catalog lists effects in `affectedPaths`. |
+| Mode | A MATLAB property such as `XLimMode` whose `auto` or `manual` value decides whether its partner property is computed or kept. |
+| Batch | The set of property changes one command submits together. It is validated as a whole and becomes one Undo step. |
+| Candidate | A trial copy of the document or source with an edit applied. It is validated before anything reaches the live document. |
+| Publish | Replace the live document's source and state with an accepted candidate's. |
+| Patch | An exact text replacement at a source span. History stores each edit's forward and inverse patches. |
+| Full path, fast path | The full path regenerates, reparses, and validates the whole source. A fast path updates only what known patches change, and must give the same result. |
+| Proof | The recorded result of a full check, reused by a fast path only while every input it depended on is unchanged. |
+| Evaluation context | The cache of resolved states and proofs for one exact set of document inputs and one catalog. |
+| Revision | A counter or token that advances on each change, so a late request can see that it is stale. |
+| Ledger, catalog | The ledger is the audited component research under `dev/component-data`, written for the *surface release* (currently R2026b). Each release's runtime catalog is generated from it as a *release projection*. |
+| Variant | One factory with distinguishing creation arguments, such as a discrete `uiknob`. |
+| Parent context | Properties added or removed by the direct parent; a Grid Layout parent adds `Layout.Row` and removes `Position`. |
+| Safe Preview | The editor-owned controls drawn from the model on the canvas. They never run the app's code. |
+| Overlay | The transparent HTML layer over the canvas that handles selection and pointer gestures. |
+
 ## Architectural Principles
 
 **Conditions to preserve**
 
 - Ordinary MATLAB `.m` class files are the persistent source of truth. The project does not read or write the private `.mlapp` format.
-- New and opened applications converge on the same `DocumentModel`, registry, validation, Inspector, Preview, and generation pipeline.
-- Opening a source file is a static operation. The input class, its constructor, callbacks, helper methods, and arbitrary expressions are never executed.
-- Preview handles, Inspector controls, hierarchy nodes, and HTML overlay state are disposable views. Only model state is eligible for source generation.
-- Existing source is changed through owned source spans. Unsupported or ambiguous source is preserved and can block an unsafe edit or save.
-- Component and property capabilities are declarative JSON data. Executable behavior is selected only through fixed MATLAB allowlists.
-
-**Explanation**
-
-These principles define the shared boundaries for the workflows and mechanisms described below.
+- New and opened applications share the same `DocumentModel`, registry, validation, Inspector, Preview, and generation pipeline.
+- Opening a source file is static. The input class, its constructor, callbacks, helper methods, and arbitrary expressions are never executed.
+- Preview handles, Inspector controls, hierarchy nodes, and overlay state are disposable views. Only model state is used for source generation.
+- Existing source changes only through owned source spans. Unsupported or ambiguous source is preserved and can block an unsafe edit or save.
+- Component and property capabilities are declarative JSON data. Executable behavior is chosen only through fixed MATLAB allowlists.
 
 ## System Map
 
 **Conditions to preserve**
 
-- Parsing, model mutation, validation, rendering, and generation remain separate so none of them must infer document state from live UI handles.
-- Only a successful write updates the file path, generated snapshot, and model save checkpoint.
+- Parsing, model mutation, validation, rendering, and generation stay separate, so none of them infers document state from live UI handles.
+- Only a successful write updates the file path, generated snapshot, and save checkpoint.
+- Each package keeps to its responsibility in the table below.
 
-**Explanation**
+**Details**
 
 ```text
 New App ──> NewAppFactory ───────────────┐
@@ -46,294 +101,255 @@ Open App ─> AppSourceParser ───────> DocumentModel
                                   diff and save
 ```
 
-The main application class, [`yamada.m`](../yamada.m), coordinates these layers.
-
-Save, Save As, New, Open, and editor close pass through the injected [`DocumentLifecycleService`](../+yamada/+ui/DocumentLifecycleService.m). Its native implementation uses MATLAB dialogs and binary UTF-8 output; tests replace its dialog, existence, and write callbacks to cover cancellation and write failures. The editor title is derived from the document identity and `IsDirty`.
-
-## Package Responsibilities
-
-**Conditions to preserve**
-
-- Keep model state, source handling, validation, catalog loading, and UI presentation within their respective package responsibilities.
-
-**Explanation**
-
 | Path | Responsibility |
 | --- | --- |
 | [`yamada.m`](../yamada.m) | Application shell, commands, selection, view synchronization, and save coordination |
-| [`+yamada/+model`](../+yamada/+model) | Document instance state, catalog value objects, property transactions, and undo/redo history |
-| [`+yamada/+catalog`](../+yamada/+catalog) | Strict JSON loading and allowlisted behavior-identifier validation |
-| [`+yamada/+source`](../+yamada/+source) | Lexical scanning, conservative parsing, literal encoding, new-source generation, and localized round trips |
-| [`+yamada/+validation`](../+yamada/+validation) | Document invariants and typed candidate-property validation |
-| [`+yamada/+ui`](../+yamada/+ui) | Safe Preview and Inspector presentation/adapters |
-| [`resources/component-catalog/<release>`](../resources/component-catalog) | Runtime component, property, grouping, ordering, context, and Inspector-row data of each release, generated from the surface ledger |
-| [`resources/EditorInteractionOverlay.html`](../resources/EditorInteractionOverlay.html) | Transparent HTML/SVG pointer and selection layer for the canvas |
-| [`dev/component-data`](../dev/component-data) | Audited source data, design artifacts, and reproducible catalog-generation scripts |
-| [`tests`](../tests) | Unit tests and preserved handle-class input fixtures |
+| [`+yamada/+model`](../+yamada/+model) | Document state, catalog value objects, property transactions, and Undo/Redo history |
+| [`+yamada/+catalog`](../+yamada/+catalog) | Strict JSON loading and allowlisted behavior identifiers |
+| [`+yamada/+source`](../+yamada/+source) | Lexical scanning, conservative parsing, literal encoding, new-source generation, and localized edits |
+| [`+yamada/+validation`](../+yamada/+validation) | Document invariants and candidate property validation |
+| [`+yamada/+ui`](../+yamada/+ui) | Safe Preview and Inspector presentation |
+| [`resources/component-catalog/<release>`](../resources/component-catalog) | Runtime catalog of each release, generated from the ledger |
+| [`resources/EditorInteractionOverlay.html`](../resources/EditorInteractionOverlay.html) | Transparent HTML/SVG pointer and selection layer over the canvas |
+| [`dev/component-data`](../dev/component-data) | Audited ledger, design data, and catalog generation scripts |
+| [`tests`](../tests) | Tests and preserved input fixtures |
 
-## Finding the Change Boundary
-
-Start with the feature you are changing. Its conditions and explanation are grouped below; the shared-boundary column identifies the additional rules that the feature relies on.
-
-| Change | Feature reference | Shared boundary |
-| --- | --- | --- |
-| Add a component or change its capabilities | [Component Catalog](#component-catalog-and-capability-resolution) | [Property resolution](#property-resolution-and-geometry) |
-| Open, Reload, or interpret a newer app | [New and Open Workflows](#new-and-open-workflows) | [Source ownership](#property-setting-history-and-source-placement) |
-| Change a property policy or effective value | [Property Resolution and Geometry](#property-resolution-and-geometry) | [Validation](#validation-and-diagnostics) |
-| Add or change an Inspector editor | [Property Inspector](#property-inspector) | [Source acceptance](#insertion-proof-and-validation-scope) |
-| Change Copy, Cut, Paste, Delete, or Move | [Subtree editing](#subtree-editing-and-clipboard-ownership) | [Source transactions](#source-transactions-and-incremental-evaluation) |
-| Change callback management | [Callback Management](#callback-management) | [Source publication](#source-publication-and-history) |
-| Change Preview rendering or canvas interaction | [Safe Preview](#safe-preview-and-canvas-overlay) | [Layout completion](#preview-layout-completion) |
-| Change source edits, generation, or history | [Source Transactions](#source-transactions-and-incremental-evaluation) | [Generation and Save](#generation-diff-and-save) |
-| Change packaging or release support | [Resources and development data](#resource-and-development-data-boundary) | [Runtime and release boundaries](#runtime-and-release-boundaries) |
+Save, Save As, New, Open, and closing the editor go through the injected [`DocumentLifecycleService`](../+yamada/+ui/DocumentLifecycleService.m). The native implementation uses MATLAB dialogs and writes UTF-8 bytes; tests replace its dialog, existence, and write functions to cover cancellation and failures. The editor title is derived from the document identity and `IsDirty`.
 
 ## Shared Document Model
 
 **Conditions to preserve**
 
-- [`DocumentModel`](../+yamada/+model/DocumentModel.m) is the authoritative in-memory state for both new and parsed applications. Parent relationships use stable model IDs rather than Preview handles or hierarchy nodes.
-- [`PropertyEntry`](../+yamada/+model/PropertyEntry.m) keeps document state separate from catalog capability state. A supported `PropertyEntry` value is either:
-  - a parsed or generated literal that the model may edit; or
-  - a source-backed expression that remains read-only and retains its exact source.
-- A batch is preflighted before mutation and becomes one history entry. Parsed deletion also retains enough intent for undo to restore the source-generation state.
-- A property batch or grid layout edit that mutates records directly records each change in a partial history entry before applying it. If any change fails, the partial entry is reversed with the same `applyHistory` path as Undo, last change first, so a change interrupted between its removal and its setting is also restored. The partial entry is never added to the history.
-- Overlay move and resize gestures commit `Position` through the same batch path as Inspector rows and editor dialogs, so they pass the same batch validation, dependent restatement, and post-commit validation.
-- Only `DocumentModel` changes component membership, order, and hierarchy links. `Components` is readable but not settable from outside the document, and `ComponentRecord.ParentId`, `addChild`, `removeChild`, and `replaceChildren` are restricted to the document and to the snapshot and literal-transaction builders that link detached records they construct. The property set methods for `Components`, `ParentId`, and `Children` advance a document-owned structure revision, so a new structural mutator cannot forget to advance it. Value edits do not advance it.
-- The identity lookup behind `getComponent` is keyed by the structure revision and confirms the stored record's `Id` on a hit, so a stale index can cost only a scan, never a wrong record. A record adopted by another document advances its previous owner's structure revision.
+- [`DocumentModel`](../+yamada/+model/DocumentModel.m) is the authoritative state for new and parsed applications. Parent relationships use stable model IDs, not Preview handles or hierarchy nodes.
+- A supported [`PropertyEntry`](../+yamada/+model/PropertyEntry.m) value is either an editable literal or a read-only source expression that keeps its exact text. Document state stays separate from catalog capabilities.
+- `DocumentModel` owns the Undo/Redo history and makes each edit all-or-nothing. A batch is checked before mutation and becomes one history entry. A parsed deletion keeps enough intent for Undo to restore the source.
+- If a batch or grid edit fails partway, `DocumentModel` rolls back the changes already applied, through `applyHistory`, the routine Undo uses. The failed edit leaves no history entry.
+- Overlay move and resize gestures commit `Position` through the same batch path as Inspector rows and dialogs, so they get the same validation.
+- Only `DocumentModel` changes component membership, order, and hierarchy links. `ComponentRecord.ParentId`, `addChild`, `removeChild`, and `replaceChildren` are restricted to the document and to the builders that link detached records.
+- Every change of component membership, order, or hierarchy advances the document's structure revision. Value edits do not.
+- A cached component lookup never returns a wrong record, even when its index is stale.
 
-**Explanation**
+**Details**
+
+Setting `Components`, `ParentId`, or `Children` advances the structure revision itself, so a new structural mutator cannot forget it. The `getComponent` index is keyed by that revision and confirms the record's `Id`, so a stale index costs only a scan.
 
 `DocumentModel` owns:
 
-- class name, file path, encoding, and line-ending policy;
-- exact original text and the latest generated text;
-- the ordered component collection and root component identity, which only `DocumentModel` methods assign so that the root always belongs to the hierarchy they maintain;
+- the class name, file path, encoding, and line-ending policy;
+- the original text and the latest generated text;
+- the ordered components and the root, which only `DocumentModel` assigns;
 - diagnostics, unknown source regions, and pending source edits; and
-- bounded undo/redo history, including a conservative saved-history checkpoint and public dirty-state flag.
+- bounded Undo/Redo history with a saved-history checkpoint and the `IsDirty` flag.
 
-[`ComponentRecord`](../+yamada/+model/ComponentRecord.m) represents one component instance. `ComponentRecord` stores a stable identity, which `ComponentRecord.newId` assigns at random to every new, inserted, pasted, and parsed component so that no document content determines it and an identity never recurs in another document. It also stores the MATLAB property name, factory, declared type, creation arguments, parent/child IDs, origin, source spans, and ordered `PropertyEntry` objects.
+For rollback, an edit that writes records directly logs each change in a temporary partial history entry as it goes. On failure, `applyHistory` reverses that entry, last change first, and the entry is discarded.
 
-Model mutators implement insertion, subtree deletion and reparenting, Copy/Paste, individual and batch property changes, reset, undo, and redo.
+[`ComponentRecord`](../+yamada/+model/ComponentRecord.m) represents one component. Its ID is assigned at random by `ComponentRecord.newId` to every new, inserted, pasted, and parsed component, so no document content decides it and it never recurs in another document. The record also stores the member name, factory, declared type, creation arguments, parent and child IDs, origin, source spans, and ordered `PropertyEntry` objects.
 
-### Property setting history and source placement
-
-**Conditions to preserve**
-
-- Positional arguments and construction styles remain distinct from named property settings.
-- Source occurrence history is separate from user Undo/Redo. Editing an existing value retains the target setting's identity; repeated edits do not append fictitious source occurrences. Adding a previously unset property creates one pending setting; subsequent edits retain its identity and update the `PropertyEntry`.
-- Earlier source settings remain intact. Existing settings keep their location and form. If an in-place change would fail at an intermediate setter or lose its requested final value, the edit is rejected instead of moving existing settings, converting their form, or adding a compensating assignment.
-- A new setting is placed before existing settings of the properties it orders after itself when that candidate validates. Otherwise it may follow them; each dependent whose final value the later setter changes is restated in its own owned literal value token within the same history step. A dependent that cannot be restated that way rejects the later slot. Both paths judge each candidate slot by the same `PropertyInsertionPlanner` rules: the requested values must survive initialization, diverged dependents are restated by `dependentRewrites`, and the candidate with its restatements is judged again with those values requested. The full path takes the candidate states from a reparsed candidate; the fast literal path takes them from an owner-local projection of the candidate patch (`SourceLiteralTransaction.trial`), so it chooses the same slot and restatements without reparsing. A restated dependent outside the owner-local scope, such as `Position` after `Units`, needs the wider proof. A restated dependent names its occurrence by `SettingId` in the request and in history, because a later call can own the same path's final value, as `xlim` does for `XLimMode`. Candidate projection keeps new settings detached and never reserves the document's setting identities; only the chosen patch is prepared again for publication, which reserves them. Full-path candidates are separate documents with their own identity stores. Independently of placement, `DocumentModel.restateDependentChanges` keeps the current effective value of each transitive `boundedValue` or `numericValue` dependent that the candidate would change when the new domain still accepts it, adding a setting if needed. When the candidate is rejected because a later stored `Value` falls outside new `Limits`, that value is restated clamped into them. It then adds the candidate effective value of every remaining owned literal dependent that the batch leaves diverged, so in-place prerequisite edits follow the same rule. Before that step, an Inspector `Units` change adds the stored geometry literals measured on the Preview handle in the new units to the same batch, and overlay gestures on non-pixel components run in pixels and convert back through the Preview affine mapping.
-- Inserted source separates component blocks with one blank line. `SourceFormatting.statementOwner` is the one rule for which component a statement configures: an assignment belongs to its left side, a call with an explicit `app.<Name>` first argument to that component, and an axes call without one to the target the parser inferred, which the source analysis records and carries through indexed edits.
-- A final expression or uncertain setting does not expose an earlier literal as the editable value.
-- Initialization sequence follows proven same-class calls rather than file order, and runtime callback writes do not become initial settings. Implicit defaults and setter effects belong to resolved state, not source history.
-
-**Explanation**
-
-[`PropertySetting`](../+yamada/+model/PropertySetting.m) is the immutable record of an original setting occurrence or a pending generated setting. Original occurrences retain the literal or unevaluated expression, constructor/assignment syntax, statement/name/value/pair spans, source snapshot identity, initializer ownership, execution sequence, and certainty. Pending settings have no original source spans. `ComponentRecord.getSettings(path)` returns that property's occurrences; `PropertyEntry` owns its current requested value and binding to the target setting, while `CreationArguments` projects factory inputs from that state.
-
-`RoundTripGenerator` replaces an owned value token; [`FactoryCallEditor`](../+yamada/+source/FactoryCallEditor.m) preserves surrounding constructor tokens, comments, and unknown arguments.
-
-#### Ordering and insertion intervals
+### Property setting history
 
 **Conditions to preserve**
 
-- Inspector presentation order, value constraints, and effect dependencies are separate contracts. The loader rejects invalid graph references and cycles after variant/group/context expansion.
-- Setter access, product disposition, parent applicability, literal safety, source ownership, and complete candidate validation independently constrain insertion. An existing initialization that sets properties only through named constructor arguments may receive additional named arguments only when ownership, writable direct properties, dependencies, and reference availability are proven; positional-only or mixed initialization does not imply that permission.
-- Constructor arguments are evaluated under their finite application policy rather than assumed to be sequential assignment setters.
-- Unknown statements delimit intervals. Existing code is never moved and unknown-call effects are user-owned. Absence of a syntactically and semantically valid owned slot still rejects insertion.
-- Insertions sharing an offset are combined in stable dependency order.
+- Positional arguments and construction styles stay distinct from named property settings.
+- Source occurrence history is separate from user Undo/Redo. Editing a value keeps the setting's identity; repeated edits do not add occurrences. Adding an unset property creates one pending setting, and later edits update it.
+- Existing settings keep their location and form. If an in-place change would fail at an intermediate setter or lose its final value, the edit is rejected; yamada does not move settings, change their form, or add a compensating assignment.
+- A final expression or uncertain setting never exposes an earlier literal as the editable value.
+- Initialization order follows proven same-class calls, not file order. Writes inside runtime callbacks are not initial settings. Implicit defaults and setter effects belong to resolved state, not to source history.
 
-**Explanation**
+**Details**
 
-[`PropertyApplicationPlanner`](../+yamada/+model/PropertyApplicationPlanner.m) orders new settings using the ordering graph of the catalog's `metadata.application.affectedPaths`. Each property declares, on the writer side, the targets whose state its write can change, and the effect kind of each relation decides the order: a target of an effect in `PropertyApplicationPolicy.OrderingEffects`, or of a relation with `orderRequiredBy`, is applied after the writer when settings are new. `invalidate` has no ordering basis, `deriveIfAutomatic` was measured to give the same state in either order because a written target turns manual and an unwritten one is derived last, and `applyMode` points against the order that `setManualMode` already gives a value/Mode pair; that choice of direction lives only in `OrderingEffects`, and parsed source keeps its own order regardless. A relation may also name `orderRequiredBy: "documentation"` when the MATLAB documentation prescribes its order regardless of its effect, as for `WindowStyle` before `Position`, whose effect is not reproduced and stays `invalidate`, and for slider and gauge `MajorTickLabels`, written after `MajorTicks` and before `MajorTicksMode` so that labels are set while ticks are manual; the effect and the required order stay separate fields so neither replaces the other. Relations among other effects may form cycles, while ordering relations must not; a relation to the writer itself describes its own state and adds no edge. A relation whose target a parent context suppresses adds no edge under that parent, because dependencies are independent of whether a parent removes a property; only paths unknown in every context and cycles among ordering relations are catalog errors. [`PropertyApplicationPolicy.prerequisites`](../+yamada/+model/PropertyApplicationPolicy.m) is the single source of these edges for generation, insertion, dependent restatement, grid independence, and Preview update order. Each relation also names its `effect`, which says what the write does to the target: `setManualMode` selects the manual target Mode, `setAutomaticValue` returns a target without a Mode to a runtime-derived automatic value, `constrain` revalidates the target against the new domain, `convertUnits` converts it to new units, `reorient` swaps its dimensions, `deriveIfAutomatic` lets the runtime derive the target again while the target is automatic, `copyIfAutomatic` copies the writer's value while the target is automatic, `applyMode` makes the written Mode decide whether the target keeps its value or becomes automatic, `syncGeometry` rewrites another view of the same rectangle, and `reference` re-resolves a component reference. A relation without an effect uses `invalidate`, which only makes the target's prior state unusable. The effect kinds, whether each one orders its target, and the `orderRequiredBy` sources are code-owned vocabulary rather than release data: [`resources/application-effects.json`](../resources/application-effects.json) defines them once, `PropertyApplicationPolicy` reads it when the class is first used, and the catalog generation scripts read it through `ApplicationPolicy.ps1`. Changing it requires restarting MATLAB like a code change, so it is not part of the catalog fingerprint. The ledger schema keeps its `effect` and `orderRequiredBy` enums, and `tests/verifyApplicationPolicy.ps1` checks that they match the shared file. Readers that implement one effect select its targets with `PropertyApplicationPolicy.effectTargets` instead of matching property names; every reader that reuses states treats all relations as invalidation regardless of effect. All registered factories document name-value construction for their applicable writable properties; the release-specific [constructor syntax review](../dev/component-data/R2026b/CONSTRUCTOR_SYNTAX_REVIEW.json) records that evidence. There is no per-property constructor-support flag.
+[`PropertySetting`](../+yamada/+model/PropertySetting.m) is the immutable record of one original occurrence or one pending generated setting. An original occurrence keeps its literal or expression, its syntax, its source spans, its source snapshot, its initializer, its execution order, and its certainty. A pending setting has no source spans.
 
-[`PropertyInsertionPlanner`](../+yamada/+source/PropertyInsertionPlanner.m) finds a proven initialization interval for new settings while holding existing occurrences fixed. New components use post-construction assignments by default; supported constructor-only components use name-value arguments. When constructor additions are not permitted, the planner inserts assignments after their prerequisites and before relevant modeled downstream setters. The default interval precedes the next unknown statement; prerequisites may select a later interval, ending at its next unknown statement.
+`ComponentRecord.getSettings(path)` returns a property's occurrences. `PropertyEntry` owns the current requested value and its link to the target setting; `CreationArguments` projects factory inputs from that state.
 
-#### Axes setting function placement
+`RoundTripGenerator` replaces an owned value token, and [`FactoryCallEditor`](../+yamada/+source/FactoryCallEditor.m) keeps the surrounding constructor tokens, comments, and unknown arguments.
 
-**Conditions to preserve**
-
-- A recognized call effect owns a replaceable value token only when it comes from an argument or option, that single-line token belongs to it alone or to effects owning disjoint `elements` of it, and the target is explicit. An element effect, such as `XLim` of `axis(ax, [x1 x2 y1 y2])`, is edited by rewriting the whole vector with its own elements replaced; slices changed in one batch compose into one replacement, and the result must still satisfy the argument kind. The aspect-ratio forms of `axis` own a pseudo path, `AxisStyle`, holding their keyword token; it has no native property and is skipped in Preview. These forms are marked `composable`: a call that lists several of their keywords records each keyword's effects in order, each keyword owning its own token, because the combined call matched the keywords applied one by one in every ordered pair of `equal`, `image`, `square`, `normal`, `vis3d`, `tight`, and `fill` for axes and UI axes in 2-D and 3-D views on R2023a through R2026b. `AxesInspectorProperties.axisKeywordState` derives both Inspector rows from these tokens: the style is the last keyword other than `vis3d`, and the `AxisVis3d` toggle is on while a `vis3d` token follows the last `normal`, which returns its Modes to automatic. Changing either row rewrites the keyword list of one call in its quote style and swaps the call statement's recorded effects for those of the new keywords in one indexed transaction, leaving later settings untouched; a call left without keywords is removed. The Inspector marks the keyword when a later setting of an effect path, or of its paired value or `Mode` path, comes after the call. Implied literal effects, such as `XLimMode` from `xlim(ax, [0 1])`, and effects that share their token with other paths, such as `XLimitMethod` from `axis(ax, "tight")`, have no `ValueSpan` and are never rewritten; a requested change supersedes them with a new setting after the call. Effects of a call whose target is only inferred, including command syntax, keep their token ranges but carry the `implicitCall` syntax, so they are superseded the same way: the axis style or `vis3d` is changed by inserting a new explicit `axis` call, and turning `vis3d` off restates the style after `normal`. Insertion after a statement without a terminator anchors before its line break, because the scanner ends such a statement at the line, including its CR. When the change needs the wider model proof, the batch replaces the read-only entry with a pending value and records the entry for Undo.
-- Placement follows one priority: an existing owned value is replaced in place; a dependent path of a catalog `settingGroups` entry follows the method of its main path's last setting; otherwise a form marked `insertion` precedes constructor arguments and assignments. A group exists only where the dependent path is meaningless without its main path, which currently means the axes text objects.
-- A dependent setting whose main path is a call joins the last certain call of that function that declares exactly one option for the path, then an earlier such call. A new call that would restate the main value is not emitted; the next candidate is the constructor or assignment.
-- An `insertion` form has one argument and owns exactly one path, and its implied effects must match a plain assignment of that path. Forms that also change other properties, such as `xticklabels`, `grid`, `xlim("tight")`, the Cartesian and polar `tickformat` functions, which set the ruler's `TickLabelMode` to `auto`, `title` with a subtitle, and every `axis` form, are never chosen for new settings. A value that an inserted call already implies needs no statement of its own. A `companionInsertion` form, such as `xlim(ax, "padded")` or `xtickformat`, is used for a new setting only when every value it implies is requested in the same edit; it takes the place of the first such pending value and follows every setting those values supersede. The specialized ruler format editor applies the same form while the implied tick label Mode is not known to be `auto`, resolving that effective Mode only for a form that implies one.
-- Axes text sizes and weights have hidden Modes, so their parameters cannot select automatic text. `AxesInspectorProperties.automaticTexts` names the text values that `TitleFontSizeMultiplier`, `LabelFontSizeMultiplier`, `TitleFontWeight`, and `SubtitleFontWeight` shape; the resolver makes an otherwise editable parameter read-only while every one of them holds an explicit value. The resolver returns explicit text sizes to automatic, with reason code `automatic-text`, when the axes `FontSize` is set, and for the catalog `automaticPaths` of a recognized call, such as a label's `FontSize` and, from R2024b, `FontWeight` for `xlabel`. The text `FontSize` rows apply after the axes `FontSize`, and an edit of a size returned to automatic is written after every certain setting.
-- Call insertions, option additions, and their Undo use the indexed literal path. They do not reparse or validate the whole source: the call form supplies the owned and implied occurrences, each new or extended statement reports its event count to the execution index, and removing an option keeps the statement while another of its occurrences survives.
-
-**Explanation**
-
-[`AxesSettingFunctionCatalog`](../+yamada/+catalog/AxesSettingFunctionCatalog.m) loads each release's `axes-setting-functions.json` once per catalog root and indexes forms by name and identifier, insertion forms by factory and path, and setting groups. [`AxesSettingPlacement`](../+yamada/+source/AxesSettingPlacement.m) holds the ownership rule and builds call text and occurrences. [`AxesInspectorEdits`](../+yamada/+source/AxesInspectorEdits.m) applies the rules to specialized axes text, ruler, and geographic rows; the insertion planner applies the insertion-form rule to ordinary rows such as limits, ticks, scales, and `Box`.
-
-### Subtree editing and clipboard ownership
-
-#### Subtree transactions
+### Setting placement
 
 **Conditions to preserve**
 
-- Structural edits prepare owned source patches and history before mutating the live document. Paste and reparenting plan placement against the live destination. Delete and Cut obtain removal ranges from existing bindings and repair owned direct-parent selection in the same transaction.
-- The detached transaction candidate must not share mutable component handles with the live document. It reads the live document's accepted evaluation state only through the read-only `EvaluationBaseline`, and owns a separate `EvaluationContext` for its own results. It shares the published `SourceAnalysis` and the component registry by identity. A published analysis rejects any change to its cached execution events, because those events are determined by its text. Only a candidate whose patched source binds successfully permits one history record, clipboard publication, and selection/view changes. Failure preserves document state, diagnostics, generated source, history, clipboard, and selection.
-- Actual commands revalidate the current document even when availability results were previously computed.
+- A new setting goes before existing settings of the properties that must follow it, when that position validates.
+- Otherwise it may follow them. Each dependent whose final value the later setter changes is then restated, that is, its intended value is written again in its own owned literal, in the same history step. A dependent that cannot be restated rejects that position.
+- Both the full path and the fast literal path judge positions with the same `PropertyInsertionPlanner` rules, so they choose the same position and restatements.
+- A restated dependent is named by its `SettingId` in the request and in history, because a later call can own the same path, as `xlim` does for `XLimMode`.
+- Trial candidates never reserve the document's setting identities. Only the chosen patch reserves them when it is prepared for publication.
+- Inserted source separates component blocks with one blank line.
+- `SourceFormatting.statementOwner` is the one rule for which component a statement configures: an assignment's left side, a call's explicit `app.<Name>` first argument, or, for an axes call without one, the target the parser inferred.
 
-**Explanation**
+**Details**
 
-Subtree responsibilities are split as follows:
+Each candidate position is checked in three steps: the requested values must survive initialization, diverged dependents are restated by `dependentRewrites`, and the candidate is checked again with those restatements requested.
 
-| Owner | Responsibility |
+- The full path takes candidate states from a reparsed candidate document with its own identity store.
+- The fast path takes them from an owner-local projection of the patch (`SourceLiteralTransaction.trial`), without reparsing. A restated dependent outside that owner, such as `Position` after `Units`, needs the full path.
+
+`DocumentModel.restateDependentChanges` then handles values constrained by the edit:
+
+- a transitive `boundedValue` or `numericValue` dependent keeps its current effective value when the new domain still accepts it, with a setting added if needed;
+- a later stored `Value` outside new `Limits` is restated clamped into them; and
+- every remaining owned literal dependent that the batch leaves diverged gets its candidate effective value, so in-place prerequisite edits follow the same rule.
+
+Before this, an Inspector `Units` change adds geometry literals measured on the Preview handle in the new units. Overlay gestures on non-pixel components work in pixels and convert back through the Preview mapping.
+
+### Ordering of new settings
+
+**Conditions to preserve**
+
+- Inspector display order, value constraints, and effect dependencies are separate contracts. The loader rejects broken graph references and cycles after expanding variants, groups, and contexts.
+- Setter access, product disposition, parent applicability, literal safety, source ownership, and full candidate validation each constrain insertion on their own.
+- A creation statement that sets properties only through named arguments may get more named arguments only when ownership, writable direct properties, dependencies, and reference availability are proven. Positional or mixed initialization never implies that permission.
+- Constructor arguments follow their own application policy; they are not assumed to behave like a sequence of assignments.
+- Unknown statements bound insertion intervals. Existing code is never moved, and the effects of unknown calls belong to the user. Without a valid owned position, insertion is rejected.
+- Insertions at the same offset are combined in stable dependency order.
+
+**Details**
+
+[`PropertyApplicationPlanner`](../+yamada/+model/PropertyApplicationPlanner.m) orders new settings by the catalog's `metadata.application.affectedPaths`. Each property lists the targets its write can change, with an `effect` for each:
+
+| Effect | What the write does to the target |
 | --- | --- |
-| [`SubtreeSnapshot`](../+yamada/+model/SubtreeSnapshot.m) | Capture independent value data in stable parent-before-child order; reject missing components, cycles, and repeated children, and cross-check parent/child links unless the caller already holds the live hierarchy |
-| [`SubtreePlacementPlanner`](../+yamada/+model/SubtreePlacementPlanner.m) | Validate construction style and destination; plan root placement across absolute and Grid parents |
-| [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) | Validate the finite set of static component references without evaluation |
-| `SubtreeSourceEdits` / `SubtreeReparentSourceEdits` | Remove or relocate owned declarations and initialization statements while preserving other source |
-| `DocumentModel` | Preflight the complete candidate and commit records, links, order, placement, and source intentions as one history entry |
-| [`ComponentClipboard`](../+yamada/+model/ComponentClipboard.m) | Retain a document-scoped snapshot and update it only after successful Copy/Cut preparation |
-| `yamada` / Hierarchy / HTML overlay | Resolve explicit command targets, present availability, and refresh selection and disposable views after success |
+| `setManualMode` | Selects the target's manual Mode |
+| `setAutomaticValue` | Returns a target without a Mode to a runtime-derived value |
+| `constrain` | Revalidates the target against the new domain |
+| `convertUnits` | Converts the target to the new units |
+| `reorient` | Swaps the target's dimensions |
+| `deriveIfAutomatic` | Lets MATLAB derive the target again while it is automatic |
+| `copyIfAutomatic` | Copies the writer's value while the target is automatic |
+| `applyMode` | Makes the written Mode decide whether the target keeps its value |
+| `applyModeInConstructor` | Like `applyMode`, but only for constructor arguments; assignments keep the value |
+| `syncGeometry` | Rewrites another view of the same rectangle |
+| `reference` | Re-resolves a component reference |
+| `invalidate` (default) | Only makes the target's previous state unusable |
 
-Shared boundaries: [Shared Document Model](#shared-document-model) and [Source publication and history](#source-publication-and-history).
+Ordering rules:
 
-#### Clipboard identity and lifetime
+- A target of an effect in `PropertyApplicationPolicy.OrderingEffects`, or of a relation with `orderRequiredBy`, is written after its writer when both are new. Parsed source keeps its own order.
+- `invalidate` gives no order. `deriveIfAutomatic` was measured to give the same state in either order. `applyMode` points against the order that `setManualMode` already gives a value/Mode pair.
+- `orderRequiredBy: "documentation"` records an order that MATLAB documentation prescribes regardless of effect, such as `WindowStyle` before `Position`, or slider and gauge `MajorTickLabels` after `MajorTicks` and before `MajorTicksMode`.
+- Ordering relations must not form cycles; other relations may. A relation to the writer itself adds no edge, and neither does one whose target the parent context suppresses.
 
-**Conditions to preserve**
+[`PropertyApplicationPolicy.prerequisites`](../+yamada/+model/PropertyApplicationPolicy.m) is the single source of these edges for generation, insertion, dependent restatement, grid independence, and Preview update order. Code that implements one effect selects targets with `PropertyApplicationPolicy.effectTargets` instead of matching property names. Code that reuses states treats every relation as invalidation.
 
-- Reparenting preserves IDs; Paste allocates new IDs and unique member names before remapping internal references. Copy uses a `Copy` suffix; Cut preserves original names unless they collide.
-- Paste is one transaction, not insertion followed by a separate reparent command. Undo/Redo restores IDs, document and child order, properties, and source intentions, but does not rewind clipboard contents.
-- Copy leaves document/history unchanged. Cut publishes the snapshot only after deletion succeeds. Paste retains the clipboard snapshot for repeated use. The clipboard is not tied to a document. New, Open, and Reload keep it, and Paste into another document follows the same rules.
+The effect kinds and `orderRequiredBy` sources are code vocabulary, not release data. [`resources/application-effects.json`](../resources/application-effects.json) defines them once; `PropertyApplicationPolicy` and the generation scripts (through `ApplicationPolicy.ps1`) read it, and `tests/verifyApplicationPolicy.ps1` checks that the ledger schema enums match. Changing it needs a MATLAB restart like a code change, so it is not part of the catalog fingerprint.
 
-**Explanation**
+All registered factories document name-value construction for their writable properties, as the [constructor syntax review](../dev/component-data/R2026b/CONSTRUCTOR_SYNTAX_REVIEW.json) records, so there is no per-property constructor flag.
 
-`ComponentClipboard` retains the prepared snapshot, which holds independent record data and copied source fragments only. It keeps no reference to the document it was copied from. The component registry is shared by the editor window, so no document context needs checking at Paste. Document history restores the edited subtree independently of that snapshot, so Undo does not consume or rewind clipboard contents.
+[`PropertyInsertionPlanner`](../+yamada/+source/PropertyInsertionPlanner.m) finds a proven interval for new settings while existing occurrences stay fixed:
 
-The clipboard snapshot retains independent component records and owned initialization fragments in execution order. Each fragment carries relative ranges for tokens that Paste may rewrite. Copy, Cut, and Delete use the same non-root selection rule. Paste checks clipboard ownership and selection for availability, then resolves destination, occupancy, and name allocation when invoked. Descendants retain their internal parent context and original settings.
+- New components use assignments after construction; constructor-only components use name-value arguments.
+- Without constructor permission, assignments go after their prerequisites and before relevant downstream setters.
+- The default interval ends at the next unknown statement. Prerequisites may select a later interval, which ends at its own next unknown statement.
 
-Copy always captures the owned initialization fragments of the committed source in execution order. Every completed editor command publishes its source through `publishCurrentSource`, so ordinary editing reaches Copy with each change in the source text. Copy fails before the clipboard changes, and Cut before the original subtree is deleted, when the document has no current source or a copied record has no owned creation span. Paste rejects a snapshot without source fragments. Copying right after a direct model-record mutation that bypassed an editor command is unsupported and is not detected; such a Copy reads the last committed source.
-
-Deletion removes owned declaration and initialization spans. The catalog projects the per-property `metadata.referencesDirectChild` flag from the ledger and aggregates it as `ComponentDefinition.ReferencesDirectChild`. At commit, an owned selection in the surviving direct parent is retargeted or removed with the subtree in one history entry. User-written logic and unrecognized initializer references remain the source author's responsibility.
-
-#### Subtree placement
-
-**Conditions to preserve**
-
-- A drop validates only the requested destination through the model transaction, including construction style, editability, managed references, source ownership, and generated-source checks. Rejected drops preserve document and history.
-- Paste searches from its target toward the nearest catalog-compatible ancestor. Reparenting uses the explicitly chosen destination without substituting an ancestor. Paste retains its separate free-cell placement policy.
-- `SubtreePlacementPlanner` transforms only the subtree root's parent-dependent placement and preserves internal layouts. Reparenting permits overlapping Grid children and clips the original span to the tracks remaining from the requested drop cell; it neither searches occupancy nor adds tracks implicitly.
-- Conversion to absolute placement requires known model geometry or verified Preview measurements fixed in the plan; unresolved source placement is rejected rather than silently discarded.
-
-**Explanation**
-
-Destination-grid occupancy reads share immutable coordinate values after one successful hierarchy/value capture for the exact document and catalog inputs. This avoids capturing a nested destination child subtree repeatedly just to read its root placement.
-
-Preview destination regions describe visible container geometry without precomputing edit eligibility or constructing subtree snapshots. Self and descendant regions are excluded by parent-link traversal. Geometry reuse refreshes labels and revisions without querying destination eligibility.
-
-The destination-grid occupancy projection retains the original explicit-coordinate validation and does not share native rectangles.
-
-If the whole-root capture cannot be proved, the planner uses the previous destination-child capture path so unrelated invalid data or hierarchy cannot introduce a new placement refusal.
-
-#### Subtree references and callbacks
+### Axes setting calls
 
 **Conditions to preserve**
 
-- Static `SelectedTab` and `SelectedObject` refer to eligible direct children. Static `ContextMenu` refers to a context menu under the document root. Paste maps internal references to fresh identities. An external reference follows its target's identity when the destination contains that identity and the target still passes the rule Copy applied (a context menu under the document root). Otherwise the reference keeps its copied text. `ModelValidator` warns (`missing-reference-target`, `missing-callback-method`) about a static `ContextMenu` reference or callback binding whose target the document does not define, without blocking edits or Save.
-- Copy and Cut retain callback registrations, constructor arguments, and opaque settings with the component's owned statements. Paste reuses existing callback methods. It allocates fresh setting identities when binding the inserted fragments. Delete and Cut remove the owned registration with the component and leave the existing handler method in place.
-- Reparenting may preserve owned callback source; pending callback edits on a parsed relocation target require Save + Reload Source or Undo before relocation. Arbitrary reference rewriting remains outside this boundary.
-- [`ComponentReference`](../+yamada/+source/ComponentReference.m) is the only reader of `app.<Name>` in creation targets, property assignment targets, parent arguments, and stored right-hand expressions. It accepts the spacing and `...` continuations MATLAB allows around the dot, returns the name with its original source range, and consults neither the catalog nor the hierarchy. Full parsing, editor projection, Paste binding, setting rebinding, insertion anchors, Delete retargeting, and Move all use it, so the same statement is read the same way after Open, an edit, Paste, or Reload. Copy, Paste, Delete, and Move replace only the name range. Stored `SourceExpression` text can carry continuations after a rename recovers it from the current source, and the reader normalizes both forms.
-- [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) alone holds the property, type, hierarchy, and writability rules for `SelectedTab`, `SelectedObject` (direct children whose kind is in the group's catalog `selectionMembers`), and `ContextMenu`. `findTarget` returns no target instead of failing, for callers that run after a source edit. The rules read the owner's `sourceDefinition`, so a component unavailable in the running release is checked against the catalog of its recorded release.
-- Move places each owned `SelectedTab`, `SelectedObject`, and `ContextMenu` assignment in the same ordered statement plan as creations and other settings instead of deferring it to the end. A static right-hand side is proven by `SubtreeReferencePolicy` and follows its target's creation; a dynamic one keeps its text without a proven target. Writes to the same property of the same owner keep their source order whatever their right-hand side, and other owner writes do not wait for a reference, so a reference to a child never delays the placement that the child's creation needs. When these constraints cannot all hold, Move refuses before changing the document.
+- A recognized call owns a replaceable value token only when the token comes from an argument or option, is on one line, belongs to that effect alone (or to effects owning disjoint `elements` of it), and the call's target is explicit.
+- An element effect, such as `XLim` of `axis(ax, [x1 x2 y1 y2])`, is edited by rewriting the whole vector with its elements replaced. Changes in one batch combine into one replacement, which must still fit the argument kind.
+- Implied effects, such as `XLimMode` of `xlim(ax, [0 1])`, and effects sharing their token with other paths, such as `XLimitMethod` of `axis(ax, "tight")`, are never rewritten. A change supersedes them with a new setting after the call.
+- Effects of a call whose target is only inferred, including command syntax, carry the `implicitCall` syntax and are superseded the same way.
+- Placement priority: replace an existing owned value in place; else a dependent path of a catalog `settingGroups` entry follows the method of its main path's last setting; else an `insertion` form comes before constructor arguments and assignments. Setting groups currently exist only for axes text objects.
+- A dependent setting whose main path is a call joins the last certain call of that function that declares exactly one option for the path, then an earlier one. A new call that would restate the main value is not emitted.
+- An `insertion` form has one argument, owns exactly one path, and implies only what an assignment of that path would. Forms that change other properties, such as `xticklabels`, `grid`, `xlim("tight")`, the `tickformat` functions, `title` with a subtitle, and every `axis` form, are never chosen for new settings.
+- A `companionInsertion` form, such as `xlim(ax, "padded")`, is used only when every value it implies is requested in the same edit. It replaces the first such pending value and follows every setting those values supersede.
+- Call insertions, option additions, and their Undo use the indexed literal path without reparsing or whole-source validation.
 
-**Explanation**
+**Details**
 
-Reference analysis distinguishes internal, outgoing external, and incoming references. Paste rewrites recognized references using clipboard identities. Unknown expressions remain source text and Safe Preview does not evaluate them.
+[`AxesSettingFunctionCatalog`](../+yamada/+catalog/AxesSettingFunctionCatalog.m) loads each release's `axes-setting-functions.json` once per catalog root and indexes forms, insertion forms, and setting groups. [`AxesSettingPlacement`](../+yamada/+source/AxesSettingPlacement.m) holds the ownership rule and builds call text. [`AxesInspectorEdits`](../+yamada/+source/AxesInspectorEdits.m) applies the rules to the specialized text, ruler, and geographic rows; the insertion planner applies insertion forms to ordinary rows such as limits, ticks, scales, and `Box`.
 
-#### Subtree command dispatch
+**`axis` style keywords**
 
-**Conditions to preserve**
+- The aspect-ratio forms own a pseudo path, `AxisStyle`, that holds their keyword token. It has no native property and is skipped in Preview.
+- These forms are `composable`: a call listing several keywords records each keyword's effects in order. Every ordered pair of `equal`, `image`, `square`, `normal`, `vis3d`, `tight`, and `fill` matched the keywords applied one by one, for axes and UI axes in 2-D and 3-D, on R2023a through R2026b.
+- `AxesInspectorProperties.axisKeywordState` derives the style row (the last keyword other than `vis3d`) and the `AxisVis3d` toggle (on while `vis3d` follows the last `normal`).
+- Changing either row rewrites one call's keyword list in its quote style and swaps the call's recorded effects in one indexed transaction. A call left without keywords is removed.
+- For a call without an explicit target, a style or `vis3d` change inserts a new explicit `axis` call; turning `vis3d` off restates the style after `normal`.
+- The Inspector marks the keyword when a later setting of one of its paths, or of the paired value or Mode, follows the call.
 
-- Edit commands, keyboard shortcuts, and Hierarchy context commands use the same dispatch and availability rules.
-- A context target is independent of selection and is invalidated on tree rebuild or document replacement. Preview forwards clipboard keys only outside text editing, popovers, and active gestures. Each delayed UI request carries a `yamada.ui.EventStamp` captured when it was issued: Preview overlay requests stamp the target Id and overlay revision (grid placement stamps its child, and a reparent drop stamps its dragged component with the model revision), context menus their document and target, Inspector rows their bound component and binding generation, and the callback dialog its listed revision. The receiver acts on the stamped target only while `isCurrent` holds and never re-reads the target from selection.
-- Parent movement is exposed only through Preview drag gestures. The root UIFigure, unsupported construction families, OS clipboard integration, and multiple selection retain their explicit supported-scope limits in the product specification.
+**Text size and weight**
 
-**Explanation**
+- Axes text sizes and weights have hidden Modes, so their parameters cannot select automatic text. `AxesInspectorProperties.automaticTexts` names the values that `TitleFontSizeMultiplier`, `LabelFontSizeMultiplier`, `TitleFontWeight`, and `SubtitleFontWeight` shape; such a parameter is read-only while every one of them is explicit.
+- The resolver returns explicit text sizes to automatic (reason `automatic-text`) when the axes `FontSize` is set, and for the catalog `automaticPaths` of a call, such as a label's `FontSize` and, from R2024b, `FontWeight` for `xlabel`. An edit of such a size is written after every certain setting.
 
-The shell resolves the command target and availability, while Hierarchy and the HTML overlay forward context actions and keyboard input. They use the same model commands rather than implementing separate subtree edits.
+**Other rules**
 
-## Component Catalog and Capability Resolution
+- The ruler format editor uses its `companionInsertion` form while the implied tick label Mode is not known to be `auto`.
+- Insertion after a statement without a terminator goes before its line break, because the scanner ends such a statement at the line.
+- When a change needs the full model proof, the batch replaces the read-only entry with a pending value and records it for Undo.
+- Each new or extended statement reports its event count to the execution index. Removing an option keeps the statement while another of its occurrences survives.
+
+## Component Catalog
 
 ### Catalog capability queries
 
 **Conditions to preserve**
 
-- Variant selection prefers an exact creation-argument match, then the most specific prefix, then an unstyled default.
-- `PropertyDefinition` never stores an instance value. All consumers obtain the effective component/direct-parent property surface through `ComponentRegistry.getEffectiveProperties`. Catalog JSON is data, not executable configuration.
-- Loader validation rejects unknown fields, broken references, duplicate ownership, invalid ordering, and unknown behavior identifiers.
-- The `figureTool` component capability marks the figure tools that Safe Preview does not render: `uicontextmenu`, `uimenu`, `uitoolbar`, `uipushtool`, and `uitoggletool`. Source analysis, validation, and Preview ask `ComponentRegistry.isFigureTool` instead of listing factory names. yamada retains their source but does not render them, edit them in the Inspector, or probe their native defaults.
-- Three component capabilities state how a container couples its children, so evaluation, validation, editing, and Preview ask the registry instead of listing factory names. `childStateCoupling` (`uigridlayout`, `uibuttongroup`) makes an evaluation scope include the container's complete subtree. `childTopologyCoupling` (`uigridlayout`, `uibuttongroup`, `uitabgroup`) marks the container for rechecking when its children are added, removed, moved, or reordered, and prevents Preview from keeping existing children in place unless a container-specific proof holds, which exists only for Grid Layout children with literal cells. `selectionMembers` (`uiradiobutton` and `uitogglebutton` in `uibuttongroup`) lists the child factories that share the container's exclusive selection; a group holds members of one factory at a time. The loader requires every selection member to be a registered factory that accepts the group as its parent. `CatalogCouplingTest` requires `childTopologyCoupling` wherever a committed release catalog sets `childStateCoupling`, because coupled child state can change whenever the membership changes; the loader does not repeat this check on every load. How a scope is closed, and how undetermined cases fall back, stays in `EvaluationContext` and `ButtonSelectionPolicy` and does not depend on the component.
+- Variant selection prefers an exact creation-argument match, then the most specific prefix, then the unstyled default.
+- `PropertyDefinition` never stores an instance value. Every consumer gets the effective property surface through `ComponentRegistry.getEffectiveProperties`.
+- Catalog JSON is data, not executable configuration. The loader rejects unknown fields, broken references, duplicate ownership, invalid ordering, and unknown behavior identifiers.
+- Code asks the registry about component capabilities instead of listing factory names:
+  - `figureTool` marks `uicontextmenu`, `uimenu`, `uitoolbar`, `uipushtool`, and `uitoggletool`. yamada keeps their source but does not render them, edit them, or probe their defaults (`ComponentRegistry.isFigureTool`).
+  - `childStateCoupling` (`uigridlayout`, `uibuttongroup`) makes an evaluation scope include the container's whole subtree.
+  - `childTopologyCoupling` (`uigridlayout`, `uibuttongroup`, `uitabgroup`) rechecks the container when its children change, and keeps Preview from reusing children in place unless the container can show that reuse is safe (only Grid Layout children with literal cells).
+  - `selectionMembers` (`uiradiobutton` and `uitogglebutton` in `uibuttongroup`) lists the children that share exclusive selection. A group holds members of one factory at a time, and each member must accept the group as its parent.
+- Every catalog that sets `childStateCoupling` also sets `childTopologyCoupling`; `CatalogCouplingTest` checks this for committed catalogs.
+- How scopes close and undetermined cases fall back stays in `EvaluationContext` and `ButtonSelectionPolicy`, not in the catalog.
 
-**Explanation**
+**Details**
 
-[`ComponentRegistry`](../+yamada/+model/ComponentRegistry.m) is the runtime query boundary. `ComponentRegistry.current()` returns the current catalog, which [`ComponentCatalogLoader`](../+yamada/+catalog/ComponentCatalogLoader.m) sets when `load` reads a packaged release catalog.
+[`ComponentRegistry`](../+yamada/+model/ComponentRegistry.m) is the runtime query boundary. `ComponentRegistry.current()` returns the current catalog, which [`ComponentCatalogLoader`](../+yamada/+catalog/ComponentCatalogLoader.m) sets when it loads a packaged release catalog.
 
-Code that needs catalog data reads `ComponentRegistry.current()` itself instead of receiving a registry argument, so a new catalog-dependent check never adds a parameter to its callers. Documents, evaluation contexts, and generators do not choose a catalog. Each component resolves in the catalog of its own release: available components, their parent-context rules, and effective properties use the current catalog, and only an unavailable component's own definition comes from its recorded release through `sourceDefinition`. Open still reads the bundled surface catalog to recognize source variants and infer the source release range. Evaluation caches record the catalog identity and revision they used, so they are not reused after the current catalog changes, as when a test makes an older release current. `PreviewRenderer` instead keeps the catalog that was current when it was constructed and does not detect a later change of the current catalog, so code that changes it must construct a new renderer. Only development and tests change the current catalog after startup, so a running editor never meets this case.
+- Code reads `ComponentRegistry.current()` itself rather than taking a registry argument, so a new catalog check never adds a parameter to its callers.
+- Each component resolves in the catalog of its own release. Only an unavailable component's own definition comes from its recorded release through `sourceDefinition`; everything else uses the current catalog.
+- Open also reads the bundled surface catalog to recognize source variants and infer the source release range.
+- Evaluation caches record the catalog they used and are not reused after it changes. `PreviewRenderer` keeps the catalog it was constructed with, so code that changes the current catalog must construct a new renderer. Only development and tests change it after startup.
 
-The schema-version 2 manifest references:
+The schema-version 2 manifest references component variants, property groups, category-order profiles, Inspector composite-row templates, and direct-parent context rules.
 
-- concrete component variants;
-- reusable property groups;
-- category-order profiles;
-- declarative Inspector composite-row templates; and
-- direct-parent context rules.
+- `ComponentDefinition` describes one factory variant: creation arguments, declared type, allowed parents, palette data, Preview outline, and resize constraints.
+- `PropertyDefinition` describes one property capability: path, default, editability, category and order, value schema, style scope, Preview and reset policies, audit disposition, and symbolic editor and validator IDs.
+- `ParentContextRule` composes the effective surface from the component and its direct parent. For example, a Grid Layout parent removes absolute `Position` and adds `Layout.Row` and `Layout.Column`.
+- `PropertyBehaviorRegistry` holds the allowlists that map symbolic IDs to project-owned MATLAB code.
 
-`ComponentDefinition` describes one concrete factory variant, including creation arguments, declared MATLAB type, allowed parents, palette metadata, Preview outline shape, and resize constraints.
-
-`PropertyDefinition` describes one property capability. It includes the property path, default, editability, category and order, typed value schema, style scope, Preview/reset policies, audit disposition, and symbolic editor and validator IDs.
-
-`ParentContextRule` composes the effective property surface from the selected component and its direct parent. For example, a Grid Layout parent suppresses absolute `Position` and contributes `Layout.Row` and `Layout.Column`.
-
-`PropertyBehaviorRegistry` contains the finite allowlists that bridge symbolic catalog IDs to project-owned MATLAB code.
-
-### Ledger validation
-
-**Conditions to preserve**
-
-- The development pipeline validates every complete concrete document against the release schema before writing outputs. Application graph, source evidence, and grouping parity checks remain separate.
-- Accepted MATLAB classes remain JSON arrays even for a single class; their order has no semantic meaning. Full-schema verification does not establish that a property's setter effects have been audited.
-
-**Explanation**
-
-The development pipeline runs `Assert-ComponentLedgerSchema` from `dev/component-data/ComponentLedger.ps1` before policy application, grouping artifact generation, grouping design, and runtime promotion. Combined official headings supply each named property's description, rather than leaving earlier names blank.
-
-### Setter access and review evidence
+### Ledger validation and review evidence
 
 **Conditions to preserve**
 
+- The development pipeline validates every complete component document against the release schema before writing outputs. Application graph, source evidence, and grouping parity checks stay separate.
+- Accepted MATLAB classes stay JSON arrays even for one class; their order has no meaning.
+- Passing the schema does not mean a property's setter effects were audited.
 - Native setter access and product disposition are separate catalog facts.
-- The setter-access review applicator validates all observations before writing any ledger, rejects duplicate targets and documented read-only conflicts, and carries runtime access through grouping and promotion. Detailed `runtimeObservations` remain development evidence.
+- The setter-access review applicator validates all observations before writing, rejects duplicate targets and conflicts with documented read-only access, and carries runtime access through grouping and promotion. Detailed `runtimeObservations` stay development evidence.
 
-**Explanation**
+**Details**
 
-The review applicator can retain passed, release-specific `setterAccess` evidence without completing a property effect review. Checkbox Tree Position is publicly writable; InnerPosition is also writable in source but remains omitted from the Inspector. OuterPosition has a restricted setter.
+`Assert-ComponentLedgerSchema` in `dev/component-data/ComponentLedger.ps1` runs before policy application, grouping, design, and promotion. The review applicator can record release-specific `setterAccess` evidence without completing an effect review. For example, Checkbox Tree `Position` is writable, `InnerPosition` is writable but omitted from the Inspector, and `OuterPosition` has a restricted setter.
 
 ### Catalog release selection
 
 **Conditions to preserve**
 
-- Each catalog lives in a release-named folder under `resources/component-catalog`, and the loader selects the newest release that is not newer than the running MATLAB, so a newer MATLAB relies on backward compatibility until its own catalog exists. A running release older than every catalog is rejected. Each manifest names its release, and every property-group and Inspector-row artifact must name the same release.
+- Each catalog lives in a release-named folder under `resources/component-catalog`. The loader selects the newest release not newer than the running MATLAB, so a newer MATLAB uses an older catalog until its own exists. A release older than every catalog is rejected.
+- Each manifest names its release, and every property-group and Inspector-row file must name the same release.
 
-**Explanation**
+**Details**
 
-`ComponentCatalogLoader.load`, called when yamada starts and on first use of `ComponentRegistry.current()`, selects the packaged release projection before validating its manifest and related artifacts.
+`ComponentCatalogLoader.load` runs when yamada starts and on the first use of `ComponentRegistry.current()`. It selects the release projection before validating its files.
 
 ### Catalog load reuse
 
 **Conditions to preserve**
 
-- The loader reuses the remembered validated state only when the full catalog-root fingerprint is unchanged; otherwise it validates from source again. Any edit, added file or unreadable file therefore forces full validation, and a failed load is never remembered.
-- Loads of unchanged files return one shared registry. Only the loader constructs, changes, or deletes a registry, so no consumer can change or destroy a registry that others hold.
-- `load(release)` validates a release catalog and makes it the current catalog that `current()` returns without reading files; `current()` loads the running release on first use. `loadReference(reference)` reads a catalog for reference without changing the current catalog: a release name is validated by fingerprint only on its first load in a session, because per-component queries reach it repeatedly, and a folder path is validated on every call.
-- A registry carries the axes setting call forms of its catalog root, read with the rest of the catalog and shared with every consumer. Call-form lookups read the current catalog's forms, so they follow its lifetime and need no cache of their own.
-- A registry has no revision number, because its definitions never change after the loader returns it. A result that may be reused after the current catalog changes records the registry handle it was computed with and is reused only for the same handle (`==`). An object that keeps the catalog it was constructed with does not check that catalog again.
-- Revision tokens and cache keys that hold handles, such as the catalog, the input clock or a document, are compared with `yamada.model.RevisionToken.isSame`, never with `isequal` or `isequaln`. Those functions treat two distinct handle objects as equal when their property values are equal, so they would accept a result computed with another catalog whose definitions happen to match, and would walk the catalog's contents to decide.
+- The loader reuses a validated catalog only when the fingerprint of the whole catalog folder is unchanged. Any edited, added, or unreadable file forces full validation, and a failed load is never remembered.
+- Loads of unchanged files return one shared registry. Only the loader constructs, changes, or deletes a registry.
+- `load(release)` makes a catalog current. `loadReference(reference)` reads one without making it current: a release name is fingerprinted only on its first load in a session, and a folder path on every call.
+- A registry carries its axes setting call forms; lookups read them from the current catalog and need no cache of their own.
+- A registry never changes after loading, so it has no revision. A result reused across catalog changes records the registry handle it used and is reused only for the same handle (`==`).
+- Revision tokens and cache keys that hold handles are compared with `yamada.model.RevisionToken.isSame`, never `isequal` or `isequaln`, which treat distinct handles with equal contents as equal.
 
-**Explanation**
+**Details**
 
-The loader remembers successful loads in process memory, one entry per catalog root. Before each load it computes a SHA-256 fingerprint over the full path and bytes of every file under the root. Nothing is written to disk, and the cache and the current catalog are lost when MATLAB clears the loader class. Because `current()` and release-name references skip the fingerprint after their first load, a catalog edited during a MATLAB session takes effect after `clear classes` or a restart; a newly started editor validates the running release again, which can also change the catalog that an editor already open in the same session reads.
+Successful loads are remembered in memory, one per catalog folder, keyed by a SHA-256 fingerprint of every file's path and bytes. Nothing is written to disk. Because the current catalog and release references skip the fingerprint after their first load, a catalog edited during a session takes effect after `clear classes` or a restart.
 
 ## New and Open Workflows
 
@@ -343,26 +359,30 @@ The loader remembers successful loads in process memory, one entry per catalog r
 
 - `NewAppFactory.createEmpty` creates a `DocumentModel` with one generated root `uifigure`.
 
-**Explanation**
+**Details**
 
-Subsequent palette insertion asks the registry for the selected variant and allowed parent, seeds required creation arguments and layout defaults, then records the insertion in model history.
+Palette insertion asks the registry for the selected variant and allowed parent, fills required creation arguments and layout defaults, and records the insertion in history.
 
 ### Opened documents
 
 **Conditions to preserve**
 
-- `AppSourceParser.parseFile` reads source as bytes, requires valid UTF-8, detects the existing line-ending convention, and retains the exact decoded source.
-- A file is opened only when MATLAB would accept it. `parseFile` writes the bytes it read, under the original file name, into a new temporary folder and runs `codeIssues` with the factory configuration on that copy, so the check sees exactly the bytes that are parsed and a class name that differs from the file name is reported as MATLAB reports it. Any issue of severity `error` refuses the file with a `matlab-syntax-error` diagnostic per issue that carries its line, and no model is built; `OriginalText` is still set so Reload can compare bytes. Open and Reload keep the current document and report the refusal through `DocumentLifecycleService.reportLoadFailure`, a modal error dialog by default. Because every document is either new, generated by yamada, or accepted by this check, yamada never edits source that MATLAB rejects.
-- The supported app directly inherits from `handle` and owns one `uifigure`; zero or multiple statically recognized roots produce diagnostics. AppBase input has no compatibility or automatic-conversion path. Other UI components are descendants of that figure as a user precondition; there is no dedicated descendant-membership validation.
-- Existing model consistency and source-ownership checks still apply. Callback values, arbitrary expressions, unsupported statements, and uncertain regions are retained as source-backed data or `UnknownSourceRegion` records.
-- Constructor tracing follows ordinary same-class calls without inspecting external base classes or executing factories. Parsing never uses `eval` and never constructs the opened application.
-- [`MatlabLexicalScanner`](../+yamada/+source/MatlabLexicalScanner.m) is the only place that decides quoted text, transposes, doubled-quote escapes, and bracket pairs. `splitStatements` finds statements, and `tokenize` splits the comment-free text of one statement into tokens with offsets in that text and paired brackets. A single quote is a transpose when it touches an identifier, number, closing bracket, quoted text, dot, or another transpose, so `a''` is two transposes; after white space it opens text, so `['a' '(']` holds two character vectors. A keyword that starts a statement is not an operand, so a quote touching it opens text, as in `if'('`, while `end` inside an index is an operand, as in `a(end')`. Numbers are tokens in MATLAB's units, including exponent signs, imaginary suffixes, and hexadecimal literals; a continuation is white space and a row break inside brackets is a newline token. A closing bracket without a match leaves itself and every bracket still open before it unpaired, so a reader never pairs brackets across it and rejects the statement, which stays source text. Such brackets occur in valid MATLAB, as in the command `disp a(b`, so they are not a reason to refuse the source. The tokens carry no white-space flag and do not decide what a bracket builds, whether white space separates elements, or whether a parenthesis indexes. Readers of yamada's statement forms are written as small grammars over the tokens and never rescan characters: property declarations, block attributes, function headers in the class layout, and literal values. Each reader decides adjacency from token offsets where its form needs it. No reader builds a syntax tree or interprets arbitrary MATLAB grammar.
-- [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) is the only reader of class block structure. A `properties` statement opens a block only directly inside `classdef`, so `properties(app)` in a method is an ordinary call; a block counts only when its matching `end` is found. `Layout.Valid` means that yamada knows every method range; when it is false, `Layout.Unresolved` is the statement that decided it: an `end` without a block, a function header whose name cannot be read, or a block left open. MATLAB accepts some such sources, for example a shell escape `!echo (` whose parenthesis yamada cannot pair, so `AppSourceParser` refuses a class whose layout is not valid with a `method-layout-unresolved` diagnostic at that statement, and readers of the maintained layout assert `Valid` instead of handling an invalid layout. A property accessor name is read across white space and continuations around its dot, as in `get . Value`, as MATLAB reads it. MATLAB accepts `function[out]=name(app)` without a space, and so does the layout. Block attributes are read without evaluation: an omitted attribute list, a bare name, `~Name`, `Name = true`, and `Name = false`. Attributes are separated only at top-level comma tokens. A `Constant` or `Dependent` block, or one whose attribute value needs evaluation, is not assignable. The property block list is computed only by whole-source analysis and is not stored in `SourceAnalysis.Layout`, whose incremental projection does not move block ranges.
-- [`PropertyDeclarationSyntax`](../+yamada/+source/PropertyDeclarationSyntax.m) is the only reader of one property declaration: a name, then an optional size, class, validator list, and default value, without evaluating any of them. Declaration collection, the reserved member names used for collision checks, the declaration rename, and declaration recovery after Undo all use it. Every declaration of every class-level block reserves its name, including `A, B`, `C; D`, `Constant` blocks, and declarations with defaults. A component binds only to a declaration without a default in an assignable block, and only when its name is declared once in the class, counting every block and declarations with defaults. A declaration may omit the class: the record then takes `DeclaredType` from the creation factory's catalog definition, and the source keeps the name-only declaration through renames, Save, and Undo. A rename reads the component's recorded declaration statement to find the name and replaces only that range.
+- `AppSourceParser.parseFile` reads bytes, requires valid UTF-8, detects the line-ending convention, and keeps the exact decoded text.
+- A file opens only when MATLAB would accept it. Any `codeIssues` issue of severity `error` refuses the file with one `matlab-syntax-error` diagnostic per issue, and no model is built. So yamada never edits source that MATLAB rejects.
+- The supported app directly inherits from `handle` and owns one `uifigure`. Zero or several recognized roots produce diagnostics. AppBase input has no conversion path. That other components descend from the figure is a user precondition, not a separate check.
+- Callback values, expressions, unsupported statements, and uncertain regions are kept as source-backed data or `UnknownSourceRegion` records.
+- Constructor tracing follows ordinary same-class calls only. Parsing never uses `eval` and never constructs the application.
+- Each kind of source reading belongs to one class:
+  - [`MatlabLexicalScanner`](../+yamada/+source/MatlabLexicalScanner.m) alone decides quoted text, transposes, escaped quotes, and bracket pairs.
+  - [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone reads class block structure.
+  - [`PropertyDeclarationSyntax`](../+yamada/+source/PropertyDeclarationSyntax.m) alone reads one property declaration.
+- A class whose layout is not valid is refused with a `method-layout-unresolved` diagnostic, so readers of a maintained layout can assert `Layout.Valid`.
 
-**Explanation**
+**Details**
 
-`MatlabLexicalScanner` first identifies safe statement boundaries around strings, comments, continuations, and balanced delimiters. As in MATLAB, a semicolon, a comma, or a line break outside text and outside brackets, parentheses, and braces ends a statement, also in command syntax; a semicolon is not required. A statement's span includes its semicolon or comma but not the line break, including the CR of a CRLF break. An ellipsis outside text continues the statement on the next line, the rest of its line is ignored, and the ellipsis reads as one space. `%{` and `%}` open and close a block comment only on a line of their own apart from white space; block comments nest, and a `%{` after code is a line comment. Each statement records the blocks open before it (`SourceStatement.Blocks`), and `nextBlocks` derives the blocks after it, so a rescan or an inserted fragment starts from the blocks at its position rather than from the top of a file. Executable statements, and the top of a file, may use command syntax; class and declaration levels use only function syntax. A statement uses command syntax when it starts with a name that is not a keyword, followed by white space and then text that MATLAB does not read as an operator, assignment, or indexing, as R2023a and R2026b were observed to do: `q -1` and `disp a(b` are commands, while `q - 1`, `q = 1`, and `q(1)` are not, whether or not `q` is a variable. The arguments of a command (`SourceStatement.CommandStart`) are text: a line break or a semicolon ends them, a comma ends them only outside brackets, which are counted without distinguishing their kinds, and a single quote opens text only outside brackets. A control statement's header is read on its own and its same-line body, which follows without a separator, is read as the next statement, so the body is never read ahead in function syntax. The header is read with the tokens of `tokenize`, which share one reader of white space, comments, and continuations, so a comment inside the square brackets of a header is white space as it is elsewhere. After `else`, `otherwise`, or `try` the header is the keyword. After `catch`, one identifier alone before the end of the statement names the exception, also across a continuation, while any other text after `catch` is the body, as in `catch q(1)` or `catch q=1`. `spmd` takes an optional parenthesized argument list. A `switch` value ends before `case` or `otherwise` on its line; a `case` value is read to its separator, since MATLAB rejects a body after it without one. In `if`, `elseif`, `while`, `for`, and `parfor`, after an operand outside brackets, with or without white space before the next token, a binary operator (including `-` and `+`), a member dot, a transpose, `.'`, `:`, or `==` continues the condition, while an identifier, a number such as `.5`, quoted text, `[`, a unary `~`, or `!` starts the body. A name, a dynamic field such as `s.(f)`, and the closing bracket of an index into one, can be indexed again, so after them a parenthesis or a brace continues the condition, as in `if c{1}(2)`, `if s.(f)(2)`, and `if x (1)`; after any other operand, a parenthesized group, a closing square bracket, quoted text, a number, or a transpose, a parenthesis, a brace, or an `@` starts the body, as in `if(1)(2)` and `if (true) @sin`. A body that touches its header, as in `if(true)x -1`, is attached (`SourceStatement.Attached`): it starts a statement whose keywords are read as usual, but it cannot use command syntax, so `x -1` is a subtraction. An attached body in command form, such as `if(true)disp a(b`, is a syntax error, so a file that holds one is refused at load and the scanner needs no reading for it. An `@` after a name continues the condition, as in the superclass call `if f@Super(obj)`. An attached body can only be read after its header, so a local rescan whose window starts at an attached statement moves its start back to the header, repeatedly for nested attached bodies, and the match of retained statements compares the attached mark with the text. No product edit changes a header's tokens outside the window, since editor-owned edits insert or remove whole statements and Save As replaces a name by a name, so the window's end is not extended. A literal edit that rebuilds a statement keeps these marks with `SourceStatement.withText`. These rules were observed on R2023a and R2026b. The parser then recognizes the supported handle-class subset:
+`parseFile` copies the bytes it read, under the original file name, into a new temporary folder and runs `codeIssues` with the factory configuration there. The check therefore sees exactly the parsed bytes, and a class name that differs from the file name is reported as MATLAB reports it. A refused file still sets `OriginalText` so Reload can compare bytes. Open and Reload keep the current document and report the refusal through `DocumentLifecycleService.reportLoadFailure`.
+
+The parser recognizes the supported handle-class subset:
 
 - class inheritance;
 - component property declarations;
@@ -370,69 +390,127 @@ Subsequent palette insertion asks the registry for the selected variant and allo
 - parent relationships; and
 - direct component property assignments with supported literals.
 
-A constructor try/catch that only deletes the owner and rethrows the caught exception is traced on its successful path; other guarded initialization remains uncertain.
+A constructor try/catch that only deletes the app object and rethrows is traced on its successful path; other guarded initialization stays uncertain.
 
-`MatlabLiteralParser` interprets only the conservative literal subset. It first decides from the tokens that a bracket holds only constants, and only then splits elements, so a binary operation is never read as a list. An element is a number, quoted text, `true`, `false`, `Inf`, `NaN`, an allowlisted date-only `datetime` or `NaT`, an on/off enumeration member, or, inside a cell, a nested bracket. Elements are separated by commas or white space, and a comma may also end a row, as in `[1,2,]`. `datetime.empty(m, n)` is read only as a whole value with a zero dimension and never as a bracket element. A `+` or `-` is a sign only when it touches its number and follows the opening bracket, a separator, or white space after the previous element: `[1 -2]` and `[1 +2]` have two elements, while `[1-2]`, `[1 - 2]`, and `[- 2]` stay source text even where MATLAB would evaluate them. Any identifier other than those constants, a transpose, `(`, `@`, `.`, `:`, `~`, or another operator makes the bracket an expression. Matrix elements share one class among double, logical, character, string, and datetime, and character vectors in a row are joined, so `['a' 'b']` is `'ab'`; mixed classes such as `[65 'a']` are not converted. Cell arrays are single rows whose elements are parsed alone. `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone, so `double(3 -2)` is one argument holding a subtraction and is not literal.
+**Class layout**
+
+- `Layout.Valid` means yamada knows every method range. When it is false, `Layout.Unresolved` names the deciding statement: an `end` without a block, an unreadable function header, or a block left open. MATLAB accepts some such sources, such as `!echo (`.
+- A `properties` statement opens a block only directly inside `classdef`, so `properties(app)` in a method is a call. A block counts only when its `end` is found.
+- Accessor names are read across spaces and continuations around the dot (`get . Value`). `function[out]=name(app)` is accepted as MATLAB accepts it.
+- Block attributes are read without evaluation: no list, `Name`, `~Name`, `Name = true`, and `Name = false`, separated at top-level commas. A `Constant` or `Dependent` block, or one with an attribute that needs evaluation, is not assignable.
+- The property block list comes only from whole-source analysis and is not stored in `SourceAnalysis.Layout`.
+
+**Property declarations**
+
+- A declaration is a name, then an optional size, class, validators, and default, none of them evaluated.
+- Declaration collection, reserved-name checks, declaration renames, and recovery after Undo all use this reader.
+- Every declaration of every class-level block reserves its name, including `A, B`, `C; D`, `Constant` blocks, and declarations with defaults.
+- A component binds only to a declaration without a default in an assignable block, and only when the name is declared once in the class.
+- A declaration may omit the class. The record then takes `DeclaredType` from the factory's catalog definition, and the name-only declaration is kept through renames, Save, and Undo.
+
+### Statement scanning
+
+**Conditions to preserve**
+
+- Readers of yamada's statement forms are small grammars over tokens and never rescan characters. No reader builds a syntax tree or interprets arbitrary MATLAB.
+- An unmatched closing bracket leaves itself and every bracket still open before it unpaired, so readers reject the statement and keep it as source text. Valid MATLAB can contain one, such as `disp a(b`, so it is not a reason to refuse the file.
+- Statement boundaries, command syntax, and control headers follow what R2023a and R2026b were observed to do.
+
+**Details**
+
+`splitStatements` finds statements, and `tokenize` splits one statement's comment-free text into tokens with offsets and bracket pairs. Tokens carry no white-space flag; each reader decides adjacency from offsets where its form needs it.
+
+**Tokens**
+
+- A single quote is a transpose when it touches an identifier, number, closing bracket, quoted text, dot, or transpose (`a''` is two transposes). After white space it opens text, so `['a' '(']` holds two character vectors.
+- A keyword that starts a statement is not an operand, so `if'('` opens text; `end` inside an index is an operand, as in `a(end')`.
+- Numbers are tokens in MATLAB's form, including exponent signs, imaginary suffixes, and hexadecimal literals.
+- A continuation is white space, and a row break inside brackets is a newline token.
+
+**Statement boundaries**
+
+- A semicolon, comma, or line break outside text and brackets ends a statement, also in command syntax. A statement's span includes its semicolon or comma but not the line break (including the CR of CRLF).
+- An ellipsis outside text continues the statement; the rest of its line is ignored and the ellipsis reads as one space.
+- `%{` and `%}` open and close a block comment only alone on their line. Block comments nest, and `%{` after code is a line comment.
+- Each statement records the blocks open before it (`SourceStatement.Blocks`), and `nextBlocks` derives the blocks after it, so a rescan or inserted fragment starts from its position.
+
+**Command syntax**
+
+- Executable statements and the top of a file may use command syntax; class and declaration levels may not.
+- A statement is a command when it starts with a non-keyword name, then white space, then text MATLAB does not read as an operator, assignment, or index. `q -1` and `disp a(b` are commands; `q - 1`, `q = 1`, and `q(1)` are not, whether or not `q` is a variable.
+- MATLAB passes command arguments (`SourceStatement.CommandStart`) as character vectors, so they are never read as code. A line break or semicolon ends them; a comma ends them only outside brackets; a single quote starts quoted text only outside brackets.
+
+**Control headers**
+
+- A control header is read on its own. A body on the same line without a separator is the next statement, so it is never read ahead as function syntax.
+- After `else`, `otherwise`, or `try`, the header is the keyword alone. After `catch`, one identifier alone names the exception; other text, as in `catch q(1)`, is the body. `spmd` takes an optional parenthesized list.
+- A `switch` value ends before `case` or `otherwise`; a `case` value runs to its separator.
+- In `if`, `elseif`, `while`, `for`, and `parfor` conditions:
+  - after an operand, a binary operator, member dot, transpose, `.'`, `:`, `==`, or `@` (as in `f@Super(obj)`) continues the condition;
+  - an identifier, number, quoted text, `[`, unary `~`, or `!` starts the body;
+  - after a name, a dynamic field `s.(f)`, or an index into one, a parenthesis or brace continues the condition (`if c{1}(2)`, `if x (1)`);
+  - after any other operand, a parenthesis, brace, or `@` starts the body (`if(1)(2)`, `if (true) @sin`).
+- A body touching its header, as in `if(true)x -1`, is attached (`SourceStatement.Attached`). It cannot use command syntax, so `x -1` is a subtraction. An attached command, such as `if(true)disp a(b`, is a syntax error and is refused at load.
+- A local rescan starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending. `SourceStatement.withText` keeps these marks when a literal edit rebuilds a statement.
+
+**Literals**
+
+`MatlabLiteralParser` reads only a conservative literal subset:
+
+- It first decides from tokens that a bracket holds only constants, then splits elements, so a binary operation is never read as a list.
+- An element is a number, quoted text, `true`, `false`, `Inf`, `NaN`, an allowlisted date-only `datetime` or `NaT`, an on/off enumeration member, or, inside a cell, a nested bracket. `datetime.empty(m, n)` is read only as a whole value.
+- Elements are separated by commas or white space, and a comma may end a row (`[1,2,]`).
+- A sign belongs to a number only when it touches it and follows the opening bracket, a separator, or white space: `[1 -2]` has two elements, while `[1-2]`, `[1 - 2]`, and `[- 2]` stay source text.
+- Any other identifier, a transpose, `(`, `@`, `.`, `:`, `~`, or another operator makes the bracket an expression.
+- Matrix elements share one class among double, logical, character, string, and datetime. Character vectors in a row are joined (`['a' 'b']` is `'ab'`); mixed classes such as `[65 'a']` are not converted.
+- Cell arrays are single rows whose elements are parsed alone.
+- `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone, so `double(3 -2)` holds a subtraction and is not literal.
 
 ### Source loading progress
 
 **Conditions to preserve**
 
-- Whole-source parsing in a visible editor uses one progress dialog; cleanup closes it on success or exception, and nested parses reuse the active dialog. Model-only callers and hidden figures do not create a dialog. Partial editor-owned fragment scanning does not enter this progress route.
+- Whole-source parsing in a visible editor uses one progress dialog, closed on success or error. Nested parses reuse it.
+- Model-only callers, hidden figures, and partial fragment scans do not show a dialog.
 
-**Explanation**
+**Details**
 
-`AppSourceParser.parseText` is the shared whole-source parse entry and creates no UI. Each editor owns one `SourceParseProgress` for its figure, which opens one indeterminate `uiprogressdlg` while the editor is visible. The editor shows it itself around the parses it starts directly: `Loading source...` for Open and Reload, and `Validating source...` for the Save checkpoint. Parses that a document runs for its own commands go through `DocumentModel.parseSource`, which announces them on the document's `SourceParseNotice`; candidates and shadow copies share their origin's notice, and the editor follows the notice of its displayed document, so a parse reaches only the editor that displays the document. Nothing looks up an editor from the registry or the parse arguments.
+`AppSourceParser.parseText` is the shared whole-source entry and creates no UI. Each editor owns one `SourceParseProgress`, which shows an indeterminate `uiprogressdlg` while the editor is visible:
 
-### Reload and external source changes
+- `Loading source...` for Open and Reload, and `Validating source...` for the Save checkpoint, around parses the editor starts itself.
+- Parses a document runs for its own commands go through `DocumentModel.parseSource` and are announced on its `SourceParseNotice`. Candidates and shadow copies share their origin's notice, and the editor follows the notice of the document it displays.
+
+### Reload and external changes
 
 **Conditions to preserve**
 
-- Source reload uses the same replacement boundary: the shell first resolves dirty/external-change policy through DocumentLifecycleService, then captures fresh bytes, parses without execution and verifies an unchanged snapshot before swapping documents. The reload target remains the original file even if conflict handling saves local changes to a different file.
-- A separate saved-source snapshot tracks the last successful Open/Reload/Save; OriginalText remains the opened-file comparison image, while CurrentText owns current editing positions.
-- The reload entry points share one reentrancy guard. Read failures leave the document untouched, and a separate activation guard prevents dialog-induced reentry.
-- Window activation checks the current file text against the last successful Open/Reload/Save source snapshot (the original loaded text until the first Save). A difference offers Reload/Cancel before entering the existing reload policy; local saves do not trigger this prompt.
-- Cancel retains edits and remembers the source text captured before the prompt. Later activation suppresses the same dismissed text but prompts for a different external revision.
-- Successful New/Open/Reload/Save clears this dismissal; failed operations retain it. Manual Reload ignores dismissal, and a failed Reload is not recorded as a dismissal.
+- Reload first resolves unsaved changes through `DocumentLifecycleService`, then reads fresh bytes, parses without execution, and checks the snapshot is unchanged before swapping documents.
+- The reload target stays the original file, even if conflict handling saved local edits elsewhere.
+- A separate saved-source snapshot records the last successful Open, Reload, or Save. `OriginalText` is the comparison image of the opened file; `CurrentText` owns current editing positions.
+- All reload entry points share one reentrancy guard. Read failures leave the document untouched, and a separate guard prevents reentry from dialogs.
+- On window activation, a file that differs from the saved-source snapshot offers Reload or Cancel. Local saves do not trigger the prompt.
+- Cancel keeps edits and remembers the dismissed text; later activations prompt only for a different revision. Successful New, Open, Reload, and Save clear the dismissal; failures keep it. Manual Reload ignores it, and a failed Reload is not recorded as a dismissal.
 
-**Explanation**
+**Details**
 
-MATLAB exposes activation through the internal `FigureActivated` event rather than a public focus callback; this compatibility boundary is confined to the shell listener.
+MATLAB exposes window activation only through `FigureActivated`, an undocumented figure event. Its use is confined to the shell listener.
 
 ### Release-unavailable source
 
-#### Unavailable component preservation
-
 **Conditions to preserve**
 
-- Release availability is a source interpretation boundary. A release-unavailable source variant retains its component identity, hierarchy, settings, and spans in the document as a read-only node. Annotated properties and enum values excluded by the selected release remain source settings and are omitted from native Preview writes. A property known to be excluded by the runtime release stays source-backed and out of native Preview writes and generic unsupported-property diagnostics.
-- Delete and Cut remove the source ranges already owned by the subtree, including unavailable descendants and their callback registrations. Any existing callback methods stay in the class. A surviving direct parent’s owned child reference is repaired in the same edit. Reparenting an enclosing container retains its unavailable descendants and their existing direct-parent relationships.
-- Moving an unavailable component itself uses its source catalog for destination compatibility. A move within its existing parent requires owned, explicit placement literals and patches only their value tokens. Source rebinding uses the original variant definition for moved and restored occurrences. Source changes still pass through the existing ownership and transaction checks, and availability does not infer release-specific setter interactions.
+- A source variant unavailable in the running release keeps its identity, hierarchy, settings, and spans as a read-only node.
+- Properties and enum values excluded by the selected release stay source settings. They are not written to native Preview and do not produce generic unsupported-property diagnostics.
+- Delete and Cut remove the source ranges owned by the subtree, including unavailable descendants and their callback registrations. Callback methods stay. A surviving parent's owned child reference is repaired in the same edit.
+- Moving a container keeps its unavailable descendants and their parent relationships.
+- Moving an unavailable component itself checks the destination with its source catalog. A move within its parent needs owned, explicit placement literals and patches only their values.
+- Paste resolves each component in its own release's catalog. An unavailable component uses its recorded catalog only for its own definition; available components, the destination, generation, and Preview use the running catalog.
+- Availability never implies release-specific setter interactions; source changes still pass the ownership and transaction checks.
+- Open and Reload intersect the catalog availability ranges of recognized variants and explicit properties; missing bounds stay open. A running release outside the range, or conflicting bounds, produces a range diagnostic reported before all others. The range reflects observed features, not a compatibility proof.
 
-**Explanation**
+**Details**
 
-A runtime catalog can use the bundled surface catalog to identify a source variant absent from its release. Descendants of an unavailable container remain in the hierarchy, and Preview renders that subtree through one editor-owned label using certain literal placement.
-
-#### Unavailable component clipboard operations
-
-**Conditions to preserve**
-
-- Pasting resolves each component in the catalog of its own release. An unavailable component uses its recorded release catalog only for its own definition, which decides destination compatibility and source binding. Available components in the same subtree, the destination, generation, and the live model and Preview use the running catalog. Cut replaces the clipboard after the source-owned deletion succeeds.
-
-**Explanation**
-
-Copying a subtree with an unavailable component reads the same owned source spans and preserves its source-catalog identity. Such a copy is source-backed like every other copy.
-
-#### Source release inference
-
-**Conditions to preserve**
-
-- Open and Reload intersect catalog availability bounds for recognized creation variants and explicit initialization properties. Missing bounds stay open.
-- A running release outside the inferred range, or conflicting bounds, produces a range diagnostic published before other diagnostics. The range describes observed feature usage rather than a whole-application compatibility proof.
-
-**Explanation**
-
-Open and Reload infer the source release range and retain any range diagnostic as document metadata. Model revalidation publishes it first, including after edits.
+A runtime catalog uses the bundled surface catalog to identify a variant absent from its release. Descendants of an unavailable container stay in the hierarchy, and Preview draws the subtree as one editor-owned label at its certain literal placement. Copies of such components are source-backed like every other copy. The inferred range is kept as document metadata, and revalidation reports its diagnostic first, also after edits.
 
 ## Property Resolution and Geometry
 
@@ -440,75 +518,74 @@ Open and Reload infer the source release range and retain any range diagnostic a
 
 **Conditions to preserve**
 
-- The application contract distinguishes `independent`, `modeled`, `unsupported`, and `unknown` effect status, separately from documented constructor syntax and product editability. Legacy catalogs default to unknown. The exact per-property review artifact passes through schema validation, grouping, promotion, and loader; `valuePolicy: none` alone never grants independence.
-- An unknown review status does not disable editing or invalidate other states for certain literal writes. Product omissions/read-only access, value validation, and source ownership remain separate gates.
-- Unsupported writes and source-uncertain unknown writes invalidate the declared paths, or all same-component states when the catalog declares `affectedPaths: "all"`. Every catalog property declares `application` with an `effectStatus`, so an unreviewed write says `"unknown"` rather than omitting its policy; an `unknown` or `unsupported` policy without `affectedPaths` defaults to `"all"`, and an explicit empty list affects no other state. Unexpanded initialization, nonempty constructor CreateFcn, uncataloged setters, and unsupported Parent/Children writes invalidate document-level guarantees while retaining original source. Later coupled setters do not erase identified unsupported or source-uncertain upstream effects.
-- On/off states are read only through [`OnOffState`](../+yamada/+model/OnOffState.m), given the list of [`OnOffForm`](../+yamada/+model/OnOffForm.m) members that the place accepts: every form for property assignments and name-value arguments, and the `onOffForms` that an axes setting function catalog argument lists for its release. Forms are independent, such as text and logical, which compare unequal in MATLAB outside `matlab.lang.OnOffSwitchState`, so no form implies another. Settings keep the value as written; `DocumentModel` writes an edited state in the logical, numeric, or enumeration form of the owned value it replaces, and as `"on"` or `"off"` otherwise.
-- A later reviewed independent setter can restore its own stored input. Unknown explicit calls are bounded even without an app argument; only allowlisted data constructors with inert literal arguments bypass the execution barrier.
+- Each property's effect status is `independent`, `modeled`, `unsupported`, or `unknown`, separate from constructor syntax and product editability. Older catalogs default to `unknown`.
+- Every catalog property declares `application` with an `effectStatus`, so an unreviewed write says `"unknown"`. `valuePolicy: none` alone never grants independence.
+- An unknown status does not disable editing or invalidate other states for certain literal writes. Product access, value validation, and source ownership are separate gates.
+- Unsupported writes and source-uncertain unknown writes invalidate their declared paths, or all states of the component when `affectedPaths` is `"all"`. An unknown or unsupported policy without `affectedPaths` means `"all"`; an empty list affects nothing.
+- Unexpanded initialization, a nonempty constructor `CreateFcn`, uncataloged setters, and unsupported `Parent`/`Children` writes remove document-level guarantees while keeping the source. Later setters do not erase these upstream effects.
+- A later reviewed independent setter can restore its own stored value. Unknown explicit calls stay bounded; only allowlisted data constructors with inert literal arguments pass the execution barrier.
+- On/off states are read only through [`OnOffState`](../+yamada/+model/OnOffState.m), given the [`OnOffForm`](../+yamada/+model/OnOffForm.m) forms the place accepts: every form for assignments and name-value arguments, and the catalog's `onOffForms` for an axes function argument. No form implies another.
+- An edited on/off state keeps the logical, numeric, or enumeration form of the value it replaces, and is written as `"on"` or `"off"` otherwise.
 
-**Explanation**
+**Details**
 
-For properties with unknown review status, the resolver projects stored inputs and catalog defaults while retaining `PropertyState.EffectStatus == "unknown"`; `IsKnown` is a finite-model result, not proof of reviewed native independence. Untouched Inspector values and related editor transactions may also use the existing owned default fixture for unknown properties, without materializing source settings. Source hierarchy writes can affect destination siblings outside the constructor ownership graph, so a local unknown state is insufficient.
+For an unknown property, the resolver projects stored inputs and catalog defaults and keeps `PropertyState.EffectStatus == "unknown"`. `IsKnown` is a model result, not evidence of reviewed independence. Untouched Inspector values may use the editor-owned default fixture without adding source settings. Hierarchy writes can affect sibling components, so a local unknown state is not enough to prove safety.
 
-### Position geometry policies
-
-**Conditions to preserve**
-
-- The Position policies do not calculate decoration-dependent aliases. Position request comparison tolerates only floating-point roundoff; it does not accept an unrelated normalized size in place of a request.
-- Preview rendering and both pointer-resize paths consume the same geometry rules. Existing source occurrences are still edited at their original value spans, and Paste checks the root placement against the same native size constraints.
-
-**Explanation**
-
-`PositionGeometry` owns finite rectangle normalization, linked-field edits, fixed slider thickness, and constrained resize anchors. The `switchPosition` and `semicircularPosition` policies use Orientation-aware ratios and replay native size exchange in actual setter order, including constructor arguments. The `linearPosition` policy retains independent dimensions while replaying Orientation size exchange; its runtime resize capability is `free`.
-
-### Position aliases
+### Position geometry
 
 **Conditions to preserve**
 
-- Unknown aliases invalidate the group; a later certain literal restores it. Grid-managed aliases remain unknown with a layout reason. Unknown geometry produces a diagnostic instead of silently treating an earlier value as the effective one.
-- The position-alias family does not describe decorated sliders, knobs, containers, or axes.
-- Original constructor arguments and setting ownership stay unchanged.
+- Position policies never compute aliases that depend on decoration. Request comparison tolerates only floating-point roundoff.
+- Preview rendering and both resize paths use the same geometry rules. Existing occurrences are still edited at their own value spans, and Paste checks root placement against the same size constraints.
+- An unknown alias invalidates its group until a later certain literal restores it. Grid-managed aliases stay unknown with a layout reason. Unknown geometry produces a diagnostic instead of using an earlier value.
+- The alias family does not describe decorated sliders, knobs, containers, or axes. Original constructor arguments and ownership stay unchanged.
 
-**Explanation**
+**Details**
 
-`positionAlias` and `squarePositionAlias` select finite getter effects for 14 reviewed simple-control variants. `PositionAliasPolicy` propagates a public setter's value and setting identity across the shared getters without changing their explicit inputs. Lamp uses the smaller finite nonnegative size component for both dimensions.
-
-Preview filters skipped named arguments before invoking native factories and projects known alias geometry once through Position. Named ImageSource values use the existing asset adapter after construction.
+- `PositionGeometry` owns rectangle normalization, linked fields, fixed slider thickness, and resize anchors.
+- `switchPosition` and `semicircularPosition` use Orientation-aware ratios and replay the native size swap in actual setter order, including constructor arguments. `linearPosition` keeps independent dimensions while replaying the swap; its resize capability is `free`.
+- `positionAlias` and `squarePositionAlias` cover 14 reviewed simple controls. `PositionAliasPolicy` carries a public setter's value and setting identity across the shared getters without changing their inputs. A lamp uses its smaller size for both dimensions.
+- Preview drops skipped named arguments before calling native factories and applies known alias geometry once through `Position`. Named `ImageSource` values use the asset adapter after construction.
 
 ### Grid track state
 
 **Conditions to preserve**
 
-- Unknown placement affects the corresponding track state; later certain literals can restore it.
-- Pixel geometry and `fit` measurements are outside the grid track state policy. Native `fit` geometry remains a separate concern even for logically independent font or text settings.
-- `PropertyState.ValuePolicy` scopes normalized track comparisons to this audited family; a table's unrelated `ColumnWidth` retains its own comparison semantics. The shared resolver exposes final tracks and implicit placements without adding source occurrences.
-- Pending changes must retain their actual initialization placement and account for effects on related grid members; independent property writes do not automatically become logical track or placement changes. Grid batches verify requested tracks and affected placements before committing one history record, so an occupied-track shrink cannot silently change the requested size.
+- Unknown placement affects the matching track state; later certain literals can restore it.
+- Pixel geometry and `fit` measurements are outside the track state policy, even for logically independent font or text settings.
+- `PropertyState.ValuePolicy` limits normalized track comparison to this family; a table's `ColumnWidth` keeps its own comparison.
+- The shared resolver exposes final tracks and implicit placements without adding source occurrences.
+- Pending changes keep their actual initialization position and account for effects on other grid members. Grid batches verify requested tracks and placements before committing one history record, so shrinking an occupied track cannot silently change the requested size.
 
-**Explanation**
+**Details**
 
-`gridTracks` selects the finite `GridLayoutStatePolicy`. The parser records a global initialization sequence and certainty for each creation, including calls without named properties. The policy merges these events with explicit track and direct-child placement writes. It retains requested track baselines, pads occupied rows/columns with `1x`, and releases implicit padding after children move out. Default placement follows the last occupied cell in row-major order. Positional grid size precedes named track overrides.
+`gridTracks` selects `GridLayoutStatePolicy`. The parser records an initialization sequence and certainty for each creation, including calls without named properties. The policy merges these events with track and child placement writes:
 
-Preview projects known values. Grid overlay track data and track actions consume the same effective values. Single-property history wraps cell values as scalar record fields so track lists remain one Undo/Redo operation.
+- it keeps requested track baselines, pads occupied rows and columns with `1x`, and releases that padding when children move out;
+- default placement follows the last occupied cell in row-major order; and
+- a positional grid size comes before named track overrides.
+
+Preview, the grid overlay, and track actions use the same effective values. History stores a track list as one scalar field, so a list change is one Undo step.
 
 ### Button group selection
 
 **Conditions to preserve**
 
-- Source occurrences remain intact. New-component generation defers selection assignments until siblings exist; Paste keeps copied statements in their original execution order. The insertion planner admits proven same-group creation boundaries.
-- Copy retains the children's owned selection statements in their source order instead of materializing effective selection values. Mixed radio/toggle families and unresolved handles are not generalized.
+- Source occurrences stay intact. New-component generation writes selection assignments after the siblings exist; Paste keeps copied statements in their order.
+- Copy keeps the children's own selection statements rather than computing selection values. Mixed radio/toggle groups and unresolved handles are not generalized.
 
-**Explanation**
+**Details**
 
-`ButtonSelectionPolicy` replays parent SelectedObject references, sibling creation, and Value events. Preview selects the resolved child after rendering all siblings.
+`ButtonSelectionPolicy` replays the parent's `SelectedObject` references, sibling creation, and `Value` events. Preview selects the resolved child after drawing all siblings.
 
 ### Ancestor geometry
 
 **Conditions to preserve**
 
-- `AncestorGeometryPolicy` invalidates child geometry after later ancestor position writes unless prior AutoResizeChildren is explicitly off. `AncestorGeometryPolicy` does not calculate native reflow. Stored position, slider thickness, and selected square control rules keep decoration-dependent aliases unknown.
-- Pending ancestor changes use the same complete emitted candidate as other cross-component policies. The subtree creation anchor follows proven ancestor geometry initialization. A later ancestor setter in a different unresolved insertion context causes refusal; existing source settings are not moved to accommodate the new component.
+- `AncestorGeometryPolicy` invalidates child geometry after a later ancestor position write, unless the ancestor's `AutoResizeChildren` was explicitly off. It does not compute native reflow.
+- Pending ancestor changes use the same complete emitted candidate as other cross-component policies. A later ancestor setter in a different unresolved insertion context causes refusal; existing settings are not moved to make room.
 
-**Explanation**
+**Details**
 
 New subtree creation shares an execution-order anchor with grid event replay.
 
@@ -516,26 +593,38 @@ New subtree creation shares an execution-order anchor with grid event replay.
 
 **Conditions to preserve**
 
-- `PropertyStateResolver` keeps original explicit values, replacement requests, and effective values separate.
-- For new initialization, the canonical application graph applies an explicitly requested final mode after its corresponding value, while parsed settings retain their original order and token ownership. Copy retains the copied automatic-mode inputs and mode statements without claiming a computed getter value. The `valueMode` rule is not generalized to color modes, grid-width followers, camera properties, or unreviewed geographic behavior. `DataAspectRatio` and `PlotBoxAspectRatio` of axes and UI axes are `valueMode` pairs whose manual values are their own effective values; their automatic values stay runtime-derived. A manual `DataAspectRatio` with two or more manual limits makes MATLAB replace a manual `PlotBoxAspectRatio` while its Mode stays manual, as verified on R2023a through R2026b for axes and UI axes in 2-D and 3-D views. The resolver keeps the requested value, and `AspectRatioOverride` derives a marker for that row from the known Modes instead of refusing the settings.
-- Held defaults carry their determining mode occurrence without becoming explicit source writes. The insertion planner preserves existing manual hold points before new upstream assignments and validated constructor additions.
-- Paste retains the order of explicit width and mode setters. The copied component derives implicit width values from its retained source inputs.
+- `PropertyStateResolver` keeps original explicit values, requested replacements, and effective values separate.
+- In new initialization, a requested final Mode is written after its value. Parsed settings keep their order and token ownership.
+- Copy keeps automatic-mode inputs and Mode statements without claiming a computed value.
+- The `valueMode` rule does not extend to color modes, width followers, camera properties, or unreviewed geographic behavior.
+- Held defaults carry the Mode occurrence that decides them without becoming source writes. The insertion planner keeps existing manual hold points before new upstream settings.
+- Paste keeps the order of explicit width and Mode setters; the copy derives implicit widths from its retained inputs.
 
-**Explanation**
+**Details**
 
-Reviewed value/Mode pairs, such as axes font, tick, limit, map, and slider tick pairs, are declared as relations rather than as a value policy. The value declares `setManualMode` on its Mode, so an explicit value selects manual mode. The Mode declares `applyMode` on the value when restoring auto makes the value runtime-derived; an automatic or unevaluated mode then makes computed output unknown. `PropertyApplicationPolicy.modeEffect` reads which of these a pair declares. Width followers use the same relations with one more: a width declares `copyIfAutomatic` on each width that copies it, such as `LineWidth` on `GridLineWidth` and `GridLineWidth` on `MinorGridLineWidth`. The widths are the sources and receivers of these relations, and a receiver's automatic value is its copy source rather than a runtime-derived value. `PropertyApplicationPolicy.copyRelations` returns the pairs with every source before its receivers, so constructor arguments finalize the copies in that order whatever the catalog order; the resolver, and the insertion planner's search for manual hold points, read the receiver's Mode from its `applyMode` and `setManualMode` relations instead of from property names.
+**Value/Mode pairs.** Reviewed pairs, such as axes font, tick, limit, map, and slider tick pairs, are relations, not value policies. The value declares `setManualMode` on its Mode; the Mode declares `applyMode` on the value when returning to auto makes the value runtime-derived. An automatic or unevaluated Mode then makes the value unknown. `PropertyApplicationPolicy.modeEffect` reads which relation a pair declares.
 
-A reviewed color or alpha whose stored getter survives restoring auto declares no relation from its Mode to the value. When only constructor name-value arguments that restore auto after the value leave it runtime-derived, the Mode declares `applyModeInConstructor` instead, as release catalogs record for UIAxes colors and alphas from R2025a; assignments keep the stored value. From R2026a, axis colors declare `applyMode` because restoring auto replaces them in both forms. Release overrides for these differences patch the Mode's `affectedPaths`. `autoParameter` marks a reviewed setting, such as `XLimitMethod`, that only shapes the automatic value of its single `affectedPaths` entry and leaves every stored value unchanged. It is owner-local like value/Mode pairs. As an editor policy, a property batch that edits it also requests that value's `Mode` as `auto` unless the batch sets the Mode or it is already known to be automatic. `axisWidth` resolves LineWidth -> GridLineWidth -> MinorGridLineWidth using audited defaults, automatic followers, and manual holds. Constructor arguments set explicit values and flags before follower synchronization; assignments update followers at each setter.
+**Aspect ratios.** `DataAspectRatio` and `PlotBoxAspectRatio` of axes and UI axes are `valueMode` pairs. With a manual `DataAspectRatio` and two or more manual limits, MATLAB replaces a manual `PlotBoxAspectRatio` while its Mode stays manual (verified on R2023a through R2026b, axes and UI axes, 2-D and 3-D). The resolver keeps the requested value, and `AspectRatioOverride` marks the row instead of refusing the setting.
 
-### Copied and relocated geometry
+**Width followers.** A width declares `copyIfAutomatic` on each width that copies it, such as `LineWidth` on `GridLineWidth` and `GridLineWidth` on `MinorGridLineWidth`. A follower's automatic value is its source's value. `PropertyApplicationPolicy.copyRelations` returns pairs with sources first, so constructor arguments finish the copies in that order. `axisWidth` resolves the chain using audited defaults and manual holds. Constructor arguments set values before followers synchronize; assignments update followers at each setter.
+
+**Colors and alphas.** A reviewed color or alpha whose stored value survives returning to auto declares no relation from its Mode.
+
+- From R2025a, UIAxes colors and alphas declare `applyModeInConstructor`: only constructor arguments that restore auto after the value make it runtime-derived, while assignments keep it.
+- From R2026a, axis colors declare `applyMode` because returning to auto replaces them in both forms.
+- Release overrides for these differences change the Mode's `affectedPaths`.
+
+**Auto parameters.** `autoParameter` marks a setting, such as `XLimitMethod`, that only shapes the automatic value of its one `affectedPaths` entry. A batch that edits it also requests that value's Mode as `auto`, unless the batch sets the Mode or it is already known to be automatic.
+
+### Copied and moved geometry
 
 **Conditions to preserve**
 
-- Copy retains the original Position alias statements in its fragments and records the root position resolved in the original placement context. Paste places the root from that recorded position, or from supplied measured geometry, and checks the placement changes, including offsets, against native size constraints before emitting them.
-- Source relocation continues to retain the original alias statements. Source relocation reparses generated output and checks each requested placement before committing; an earlier Position overwritten by a preserved later alias cannot silently determine a different destination.
-- Native-verified zero sizes remain valid for these alias families in both model validation and placement. Other families retain their existing size constraints.
+- Copy keeps the original `Position` alias statements and records the root position resolved in its original context. Paste places the root from that position, or from supplied measured geometry, and checks the change against native size constraints first.
+- A move keeps the original alias statements, reparses the generated output, and checks each requested placement before committing. An earlier `Position` overwritten by a kept later alias cannot silently decide the destination.
+- Native-verified zero sizes are valid for these alias families in validation and placement. Other families keep their size constraints.
 
-**Explanation**
+**Details**
 
 When a grid child moves to an absolute parent, Paste uses the supplied measured geometry.
 
@@ -545,62 +634,180 @@ When a grid child moves to an absolute parent, Paste uses the supplied measured 
 
 **Conditions to preserve**
 
-- [`DefaultValueProvider`](../+yamada/+ui/+inspector/DefaultValueProvider.m) resolves implicit values without changing the document. The default-value probe never constructs the application being edited.
-- Composite rows change presentation only; underlying property contracts remain independent. Source-only assignments that are outside the effective catalog surface are appended as read-only rows instead of being dropped.
-- A value/Mode row (the `valueMode` editor) reuses the value property's singleton editor beside an Auto state button. It displays the member's stored literal rather than its effective value, derives Auto from the effective Mode, and commits through the batch route. Turning Auto off without a stored value setting also commits the value read from the Preview handle, which applies only explicit settings, and the planner places it before the Mode setting. The Auto callback locks the value editor before committing and unlocks it only after turning Auto off is accepted. An automatic Mode leaves the value state unknown without reason text, since the Auto button presents it. A Mode setting sequenced before its value setting makes the button read-only rather than moving source.
+- [`DefaultValueProvider`](../+yamada/+ui/+inspector/DefaultValueProvider.m) resolves implicit values without changing the document and never constructs the application being edited.
+- Composite rows change only presentation; each property's contract stays independent.
+- Source assignments outside the effective catalog surface are shown as read-only rows instead of being dropped.
+- A value/Mode row shows the stored literal, takes Auto from the effective Mode, and commits through the batch route.
+- Turning Auto off without a stored value also commits the value read from the Preview handle, placed before the Mode setting. The value editor stays locked until that commit is accepted.
+- A Mode setting that comes before its value setting makes the Auto button read-only rather than moving source.
 
-**Explanation**
+**Details**
 
-The Inspector begins with `DocumentModel.getEffectivePropertyStates`, which joins catalog definitions with explicit instance entries.
+The Inspector starts from `DocumentModel.getEffectivePropertyStates`, which joins catalog definitions with instance entries. [`InspectorSurfaceBuilder`](../+yamada/+ui/+inspector/InspectorSurfaceBuilder.m) turns property states into singleton or composite rows.
 
-`DefaultValueProvider` first uses catalog or MATLAB class metadata and then, when required, constructs one hidden, editor-owned fixture for the allowlisted factory and direct-parent context. The result is cached by MATLAB release and catalog surface.
+`DefaultValueProvider` uses catalog or class metadata first. When needed, it constructs one hidden, editor-owned fixture for the allowlisted factory and parent context, cached by release and catalog surface.
 
-[`InspectorSurfaceBuilder`](../+yamada/+ui/+inspector/InspectorSurfaceBuilder.m) projects atomic property states into deterministic singleton or declarative composite rows.
-
-`RowHeight` and `ColumnWidth` have the `gridTrackList` editor capability, which marks them for the canvas overlay rather than a native Inspector row. The normal Grid Layout Inspector retains `RowSpacing`, `ColumnSpacing`, `Padding`, `BackgroundColor`, `Visible`, and `Scrollable`; the child Inspector retains `Layout.Row` and `Layout.Column` as the exact-value fallback.
+`RowHeight` and `ColumnWidth` have the `gridTrackList` capability and are edited on the canvas, not in the Inspector. The Grid Layout Inspector keeps `RowSpacing`, `ColumnSpacing`, `Padding`, `BackgroundColor`, `Visible`, and `Scrollable`; a child's Inspector keeps `Layout.Row` and `Layout.Column`.
 
 ### Position editing
 
 **Conditions to preserve**
 
-- Factory binding, transient draft capture, and stale-callback guards remain owned by the existing Inspector infrastructure.
+- Factory binding, draft capture, and stale-callback guards stay in the existing Inspector infrastructure.
 
-**Explanation**
+**Details**
 
-`PositionEditor` is one panel inside the existing Inspector row, containing four vertically stacked `NumericEditField` controls with left-hand X/Y/W/H headings and two vertically aligned link labels. `PositionEditor` derives constraints from the property policy and the related Orientation state, sets fixed-field tooltips explicitly, updates linked sizes locally, and forwards one complete numeric Position vector. Vertical sliders publish fixed-width handle affordances.
-
-Shared boundaries: [Position geometry policies](#position-geometry-policies).
+`PositionEditor` is one panel in the Inspector row with four numeric fields (X, Y, W, H) and two link labels. It derives constraints from the property policy and the related `Orientation`, sets tooltips on fixed fields, updates linked sizes locally, and sends one complete `Position` vector. Vertical sliders show fixed-width handles. See also [Position geometry](#position-geometry).
 
 ### Property transactions
 
 **Conditions to preserve**
 
-- Editors submit one or more changes through `PropertyTransaction`. The editor reconciles dependent values such as `Items`/`ItemsData`/`Value`, validates the candidate transaction with `PropertyBatchValidator`, and submits it to `DocumentModel.setPropertyBatch` for model acceptance. A batch that changes values produces one history record and updates the affected views; a rejected request does not partially commit.
-- A requested change equal to the property's known effective value, from the Inspector or a dialog, is not an edit: `inspectorValuesCommitted` drops it before validation, so it adds no source setting and no history step even when the source has no assignment. A value with a different representation, such as a cell where the effective value is a character vector, still commits.
-- A row whose value MATLAB defines but yamada could not read is read-only, with the reason as its tooltip: the property has no source assignment, no modeled upstream effect, no unsupported application status, and the `DefaultValueProvider` probe did not read it. Such a row indicates a catalog or probe defect; `CatalogDefaultProbeTest` requires the probe to read every editable property of every variant outside the figure tools. A value that is unknown because other settings may change it stays editable.
+- Editors never change records themselves; every change goes through `PropertyTransaction` to `DocumentModel`.
+- A batch that changes values is one history record and updates the affected views. A rejected request commits nothing.
+- A requested value equal to the known effective value is not an edit: it adds no setting or history step. A value in a different representation, such as a cell instead of a character vector, still commits.
+- A row whose value MATLAB defines but yamada could not read is read-only, with the reason as its tooltip. This indicates a catalog or probe defect. A value unknown because other settings may change it stays editable.
 
-**Explanation**
+**Details**
 
-[`PropertyEditorFactory`](../+yamada/+ui/+inspector/PropertyEditorFactory.m) maps an allowlisted editor ID to a native control or project-owned dialog.
+A `PropertyTransaction` reconciles dependent values such as `Items`, `ItemsData`, and `Value`, validates with `PropertyBatchValidator`, and submits to `DocumentModel.setPropertyBatch`. `inspectorValuesCommitted` drops unchanged values before validation. `CatalogDefaultProbeTest` requires the default probe to read every editable property outside the figure tools.
 
-[`InspectorView.reveal`](../+yamada/+ui/+inspector/InspectorView.m) centers a row by moving an empty label, a direct child of the Inspector scroll host, over the row's bounds padded to the viewport height, and scrolling to that label. Numeric `scroll(container, x, y)` is not used: on R2024a and R2024b it updates only the model `ScrollableViewportLocation`, while the client receives only `ScrollTarget`, so the view never moves. Component targets reach the client in every supported release, but from R2024a the client resolves them among the host's direct children only, so the nested row itself cannot be the target. Verified on R2023a, R2024a, R2024b, and R2025a. On R2023a and R2023b the component view model keeps the last location sent to the client; locations reported back after user scrolling update only the MATLAB model, and assigning the view model's current value again does not reach the client, so a repeated reveal of the same row would never move the view. When the resolved location equals the previous reveal, `reveal` nudges it by one pixel through numeric `scroll`, which reaches the client on those releases; the branch is gated by `isMATLABReleaseOlderThan("R2024a")`. Verified on R2023a and R2023b.
+[`PropertyEditorFactory`](../+yamada/+ui/+inspector/PropertyEditorFactory.m) maps an allowlisted editor ID to a native control or dialog.
 
-Shared boundaries: [Insertion proof and validation scope](#insertion-proof-and-validation-scope).
+[`InspectorView.reveal`](../+yamada/+ui/+inspector/InspectorView.m) centers a row by moving an empty label, a direct child of the scroll host, over the row padded to the viewport height, and scrolling to that label.
+
+- Numeric `scroll(container, x, y)` is not used: on R2024a and R2024b the client never receives it. From R2024a the client resolves scroll targets only among the host's direct children, so the nested row cannot be the target. Verified on R2023a, R2024a, R2024b, and R2025a.
+- On R2023a and R2023b, a repeated reveal of the same row would not move the view after the user scrolled, because the client keeps the last location sent. When the location equals the previous reveal, `reveal` nudges it by one pixel through numeric `scroll`, gated by `isMATLABReleaseOlderThan("R2024a")`. Verified on R2023a and R2023b.
 
 ## Editing and View Synchronization
 
 **Conditions to preserve**
 
-- The editor uses stable component IDs for hierarchy selection and Preview mapping. View updates follow the accepted model change rather than reconstructing document state from UI handles.
-- Insertion eligibility is determined from catalog metadata and the selected or nearest eligible parent. Deletion is explicit for any non-root component and removes only the source ranges the model owns; references in user-written logic do not block it.
-- `GridChildPlacementPlanner` accepts only an editable literal placement of an immediate child, rejects new overlap and out-of-range targets, and returns one change set for `DocumentModel.applyGridLayoutEdit`.
-- The model, not the Preview, owns source-coordinate geometry. The editor converts between the fitted Preview scale and source pixels and applies the catalog's component/style-specific resize constraint before committing a candidate.
+- The editor uses stable component IDs for hierarchy selection and Preview mapping. Views follow the accepted model change and never rebuild document state from UI handles.
+- Insertion eligibility comes from catalog metadata and the selected or nearest eligible parent.
+- Deletion is explicit for any non-root component and removes only owned source ranges. References in user-written code do not block it.
+- `GridChildPlacementPlanner` accepts only an editable literal placement of a direct child, rejects new overlaps and out-of-range targets, and returns one change set for `DocumentModel.applyGridLayoutEdit`.
+- The model owns source-coordinate geometry. The editor converts between the Preview scale and source pixels and applies the catalog's resize constraint before committing.
 
-**Explanation**
+**Details**
 
-After an accepted model command, `yamada` coordinates updates to the affected hierarchy, palette, diagnostics, Safe Preview, Inspector, and command state.
+After an accepted command, `yamada` updates the affected hierarchy, palette, diagnostics, Safe Preview, Inspector, and command state.
 
-Absolute canvas gestures keep a temporary candidate rectangle in editor state and commit one `Position` change on pointer release. A selected Grid Layout child instead uses the active-grid overlay: its cell-snapped draft is owned by HTML and a release sends a declarative move or span candidate for MATLAB-side validation.
+Absolute canvas gestures keep a temporary rectangle in editor state and commit one `Position` change on release. A Grid Layout child instead uses the grid overlay: HTML owns the cell-snapped draft, and release sends a proposed move or span for MATLAB to validate.
+
+## Subtree Editing
+
+Copy, Cut, Paste, Delete, and Move act on a component and its descendants.
+
+### Subtree transactions
+
+**Conditions to preserve**
+
+- Structural edits prepare owned source patches and history before changing the live document.
+- Paste and Move plan placement against the live destination. Delete and Cut take removal ranges from existing bindings and repair the parent's owned selection in the same transaction.
+- The candidate never shares mutable component handles with the live document. It reads the accepted evaluation state only through the read-only `EvaluationBaseline` and owns its own `EvaluationContext`. It shares the published `SourceAnalysis` and the registry, and a published analysis rejects changes to its cached execution events.
+- Only a candidate whose patched source binds successfully produces a history record, clipboard update, and selection change. A failure changes nothing: document, diagnostics, source, history, clipboard, and selection stay as they were.
+- Commands recheck the current document even when availability was computed earlier.
+
+**Details**
+
+| Owner | Responsibility |
+| --- | --- |
+| [`SubtreeSnapshot`](../+yamada/+model/SubtreeSnapshot.m) | Capture independent values parent-first; reject missing components, cycles, and repeated children |
+| [`SubtreePlacementPlanner`](../+yamada/+model/SubtreePlacementPlanner.m) | Check construction style and destination; plan root placement in absolute and Grid parents |
+| [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) | Check static component references without evaluation |
+| `SubtreeSourceEdits` / `SubtreeReparentSourceEdits` | Remove or relocate owned declarations and initialization, keeping other source |
+| `DocumentModel` | Check the full candidate and commit records, links, order, placement, and source as one history entry |
+| [`ComponentClipboard`](../+yamada/+model/ComponentClipboard.m) | Hold a snapshot, updated only after Copy or Cut succeeds |
+| `yamada`, Hierarchy, HTML overlay | Resolve command targets, show availability, and refresh views after success |
+
+### Clipboard identity and lifetime
+
+**Conditions to preserve**
+
+- Move keeps IDs. Paste allocates new IDs and unique member names before remapping internal references. Copy names use a `Copy` suffix; Cut keeps names unless they collide.
+- Paste is one transaction, not an insertion followed by a move. Undo/Redo restores IDs, order, properties, and source, but never rewinds the clipboard.
+- Copy leaves the document and history unchanged. Cut puts its snapshot on the clipboard only after the deletion succeeds. Paste keeps the snapshot for reuse.
+- The clipboard belongs to the editor window. New, Open, and Reload keep it, and pasting into another document follows the same rules.
+
+**Details**
+
+The snapshot holds independent record data and the owned initialization fragments in execution order, with relative ranges for the tokens Paste may rewrite. It keeps no reference to its source document, and the registry is shared by the window, so Paste needs no document check.
+
+- Copy, Cut, and Delete use the same non-root selection rule. Paste checks clipboard and selection for availability, and resolves destination, free space, and names when run.
+- Copy reads the committed source. Every editor command publishes its source through `publishCurrentSource`, so ordinary edits are always in the text Copy reads.
+- Copy fails before the clipboard changes, and Cut before deleting, when there is no current source or a record has no owned creation span. Paste rejects a snapshot without fragments.
+- A Copy right after a direct model mutation that bypassed an editor command is unsupported and not detected.
+- Deletion removes owned declaration and initialization spans. The ledger's `metadata.referencesDirectChild` becomes `ComponentDefinition.ReferencesDirectChild`, and at commit the surviving parent's owned selection is retargeted or removed in the same history entry.
+
+### Subtree placement
+
+**Conditions to preserve**
+
+- A drop validates only the requested destination through the model transaction. A rejected drop changes nothing.
+- Paste searches from its target toward the nearest compatible ancestor and keeps its free-cell policy. Move uses the chosen destination without substituting an ancestor.
+- `SubtreePlacementPlanner` changes only the root's parent-dependent placement and keeps internal layouts. A move into a grid may overlap and trims the span to the tracks left from the drop cell; it neither searches for free cells nor adds tracks.
+- Conversion to absolute placement needs known model geometry or verified Preview measurements fixed in the plan. Unresolved placement is rejected, never silently dropped.
+
+**Details**
+
+- Destination-grid occupancy reads one hierarchy capture for the exact document and catalog, instead of capturing each child's subtree. If the whole capture cannot be proved, the planner falls back to per-child capture, so unrelated invalid data cannot cause a new refusal.
+- The occupancy projection keeps the original coordinate validation and does not share native rectangles.
+- Preview destination regions describe visible container geometry only, without precomputing eligibility or snapshots. The dragged component and its descendants are excluded by parent links.
+
+### Subtree references and callbacks
+
+**Conditions to preserve**
+
+- Static `SelectedTab` and `SelectedObject` refer to eligible direct children. Static `ContextMenu` refers to a context menu under the document root.
+- Paste maps internal references to new identities. An external reference follows its target when the destination still contains it under the same rule; otherwise it keeps its text.
+- `ModelValidator` warns (`missing-reference-target`, `missing-callback-method`) about a reference or callback whose target the document does not define, without blocking edits or Save.
+- Copy and Cut keep callback registrations, constructor arguments, and opaque settings. Paste reuses existing callback methods and gives the inserted settings new identities. Delete and Cut remove the owned registration and keep the method.
+- A move with pending callback edits on a parsed target requires Save and Reload, or Undo, first.
+- [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) alone holds the rules for `SelectedTab`, `SelectedObject` (children listed in the group's `selectionMembers`), and `ContextMenu`. It reads the owner's `sourceDefinition`, so an unavailable component is checked against its own release. `findTarget` returns no target instead of failing.
+- Move places each owned reference assignment in the same ordered plan as creations and other settings:
+  - a static right-hand side follows its target's creation; a dynamic one keeps its text;
+  - writes to the same property of the same owner keep their order;
+  - other writes do not wait for a reference, so a reference never delays a child's required placement;
+  - when these cannot all hold, Move refuses before changing anything.
+
+**Details**
+
+Reference analysis distinguishes internal, outgoing, and incoming references. Paste rewrites recognized references with clipboard identities; unknown expressions stay text and Preview never evaluates them.
+
+### Component references
+
+**Conditions to preserve**
+
+- [`ComponentReference`](../+yamada/+source/ComponentReference.m) is the only reader of `app.<Name>` in creation targets, assignment targets, parent arguments, and stored right-hand sides.
+- It accepts the spacing and `...` continuations MATLAB allows around the dot, returns the name with its source range, and consults neither the catalog nor the hierarchy.
+- Parsing, projection, Paste, setting rebinding, insertion anchors, Delete, and Move all use it, so a statement reads the same after Open, an edit, Paste, or Reload.
+- Copy, Paste, Delete, and Move replace only the name range.
+
+**Details**
+
+Stored `SourceExpression` text can carry continuations after a rename recovers it from the source; the reader normalizes both forms.
+
+### Subtree command dispatch
+
+**Conditions to preserve**
+
+- Menu commands, shortcuts, and Hierarchy context commands share the same dispatch and availability rules.
+- A context target is independent of selection and is cleared on tree rebuild or document change.
+- Preview forwards clipboard keys only outside text editing, popovers, and active gestures.
+- A delayed UI request, such as an overlay drop or a context-menu action, acts only if the state it was issued against is still current. It never re-reads its target from the selection.
+- Moving to a new parent is exposed only through Preview drag gestures. The figure, unsupported construction families, the OS clipboard, and multiple selection keep the limits stated in the product specification.
+
+**Details**
+
+The shell resolves targets and availability. Hierarchy and the overlay forward context actions and keys to the same model commands.
+
+Each delayed request carries a `yamada.ui.EventStamp` captured when it was issued, and the receiver acts only while `isCurrent` holds:
+
+- overlay requests stamp the target and overlay revision (a move drop also stamps the model revision);
+- context menus stamp their document and target;
+- Inspector rows stamp their component and binding generation; and
+- the callback dialog stamps its listed revision.
 
 ## Callback Management
 
@@ -608,459 +815,430 @@ Absolute canvas gestures keep a temporary candidate rectangle in editor state an
 
 **Conditions to preserve**
 
-- Context actions target the hit component without changing the editor selection.
-- Dispatch checks document identity and component existence again, and hierarchy rebuilds reset the transient target.
-- CallbackManagerDialog owns only its modal figure, scrollable rows, explanations, and injected state/action/validity functions.
+- Context actions target the clicked component without changing the selection.
+- Dispatch checks document identity and component existence again; hierarchy rebuilds reset the context target.
+- `CallbackManagerDialog` owns only its modal figure, rows, explanations, and injected functions.
 
-**Explanation**
+**Details**
 
-HierarchyContextMenu owns one shared native menu and a transient context target. Before R2023b a tree-level menu does not open over nodes and its opening event carries no hit node, as verified on R2023a, so those releases leave the tree without a menu and offer the same menu only from a Preview right-click; a menu per node was measured at four to five times the hierarchy rebuild time and is not used.
+`HierarchyContextMenu` owns one shared native menu and a context target. The clicked node comes from `ContextMenuOpeningFcn.InteractionInformation.Node`.
 
-CallbackManagerDialog displays immutable CallbackState results from CallbackSourceAnalyzer. The effective catalog valueSchema.kind identifies callbacks without introducing special Inspector property rows.
+Before R2023b a tree-level menu does not open over nodes and its event names no node (verified on R2023a), so those releases offer the menu only from a Preview right-click. A menu per node was measured at four to five times the rebuild time and is not used.
 
-The context-menu hit node comes from ContextMenuOpeningFcn.InteractionInformation.Node; it does not modify the editor's SelectedComponentId.
+The dialog shows immutable `CallbackState` results from `CallbackSourceAnalyzer`. The catalog's `valueSchema.kind` identifies callbacks, so they need no special Inspector rows.
 
 ### Callback signatures and handler names
 
 **Conditions to preserve**
 
-- An empty callback event class name emits an untyped event, without a runtime audit-status flag or a universal event.EventData assumption. New stubs use the effective variant/parent definition; existing methods remain untouched. Type names are checked as identifiers and never evaluated.
-- Every maintained ledger callback declares a nonempty identifier suffix, including unchanged naming cases; promotion preserves it and the loader rejects malformed supplied values. Older catalogs with an absent suffix retain the original callback-name rule. Creation and explicit component rename share this resolver.
-- Rename recognizes both reviewed and legacy default stems under existing ownership checks, preserving collision suffixes and custom/shared handlers; Open, Reload and Save do not migrate method names.
+- An empty event class name produces an untyped event; there is no universal `event.EventData` assumption. Type names are checked as identifiers and never evaluated.
+- New stubs use the effective variant and parent definition; existing methods stay untouched.
+- Every maintained ledger callback declares a nonempty handler suffix; the loader rejects malformed values. Older catalogs without one keep the original naming rule. Creation and rename share this resolver.
+- Rename recognizes reviewed and legacy default stems under the ownership checks and keeps collision suffixes and custom or shared handlers. Open, Reload, and Save never rename methods.
 
-**Explanation**
+**Details**
 
-Callback event argument contracts originate in concrete development-ledger properties and are promoted as `metadata.callbackSignature.eventArgument` containing `className` and `shape`; source evidence stays in the ledger. `PropertyDefinition.CallbackSignature` is a validated immutable data value.
-
-Callback handler naming uses the effective callback definition's direct `handlerSuffix` metadata.
-
-Typed callback publication and Undo/Redo use the maintained source patch/index path, not AppSourceParser.parseText.
+Event argument contracts come from the ledger and are promoted as `metadata.callbackSignature.eventArgument` (`className` and `shape`). `PropertyDefinition.CallbackSignature` is an immutable value. Handler names use the callback definition's `handlerSuffix`.
 
 ### Target eligibility and binding actions
 
 **Conditions to preserve**
 
-- Input constraints are textual data and user defaults and validators are never executed.
-- Only directly declared fixed positional instance methods with one to three inputs are eligible. Two-input methods receive event data by convention; receiver-only methods receive no forwarded arguments. Ignored positional inputs (`~`) are retained in both method declarations and arguments blocks and count toward the same forwarding convention. Proven source/event type mismatches are excluded, while unresolved constraints remain marked unchecked.
-- Callback binding safety is a separate query from exclusive method-body ownership. Connect and replacement modify only the assignment; Disconnect retains every method body, including newly generated methods.
-- New validates an explicit name and creates its method plus assignment as one history step. Canceling the name popup does not dispatch a model command.
-- Callback commands never delete method bodies; the model accepts only New, Connect, and Disconnect.
+- Input constraints are text; user defaults and validators never run.
+- Only directly declared positional instance methods with one to three inputs are eligible. Two-input methods receive the event; receiver-only methods receive nothing. Ignored inputs (`~`) count toward the same convention.
+- Proven source or event type mismatches are excluded; unresolved constraints are marked unchecked.
+- Binding safety is a separate question from owning the method body. Connect and replace change only the assignment.
+- New checks the name and creates the method and assignment as one history step. Canceling the name prompt sends no command.
+- The model accepts only New, Connect, and Disconnect. Callback commands never delete methods.
 
-**Explanation**
+**Details**
 
-Existing callback targets come from immutable `CallbackMethodSignature` values compiled with the lexical method layout. Editor patch projection retains signatures on unaffected methods and compiles only inserted method fragments; opening the manager reads this cache. Callback candidate labels omit the receiver class and retain MATLAB's argument-name-before-class order for other typed inputs.
-
-The manager uses binding-only discovery and one target dropdown per callback.
-
-All commands retain local patch publication and Undo/Redo without AppSourceParser.parseText.
+Targets come from immutable `CallbackMethodSignature` values compiled with the method layout. Patches keep signatures of unaffected methods and compile only inserted methods; the dialog reads this cache. Labels omit the receiver class and keep MATLAB's name-before-class order for typed inputs. The dialog uses binding-only discovery and one dropdown per callback.
 
 ### Callback source publication
 
 **Conditions to preserve**
 
-- A successful callback command publishes the exact resulting source and current bindings, clears its preparation records, and stores forward/inverse source patches with history. Every accepted command advances CurrentText and source positions together, so later commands do not replay pending changes from the opened snapshot.
-- Original binding ownership remains available for Undo/Redo and stale-source rejection. Callback command preparation uses the maintained lexical/scope indexes and model validation; editor-owned publication rejects a missing proof rather than invoking the whole-source parser.
-- The original input is never run; preserved expressions do not reach Safe Preview.
+- A successful callback command publishes the exact resulting source and bindings and stores forward and inverse patches in history. `CurrentText` and positions advance together, so later commands never replay pending changes.
+- Original binding ownership stays available for Undo/Redo and stale-source rejection. Preparation uses the maintained indexes; a missing proof is rejected rather than falling back to whole-source parsing.
+- The original input never runs, and preserved expressions never reach Safe Preview.
 
-**Explanation**
+**Details**
 
-DocumentModel.applyCallbackAction prepares typed immutable CallbackEdit records against CurrentText inside the command.
+`DocumentModel.applyCallbackAction` prepares immutable `CallbackEdit` records against `CurrentText`. `CallbackSourceEdits` owns registrations and handler templates and is used by every generation path:
 
-NewAppGenerator emits canonical bindings and English-documented stubs. CallbackSourceEdits supplies original-offset replacements to RoundTripGenerator, which combines common insertion anchors and rejects overlapping source claims. Reopening reparses the saved file and creates fresh ownership spans.
-
-Shared boundaries: [Source publication and history](#source-publication-and-history).
+- New three-input stubs use `@app.Handler`; eligible two-input and receiver-only methods use inert forwarding wrappers.
+- The default close binding is infrastructure: New creates a handler containing `delete(app)`, and Disconnect restores the fallback and keeps the method.
+- `RoundTripGenerator` combines the replacements at shared anchors and rejects overlaps. Reopening reparses the file and creates fresh spans.
 
 ### Callback revision checks
 
 **Conditions to preserve**
 
-- Name reservation includes inherited `handle` members, actual generated members, and existing user members. Callback dropdown commands retain the listed model/source/catalog revision and refresh instead of dispatching if it changes, including while the name prompt is open. Commit reuses the listed ownership and target values; newly supplied method names still require identifier and member-collision checks.
-- Source publication and Undo/Redo refresh the edited owner's states and carry unrelated states and diagnostics forward; they preserve the existing independent-value publication boundary. Catalog/template correctness and retention of unrelated method bodies are implementation contracts, not whole-document checks repeated at each command.
+- Name reservation covers inherited `handle` members, generated members, and user members.
+- Dropdown commands keep the listed model, source, and catalog revision and refresh instead of acting if it changed, also while the name prompt is open. New names still get identifier and collision checks.
+- Publication and Undo/Redo refresh the edited owner and carry other states and diagnostics forward. Template correctness and retention of other method bodies are implementation contracts, not checks repeated per command.
 
-**Explanation**
+**Details**
 
-`CallbackSourceEdits` owns callback registration and new handler templates. New three-input stubs use `@app.Handler`; eligible existing two-input and receiver-only methods use inert forwarding wrappers. Catalog event signatures and handler suffixes drive new method generation. The default close binding is infrastructure: New creates a handler containing `delete(app)`, and Disconnect restores the fallback while retaining the method body. The current management UI dispatches only New, Connect, and Disconnect.
-
-Callback lists and eligible method targets are prepared by `DocumentModel.callbackStates` and `callbackTargets` for an exact model/source/catalog revision. Callback commands apply `CallbackSourceEdits` directly through guarded source patches, rather than running general source generation and whole-document model validation.
-
-All generation paths use `CallbackSourceEdits`, while existing registrations are preserved as source during localized edits and reparenting.
+`DocumentModel.callbackStates` and `callbackTargets` prepare lists for an exact revision. Commands apply `CallbackSourceEdits` through guarded patches instead of general generation and whole-document validation.
 
 ## Safe Preview and Canvas Overlay
 
 **Conditions to preserve**
 
-- `PreviewRenderer` creates only registered factories, applies editable literal values permitted by each `PreviewPolicy`, skips source expressions and callbacks, and reports individual construction or assignment failures as non-executing diagnostics. Certain literal effects of recognized axes setting calls are replayed in source order under the same rules as an assignment to the same property; the call itself is never executed. Reusing a control does not make its native state authoritative for source generation.
-- All pointer events, hit targets, and Grid Layout measurements use canvas-local pixels.
-- Editor window resizing repositions the fixed-size canvas without changing the document. Source-backed root positions remain noneditable.
-- The HTML/SVG layer never mutates the document directly. MATLAB rejects actions with a stale revision, a mismatched active grid, unsupported source ownership, or an invalid final placement. The sending and receiving code in `EditorInteractionOverlay.html` and `yamada.m` must agree on the overlay `Data` structure and event format.
-- Tab content geometry is published only after observed layout values stabilize. Inactive-tab child outlines are omitted, and the active tab selection remains disposable Preview state unless a supported model property is explicitly edited.
-- MATLAB handles the Preview-to-source scale, component-specific resize constraints, and candidate geometry during a gesture. The completed gesture is then committed as one change to `DocumentModel` and the undo/redo history. The HTML overlay and Preview handles are disposable presentation and input state; neither is the authoritative document state.
+- `PreviewRenderer` creates only registered factories, applies only editable literals that each `PreviewPolicy` allows, skips expressions and callbacks, and reports individual failures as diagnostics.
+- Certain literal effects of recognized axes calls are replayed in source order like assignments; the call itself is never run.
+- Reusing a control never makes its native state authoritative for generation.
+- Pointer events, hit targets, and grid measurements use canvas-local pixels.
+- Resizing the editor window moves the fixed-size canvas without changing the document. Source-backed root positions stay read-only.
+- The HTML/SVG layer never changes the document. MATLAB rejects actions with a stale revision, a different active grid, unsupported ownership, or an invalid final placement.
+- `EditorInteractionOverlay.html` and `yamada.m` must agree on the overlay `Data` structure and event format.
+- Tab content geometry is sent to the overlay only after layout settles. Children of inactive tabs get no outlines, and the shown tab stays Preview state unless a model property is edited.
+- During a gesture MATLAB handles scaling, resize constraints, and the proposed rectangle; the completed gesture is one model change and one history step.
 
-**Explanation**
+**Details**
 
-[`PreviewRenderer`](../+yamada/+ui/PreviewRenderer.m) projects model state into disposable editor-owned controls. Native menu and toolbar families are currently not rendered on the Preview canvas.
+[`PreviewRenderer`](../+yamada/+ui/PreviewRenderer.m) projects model state into disposable editor-owned controls and returns a map from component IDs to handles. Menus and toolbars are not drawn. Callbacks and HTML sources stay in the code and are skipped.
 
-The outer Preview panel keeps a light native heading; its child is a dark-gray scroll host. The renderer adds a padded dark content panel so all four edges of the figure remain distinct from the scroll bars at their limits. Two fixed dark dividers mark the viewport boundary next to visible native scroll tracks while the canvas extends beyond the viewport. The renderer places an unscaled canvas at the root `UIFigure.Position(3:4)` client-area size, uses the figure's supported `Color`. The scroll content encompasses the figure and visible component bounds, with room for resize handles. The transparent HTML overlay is a sibling of the figure frame in that content, so component outlines remain selectable outside a shrunken figure. The canvas itself continues to clip native controls at the actual UIFigure boundary. The overlay's `surfaceBounds` describes its extent in canvas pixels; SVG viewBox and HTML layer offsets preserve those coordinates when the editing area extends beyond the canvas. The frame gives the canvas a one-pixel border on each side. Eight root resize handles remain available when the root has an editable literal Position, including an empty document. West and south root drags also update the screen origin to anchor the opposite edge. A disposable HTML guide is placed in the scroll content during a root drag, so its dashed proposed bounds can extend beyond the current canvas. The guide disappears when the gesture ends; the overlay shows no size label.
+Geographic limits: the call catalog records latitude and longitude as separate arguments of one call. Preview pairs them by occurrence and calls the allowlisted operation in initialization order, with automatic and manual calls as separate operations. Displayed limits come from MATLAB and are never treated as source. The Inspector shows the displayed extent under each field; an edit writes both arguments, starting from the displayed extent when no call exists.
 
-The renderer returns a map from stable component IDs to disposable Preview handles. `yamada` uses this map to build the transparent [`EditorInteractionOverlay.html`](../resources/EditorInteractionOverlay.html) `uihtml` layer. MATLAB sends source-derived component outlines, selection state, and Tab Group information to the overlay. For the nearest selected Grid Layout, `GridLayoutOverlayDataBuilder` also publishes versioned public Preview geometry, track headers, immediate-child occupancy, and editability. The HTML/SVG layer owns pointer capture, outlines, resize handles, tab-selection hit targets, and temporary grid drafts, then sends declarative pointer or grid actions back to MATLAB.
+### Canvas layout
 
-Canvas selection, drag movement, eight-direction resizing, and Tab Group selection use `resources/EditorInteractionOverlay.html`, which is loaded as a transparent `uihtml` layer. The native Preview components do not process these editing gestures directly.
+**Conditions to preserve**
 
-- `yamada.m` sends the canvas dimensions, component IDs, display positions, outline shapes, selection state, and tab information to HTML through `InteractionOverlay.Data`.
-- The HTML renders SVG outlines and resize handles, converts DOM coordinates to a bottom-left origin, and sends the pointer phase, coordinates, target ID, and handle type back to MATLAB through `sendEventToMATLAB`.
+- The canvas has the root `UIFigure.Position(3:4)` client size and clips native controls at the figure boundary.
+- Component outlines stay selectable outside a shrunken figure.
 
-Related interaction tests are in `tests/unit/EditorInteractionTest.m`.
+**Details**
 
-Shared boundaries: [Geometry invalidation](#geometry-invalidation) and [Preview Layout Completion](#preview-layout-completion).
+- The Preview panel keeps a light heading over a dark-gray scroll host. A padded dark content panel keeps all four figure edges visible at the scroll limits, and two dark dividers mark the viewport next to visible scroll tracks.
+- The scroll content covers the figure and visible component bounds, with room for resize handles. The figure frame adds a one-pixel border.
+- The transparent overlay is a sibling of the figure frame. Its `surfaceBounds` gives its extent in canvas pixels; SVG viewBox and layer offsets keep those coordinates when the area extends beyond the canvas.
+- Eight root resize handles appear when the root has an editable literal `Position`, also in an empty document. West and south drags also move the screen origin to keep the opposite edge fixed.
+- During a root drag, a disposable HTML guide in the scroll content shows the dashed proposed bounds, which may extend beyond the canvas. No size label is shown.
 
-The geographic limits call catalog captures its requested latitude and longitude as separate source arguments of the same call. Safe Preview pairs those arguments by their source occurrence and invokes the allowlisted geographic limits operation in initialization order. Automatic and manual calls are separate operations. MATLAB computes the displayed limits from the preview geometry; the displayed values are never treated as source arguments. The Inspector edits both requested intervals inline and shows the displayed extent read from the Preview axes under each field. An edit to either field writes both arguments of one call; when no call exists yet, the fields start from the displayed extent, so the untouched interval keeps what Preview currently shows.
+### Canvas overlay
+
+**Conditions to preserve**
+
+- Canvas selection, dragging, eight-direction resizing, and tab selection are handled by the overlay, not by native Preview components.
+
+**Details**
+
+`yamada` builds the transparent [`EditorInteractionOverlay.html`](../resources/EditorInteractionOverlay.html) `uihtml` layer from the renderer's handle map.
+
+- MATLAB sends canvas size, component IDs, positions, outline shapes, selection, and tab information through `InteractionOverlay.Data`.
+- For the nearest selected Grid Layout, `GridLayoutOverlayDataBuilder` also sends versioned geometry, track headers, child occupancy, and editability.
+- HTML draws outlines and handles, owns pointer capture and grid drafts, converts coordinates to a bottom-left origin, and sends the pointer phase, coordinates, target, and handle back through `sendEventToMATLAB`.
+
+Browser gesture tests are the `tests/*.test.cjs` files; editor integration tests include `tests/unit/EditorPreviewCanvasTest.m` and `tests/unit/EditorGridActionTest.m`.
 
 ### Preview synchronization
 
 **Conditions to preserve**
 
-- `PreviewRenderer.synchronize` handles ordinary property requests across all catalog variants without component or property allowlists. Invalidation membership and setter ordering are distinct graphs.
-- Safe Preview never installs callback bindings. `PreviewRenderer.acknowledgeCallbackChanges` accepts a new input version only when every visual input and the registry version remain identical; CallbackEdits is the sole excluded source-intent field. Simultaneous visual/source/structure changes cannot be hidden by callback acknowledgement.
-- `PreviewRenderer.acknowledgeRenameChanges` compares complete input snapshots while allowing only component record names to differ; identities, order, hierarchy, properties, source text, and the catalog revision must still match. Visual property settings remain in the strict comparison. Unrelated changes retain the full refresh fallback.
-- Preview-skipped settings do not trigger native assignments.
-- Reconstruction preserves unchanged sibling handles, native stacking/tab order, and transient tab selection; failure to restore a native child order escalates reconstruction to its enclosing scope. Unrelated source or hierarchy changes, untracked values, and registry changes retain full reconstruction. Preview reconstruction boundaries preserve the accepted model and do not introduce a reset UI or a second document-edit trial.
-- `PreviewRenderer.synchronizeStructure` updates the existing surface only after component insertion, Paste, or reparenting has been accepted. It renders the accepted root subtree under the existing parent handle and, for a move, first deletes the subtree's old handles. Delete and Cut keep full reconstruction.
-- The structural path applies only when the rendered inputs, surface, root, and registry revision are current, combined configuration and unresolved execution are absent, and the root is the last child of its parent. Menu, toolbar, colorbar, and context-menu roots, documents with a colorbar, release-unavailable, Button Group, or Tab Group parents, and Grid parents with a non-literal child `Layout.Row` or `Layout.Column` fall back to full reconstruction. Any native failure also falls back.
+- `PreviewRenderer.synchronize` handles ordinary property changes for all catalog variants without allowlists. Invalidation membership and setter order are separate graphs.
+- Safe Preview never installs callbacks. `acknowledgeCallbackChanges` accepts a new input only when every visual input and the registry are identical, so a callback change cannot hide another change.
+- `acknowledgeRenameChanges` allows only component names to differ; identities, order, hierarchy, properties, source, and catalog must match. Anything else gets a full refresh.
+- Settings skipped by Preview never cause native writes.
+- Reconstruction keeps unchanged sibling handles, stacking and tab order, and the shown tab. If a child order cannot be restored, the enclosing scope is rebuilt. Unrelated changes, untracked values, and registry changes rebuild fully. Rebuilding never changes the model or adds a second edit trial.
+- `synchronizeStructure` updates the surface only after an accepted insertion, Paste, or move. It draws the new subtree under the existing parent handle and, for a move, first deletes the old handles. Delete and Cut rebuild fully.
+- The structural path requires current inputs, surface, root, and registry; no combined configuration or unresolved execution; and a root that is its parent's last child.
+- These fall back to a full rebuild: menu, toolbar, colorbar, and context-menu roots; documents with a colorbar; unavailable, Button Group, or Tab Group parents; Grid parents with a non-literal child `Layout.Row` or `Layout.Column`; and any native failure.
 
-**Explanation**
+**Details**
 
-`PreviewUpdatePlanner` derives a local dependency closure from the catalog and resolved implicit effects, compares public native values only in that closure, and orders final writes. Range and selection policies supply valid intermediate states for disjoint old/new domains; automatic modes, group selection, grid-child placement, and final child geometry reuse existing model resolution. Figure-root size/color use the existing panel-based Preview surface adapter; figure window chrome is not represented by that surface.
+`PreviewUpdatePlanner` derives a local dependency closure from the catalog and resolved effects, compares native values only in that closure, and orders the final writes. Range and selection policies supply valid intermediate states; automatic modes, group selection, grid placement, and geometry reuse model resolution. Figure size and color use the panel-based surface; window chrome is not represented.
 
-Callback commands and their history operations use a source-only update path. The editor refreshes Inspector/diagnostics/save/history/availability and existing overlay command revisions without reconstructing controls, measuring rectangles, solving boundaries, or rerendering HTML regions.
-
-Validated component-member renames use the same source-only view refresh. The shell updates hierarchy labels, the root preview panel title, and existing drop-target names without replacing native controls or geometry. Rename Undo/Redo replays the primary identifier patches and projects existing positions before refreshing these views.
-
-Asset adaptation uses the same catalog policy in full and incremental rendering; clearing a local image uses the native empty text value. R2024a UIFigure-incompatible setters such as panel ShadowColor remain source-only with ledger observations. Unresolved local effects and native assignment failures reconstruct the affected ownership subtree through the established safe renderer. Grid/ButtonGroup dependencies enlarge that subtree as needed.
+- Callback commands and their history use a source-only path: the editor refreshes Inspector, diagnostics, save, history, availability, and overlay revisions without rebuilding controls or remeasuring.
+- Validated renames use the same source-only refresh and update hierarchy labels, the root panel title, and drop-target names.
+- Asset adaptation follows the same catalog policy in full and incremental rendering; clearing a local image uses the native empty value.
+- Setters incompatible with UIFigure on R2024a, such as panel `ShadowColor`, stay source-only with ledger observations.
+- Unresolved local effects and native write failures rebuild the affected ownership subtree, enlarged as needed for grid and button group dependencies.
 
 ### Geometry invalidation
 
 **Conditions to preserve**
 
-- Heterogeneous atomic updates carry exact component/property pairs in `RefreshRequest.forChanges`; another component's property with the same name cannot be hidden by a union of paths. New performance work must cover the full capability: a minimal initial test does not justify retaining component/property allowlists after that initial stage.
-- Group equality, generated runtime entries, and contributed parent-context properties preserve both `gridGeometryImpact` and `absoluteGeometryImpact`. `geometryEvidence` remains development-only and distinguishes documented facts, inference, and runtime observations.
-- Missing metadata defaults to full refresh. `affectsDisplay` and initialization independence do not prove geometry stability. The development review script classifies common mechanisms conservatively; unknown properties keep full refresh. Existing setter reuse eligibility is separate from geometry classification.
-- Reparent availability and operation revisions still advance; HTML retains regions and updates existing event revisions without rerendering. Pending native layout, unavailable measurements, selection or structural changes, and full Preview reconstruction retain the normal measurement path.
+- Mixed updates carry exact component/property pairs in `RefreshRequest.forChanges`, so one component's property cannot be hidden behind another's of the same name.
+- Performance work must cover the full capability; a minimal first test does not justify keeping component or property allowlists.
+- Group equality, generated entries, and parent-context properties keep both `gridGeometryImpact` and `absoluteGeometryImpact`. `geometryEvidence` stays development-only and separates documented facts, inference, and runtime observations.
+- Missing metadata means a full refresh. Neither `affectsDisplay` nor initialization independence proves geometry stability; unknown properties keep a full refresh.
+- Availability and revisions still advance; HTML keeps its regions and updates event revisions. Pending layout, missing measurements, selection or structural changes, and full rebuilds keep the normal measurement path.
 
-**Explanation**
+**Details**
 
-Inspector, visual grid editing, and completed position gestures use the same property update path.
+The ledger gives each property `gridGeometryImpact` (`none`, `fit`, or `required`) and `absoluteGeometryImpact` (boolean). `RefreshRequest.affectsGeometry` resolves them through the catalog and actual placement; fit-dependent properties check the row and column settings of grid ancestors without reading pixels. Safe incremental setters with unchanged geometry reuse measured bounds, grid boundaries, selection frames, and pointer regions. The Inspector, grid editing, and position gestures use the same update path.
 
-The development ledger owns two geometry capabilities per component property: `gridGeometryImpact` (`none`, `fit`, `required`) and `absoluteGeometryImpact` (boolean).
-
-`RefreshRequest.affectsGeometry` resolves these capabilities through the effective catalog and actual placement. Fit-dependent properties inspect applied row/column settings of native grid ancestors without reading pixel rectangles. Safe incremental setters with unchanged geometry reuse measured component bounds, grid boundaries, selection frames, and pointer regions.
-
-### Tab visibility and overlay revisions
+### Overlay revisions and tabs
 
 **Conditions to preserve**
 
-- On a Tab switch the editor immediately removes controls belonging to the hidden Tab, then refreshes settled geometry. Visibility must be checked through every enclosing Tab Group; a selected grid on a hidden Tab does not remain active on the canvas.
-- Overlay publication reserves one revision before native layout can reenter the update. Every overlay payload section uses the reserved revision. A superseded overlay update discards its result instead of overwriting newer geometry; stale incoming actions still fail the revision check.
+- On a tab switch, the editor removes outlines of the hidden tab at once and then refreshes settled geometry. Visibility is checked through every enclosing Tab Group; a selected grid on a hidden tab is not active.
+- Each overlay update reserves one revision before native layout can reenter, and every payload section uses it. A superseded update discards its result; stale incoming actions still fail the revision check.
+- Current source offsets are guarded by the source revision and exact expected patch text; a setting's `SourceSnapshotId` only records where it was allocated.
+- A source-only acknowledgement needs an exact published history transition and an unchanged input stamp, then compares visual inputs without source coordinates.
+- Catalog geometry effects decide bounds, measured rectangles, selection outlines, and click targets.
 
-**Explanation**
+**Details**
 
-Preview geometry may change after an initial Open or Tab switch. The editor publishes an initial overlay and schedules a bounded refresh after visible grid and child rectangles stabilize, including when no grid is selected.
-
-### Current source ownership and visual invalidation
-
-**Conditions to preserve**
-
-- A setting's legacy `SourceSnapshotId` is allocation provenance, not a guard for current offsets; current source revision and exact expected patch text provide that guard.
-- A source-only callback/rename acknowledgement or property diff requires an exact published history transition and an unchanged tracked input stamp; it then compares visual inputs without source coordinates. Unrelated model/catalog/source writes still reject reuse.
-- Catalog geometry effects continue to decide bounds, measured rectangles, selection outlines and click-target updates.
-
-**Explanation**
-
-`PropertyCheckpoint` and its second editable source model have been removed. `PropertySetting` stores the current explicit source value and stable occurrence/statement/scope IDs; `PropertyEntry` projects that setting and resolver results supply effective values. `Origin` records provenance, while `SourceOwnership` tests actual current factory ownership. Copy reuses current indexed statement ranges to capture the selected subtree’s owned initializer fragments.
-
-Preview invalidation distinguishes current source-coordinate changes from visual model changes.
+Geometry may change after Open or a tab switch, so the editor sends an initial overlay and schedules a bounded refresh once grid and child rectangles settle. Preview invalidation separates source-coordinate changes from visual changes.
 
 ### Grid Layout Visual Editor
 
 **Conditions to preserve**
 
-- Preview and HTML are disposable views of the document state.
+- Preview and HTML are disposable views of document state.
+- `SelectedComponentId` drives the hierarchy and Inspector; the nearest selected Grid Layout (`ActiveGridId`) drives track controls. Selecting a nested grid edits its own tracks and children.
+- Selection targets for visible grid children are sent to the overlay independently of the active grid. Selecting a child changes only view state.
+- The Inspector stays on the selected component. The popover owns only the draft; MATLAB validates the action, and `DocumentModel.applyGridLayoutEdit` commits it with every affected child placement as one Undo step.
+- Tracks or placements backed by expressions stay locked when ownership cannot be proved.
+- Inserting or deleting a track remaps explicit child placements in the same transaction. Deleting a track that a single-track child occupies is rejected.
+- Existing overlaps are kept; a canvas drop that creates a new overlap is rejected. The Inspector can still set overlapping placements on purpose.
+- With ambiguous geometry, `GridLayoutOverlayDataBuilder` withholds geometry-dependent editing rather than showing a plausible wrong boundary.
+- An empty `fit` track can have zero size and keep its index. Its row or column settings button stays reachable, and a temporary drop band during a move changes neither Preview nor source.
 
-**Explanation**
+**Details**
 
-The editor follows one model-to-canvas-to-model flow. `DocumentModel` holds track values and child placements. `PreviewRenderer` draws disposable MATLAB controls from that model. `GridLayoutOverlayDataBuilder` combines model values with the controls' realized geometry into a versioned payload. The HTML overlay draws the grid UI and sends a proposed action to `yamada`, which validates it and commits one model change before updating the Preview. The Inspector edits ordinary component properties alongside this canvas workflow.
+The flow is model, canvas, model: `DocumentModel` holds tracks and placements, `PreviewRenderer` draws controls, `GridLayoutOverlayDataBuilder` combines model values with measured geometry, and the overlay sends a proposed action that `yamada` validates and commits.
 
-#### Selection and editing context
+- Child targets are needed because an opened document selects `UIFigure` first. They are painted from outer to inner grids in one background layer, so inner children win hit testing without covering track controls.
+- The editing surface reserves space around the active grid for its row and column settings buttons, outside the grid edges and apart from figure resize handles. Buttons and popovers may use the dark area outside the figure.
+- Tracks use explicit Fit, Fixed, and Flexible modes instead of boundary dragging, which would silently turn a fit or weighted track into a fixed size. Spacing and padding stay in the Inspector.
+- Span handles can be dragged even over spacing or padding. The moving edge snaps at the midpoint between valid track edges.
 
-**Conditions to preserve**
-
-- `SelectedComponentId` drives the hierarchy and Inspector; the nearest selected Grid Layout (`ActiveGridId`) drives track controls. Selecting a nested Grid Layout enters that grid's immediate tracks and children.
-- Selection targets for visible grid-managed children are published independently of the active grid. Selecting a child changes view state only.
-
-**Explanation**
-
-Without independently published child targets, an opened document, which initially selects `UIFigure`, could not select a grid child from the canvas. Transparent targets are painted from outer to inner grids in one background layer so descendants win hit testing without covering active child controls or track settings.
-
-The editing surface reserves space around the active grid for its row and column settings buttons. Headers and their popovers use the editing surface bounds, including the dark area outside UIFigure, so full-figure grids and stranded grids retain their settings controls. The buttons sit outside the grid edges, distinct from the figure resize handles.
-
-#### Track and child edits
-
-**Conditions to preserve**
-
-- The Inspector remains focused on the selected component. The HTML popover owns only the draft. MATLAB validates the submitted action and `DocumentModel.applyGridLayoutEdit` commits a structural edit with all affected child placements as one Undo step.
-- Expression-backed tracks or placements remain locked when source ownership cannot be proved.
-- Inserting or deleting a track remaps explicit immediate-child placements in the same transaction. Deleting a track occupied by a single-track child is rejected rather than moving or deleting that child implicitly.
-- Existing overlaps are preserved, while a canvas drop that would create a new overlap is rejected; exact Inspector placement remains available for intentional overlap.
-
-**Explanation**
-
-`RowHeight` and `ColumnWidth` use the compact canvas settings controls; spacing and padding stay in the ordinary Inspector. Track editing uses explicit Fit, Fixed, and Flexible modes instead of dragging a boundary, because a pixel drag would silently convert a fit or weighted track to a fixed size.
-
-#### Geometry and interaction
-
-**Conditions to preserve**
-
-- When geometry is ambiguous, `GridLayoutOverlayDataBuilder` withholds geometry-dependent editing instead of publishing a plausible but incorrect boundary.
-- An unoccupied `fit` track can have zero extent without losing its logical index. The overlay keeps its settings control addressable and supplies a temporary drop band during a child move; that band changes neither the Preview grid nor source.
-
-**Explanation**
-
-R2024a exposes the grid and rendered controls' public geometry, but not the realized rectangle of every track. `GridLayoutOverlayDataBuilder` reconstructs track boundaries from literals, spacing, and settled Safe Preview measurements. For `fit` measurements it prefers a direct child's `OuterPosition`, which can include decorations omitted from its control-body `Position`; selection hit targets still use the visible child's ordinary bounds. This distinction matters for controls such as Range Slider, whose narrow body understates the height required by its row. `OuterPosition` is still not a grid-cell measurement, so this reconstruction is not guaranteed to align every separator exactly. Adding invisible nested `uigridlayout` controls as cell probes was tested and rejected: in a populated R2024a grid they changed the native layout and did not reliably occupy the requested cell.
-
-Span-handle drags begin from the handle even when it overlaps spacing or padding. The moving edge snaps at the midpoint between valid track edges in either direction, independently of the perpendicular axis.
+**Track boundaries.** MATLAB exposes control geometry but not every track's rectangle. The builder reconstructs boundaries from literals, spacing, and settled measurements. For `fit` it prefers a child's `OuterPosition`, which includes decorations missing from `Position`, as with a Range Slider; hit targets still use ordinary bounds. The result may not align every separator exactly. Invisible nested grids as cell probes were tried and rejected: they changed the native layout.
 
 ## Preview Layout Completion
 
-**Conditions to preserve**
-
-- The editor applies native Preview changes and the surrounding MATLAB UI changes before awaiting `yamada.ui.waitForPreviewLayout`. After layout completion, the editor collects one Canvas-relative native snapshot, shares it between component bounds and Grid overlay consumers, computes the outer workspace placement, and publishes the final geometry once. The fixed pixel Canvas and all size-changing native writes must be established before this wait: the promise alone does not guarantee delivery of a pending operating-system Figure resize notification.
-- Catalog geometry policies retain the existing snapshot for changes that cannot affect geometry. Reentrant changes invalidate the older generation; a completed response never publishes an obsolete snapshot.
-- Source offsets are published immediately by the source transaction and do not depend on native layout completion. Owner projections are validated together before the transaction-only publication method applies changed fields; equal-length literal changes still update live bindings.
-- The adapter does not execute opened app code. Do not replace layout completion checking with a fixed delay or assume that `drawnow` alone completes Web layout. Adapter failure or pending/inconsistent Grid geometry explicitly retains the legacy bounded geometry-recovery path; the one-pass contract applies to successfully settled geometry.
-- Before supporting another MATLAB version, verify controller access, event ordering, completion and timeout cleanup, and representative fit layouts, nested grids, tabs, axes, HTML, icons, images, tables, and text areas.
-
-**Explanation**
-
-Preview comparison retains the preceding normalized projection, while current input capture and checks for unrelated changes remain in place.
-
-`waitForPreviewLayout` delegates to the bundled `waitForFigureLayout`, which reaches the figure window through an **undocumented route**: the figure controller's CEF window, the client `ViewModelManagerFactory` and `ControllerService` modules, and a token-matched reply dispatched as an event on the figure ViewModel, with a bounded MATLAB-side timeout; failures before the figure ViewModel is found are reported on the MATLAB message service. Because the reply travels on the same ViewModel channel behind the client's position notifications, MATLAB has handled every notification sent before it when the wait returns, so MATLAB-side positions are read rather than browser DOM rectangles. Inside the window, `+yamada/+ui/+layoutwait/waitForFigureLayout.js` wraps each container controller's `emitContainerResizeControllerEvent` to record when a container last told its children that its client area changed; a call that hooks new controllers treats that moment as the last resize. The controllers come from the `_controllerCache` of the figure channel's `ControllerService` instance, which is a plain object holding every controller of the figure in R2023a through R2026b. The reply's `hooked` and `watched` fields report the controllers newly wrapped and all wrapped controllers. The layout script then waits until no such resize has occurred for 220 ms, bounded at 3000 ms, waits for pending image loads, awaits the root ViewModel `stabilize()` promise where it exists (from R2023b), and replies after the next animation frame; the other browser-side waits are bounded at 500 ms, the same bound MATLAB's own R2023a UI-test gestures use before acting. The quiet period is required in every release from R2023a through R2026b: Grid Layouts handle the parent `containerClientAreaSizeChanged` event through `lodash.throttle(handler, THROTTLE_DELAY, {leading: true, trailing: true})` with `THROTTLE_DELAY` 200 ms, so the trailing relayout and the position notifications it sends run on a timer that neither `stabilize()` nor an animation frame observes. The 220 ms value is that delay plus a margin. The bundles are `toolbox/matlab/uitools/divfigurejs/release/bundle.mwBundle.gbtdivfigure.js` and `toolbox/matlab/uitools/figureuicontainerjs/release/bundle.mwBundle.gbtfigure_uicontainer.js` in R2023a through R2024a, and `toolbox/matlab/uitools/figurelibjs/release/bundle.mwBundle.gbtfigure-lib.js` from R2024b. The animation frame runs after the frame callbacks in which Grid Layouts relayout their children, and the image wait covers icon and image loads that resize fit layouts. The route was verified on every release from R2023a through R2026b with fit content, tables, axes, HTML, tabs, nested Grid Layouts, icons, images, and text areas.
-
-Do not use the figure controller's `_controllerMap`, which is absent in R2023a and R2026b.
-
-The layout completion reply must report a positive `watched` count for any figure with a container.
-
-The library is vendored from [waitForFigureLayout](https://github.com/NOBUTOKA/waitForFigureLayout) at a released tag. Update it with `git subtree pull --prefix=+yamada/+ui/+layoutwait --squash https://github.com/NOBUTOKA/waitForFigureLayout.git <tag>` and retain the subtree merge commits when integrating the PR. The Toolbox input list explicitly includes the bundled runtime and license.
-
-Before supporting another MATLAB version, search its figure client bundle for the Grid Layout controller's `containerClientAreaSizeChanged` listener (stored as `_throttledHandleParentSizeChanged` from R2025b) and for `THROTTLE_DELAY` in the `gbtshared/util/EventSupport` module it imports, and update the constant upstream in `waitForFigureLayout` if the delay or the throttle options changed.
-
-Before supporting another MATLAB version, also verify controller access, event ordering, completion/timeout cleanup, and those layouts again.
-
-### Figure host compatibility
+A uifigure is drawn by an embedded browser, and MATLAB learns final component positions only after the browser finishes layout and reports back. `drawnow` does not wait for this. yamada needs settled positions to draw outlines and grid boundaries, so it waits for layout through the bundled [waitForFigureLayout](../+yamada/+ui/+layoutwait/README.md) library.
 
 **Conditions to preserve**
 
-- Run layout completion only through a verified figure host and retain bounded recovery when the required host is unavailable. Before widening release support or changing the adapter, verify layout completion and the editor in a desktop session as well as batch tests.
+- The editor applies native Preview changes and surrounding UI changes before awaiting `yamada.ui.waitForPreviewLayout`. Then it takes one canvas-relative snapshot, shares it between component bounds and the grid overlay, and sends the final geometry to the views once.
+- The fixed canvas and every size-changing native write must happen before the wait, because the wait alone does not guarantee delivery of a pending OS resize notification.
+- Changes that cannot affect geometry keep the existing snapshot. A reentrant change invalidates the older generation, so a late response never applies an old snapshot.
+- Source offsets are published by the source transaction and never wait for layout.
+- The wait never runs opened app code. Do not replace it with a fixed delay.
+- On a wait failure or unsettled grid geometry, the editor uses its bounded geometry-recovery path.
 
-**Explanation**
+**Details**
 
-The wait needs a figure with its own CEF window, which the figure controller's `PlatformHost` exposes as `CEF` only on `CEFFigurePlatformHost`. Under `matlab -batch`, and in the desktop through R2024b, every uifigure has that host. From R2025a the MATLAB desktop hosts uifigures with `DivFigurePlatformHost`, which renders the figure inside the desktop's own page; MATLAB has no handle that runs scripts in that page (`webwindowmanager` lists no window for it, and `uihtml` iframes there use a separate `mwext://` origin), so the settle script cannot run there. The editor figure is therefore created by `yamada.ui.createEditorFigure`, the one adapter for this difference: before R2025a it calls `uifigure`; from R2025a it calls the internal `matlab.ui.internal.uifigureIsolated`, which sets the figure's `IsIsolatedRequested` capability so that `FigurePlatformHostFactory` chooses `CEFFigurePlatformHost` whenever the local client is available, and it falls back to `uifigure` if that call fails. Because the editor figure is no longer created by a `uifigure` factory call, `yamada.m` is not an editable yamada document: it parses without execution but has no registered root, and editing yamada with itself is not supported. The isolated host and the unchanged settle script were verified in desktop sessions of R2025a, R2025b, R2026a, and R2026b, including a resize burst inside the Grid Layout throttle window, and `uifigureIsolated` is unchanged across those releases. The regular suite runs under `matlab -batch`, where every figure already has its own window, so it cannot detect a desktop-only regression.
+`waitForPreviewLayout` delegates to `waitForFigureLayout`. The library relies on undocumented MATLAB internals: it runs JavaScript in the figure's browser window and sends a reply to MATLAB behind the position notifications already queued, so MATLAB-side positions are final when the wait returns. Its README explains the mechanism and its limits.
 
-`waitForPreviewLayout` detects the host rather than the release and raises `yamada:PreviewLayout:NoFigureWindow` for a host without a CEF window, which retains the legacy path with the `yamada:PreviewLayout:Fallback` warning. Tests that call the wait create their figures through the adapter. Before supporting another MATLAB version, or after changing the adapter, run `tests/unit/PreviewLayoutStabilizationTest.m` with `runtests` from a desktop session of that release and launch the editor there to confirm that no `yamada:PreviewLayout:Fallback` warning appears.
+It waits for 220 ms without a resize, because Grid Layouts delay their last relayout by up to 200 ms on every release from R2023a through R2026b. The reply's `watched` field counts the containers the script observes; tests require it to be positive for any figure with a container.
 
-### Isolated Figure Implementation
+The route was verified on R2023a through R2026b with fit content, tables, axes, HTML, tabs, nested grids, icons, images, and text areas.
+
+**Updating the library.** It is vendored from [waitForFigureLayout](https://github.com/NOBUTOKA/waitForFigureLayout) at a released tag. Update it with `git subtree pull --prefix=+yamada/+ui/+layoutwait --squash https://github.com/NOBUTOKA/waitForFigureLayout.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license.
+
+**Before supporting another MATLAB release:**
+
+1. Check that the library supports the release; its checks of the browser bundle, such as the Grid Layout throttle delay, live upstream.
+2. Run `tests/unit/PreviewLayoutStabilizationTest.m` and check the layouts listed above.
+3. Follow [Figure host](#figure-host) to check the desktop session.
+
+### Figure host
 
 **Conditions to preserve**
 
-- Check the CEF creation path separately when comparing desktop and batch behavior on R2025a through R2026b. Verify docking, focus and activation, and close handling in desktop MATLAB when changing the adapter, particularly keyboard shortcuts, activation-triggered external source checks, and return from file dialogs.
+- Layout completion runs only through a verified figure host and keeps the bounded recovery when that host is unavailable.
+- Before widening release support or changing the adapter, verify layout completion and the editor in a desktop session as well as in batch tests.
+- When changing the adapter, check docking, focus and activation, and closing in desktop MATLAB, especially shortcuts, external-change checks on activation, and return from file dialogs.
 
-**Explanation**
+**Details**
 
-In the installed Windows MATLAB releases R2025a through R2026b, both `uifigure` and `matlab.ui.internal.uifigureIsolated` call the same internal `uifigureImpl`. The public entry point checks the first supplied argument and passes `false` as the isolation flag. The internal wrapper passes `true`, so the shared implementation sets `FigureConfigurations.isIsolatedRequested`. Both routes use the same app-building defaults, Figure model, and `FigureController`. The controller forwards the isolation capability to `FigurePlatformHostFactory`. A local, non-embedded figure with that capability selects `CEFFigurePlatformHost`. The public `WindowStyle="normal"` controls window presentation and can also produce an undocked DivFigure.
+The *figure host* is the internal layer that decides how a uifigure's browser view is embedded. The wait works only when the figure has its own browser window, where MATLAB can run scripts.
 
-In R2025a and R2025b, the CEF window constructor has no isolation argument, so an isolated desktop figure uses the same CEF creation implementation as a normal `uifigure` that selects CEF under `-batch`. In R2026a and R2026b, isolation is also considered inside the CEF host. An isolated figure creates its CEF web window directly. A non-isolated CEF figure can use the popup/proxy path when the release-specific feature and runtime conditions allow it.
+- Under `matlab -batch`, and in the desktop through R2024b, every uifigure has its own window.
+- From R2025a the desktop draws uifigures inside its own page, where MATLAB cannot run scripts.
+- So `yamada.ui.createEditorFigure`, the one adapter for this, calls `uifigure` before R2025a and the undocumented `matlab.ui.internal.uifigureIsolated` from R2025a, falling back to `uifigure` if that fails. An isolated figure gets its own window whenever the local browser is available.
+- Verified in desktop sessions of R2025a, R2025b, R2026a, and R2026b, including a resize burst inside the throttle window.
+- Because the editor figure is not created by a `uifigure` call, `yamada.m` is not an editable yamada document.
 
-The host owns docking, focus and activation, and close handling for the editor window. Native pickers such as `uisetcolor` can activate the MATLAB desktop when they close, so every caller returns focus through `yamada.ui.DialogFocus.restore`, which raises the editor before the dialog that opened the picker; focusing a modal dialog alone leaves the editor behind other applications.
+`waitForPreviewLayout` detects the host, not the release. A figure without its own window raises `yamada:PreviewLayout:NoFigureWindow`, and the editor falls back with a `yamada:PreviewLayout:Fallback` warning. Tests that call the wait create figures through the adapter. The regular suite runs under `-batch`, so it cannot catch a desktop-only regression: run `tests/unit/PreviewLayoutStabilizationTest.m` with `runtests` in a desktop session and launch the editor there to confirm no fallback warning appears.
+
+**Focus.** The host owns docking, focus, activation, and closing. Native pickers such as `uisetcolor` can activate the MATLAB desktop when they close, so callers return focus through `yamada.ui.DialogFocus.restore`, which raises the editor before the dialog; focusing a modal dialog alone leaves the editor behind other applications.
 
 ## Source Transactions and Incremental Evaluation
+
+Here an *execution event* is one step of constructor initialization: a creation, an assignment, or a method call or return. An *opaque boundary* is a statement whose effects yamada cannot follow.
+
+Editor commands update the source and the model locally from known patches instead of reparsing and revalidating the whole file. The sections below state what each shortcut must prove. Whenever a proof is missing or stale, the command takes the full path or is rejected.
 
 ### Source publication and history
 
 **Conditions to preserve**
 
-- Undo/Redo project the inverse/forward patches through the same source indexes. `recordHistory` and `publishParsedSource` require an exact, current candidate for editor-owned commands; a missing proof rejects publication instead of silently falling back to whole-source parsing.
-- User history keeps primary source patches and semantic edits, never a candidate document handle or a transient full source result. Property Undo/Redo derive state from primary patches, reuse only unaffected dependency scopes, and preserve the full validation baseline after checking the changed scope; derived state and position snapshots are not added to user history.
-- `DocumentValidationProof` guards the catalog revision, complete component/value join and source positions, then maps occurrence and creation references onto live IDs without adopting a candidate context or component handle. Saved-source line-ending normalization is mapped onto current history coordinates. Stale or untracked inputs retain the existing validation route.
+- Undo/Redo apply the inverse and forward patches through the same source indexes.
+- Editor commands publish only an exact, current candidate. A missing proof rejects publication rather than silently reparsing the whole source.
+- User history keeps primary source patches and semantic edits, never a candidate document or a transient full source.
+- Property Undo/Redo derive state from the patches, reuse only unaffected dependency scopes, and keep the full validation baseline after checking the changed scope. Derived state and positions are never stored in history.
+- A validation proof carried to the live document must match its catalog revision, components, values, and source positions, and never makes candidate objects live. Stale or untracked inputs take the normal validation route.
 
-**Explanation**
+**Details**
 
-Supported literal replacements and insertions use `SourceLiteralTransaction` and `IndexedSettingEdit`, deriving current settings, statements, method membership, and execution events from known edits rather than rediscovering them by parsing the edited body. `SourceLocationUpdate` is the common writer for surviving positions; statement code offsets are relative to their statement.
+`recordHistory` and `publishParsedSource` enforce the candidate check. `DocumentValidationProof` is the carried proof; it maps references onto live IDs.
 
-Structural commands prepare independently validated candidates using the loaded lexical, scope and initialization-call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only newly inserted callback methods, and retains established call expansions and opaque boundaries.
+- Literal replacements and insertions use `SourceLiteralTransaction` and `IndexedSettingEdit`, which derive settings, statements, method membership, and execution events from the known edits.
+- `SourceLocationUpdate` is the common writer of surviving positions; statement code offsets are relative to their statement.
+- Structural commands prepare validated candidates from the loaded lexical, scope, and call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only inserted callback methods, and keeps established call expansions and opaque boundaries.
+- Insertion, Delete, Cut, callbacks, and moves publish their exact patches and bindings without reparsing the class.
+- `DocumentValidationProof` carries validated definitions, states, and diagnostics across exact publication, indexed candidates, and confirmed saves.
 
-`DocumentValidationProof` carries independently validated definitions, effective states and diagnostics across exact source publication, indexed candidates and confirmed saves.
-
-Component insertion, deletion/Cut, callbacks and reparenting also publish their exact editor-owned patches and current bindings without reparsing the class.
-
-### Canonical setting identity and indexed literal edits
-
-**Conditions to preserve**
-
-- Positive integer IDs remain stable across value replacement, position projection, and Undo/Redo. Deleted records leave tombstones; `NextId` is a high-water mark that history does not rewind. Negative IDs are temporary tokens for detached records and are replaced before registration in the canonical store.
-- Initializer event order is separate from physical source order: it includes creation, assignments, method calls and returns, certainty, and opaque boundaries. Method calls retain their callee return boundary; a statement inserted after a call executes after that return, not inside the callee.
-- Unchanged source text, statement-local code offsets, method membership, and source provenance remain independent values.
-- Numeric IDs alone do not identify a setting across documents or Reload: snapshot reuse also checks source provenance, and candidate resolutions explicitly map their references back to the owning document. Imported canonical IDs are reserved before detached additions receive new addresses, including when materializing a structural candidate.
-- Paste publishes independent value materializations of validated candidate records; a candidate-owned component or property handle must never be registered as a second live document owner.
-- Ordinary source-property history does not retain complete Settings arrays, source-position updates, execution sequence updates, or derived indexes. Position shifts, statement membership and execution numbering are derived from primary source patches, rather than stored as independent Undo operations.
-
-**Explanation**
-
-`SourceSettingStore.Records(id)` is the canonical value-record address space for one live document. A separate `Active` vector describes membership in the current store, rather than an intrinsic property of an immutable setting value that can also appear in historical or detached snapshots.
-
-Each component retains its owned ID list, while `SourceOrder` independently orders active IDs by physical statement and value-token positions. Source parsing establishes these facts and insertion trivia once. Known literal edits splice new statements into the physical and execution indexes and transform existing positions in batches.
-
-`PropertyState.LastSettingId` and `EffectSettingId` are numeric occurrence references. `EffectKey` separately represents the generalized cause of a value, including creation and pending effects that are not Settings.
-
-Ordinary source-property history retains exact forward/inverse source patches, edited occurrence guards, added/removed identities, old/new typed primary values, and insertion recipes. Typed values avoid decoding source during history replay. Both directions use the same indexed edit mechanism. Document-dependent literal policies can validate an independent candidate model before publication without reparsing its known source edits. Structural history additionally retains detached subtree values or command-specific semantic changes needed to restore the model.
-
-The temporary-token allocator retains only a scalar counter, never a persistent map of closed documents or source revisions.
-
-### Canonical settings and derived positions
+### Setting identity and indexed edits
 
 **Conditions to preserve**
 
-- `PropertySetting` remains a value class. Bound `ComponentRecord.Settings` exposes a revision-guarded derived value view; detached components and materialized snapshots retain independent values. Deleted canonical addresses are tombstones and are never recycled into another occurrence.
-- All owner freshness checks precede publication; unchanged payloads and identities remain immutable values. Constructor-pair order uses physical source order, independently from canonical IDs and execution order.
-- Derived Undo/Redo updates are never separate history entries. Other structural, callback, reset, and unsupported coupled command schemas retain their command-specific proofs; component paste and identifier-only rename use the indexed publication contracts below.
-- The local source transaction verifies input-clock ownership/revision before publication; the evaluation context also checks catalog identity/revision and tracking. The view accepts a local source transition only for the exact preceding token and all changed paths, then normalizes only the changed owner. Public `inputs()` results retain value independence. Direct writes, foreign document clocks, mutable/untracked data, and unsupported source transitions use the existing complete capture/comparison route.
-- Position-only publication does not reapply literal values or kinds. Current source and all positions are still updated immediately; this optimization does not defer source generation or weaken setter/order validation.
+- Positive setting IDs stay stable across value changes, position updates, and Undo/Redo. Deleted records leave tombstones that are never reused, and `NextId` is a high-water mark that history does not rewind.
+- Negative IDs are temporary tokens for detached records, replaced before they enter the store.
+- A numeric ID alone does not identify a setting across documents or Reload. Snapshot reuse also checks source provenance, and candidates map their references back to the owning document. Imported IDs are reserved before detached additions get new ones.
+- Initializer event order is separate from physical order. It covers creation, assignments, method calls and returns, certainty, and opaque boundaries. A statement inserted after a call runs after the call returns, not inside it.
+- Source text, statement-local offsets, method membership, and provenance are independent values.
+- Paste publishes independent copies of validated candidate records; a candidate's component or property handle never becomes a second live owner.
+- `PropertySetting` is a value class. A bound `ComponentRecord.Settings` is a revision-guarded derived view; detached components and snapshots keep independent values.
+- History never stores complete `Settings` arrays, position updates, execution numbering, or derived indexes. These are derived from the primary patches, never separate history entries.
+- All freshness checks come before publication. Constructor argument order follows physical source order, independent of IDs and execution order.
+- Position-only publication does not reapply literal values. Source and positions are still updated at once; this does not delay generation or weaken setter and order checks.
 
-**Explanation**
+**Details**
 
-The canonical address, membership, and history contracts are defined in [Canonical setting identity and indexed literal edits](#canonical-setting-identity-and-indexed-literal-edits). The private document store maintains five source-range indexes (`SourceSpan`, `ValueSpan`, `NameSpan`, `PairSpan`, `ScopeSpan`), component ID lists, and physical source order.
+`SourceSettingStore.Records(id)` is the address space of one live document. A separate `Active` vector records current membership, because the same immutable setting value can also appear in historical or detached snapshots.
 
-Source-position preparation groups component, setting, and property ranges into one vector transform over the atomic patch batch. `IndexedSettingEdit` updates only the edited owner's primary setting records, while maintained numeric maps project existing statement positions, execution visits, return boundaries, and subsequent sequence numbers. It does not rediscover unchanged settings from the source body.
+- Each component keeps its list of owned IDs, and `SourceOrder` orders active IDs by statement and value-token position.
+- The private store maintains five range indexes (`SourceSpan`, `ValueSpan`, `NameSpan`, `PairSpan`, `ScopeSpan`), component ID lists, and physical order.
+- Parsing establishes these facts once. A literal edit splices new statements into the indexes and shifts existing positions in one vector transform.
+- `IndexedSettingEdit` updates only the edited owner's records; maintained maps shift statement positions, execution visits, return boundaries, and sequence numbers.
+- `PropertyState.LastSettingId` and `EffectSettingId` are occurrence references. `EffectKey` names the cause of a value more generally, including creation and pending effects.
 
-Undo/Redo applies exact primary text patches, reuses the stored typed before/after values and insertion recipes, restores occurrence identities, and derives positions, sequence, indexes, diagnostics, and evaluation inputs through the same indexed edit path. Save As rebases primary source patches.
+Property history keeps exact forward and inverse patches, occurrence guards, added and removed identities, typed old and new values, and insertion recipes. Typed values avoid decoding source during replay, and both directions use the same indexed path. Structural history also keeps detached subtree values or command-specific changes. Save As rebases the patches. The temporary-token allocator keeps only a counter.
 
-A validated local source command carries its prepared position projections into the preceding value-only `EvaluationContext` key. Only the edited component is captured again; unchanged component values remain independent shared MATLAB values, and prepared positions replace their location fields. The same route supports source-property Undo/Redo.
+A validated local command carries its prepared positions into the preceding `EvaluationContext` key. Only the edited component is captured again; the rest stay shared values with updated locations. `PropertyEntry.applySourceSetting` assigns only changed fields.
 
-`PropertyEntry.applySourceSetting` also computes its final result first and assigns only changed fields, merging source metadata once.
+The local transaction checks input-clock ownership and revision; the evaluation context also checks catalog identity and tracking. The view accepts a local transition only for the exact preceding token and all changed paths, then normalizes only the changed owner. Direct writes, foreign clocks, untracked data, and unsupported transitions take the complete comparison route.
 
 ### Local property preflight
 
 **Conditions to preserve**
 
-- Reuse a local preflight proof only for the exact semantic inputs and catalog revision that passed complete generation, parsing, and validation.
-- The shared preflight plan is materialized as an independent document before mutation; partial insertion plans do not substitute for a complete proof. The live file path is restored for relative resource interpretation.
-- Eligibility comes from the catalog and literal contract rather than component or property allowlists. Independent editable settings need reviewed independence, no ordering/effect dependencies or additional cross-property constraints, a known source-owned literal occurrence, valid batch values, and exact literal encode/decode equality.
-- Numeric `Value` settings use the modeled `numericValue` policy and the complete known constraint transaction for every registered implementation of that policy.
-- Layout-changing settings on components with children retain complete source preflight; unresolved effects, missing spans, stale inputs, unsupported representations, and physical line breaks in unproven syntax also retain the full path.
-- A failed private update restores its previous values. Public configurations and older results remain independent, history records remain atomic, and save continues complete generation and verification. Input application classes and callbacks are never executed.
+- A local preflight proof is reused only for the exact inputs and catalog revision that passed complete generation, parsing, and validation.
+- The shared plan is materialized as an independent document before mutation; partial insertion plans never stand in for a complete proof. The live file path is restored so relative resources resolve.
+- Eligibility comes from the catalog and literal contract, not allowlists. An eligible setting needs reviewed independence, no ordering or effect dependencies or extra constraints, a known owned literal occurrence, valid values, and exact encode/decode equality.
+- Numeric `Value` settings use the `numericValue` policy and the complete constraint transaction for every implementation of that policy.
+- These keep the full source preflight: layout-changing settings on components with children, unresolved effects, missing spans, stale inputs, unsupported representations, and line breaks in unproven syntax.
+- A failed private update restores its previous values. Results stay independent, history stays atomic, and Save still generates and verifies completely.
 
-**Explanation**
+**Details**
 
-A complete matching configuration proves owned existing occurrences across components and paths, so switching the selected component or property alone does not require another whole-source trial.
-
-Local property preflight may reuse either its private checkpoint or an already cached `combined` configuration that passed complete generation, parsing, and validation for the exact current semantic inputs and catalog revision.
+A complete matching configuration proves owned occurrences across components and paths, so selecting another component or property does not require a new whole-source trial. Preflight may reuse its private checkpoint or a cached `combined` configuration (the parsed result of the complete source with every pending setting placed) that passed the full checks for the same inputs and catalog.
 
 ### Complete emission proof reuse
 
 **Conditions to preserve**
 
-- A reusable complete-emission proof must validate the complete output and match every pending literal. Partial placement plans, live records, and externally mutable candidates do not establish that proof.
-- A failed joint candidate retains the established per-owner placement search. Deleted or relocated source and callback edits retain their existing proof paths.
-- Public generation still validates its inputs before reusing a complete emitted-source proof; tentative generation cannot take that shortcut. Combined configuration may reuse an independent parsed document only when both its original source and the recorded complete emission equal the newly generated output.
-- Input or catalog changes discard the emission proof rather than inheriting it with ordinary resolver values.
+- A reusable emission proof must validate the complete output and match every pending literal. Partial placement plans, live records, and mutable candidates never establish it.
+- A failed joint candidate falls back to the per-owner placement search. Deleted or moved source and callback edits keep their own proof paths.
+- Public generation still validates its inputs before reusing a proof; tentative generation cannot. A `combined` configuration may reuse a parsed document only when its source and the recorded emission both equal the new output.
+- Input or catalog changes discard the proof.
 
-**Explanation**
+**Details**
 
-When multiple parsed owners need inserted settings alongside generated components, the insertion planner tentatively chooses their owned placements and emits the complete post-addition source before validating it once. A friend-only method on the value-class `RoundTripGenerator` receives these temporary plans; public generation retains input validation.
-
-A batch that emits and validates the complete post-addition source may retain that exact string in the current evaluation context.
-
-The insertion planner must reparse the complete result and match every pending literal before retaining a `combined` configuration. No partial candidate, live component record, or externally mutable plan substitutes for the complete proof. Partial placement plans do not authorize either shortcut.
+When several parsed owners need new settings alongside generated components, the planner tentatively places them all and emits the complete source before validating it once. A friend-only method of `RoundTripGenerator` receives these temporary plans. A batch that validates the complete source may keep that string in the evaluation context; the planner reparses it and matches every pending literal before keeping a `combined` configuration.
 
 ### Insertion proof and validation scope
 
 **Conditions to preserve**
 
-- Exact document inputs and the catalog revision still determine the evaluation context; an absent proof runs the existing placement search and validation. Public `PropertyInsertionPlanner.plan` results retain independent mutable documents and component records, including after generation has reused their cached edits. Insertion-proof reuse applies to every eligible owner and setting without factory or property allowlists; partial placement proof does not imply a complete emitted-source proof.
-- `DocumentModel` owns acceptance of property requests before live mutation. Validation must preserve source ownership, supported intermediate-state rules, and the requested effective result; a valid final value alone cannot hide an earlier invalid assignment or a later setter that overwrites it. Rejected requests leave live values and history unchanged. The resolver supplies independent value results; consumers must not expose shared mutable candidate records or mix offsets from different source snapshots.
-- Insertion validation checks values and setter order for the component and necessary hierarchy context. Catalog selection, placement, and reference policies include the parent subtree when siblings may change. Structural checks remain document-wide. Arbitrary user-code effects remain outside this proof.
-- Pending scopes cannot justify another proof until consumed; source, history, external writes, or catalog changes invalidate them. Public generation and saving retain their validation paths, and parsed checkpoints remain private value snapshots rather than shared public model handles.
-- Parent-before-child creation, deferred component references, and final root visibility remain separate generation responsibilities. Relocation retains all original setting occurrences; copies receive fresh setting IDs and ownership instead of reusing source offsets.
-- Direct, certain subtree relocations splice the emitted initialization statements into the existing lexical and execution indexes. Unmoved statements and settings retain their identities and receive positions from the patch transform. The relocation planner supplies the owners to rebind. Other relocation shapes use the general editor projection.
-- Saved output uses the separate `SavedSourceCheckpoint` described below, leaving the original edit basis and Undo/Redo intact.
+- Exact inputs and the catalog revision determine the evaluation context; without a proof, the normal placement search and validation run.
+- Public `PropertyInsertionPlanner.plan` results keep independent documents and records, even after generation reused their edits. Proof reuse covers every eligible owner and setting without allowlists.
+- `DocumentModel` accepts property requests before live mutation. Validation preserves ownership, intermediate-state rules, and the requested result: a valid final value cannot hide an invalid earlier assignment or a later overwrite. Rejected requests change nothing.
+- The resolver supplies independent values; consumers never expose shared candidate records or mix offsets from different snapshots.
+- Insertion validation checks values and setter order for the component and its necessary hierarchy context, including the parent subtree when siblings may change. Structural checks stay document-wide. Effects of arbitrary user code are outside the proof.
+- Pending scopes cannot justify another proof until consumed; source, history, external writes, or catalog changes invalidate them.
+- Parent-before-child creation, deferred references, and final root visibility stay separate generation duties. A move keeps all original occurrences; copies get new IDs and ownership.
+- Direct, certain moves splice the emitted statements into the existing indexes; unmoved settings keep their identities. Other shapes use the general projection.
+- Save uses the separate `SavedSourceCheckpoint` and leaves the edit basis and Undo/Redo intact.
 
-**Explanation**
+**Details**
 
-Retrieving cached edits does not materialize an unused parsed document for each owner.
+[`PropertySourcePlan`](../+yamada/+source/PropertySourcePlan.m) supplies the placement configuration for effective-state consumers and keeps original identities apart from candidate identities. Retrieving cached edits does not build an unused parsed document per owner, and generation takes only the value edits of a successful proof through a restricted entry point.
 
-[`PropertySourcePlan`](../+yamada/+source/PropertySourcePlan.m) supplies the source-placement configuration used by effective-state consumers, keeping original setting identities separate from candidate configuration identities.
+After commit, validation separates a complete matching proof from a pending bounded scope. With a complete baseline and modeled effects, a new setting schedules only its component and hierarchy context; the validator reports what it checked so the document can keep unaffected diagnostics.
 
-Post-commit validation distinguishes a complete matching diagnostic proof from a pending bounded scope. With a proven complete baseline and catalog-modeled effects, a newly inserted setting schedules the component and its hierarchy context for validation instead of reevaluating unrelated property states. The validator reports checked identities so the document can retain unaffected diagnostics, discard replaced ones, and preserve component ordering. Independent local replacements keep their existing proof reuse.
+Effect classifications and evidence per property are in the [application effect review](../dev/component-data/R2026b/APPLICATION_EFFECT_REVIEW.json).
 
-Per-property effect classifications, evidence, and unresolved audit reasons are maintained in the release-specific [application effect review](../dev/component-data/R2026b/APPLICATION_EFFECT_REVIEW.json).
-
-Generation consumes only the value-only edits of a successful insertion proof through a generator-restricted planner entry point.
-
-### Incremental Evaluation Inputs
+### Incremental evaluation inputs
 
 **Conditions to preserve**
 
-- Limited parsing never establishes a whole-document validation baseline. Candidate-only states are not treated as complete document-dependent states.
-- Changed dependency closures touching layout, ancestor geometry, or unsupported coupling retain the established broader validation path. Registry changes, management-free writes, missing baselines and unresolved proofs invalidate this reuse. Unchanged Grid configuration and unresolved-effect results are inherited only when their semantic dependencies are proven unchanged; pixel geometry and fit measurements keep their separate catalog-driven invalidation.
-- After all freshness checks succeed, the same prepared source, settings, effective states and diagnostics are published together.
-- Standalone callers without analysis retain the scanner-based path, and a supplied stale analysis is rejected.
-- Reusable validation results are one `ValidationReuse` value that names its issuing document, the evaluation context whose input and catalog token certifies it, and the owners still pending a bounded recheck. Readers accept it only for the same document and an unchanged token; a value issued for a candidate or another document, or before any input write, reads as absent. Writers replace the whole value rather than updating its parts. Publication does not clear it: assigning a current source state whose text or history identity differs advances the input token, while establishing the first state from the construction text or republishing the same state with another analysis does not.
+- Limited parsing never establishes a whole-document baseline, and candidate-only states are never treated as complete.
+- Changed closures that touch layout, ancestor geometry, or unsupported coupling keep the broader validation. Registry changes, unmanaged writes, missing baselines, and unresolved proofs invalidate reuse.
+- Grid configuration and unresolved-effect results are inherited only when their dependencies are proven unchanged; pixel and fit measurements keep their own invalidation.
+- After all freshness checks pass, source, settings, effective states, and diagnostics are published together.
+- Callers without an analysis use the scanner path; a stale analysis is rejected.
+- Reused validation results are accepted only for the same document and an unchanged evaluation context. Publishing a different source state invalidates them.
 
-**Explanation**
+**Details**
 
-Full source parsing binds its completed model diagnostics and resolved states to the final input and catalog revision. For eligible local literals, `SourceLiteralTransaction` validates the actual emitted settings before publication, combines unaffected effective states from that exact baseline, and prepares the updated diagnostics.
+Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the components still pending a recheck. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
 
-`validatePropertyCommit` then publishes retained diagnostics rather than running semantic validation again.
-
-Document-backed component separator formatting uses the exact `SourceAnalysis` snapshot and binary neighbor lookup in its immutable statement indexes. Only the inserted text and neighboring lexical fragment are scanned for formatting; the original full source is not lexed again.
+Full parsing binds its diagnostics and states to the final input and catalog revision. For eligible literals, `SourceLiteralTransaction` validates the emitted settings before publication, reuses unaffected states from that baseline, and prepares diagnostics, which `validatePropertyCommit` then publishes without validating again. Component separator formatting scans only the inserted text and its neighbors through the statement indexes of the exact `SourceAnalysis`.
 
 ### Owner validation and atomic batches
 
 **Conditions to preserve**
 
-- The ordered final states and affected schemas of owner-local effects are checked on detached owner values; unchanged document-dependent states come from the exact validated baseline. Implicit follower values and modes must advance with the edit even when they have no explicit source setting. Geometry, hierarchy, references and sibling selection retain their document-dependent proof.
-- Atomic literal batches spanning multiple owners, including Grid track and child placement changes, use `SourceLiteralBatchTransaction`: plan every owner against the same source, update the shared statement/execution indexes once, and validate the combined final model before publication. History retains primary forward/inverse patches, typed values, insertion recipes and setting identities per owner; Undo/Redo derive positions and execution indexes from those patches instead of storing secondary position edits.
+- Owner-local effects are checked on detached owner values; unchanged document-dependent states come from the validated baseline. Implicit followers and Modes advance with the edit even without a source setting. Geometry, hierarchy, references, and sibling selection keep their document-wide proof.
+- A literal batch that spans several components, including grid track and child changes, is planned against one source and validated as a whole before publication.
+- Its history keeps the primary patches per component; positions and execution indexes are derived again on Undo/Redo.
 
-**Explanation**
+**Details**
 
-`PropertyStateResolver.ownerLocalPaths` identifies reviewed finite effects that stay inside one component, including domain-backed values, text constraints, tick/value modes and width followers.
+`SourceLiteralBatchTransaction` handles such batches: it plans every component against the same source, updates the shared indexes once, and validates the combined model. Its history stores typed values, insertion recipes, and setting identities alongside the patches.
+
+`PropertyStateResolver.ownerLocalPaths` lists reviewed effects that stay inside one component, such as domain-backed values, text constraints, tick and value modes, and width followers.
 
 ### Structural publication and validation footprint
 
 **Conditions to preserve**
 
-- Canonical state values and diagnostics outside the accepted edit footprint are retained, while dependent derived states are recomputed when needed. A change to catalog rules or document-wide unresolved-execution flags deliberately invalidates the wider affected state; this is not a reason to recheck unrelated structural invariants on every edit. Full `ModelValidator.validate` remains at source/model-loading boundaries, explicit Validate, and unproven builder fallbacks.
-- Parent-dependent settings are removed or replaced as part of the relocation plan; final requested placement writes follow the owner's retained settings and precede its descendants' creation. Source positions, execution indexes and caches are derived from these primary edits and are not separate Undo entries.
+- States and diagnostics outside an accepted edit's footprint, the components and properties it can affect, are kept; dependent derived states are recomputed when needed.
+- A change to catalog rules or document-wide unresolved-execution flags invalidates the wider state on purpose. This is no reason to recheck unrelated structural invariants on every edit.
+- Full `ModelValidator.validate` runs at load boundaries, explicit Validate, and unproven builder fallbacks.
+- A move removes or replaces parent-dependent settings in its plan. Final placement writes follow the owner's kept settings and come before its descendants' creation.
 
-**Explanation**
+**Details**
 
-Editor-owned structural and dependent-property edits carry a known footprint through source binding and publication. `EvaluationContext.editScope` separates owners whose inputs need checking from owners whose derived states are invalidated. `ModelValidator.validateOwners` checks input schemas and affected local constraints; unchanged name/ID/root invariants come from the accepted edit plan.
+Editor edits carry a known footprint through binding and publication. `EvaluationContext.editScope` separates owners whose inputs need checking from owners whose derived states are invalidated, and `ModelValidator.validateOwners` checks those inputs; name, ID, and root invariants come from the edit plan. A move compiles the final root placement into the moved block and is bound and published once, without regenerating and reevaluating the document. Grid structural edits likewise compile track and child changes together.
 
-Parent relocation compiles final root placement into the moved initialization block. The relocation candidate is bound once and published directly. The normal editor path does not regenerate the same candidate and then evaluate the document again to ask whether the requested placement survived. Grid structural edits similarly compile track and child-coordinate changes together.
-
-### Indexed component paste and member rename
+### Paste and rename publication
 
 **Conditions to preserve**
 
-- Component renames check the maintained member list, MATLAB identifiers, and inherited members. Dynamic member access, aliases of `app`, and members of other objects do not block a rename; they keep their text. Only static `app.<Name>` references (including across continuations, whose comments are masked), exclusively owned default callback identifiers, and their help text are replaced. Rename and Move read references through `ComponentReference`, which reports neutral facts about each identifier from tokens: its dotted owner and whether that owner is itself a member, a preceding handle `@`, a following call and its first argument, and the tokens it was read from. Each caller decides from these facts: a component is a member of an `app` that is not itself a member, so `app.Button` follows a rename and `other.app.Button` does not; a handler rename uses one choice of targets both to decide whether the rename is safe and to rewrite, so `handler(app)` follows it and `handler(app.Button)` blocks it. A handler's declaration is the name token that the class layout records for each instance method header, so an output named like the handler, as in `function ButtonPushed = unrelated(app)`, or a local function of that name is another use of the name and blocks the rename. Move likewise ignores dynamic code outside the moved statements and refuses only when it cannot locate the parent argument or a known static reference would run before its target's creation.
-- Declaration insertions occur after complete existing line terminators, preserving CRLF ownership. The resulting independent candidate receives model/value validation before live publication. A prepared-only publication rejects missing or stale proofs rather than silently invoking the whole-source parser.
-- Undo/Redo derives current spans, settings and execution indexes through the same local paths; these derived updates are not additional history operations. Save As may parse the saved source and rebase primary patches, while subsequent paste/rename history replay remains local.
-- Direct model-builder literal writes are bound through local literal transactions before these commands; they are not mistaken for already published source. Initial document construction, opening, Reload and saved-source checkpoints retain their separate full-load responsibilities.
+- Renames check the member list, MATLAB identifiers, and inherited members. Dynamic member access, aliases of `app`, and members of other objects keep their text and do not block a rename.
+- Only static `app.<Name>` references (including across continuations), owned default callback names, and their help text are replaced.
+- Rename and Move read references through `ComponentReference`, which reports facts about each identifier: the object before its dot and whether that object is a member, a preceding `@`, a following call and its first argument, and its tokens. Each caller decides from these facts:
+  - `app.Button` follows a rename; `other.app.Button` does not.
+  - A handler rename uses one choice of targets both to check and to rewrite, so `handler(app)` follows it and `handler(app.Button)` blocks it.
+  - A handler's declaration is the name token the class layout records for each method header. An output or local function with the handler's name is another use and blocks the rename.
+  - Move ignores dynamic code outside the moved statements and refuses only when it cannot find the parent argument or a known reference would run before its target exists.
+- Declaration insertions go after complete line terminators, keeping CRLF intact. The candidate is validated before live publication, and a missing or stale proof is rejected.
+- Undo/Redo derives spans, settings, and indexes through the same local paths. Save As may reparse and rebase patches; later paste and rename replay stays local.
+- Direct model-builder literal writes are bound through local transactions first and are never mistaken for published source. Construction, Open, Reload, and saved checkpoints keep their full-load duties.
 
-**Explanation**
+**Details**
 
-Loading source records class member names and inert code/help masks in `SourceAnalysis`. The code mask is built per statement and only indexes candidate positions: comments, quoted text, and command arguments are blank, and only a terminator that the scanner ended a statement with (`SourceStatement.Terminated`) is kept, even after a continuation. References have three entry points: an expression is read from its own tokens; a statement is read from its tokens before its command arguments; and whole source is searched by finding candidates in the mask and reading the statement that holds each one, using the statements and mask that `SourceAnalysis` already holds. So a call never spans a statement boundary, command arguments never hold a reference, and value expressions, which Preview and Move rewrite and check, are never read as commands. Method names have an index instead of a whole-source search: `SourceAnalysis.methodReferences` lists the statements whose text mentions a method name, and the facts are read from the tokens of those statements only. Handler renames, the check before them, and callback ownership in the callback editor share it. The index stores statement positions, not offsets, and a local patch carries it over: a statement whose text is unchanged keeps its membership under its new position, and only new or changed statements are read again. The help mask follows MATLAB's `help`: class and function help is the comment run after the header; property help is the unbroken run of lines starting with `%` right before the declaration, block comment markers included, or, without such lines, the trailing comment of the line where the declaration starts first, also when it follows a continuation that carries the declaration to later lines. Inserted fragments are read in the blocks open at their insertion point. Literal patches project these masks without interpreting the unchanged body. Current settings, scopes, source expressions, opaque regions and positions are projected through the primary token patches; unchanged literal values and execution events retain their validation. Invalid names are rejected before publication and use the existing red rename field and explanatory Tooltip.
+Loading records member names and inert code and help masks in `SourceAnalysis`.
 
-Paste emits new declarations and the copied initializer fragments in execution order. It rewrites only bound owner, parent, recognized reference and placement tokens. The inserted fragments are lexed and rebound locally. The existing method layout, initialization trace, execution sequence and source-position indexes are spliced and projected.
+- **Code mask.** Built per statement: comments, quoted text, and command arguments are blank, and only a statement-ending terminator (`SourceStatement.Terminated`) is kept.
+- **Reference reading.** An expression is read from its own tokens; a statement from its tokens before command arguments; whole source by finding candidates in the mask and reading the statement holding each. So a call never spans statements, command arguments never hold references, and value expressions are never read as commands.
+- **Method index.** `SourceAnalysis.methodReferences` lists the statements that mention each method name. Handler renames, their check, and callback ownership use it. It stores statement positions, so a patch keeps unchanged statements and rereads only new or changed ones.
+- **Help mask.** Follows MATLAB's `help`: class and function help is the comment block after the header; property help is the unbroken `%` lines right before the declaration, or else the trailing comment of its first line.
+- Inserted fragments are read in the blocks open at their position. Literal patches project the masks without reinterpreting the body.
+- Invalid names are rejected before publication with the red rename field and a tooltip.
 
-Paste history retains the primary forward/inverse source patches, an independent subtree value snapshot, and the detached live component handles needed to restore handle identity. Rename history retains primary identifier patches and semantic name mappings.
+Paste emits new declarations and the copied fragments in execution order, rewriting only owner, parent, reference, and placement tokens. The fragments are scanned and bound locally, and the method layout, initialization trace, and indexes are spliced. Paste history keeps primary patches, an independent subtree snapshot, and the detached handles needed to restore identity. Rename history keeps identifier patches and name mappings.
 
 ## Generation, Diff, and Save
 
@@ -1068,138 +1246,129 @@ Paste history retains the primary forward/inverse source patches, an independent
 
 **Conditions to preserve**
 
-- A displayed new document uses the same current-source transactions as an opened document. Constructor values and later assignments to the same property retain distinct occurrence identities. The independent candidate must pass complete model/value validation before live handles and source are published. Generation reads `CurrentText`.
-- New components require unambiguous declaration and creation anchors. Edits are rejected if required spans are missing, deletion ownership is ambiguous, or calculated edits overlap.
-- Catalog editability controls permitted property changes, not removal of existing source. Restricted or unresolved setter access preserves original assignments and constructor arguments, including callback registrations, during generation and unrelated edits. Only an explicit, validated source-edit operation may remove those occurrences; new generated initialization still omits catalog-declared read-only properties.
+- A new document uses the same source transactions as an opened one. Constructor values and later assignments of the same property keep distinct identities.
+- The candidate must pass complete model and value validation before handles and source are published. Generation reads `CurrentText`.
+- New components need unambiguous declaration and creation anchors. Edits are rejected when spans are missing, deletion ownership is ambiguous, or edits overlap.
+- Catalog editability controls which changes are allowed, not whether existing source is removed. Restricted or unresolved setter access keeps original assignments, constructor arguments, and callback registrations. Only an explicit, validated source edit may remove them.
+- New generated initialization omits catalog read-only properties.
 
-**Explanation**
+**Details**
 
-`RoundTripGenerator` is the editor's generation entry point.
+`RoundTripGenerator` is the generation entry point. Before a new document appears, `NewAppGenerator` writes its skeleton once, and the declarations, factories, and assignments are bound to the known model through `SourceAnalysis` without `AppSourceParser.parseText`.
 
-Before a new document is presented, `NewAppGenerator` establishes its canonical skeleton once. Detached model builders can still assemble a new model before initialization. Initial publication binds the generated declarations, factories and assignments to the already-known model through SourceAnalysis and the emitted-token binder, without AppSourceParser.parseText.
-
-Shared boundaries: [Source publication and history](#source-publication-and-history) and [Saved-source checkpoints](#saved-source-checkpoints).
-
-### Application Source Conventions
+### Application source conventions
 
 **Conditions to preserve**
 
-- Generated class and callback templates use concise documentation appropriate for generated applications rather than the project's internal coding conventions.
-- Source-editing paths preserve user-authored documentation, formatting, and license notices outside supported edits. Project license headers are not automatically applied to generated applications.
+- Generated class and callback templates use concise documentation for app authors, not yamada's coding conventions.
+- Edits keep user documentation, formatting, and license notices outside supported changes. Project license headers are never added to generated apps.
 
-**Explanation**
+**Details**
 
-`NewAppGenerator` owns generated class documentation through `resources/NewAppTemplate.txt`, and `CallbackSourceEdits` owns callback method templates. Newly generated templates omit extensive property help and routine implementation comments; their concise English documentation serves application users rather than documenting yamada internals.
+`NewAppGenerator` owns class documentation through `resources/NewAppTemplate.txt`, and `CallbackSourceEdits` owns callback templates. Templates omit long property help and routine comments.
 
 ### Figure lifetime
 
 **Conditions to preserve**
 
-- Keep a generated app alive when launched without an output variable, and separate the decision to close from resource cleanup. Canceling close must leave the app alive; explicit deletion must still release its resources.
-- Figure destruction must release a still-live owner without replacing user DeleteFcn code. Cleanup must tolerate an already-destroying figure and guard reentry.
-- Constructor failure deletes the partially constructed owner and rethrows the original exception; destructors contain no argument-validation block.
+- A generated app stays alive when launched without an output variable. Deciding to close is separate from cleanup: canceling close keeps the app alive, and explicit deletion still releases it.
+- Figure destruction releases a live app object without replacing user `DeleteFcn` code. Cleanup tolerates a figure already being destroyed and guards reentry.
+- Constructor failure deletes the partly built app object and rethrows the original error. Destructors have no argument validation block.
 
-**Explanation**
+**Details**
 
-Both the editor and generated apps own their figure lifetime explicitly; figure-side registrations keep the owner reachable until figure cleanup.
-
-Generated handle applications retain their owner through figure-side callback registrations, including launches without an output variable, without AppBase registration services. `CloseRequestFcn` decides whether closing is allowed and calls `delete(app)` on acceptance; the destructor only releases owned resources, so canceling close leaves the app alive while explicit deletion still cleans it up.
-
-A figure-bound `ObjectBeingDestroyed` listener deletes a still-valid owner without replacing user `DeleteFcn` code. Owner deletion skips a figure already being destroyed and guards reentry.
+Figure-side callback registrations keep the app object reachable, without AppBase services. `CloseRequestFcn` decides whether to close and calls `delete(app)` on acceptance; the destructor only releases resources. A figure-bound `ObjectBeingDestroyed` listener deletes a still-valid app object. The editor manages its own figure the same way.
 
 ### Diff presentation
 
 **Conditions to preserve**
 
-- The two Diff panes share scroll positions. The Diff viewer treats line-ending styles equally and renders source as literal text.
+- The two Diff panes share scroll positions. Line-ending styles compare equal, and source is shown as literal text.
 
-**Explanation**
+**Details**
 
-Diff Preview passes the original and committed source snapshots to an HTML viewer. The viewer aligns matching lines, pairs replacements in each change block, and inserts visual gaps opposite unpaired additions and deletions.
+Diff Preview passes the original and committed source to an HTML viewer, which aligns matching lines, pairs replacements in each change block, and leaves gaps opposite unpaired lines.
 
 ### Save bytes and protected writing
 
 **Conditions to preserve**
 
-- The application enables in-place Save only after Open or Save As establishes a confirmed path and validation has no errors.
-- Generated text is written as UTF-8 without a BOM. New documents use the host line-ending convention; opened source preserves detected CRLF or LF text.
-- After replacement, the writer compares the published discretionary ACL with the original read before replacement and restores it if Windows added explicit rules. The writer retains the backup and reports a recovery error if it cannot restore and verify the original ACL, including its inheritance settings. Windows may update its auto-inheritance bookkeeping flag. There is no truncate-in-place or copy/delete fallback. A failed replacement restores a displaced original with a non-overwriting move when the destination is absent; otherwise it retains the recovery file and reports its path. Temporary cleanup cannot turn a committed replacement into a reported save failure.
-- Filesystem permissions must allow sibling creation and native replacement, and filesystem or power-loss durability remains outside this contract.
+- In-place Save is enabled only after Open or Save As confirms a path and validation reports no errors.
+- Text is written as UTF-8 without a BOM. New documents use the host line ending; opened source keeps CRLF or LF.
+- After replacement, the writer compares the file's ACL with the original and restores it if Windows added explicit rules. If it cannot restore and verify the ACL, including inheritance, it keeps the backup and reports a recovery error. Windows may still update its auto-inheritance flag.
+- There is no truncate-in-place or copy-and-delete fallback.
+- A failed replacement moves a displaced original back without overwriting; if the destination exists, it keeps the recovery file and reports its path. Temporary cleanup never turns a committed save into a reported failure.
+- The folder must allow creating a sibling file and native replacement. Durability against power loss is outside this contract.
 
-**Explanation**
+**Details**
 
-`SourceWriter` provides the separately tested byte-level utility for callers that need explicit line-ending normalization.
-
-`SourceWriter` exclusively creates a sibling staging file with `System.IO.FileStream`, writes the encoded bytes, calls `Flush(true)`, and closes the stream before publishing. Existing destinations use `System.IO.File.Replace` with a sibling recovery backup and metadata errors enabled; new destinations use the non-overwriting `System.IO.File.Move`.
-
-`SourceWriter` requires Windows and .NET for protected saving.
+`SourceWriter`, which requires Windows and .NET, creates a sibling staging file with `System.IO.FileStream`, writes the bytes, calls `Flush(true)`, and closes it. An existing file is replaced with `System.IO.File.Replace` and a sibling backup; a new file is created with the non-overwriting `System.IO.File.Move`. `SourceWriter` also offers explicit line-ending normalization.
 
 ### Saved-source checkpoints
 
 **Conditions to preserve**
 
-- `SavedSourceCheckpoint` verifies the component set, parent links, and known effective property states before writing. Unknown effective values remain unknown and are not fabricated by the save check.
-- Only after writing succeeds does `DocumentModel.confirmSavedSource` attach the saved-source checkpoint and advance the saved history position. Current text, history identity, catalog/input context, component identity and known effective values guard the save; it does not regenerate a second source from deferred intentions.
-- `OriginalText` is retained for the original-side Diff, not for current offsets. `CurrentSourceState` separates monotonic publication revision from history StateId, and history stores exact forward/inverse patches.
-- Save As rebases class identity, separated history patches and setting ranges across Undo/Redo branches without adding an Undo step. Output normalization owns separate saved positions and does not silently replace the working source with normalized text.
+- `SavedSourceCheckpoint` verifies the component set, parent links, and known effective states before writing. Unknown values stay unknown.
+- Only after a successful write does `DocumentModel.confirmSavedSource` attach the checkpoint and advance the saved history position. Text, history identity, catalog and input context, identities, and known values guard the save; no second source is generated.
+- `OriginalText` serves the original side of Diff, not current offsets. `CurrentSourceState` keeps a publication revision separate from the history `StateId`.
+- Save As rebases class identity, history patches, and setting ranges across Undo/Redo without adding an Undo step. Output normalization keeps its own saved positions and never replaces the working source.
 
-**Explanation**
+**Details**
 
-`SavedSourceCheckpoint` reparses the exact normalized output without executing input code. The checkpoint's value-only subtree snapshot owns the saved setting histories and offsets under a fresh source version; `ComponentMap` joins those parsed identities to the editable document's stable component identities.
+`SavedSourceCheckpoint` reparses the exact output without running it. Its value-only snapshot owns the saved settings under a fresh source version, and `ComponentMap` joins those parsed identities to the document's component identities.
 
 ## Validation and Diagnostics
 
 **Conditions to preserve**
 
-- `ModelValidator` checks document-wide invariants: valid and unique identifiers, one registered root, resolvable parents, allowed hierarchy relationships, effective property applicability, editable/source-backed consistency, typed property values, and supported geometry. `PropertyBatchValidator` validates one complete candidate property state.
-- Errors block unsafe generation or Save. The diagnostics drawer, status line, generators, and tests consume the same diagnostic model.
+- `ModelValidator` checks document-wide invariants: valid unique names, one registered root, resolvable parents, allowed hierarchy, applicable properties, editable/source-backed consistency, typed values, and supported geometry.
+- `PropertyBatchValidator` validates one complete candidate property state.
+- Errors block unsafe generation or Save. The diagnostics drawer, status line, generators, and tests use the same diagnostic model.
 
-**Explanation**
+**Details**
 
-Complete candidate validation covers dependent contracts such as limits and values or item labels, item data, multiselect mode, and selection. Validation returns user-facing messages; document validation publishes structured `Diagnostic` objects with severity, code, component identity, and source span where available.
+Candidate validation covers dependent contracts such as limits and values, or items, item data, multiselect, and selection. It returns user-facing messages. Document validation reports `Diagnostic` objects with severity, code, component, and source span where available. Warnings can describe state that is preserved but cannot be edited or drawn.
 
-Warnings can describe state that is preserved but cannot be edited or rendered.
-
-## Resource and Development-Data Boundary
-
-**Conditions to preserve**
-
-- Reference default/value strings retain API facts but are not semantic inputs: enum normalization uses `valueContract.values`, and multiline-text classification uses the reviewed kind and accepted classes. Presentation-text refresh must not change capability metadata, category order, source safety, or Preview behavior.
-- The distribution must preserve the relative layout of `yamada.m`, `+yamada`, and runtime resources. Only the distribution root needs to be added to the MATLAB path; tests, development tools, and documentation transcripts must not be added as runtime search folders. Static MATLAB dependency analysis does not enumerate all HTML, JavaScript, or catalog resources, so packaging requires an explicit resource inclusion contract.
-- Build manifests, candidates, and checksums are local build outputs; detached signing happens after acceptance and does not modify the `.mltbx`.
-
-**Explanation**
-
-Runtime code resolves resources relative to the project root:
-
-- the registry loads the newest catalog projection that is available to the running release. The sibling `availability.json` supplies release bounds for annotated variants, properties, and values. Source parsing also loads the bundled surface projection when it encounters a factory with a variant absent from the runtime catalog;
-- `resources/EditorInteractionOverlay.html`, `resources/RootResizeGuide.html`, and `resources/SourceDiffPreview.html` are loaded by `yamada`;
-- `resources/NewAppTemplate.txt` is the fixed new-app skeleton that `NewAppGenerator` fills; its leading `#` lines, including the project license notice, never reach generated source;
-- `+yamada/+ui/+layoutwait/waitForFigureLayout.js` is loaded by the bundled `waitForFigureLayout` and executed only in the editor-owned figure window; and
-- development ledgers and generation scripts under `dev/component-data` are not runtime dependencies.
-
-The development ledger is the review surface for catalog research and audit decisions. Promotion scripts generate the grouped runtime catalog; loader and baseline tests verify that the promoted variants reconstruct the audited intrinsic and parent-effective property surfaces without capability drift.
-
-Property descriptions are project-authored presentation text composed from API identifiers and reviewed contracts by `dev/component-data/ProjectPropertyText.ps1`. The ledger mirrors these descriptions, while promotion calls the same definitions directly so imported or stale reference headings cannot become runtime help text.
-
-`dev/release/yamadaToolboxFiles.m` implements this inclusion contract with a bounded user-document list, project-owned example, runtime MATLAB files, and JSON/HTML/JavaScript/text resources. The shared `toolbox.json` supplies the version and permanent Toolbox identity. The Apps gallery registers `yamada.m` directly, and only the root is added to the MATLAB path. `buildYamadaToolbox` captures input/configuration hashes and source identity, builds through the documented packager, and checks that inputs did not change during packaging.
-
-### Runtime and release boundaries
+## Resources and Packaging
 
 **Conditions to preserve**
 
-- The editor requires MATLAB's JVM for UUIDs and canonical path comparisons, and a graphical session for UI components and the CEF-based layout adapter. MATLAB installation files and internal modules are dependencies of the installed MATLAB, not files to copy into the Toolbox.
-- Layout-adapter exceptions are caught by the editor and enter its bounded geometry-recovery path; this is not a promise of compatibility on other releases. The support contract is R2023a through R2026b on Windows; each target release is verified with the full suite, and independent validation is required before widening it.
-- Project-owned MATLAB source outside the catalog must run on R2023a and later, while release-specific component facts, including default positions, live only in the catalog for each supported release target. Source does not branch on the running release to reproduce catalog data. A release without a verified projection uses the newest older catalog.
-- A difference that cannot be catalog data, such as the undocumented Preview layout adapter, stays isolated in one adapter with a bounded fallback, and this reference records the releases on which it was verified. The distributed catalog is trusted product data and must not be replaced with unreviewed executable factory definitions.
+- Reference default and value strings record API facts but are not semantic inputs. Enum normalization uses `valueContract.values`, and multiline text uses the reviewed kind and classes.
+- Refreshing presentation text never changes capabilities, category order, source safety, or Preview behavior.
+- The distribution keeps the relative layout of `yamada.m`, `+yamada`, and runtime resources. Only the distribution root goes on the MATLAB path; tests, tools, and documents are never runtime search folders.
+- Static dependency analysis misses HTML, JavaScript, and catalog resources, so packaging uses an explicit inclusion list.
+- Build manifests, candidates, and checksums are local outputs. Signing happens after acceptance and does not modify the `.mltbx`.
 
-**Explanation**
+**Details**
 
-The `FigureActivated` event, figure/controller access, CEF `executeJS` and message-service subscriptions are release-specific integration points. Activation-listener setup and the MATLAB-installation `icons/undo.mat` and `icons/redo.mat` loads occur during shell construction, where failures abort construction and trigger owner cleanup. The packager rejects a maximum release newer than the running release, so the Toolbox is built only on the declared maximum release, R2026b, and the packaging tests run only there. The R2026b packager adds its own `resources/extensions.json` and `resources/mpackage.json` metadata to the payload.
+Runtime resources, resolved relative to the project root:
 
-The R2026b catalog records the changed default positions of radio and toggle buttons. The MATLAB release boundary has two layers. The catalogs are generated from one audited ledger of a surface release whose records carry release availability ranges and range-limited overrides; each catalog is the projection of that ledger onto one release, as described in the [catalog generation guide](../dev/component-data/README.md#releases-and-projection). The R2023a-unavailable features to avoid are listed in [CONTRIBUTING.md](../CONTRIBUTING.md#matlab-release-compatibility).
+- the newest catalog projection available to the running release, with `availability.json` giving release bounds; parsing also loads the surface projection for a variant missing from the runtime catalog;
+- `resources/EditorInteractionOverlay.html`, `resources/RootResizeGuide.html`, and `resources/SourceDiffPreview.html`, loaded by `yamada`;
+- `resources/NewAppTemplate.txt`, the new-app skeleton, whose leading `#` lines (including the license notice) never reach generated source; and
+- `+yamada/+ui/+layoutwait/waitForFigureLayout.js`, run only in the editor-owned figure window.
 
-Runtime component factories are drawn from the validated catalog and finite Preview policy. The `feval` calls in component/default construction invoke those approved MATLAB factories, not the input app's constructor, callbacks, or arbitrary expressions.
+Ledgers and scripts under `dev/component-data` are not runtime dependencies. The ledger is the review surface for catalog research; promotion generates the runtime catalog, and tests check that it reconstructs the audited property surfaces. Property descriptions are written by `dev/component-data/ProjectPropertyText.ps1` from API identifiers and reviewed contracts, so stale reference headings never become help text.
+
+`dev/release/yamadaToolboxFiles.m` lists the user documents, example, runtime MATLAB files, and resources to package. `toolbox.json` supplies the version and Toolbox identity. The Apps gallery runs `yamada.m` directly. `buildYamadaToolbox` records input hashes and source identity, builds through the packager, and checks that inputs did not change meanwhile.
+
+### Release boundaries
+
+**Conditions to preserve**
+
+- The editor needs MATLAB's JVM for UUIDs and path comparisons, and a graphical session for UI and the layout adapter. MATLAB's own files and internal modules are dependencies, never copied into the Toolbox.
+- The support contract is R2023a through R2026b on Windows. Each target release is verified with the full suite; widening it needs independent validation. Catching layout-adapter errors is not a compatibility promise for other releases.
+- Project MATLAB source outside the catalog runs on R2023a and later. Release-specific component facts, including default positions, live only in each release's catalog, and source does not branch on the release to reproduce them. A release without a projection uses the newest older catalog.
+- A difference that cannot be catalog data stays in one adapter with a bounded fallback, and this reference records its verified releases. Current adapters: [Preview layout completion](#preview-layout-completion), the [figure host](#figure-host), [Inspector reveal](#property-transactions), the [Hierarchy context menu](#menu-and-dialog-ownership), and the custom colormap dialog, which uses a button and the desktop picker before `uicolorpicker` exists in R2024a.
+- The distributed catalog is trusted product data and is never replaced by unreviewed executable definitions.
+
+**Details**
+
+Release-specific integration points are the undocumented `FigureActivated` event and the internals the layout library uses. The activation listener and the `icons/undo.mat` and `icons/redo.mat` loads happen during shell construction, where a failure aborts construction and cleans up.
+
+The packager rejects a maximum release newer than the running one, so the Toolbox is built, and packaging tests run, only on R2026b. The R2026b packager adds its own `resources/extensions.json` and `resources/mpackage.json`.
+
+Catalogs are projections of one audited ledger onto each release, as the [catalog generation guide](../dev/component-data/README.md#releases-and-projection) describes; the R2026b catalog, for example, records the new default positions of radio and toggle buttons. Features unavailable in R2023a are listed in [CONTRIBUTING.md](../CONTRIBUTING.md#matlab-release-compatibility). The `feval` calls in component and default construction invoke only approved catalog factories, never the input app's code.
 
 ## Extending the Architecture
 
@@ -1207,56 +1376,58 @@ Runtime component factories are drawn from the validated catalog and finite Prev
 
 **Conditions to preserve**
 
-- Update the audited ledger of the surface release under `dev/component-data/<surface release>`, recording differences in other releases as availability ranges or overrides with evidence. Regenerate every release catalog with `dev/component-data/RegenerateReleaseCatalogs.ps1` rather than adding declarative inventory to `ComponentRegistry.m` or editing a generated catalog.
-- Add only allowlisted executable behavior required by a new editor, validator, Preview adapter, or reset policy.
-- Test loader failure modes, registry parity, parent-context projection, Inspector behavior, Preview safety, validation, and source generation.
-
-**Explanation**
-
-The audited ledger is the authoring surface; release catalogs are generated runtime inputs.
+- Edit the audited ledger under `dev/component-data/<surface release>` and record other releases as availability ranges or overrides with evidence. Regenerate every catalog with `dev/component-data/RegenerateReleaseCatalogs.ps1`; never add inventory to `ComponentRegistry.m` or edit a generated catalog.
+- Add only the allowlisted executable behavior that a new editor, validator, Preview adapter, or reset policy needs.
+- Test loader failures, registry parity, parent-context projection, Inspector behavior, Preview safety, validation, and generation.
 
 ### Add an Inspector editor
 
 **Conditions to preserve**
 
-- Define a typed value schema and symbolic editor/validator identifiers. Add the identifiers to the finite behavior allowlists.
-- Commit through `PropertyTransaction` and the shared batch validator; do not mutate a component record directly from a UI callback. Preserve source-backed values and test rejected drafts, atomic history, Preview refresh, and round-trip output.
-- A modal draft editor subclasses [`PropertyEditDialog`](../+yamada/+ui/+inspector/PropertyEditDialog.m) and implements only `buildContent` and `read`, which stages its draft. The base class holds the commit function privately and owns the frame, Apply, Cancel, closing, and keeping the draft after a rejected read or commit, so a subclass cannot change the document. A draft that stages nothing closes without a commit; values equal to the effective value are dropped by the Inspector commit. An editor that normalizes its starting value, such as the date-list and weekday editors, compares its draft with the normalized start itself and stages nothing when they are equal. A subclass may present a rejection inside the dialog. The list, data, Items, table, column-settings, date-list, and weekday editors use it. The axes text settings dialog commits each row immediately and the custom colormap dialog commits one colormap value, so neither is a draft editor.
+- Define a typed value schema and symbolic editor and validator IDs, and add them to the behavior allowlists.
+- Commit through `PropertyTransaction` and the shared batch validator; never change a record from a UI callback. Keep source-backed values, and test rejected drafts, atomic history, Preview refresh, and output.
+- A modal draft editor subclasses [`PropertyEditDialog`](../+yamada/+ui/+inspector/PropertyEditDialog.m) and implements only `buildContent` and `read`. The base class holds the commit function privately and owns the frame, Apply, Cancel, closing, and keeping the draft after a rejection, so a subclass cannot change the document.
+- A draft that stages nothing closes without a commit. An editor that normalizes its starting value, such as the date-list and weekday editors, compares its draft with that normalized start itself.
 
-**Explanation**
+**Details**
 
-Implement the native adapter or dialog in `+yamada/+ui/+inspector`.
+Put the native adapter or dialog in `+yamada/+ui/+inspector`. The list, data, Items, table, column-settings, date-list, and weekday editors are draft editors. The axes text settings dialog commits each row immediately and the colormap dialog commits one value, so neither is.
 
 ### Extend source syntax
 
 **Conditions to preserve**
 
-- Extend the lexical/parser contract and source ownership model together. Generation must still prove exact ownership and insertion anchors before rewriting it.
+- Extend the lexical and parser contract together with the ownership model. Generation must still prove exact ownership and insertion anchors before rewriting.
 
-**Explanation**
+**Details**
 
-A syntax form may be parsed for preservation without becoming editable.
+A form may be parsed only to be preserved, without becoming editable.
 
 ## Verification Boundaries
 
 **Conditions to preserve**
 
-- Select the `quick`, `area`, or `full` profile in `tests/runYamadaTests.m` according to the change, and run focused test files while iterating. Current known failures and unfinished product capabilities belong in [ROADMAP.md](../ROADMAP.md), not in this architecture reference.
-- Synthetic DOM dispatch does not prove OS mouse or physical keyboard automation.
-- Preserved handle-class inputs live directly under `tests/fixtures/`, with their notices and adaptation provenance retained.
-- `yamada.validation.ShadowVerification` is off by default. When on, `setProperty`, `setPropertyBatch` and `applyGridLayoutEdit` take an independent copy before a fast literal commit, without inherited evaluation or validation state. They then replay the same request on that copy with every fast path disabled, and require equal generated source, component model (names, hierarchy, settings), certified diagnostics, and every effective state the commit retained, including replayed axes call effects. The comparison only reads the committed document. The `full` profile, `runYamadaFullTestPartition` (which CI and release checks use), and area runs that include `model` or `generation` turn it on and restore the previous switch on exit; `YAMADA_SHADOW=1` turns it on for any profile.
-- `yamada.validation.FastPathScope` marks fast commands: the literal fast paths of `setProperty`, `setPropertyBatch` and `applyGridLayoutEdit`, a callback edit on a bound document, and a rename. `AppSourceParser.parseText`, `ModelValidator.validate`, `RoundTripGenerator.generate` and `DocumentModel.preflightPropertyChanges` report themselves to it. Inside a fast command such a call is legitimate only under a fallback that the class lists: `unproven-baseline` (complete validation without a current proof), `initial-source` (the first source of a new document), and `shadow-verification` (the replay itself). While shadow verification is on, an undeclared call raises `yamada:validation:FullPathInFastCommand`. Calls are counted by reason, so a test can open the scope around a public command and require that an eligible edit, together with the commit validation the Inspector runs after it, does no whole-document work, including work after a failed fast attempt.
+- Choose the `quick`, `area`, or `full` profile of `tests/runYamadaTests.m` for the change, and run focused files while iterating.
+- Known failures and unfinished capabilities belong in [ROADMAP.md](../ROADMAP.md), not here.
+- Synthetic DOM events do not prove OS mouse or keyboard behavior.
+- Preserved input apps live directly under `tests/fixtures/` with their notices and provenance.
+- Tests that touch the model or generation run with shadow verification, which checks that every fast literal commit leaves the same result as the full path.
+- A fast command does whole-document work only under a declared fallback reason. Under shadow verification, any other whole-document call fails the test.
 
-**Explanation**
+**Details**
 
-Tests are organized by architectural boundary:
+`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty`, `setPropertyBatch`, and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, diagnostics, and retained effective states, and only reads the committed document. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
+
+`yamada.validation.FastPathScope` marks fast commands. Whole-document work there (`AppSourceParser.parseText`, `ModelValidator.validate`, `RoundTripGenerator.generate`, `DocumentModel.preflightPropertyChanges`) needs the fallback `unproven-baseline`, `initial-source`, or `shadow-verification`; otherwise it raises `yamada:validation:FullPathInFastCommand`.
+
+Tests are organized by boundary:
 
 - parser and lexical tests prove static, non-evaluating recovery;
-- model and transaction tests prove atomic mutation and reversible history;
-- loader and registry baseline tests prove strict catalog expansion and parity;
-- Inspector and editor tests construct real hidden UI fixtures and delete them;
-- Preview tests prove allowlisted rendering without input-app execution;
-- generation tests cover canonical output, localized edits, source preservation, encoding, and line endings; and
-- project-convention tests enforce encoding, line endings, leading declarations, and trailing license notices in project-owned MATLAB files; documentation and type conventions are reviewed rather than tested.
+- model and transaction tests prove atomic changes and reversible history;
+- loader and registry tests prove strict catalog expansion and parity;
+- Inspector and editor tests build real hidden UI fixtures and delete them;
+- Preview tests prove allowlisted rendering without running the input app;
+- generation tests cover output, localized edits, preservation, encoding, and line endings; and
+- convention tests check encoding, line endings, declarations, and license notices of project MATLAB files; documentation and type conventions are reviewed, not tested.
 
-HTML overlay tests cover DOM pointer/key dispatch through the real iframe handlers and MATLAB event bridge, as well as isolated Node gesture tests. Pre-migration AppBase versions remain in Git history; there is no parallel fixture copy.
+`FastPathScope` counts calls by reason, so a test can require that an eligible edit, with the validation the Inspector runs after it, does no whole-document work. HTML overlay tests cover pointer and key dispatch through the real iframe and MATLAB bridge, plus isolated Node gesture tests. See the Testing section of [CONTRIBUTING.md](../CONTRIBUTING.md#testing) for how shadow verification failures are diagnosed.
