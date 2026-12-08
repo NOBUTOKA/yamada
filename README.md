@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/ef965c59-a430-4c2f-9f11-2f8f3395d9e0
 
 ## Important
 
-`yamada` is under active development. Development and verification currently target MATLAB R2023a through R2026b. Review the generated diff before saving, and keep the target file under version control or make a backup.
+`yamada` is under active development. Review the generated diff before saving, and keep the target file under version control or make a backup.
 
 ## Features
 
@@ -35,9 +35,12 @@ https://github.com/user-attachments/assets/ef965c59-a430-4c2f-9f11-2f8f3395d9e0
 
 ## Supported Environment
 
-- MATLAB R2023a through R2026b on 64-bit Windows, with a graphical session, JVM enabled (R2026b installs no Java runtime, so install the MATLAB Support for OpenJDK add-on or another OpenJDK distribution first), and MATLAB .NET support
+- MATLAB R2023a through R2026b, with no additional toolboxes
+- 64-bit Windows with a graphical session
+- JVM enabled. R2026b installs no Java runtime, so install the MATLAB Support for OpenJDK add-on or another OpenJDK distribution first.
+- MATLAB .NET support
 
-Release targets are R2023a through R2026b on Windows only. On an older supported release, yamada can open apps that use newer features recognized by its bundled catalogs. Safe Preview shows labels for unavailable components, and you can edit supported settings while retaining unavailable components and explicit settings in the saved source. Running the saved app still requires MATLAB with support for the features it uses. The editor requires MATLAB without additional toolboxes.
+On an older supported release, you can still open an app that uses newer components or settings. Those parts are shown as labeled placeholders and kept unchanged when you save. Running the saved app still requires a MATLAB release that supports them.
 
 ## Getting Started
 
@@ -106,7 +109,7 @@ The component clipboard works within the current document only. Switching docume
 
 Drag a component on the canvas into a panel, tab, or other suitable container. Moving a container also moves the components inside it. A dashed guide shows the destination; red means the proposed move is unavailable. Release the mouse to finish, or press **Escape** to cancel.
 
-For a Grid Layout destination, the component snaps to cells and can overlap existing components. When the component moves to a different container, yamada also moves its creation code so that the new container is created first. You can undo a completed move with one **Undo** action. For a move blocked by recent callback changes, save and use **Reload Source** before trying again.
+In a Grid Layout, the component snaps to cells and can overlap existing components. yamada also reorders the creation code so that the new container is created first. One **Undo** reverses the whole move.
 
 ### Choose or disconnect callbacks
 
@@ -116,8 +119,7 @@ Callbacks let you run MATLAB code when a user interacts with your app, such as c
 2. Use the dropdown beside a callback to select an existing method, or choose `<New...>` and enter a name to create one.
 3. Choose `<Disconnect>` to stop that callback from calling its method. **The method and its code stay in the file**, so you can reconnect it later. This dialog does not delete methods.
 
-Changes take effect as you make them; **Close** closes the dialog without canceling them. Use **Undo** to reverse a change. Some existing callbacks cannot be changed safely through this dialog; hover over the disabled dropdown to read the reason. Use MATLAB to edit callback code or delete unused methods; yamada does not run the callbacks.
-
+Changes take effect immediately, and **Close** does not cancel them; use **Undo** instead. When a dropdown is disabled, hover over it to see why. Edit callback code or delete unused methods in MATLAB.
 
 ### Edit code in MATLAB and reload it
 
@@ -125,14 +127,18 @@ Changes take effect as you make them; **Close** closes the dialog without cancel
 2. Edit and save the app's `.m` file in MATLAB.
 3. Return to yamada and use the toolbar **Refresh** button, **Edit > Reload Source**, or **F5**.
 
-Reload reads the saved file, so unsaved changes in MATLAB's editor are not included. A successful reload clears yamada's Undo/Redo history. If you also have unsaved changes in yamada, follow the Save, Discard, or Cancel prompt. When both copies have changed, save your yamada edits under a different filename if you want to keep both versions.
-
+Reload reads the saved file, so unsaved changes in MATLAB's editor are not included. A reload clears yamada's Undo/Redo history. If yamada also has unsaved changes, it asks whether to save, discard, or cancel; to keep both versions, save yamada's copy under another name.
 
 ## Scope and Limitations
 
-Supported apps directly inherit from `handle` and own one `uifigure`. All their UI components must be descendants of that figure. Use an ordinary `.m` class with component creation and settings that yamada can read from source. `.mlapp` files and AppBase apps are outside the supported format.
+Supported apps are ordinary `.m` classes that directly inherit from `handle` and own one `uifigure`, with all UI components inside that figure. `.mlapp` files and AppBase apps are not supported.
 
-The preview uses supported initialization settings. Some components and properties have limited editing or preview support, especially when their values depend on expressions or runtime code. The editor shows diagnostics when it cannot safely apply a change. Existing menus and context menus are kept in the source but are not shown in **Hierarchy** or on the canvas, and yamada cannot edit them yet. On R2026b, radio and toggle buttons are supported only inside a `uibuttongroup`. R2026b also lets them be placed directly in other containers, adds their read-only `Group` property, and introduces `uiselectiongroup`; yamada does not support these yet. A button placed outside a button group is reported as an invalid parent, `uiselectiongroup` is kept in the source as an unsupported component and is not previewed, and editing apps that use them is not supported. See the [product specification](SPECIFICATION.md) for supported syntax, operations, and source-preservation limits.
+- yamada reads component creation and settings from the source without running it. Values computed by expressions or at run time may be read-only or missing from the preview.
+- When a change cannot be applied safely, yamada explains why instead of applying it.
+- Existing menus and context menus are kept in the source, but yamada does not show or edit them yet.
+- R2026b lets radio and toggle buttons sit outside a `uibuttongroup` and adds `uiselectiongroup`. yamada does not support either yet: such a button is reported as having an invalid parent, and `uiselectiongroup` is kept in the source without a preview.
+
+See the [product specification](SPECIFICATION.md) for the full list of supported syntax, operations, and limits.
 
 ## Documentation
 
