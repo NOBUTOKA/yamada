@@ -372,6 +372,30 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
                 ["try", "catch ME", "end", "try", "catch ME", "q a(b", "end", "try", "catch", "ME q a(b", "end"]);
             cases.catchBodies = statementCase("try, error('x'), catch q(1), end" + n + "try, catch q (1), end" + n + "try, catch q=1, end", ...
                 ["try", "error('x')", "catch", "q(1)", "end", "try", "catch", "q (1)", "end", "try", "catch", "q=1", "end"]);
+            cases.catchContinuations = statementCase("try, catch ME ..." + n + ", q(1), end" + n + "try, catch ME ..." + n + "= 32, end" + n + ...
+                "try, catch q ..." + n + "(31), end" + n + "try, catch ME ..." + n + "q(33), end", ...
+                ["try", "catch ME", "q(1)", "end", "try", "catch", "ME  = 32", "end", "try", "catch", "q  (31)", "end", "try", "catch ME  q(33)", "end"]);
+
+            % After an operand and white space, the next token continues a condition or starts the body.
+            continuing = ["if x (1) q a(b", "if 1 -1 q a(b", "if x {1} a=1", "if x .ok, a=1", "if x . ok a=1", "if x .' a=1", "if 1 :3 a=1", ...
+                "for k = 1 :1 a=1", "if x ==1 a=1", "if x ~= 1 a=1"];
+            headers = ["if x (1)", "if 1 -1", "if x {1}", "if x .ok", "if x . ok", "if x .'", "if 1 :3", "for k = 1 :1", "if x ==1", "if x ~= 1"];
+            bodies = ["q a(b", "q a(b", "a=1", "a=1", "a=1", "a=1", "a=1", "a=1", "a=1", "a=1"];
+            starting = ["if true [a,b] = deal(1,2)", "if true ~isempty([])", "if (true) @sin", "if 1 @sin", "if 'a' @sin", "if true .5", ...
+                "if true 'hello'", "if x ""hello""", "if x !echo y", "if x' a=1"];
+            headers = [headers, "if true", "if true", "if (true)", "if 1", "if 'a'", "if true", "if true", "if x", "if x", "if x'"];
+            bodies = [bodies, "[a,b] = deal(1,2)", "~isempty([])", "@sin", "@sin", "@sin", ".5", "'hello'", """hello""", "!echo y", "a=1"];
+            texts = strings(1, 0);
+            for index = 1:numel(headers), texts = [texts, headers(index), bodies(index), "end"]; end %#ok<AGROW>
+            cases.conditionBoundaries = statementCase(join([continuing, starting] + n + "end", n), texts);
+            cases.rejectedHeadersStayWhole = statementCase("if true @sin" + n + "end" + n + "switch 1 q(21), case 1, end", ...
+                ["if true @sin", "end", "switch 1 q(21)", "case 1", "end"]);
+
+            % A switch value ends before case or otherwise; a case value ends at its separator; spmd takes one argument list.
+            cases.switchCaseAndSpmd = statementCase("switch 1 case 1, a=1; end" + n + "switch 1 otherwise a=1; end" + n + ...
+                "switch 1; case 1 a=1; end" + n + "spmd (1) a=1; end" + n + "spmd(1) a=1; end" + n + "spmd a=1; end", ...
+                ["switch 1", "case 1", "a=1", "end", "switch 1", "otherwise", "a=1", "end", "switch 1", "case 1 a=1", "end", ...
+                "spmd (1)", "a=1", "end", "spmd(1)", "a=1", "end", "spmd", "a=1", "end"]);
 
             % Declarations never use command syntax, so the blocks open where reading starts matter.
             cases.declarationContext = statementCase("Value double = [1" + n + "2]", "Value double = [1" + n + "2]", false, ["classdef", "properties"]);
