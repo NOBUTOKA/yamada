@@ -321,11 +321,9 @@ classdef ComponentReference
             % Find the statement holding each candidate and read each statement once.
             spans = [statements.Span];
             firsts = [spans.StartOffset];
-            holders = zeros(1, numel(starts));
-            for index = 1:numel(starts)
-                holder = find(firsts <= starts(index), 1, 'last');
-                if ~isempty(holder), holders(index) = holder; end
-            end
+            % Statement starts ascend, so discretize finds each holder by binary search.
+            holders = discretize(starts, [firsts Inf]);
+            holders(isnan(holders)) = 0;
             for holder = unique(holders(holders > 0))
                 reading = yamada.source.ComponentReference.statementReading(statements(holder));
                 entries = yamada.source.ComponentReference.occurrences(reading, names);
