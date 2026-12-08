@@ -42,42 +42,6 @@ classdef ComponentNameRewriter
             code(breaks) = text(breaks);
         end
 
-        function code = statementMask(statement)
-            % statementMask Mask the text of one statement, blanking quoted text and command arguments.
-            arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
-            end
-            arguments (Output)
-                code char
-            end
-            code = yamada.source.ComponentNameRewriter.expressionMask(statement.Text);
-            if statement.CommandStart > 0
-                range = statement.CommandStart:numel(code);
-                code(range(code(range) ~= newline)) = ' ';
-            end
-        end
-
-        function code = expressionMask(text)
-            % expressionMask Mask expression text from its tokens, keeping offsets and line breaks.
-            %   Only tokens other than quoted text are kept, so quoted text,
-            %   comments, continuations with their trailing text, and white space
-            %   are blank. TEXT may be taken from source and span lines.
-            arguments (Input)
-                text (1, 1) string
-            end
-            arguments (Output)
-                code char
-            end
-            source = char(text);
-            breaks = source == newline | source == char(13);
-            code = repmat(' ', 1, numel(source));
-            code(breaks) = source(breaks);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
-            for index = find(~ismember(tokens.Kind, ["characters", "string", "unterminated"]))
-                code(tokens.Start(index):tokens.Stop(index)) = source(tokens.Start(index):tokens.Stop(index));
-            end
-        end
-
         function names = memberNames(statements)
             % memberNames Collect class property and method declarations without executing source.
             %   Every statement of a properties block directly inside classdef counts,
@@ -144,12 +108,11 @@ classdef ComponentNameRewriter
 
         function result = canRenameHandler(source, handler, code, statements)
             % canRenameHandler Reject local identifiers that shadow a candidate callback method.
-            %   The code mask locates candidates; the tokens of the statement that
-            %   holds each candidate decide whether it is a function header name,
-            %   a handle, a member of an object, or a direct call with the app as
-            %   its first argument. STATEMENTS are the lexical statements of
+            %   The handler can be renamed when every reference to it that is not
+            %   a member of another object is one that rewrite renames, as
+            %   handlerTargets decides. STATEMENTS are the lexical statements of
             %   SOURCE and CODE is their code mask; both are derived from SOURCE
-            %   when omitted, and STATEMENTS are split only when a candidate exists.
+            %   when omitted.
             arguments (Input)
                 source (1, 1) string
                 handler (1, 1) string
@@ -160,54 +123,28 @@ classdef ComponentNameRewriter
                 result (1, 1) logical
             end
 
-            if isempty(code)
-                if isempty(statements), statements = yamada.source.MatlabLexicalScanner.splitStatements(source); end
-                code = yamada.source.ComponentNameRewriter.codeMask(source, statements);
-            end
-            starts = regexp(code, '(?<!\w)' + regexptranslate('escape', handler) + '(?!\w)');
-            result = true;
-            if isempty(starts), return, end
             if isempty(statements), statements = yamada.source.MatlabLexicalScanner.splitStatements(source); end
-
-            % Judge each candidate by the neighboring tokens of its own statement.
-            spans = [statements.Span];
-            firsts = [spans.StartOffset];
-            for first = starts
-                holder = find(firsts <= first, 1, 'last');
-                if isempty(holder), continue, end
-                statement = statements(holder);
-                position = find(statement.CodeOffsets == first, 1);
-                if isempty(position), continue, end
-                tokens = yamada.source.MatlabLexicalScanner.tokenize(statement.Text);
-                at = find(tokens.Start == position, 1);
-                if isempty(at), continue, end
-                kinds = tokens.Kind;
-                previous = "";
-                if at > 1, previous = kinds(at - 1); end
-                % A member of the app object or of another object never shadows the handler.
-                if previous == ".", continue, end
-                handleName = previous == "@";
-                declarationName = kinds(1) == "identifier" && extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1)) == "function" ...
-                    && (at == 2 || previous == "=");
-                directCall = at + 2 <= numel(kinds) && kinds(at + 1) == "(" && kinds(at + 2) == "identifier" ...
-                    && extractBetween(statement.Text, tokens.Start(at + 2), tokens.Stop(at + 2)) == "app";
-                if ~(declarationName || handleName || directCall)
-                    result = false;
-                    return
-                end
-            end
+            if isempty(code), code = yamada.source.ComponentNameRewriter.codeMask(source, statements); end
+            found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, handler);
+            [~, blocking] = yamada.source.ComponentNameRewriter.handlerTargets(found, ...
+                yamada.source.ComponentNameRewriter.className(code));
+            result = ~any(blocking);
         end
 
-        function [rewritten, edits] = rewrite(source, mappings, names, declarations)
+        function [rewritten, edits] = rewrite(source, mappings, names, declarations, statements)
             % rewrite Apply simultaneous member renames and update their H1 help lines.
             %   DECLARATIONS lists the property declarations to rename as Name and
             %   Span pairs. Each Span is the recorded declaration statement, which
             %   is read with PropertyDeclarationSyntax to find the name.
+            %   STATEMENTS are the lexical statements of SOURCE; they are split
+            %   from SOURCE when omitted. A component is renamed where app, not
+            %   itself a member, owns it; a method where handlerTargets finds it.
             arguments (Input)
                 source (1, 1) string
                 mappings struct
                 names (1, 1) struct = struct()
                 declarations struct = struct("Name", {}, "Span", {})
+                statements yamada.source.SourceStatement = yamada.source.SourceStatement.empty
             end
             arguments (Output)
                 rewritten (1, 1) string
@@ -217,44 +154,35 @@ classdef ComponentNameRewriter
             edits = struct("Start", {}, "End", {}, "Text", {});
             rewritten = source;
             if isempty(mappings), return, end
-            if isempty(fieldnames(names)), names = yamada.source.ComponentNameRewriter.index(source); end
+            if isempty(statements), statements = yamada.source.MatlabLexicalScanner.splitStatements(source); end
+            if isempty(fieldnames(names)), names = yamada.source.ComponentNameRewriter.index(source, statements); end
             text = char(source);
             code = names.Code;
             documentation = names.Documentation;
-            declaration = regexp(code, '^\s*classdef(?:\s*\([^)]*\))?\s+(\w+)', 'tokens', 'once');
-            className = "";
-            if ~isempty(declaration), className = string(declaration{1}); end
+            className = yamada.source.ComponentNameRewriter.className(code);
             for mapping = mappings(:)'
                 if mapping.OldName == mapping.NewName, continue, end
                 token = regexptranslate('escape', char(mapping.OldName));
+                found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, mapping.OldName);
                 if mapping.Kind == "method"
-                    % Proven unique handler names can also occur in calls and handles.
-                    pattern = ['(?<!\w)' token '(?!\w)'];
-                    [starts, ends] = regexp(code, pattern);
-                    [starts, ends] = yamada.source.ComponentNameRewriter.excludeForeignMembers(code, starts, ends, className);
+                    targets = yamada.source.ComponentNameRewriter.handlerTargets(found, className);
                 else
-                    [starts, ends] = regexp(code, ['(?<=\.)\s*' token '(?!\w)']);
-                    keep = false(size(starts));
-                    for index = 1:numel(starts)
-                        prefix = code(1:starts(index) - 1);
-                        % A static reference is the app object, then a dot, with only masked continuations between.
-                        owner = regexp(prefix, '(?<!\w)app\s*\.$', 'once');
-                        keep(index) = ~isempty(owner) && yamada.source.ComponentReference.isAppObject(code, owner);
-                        starts(index) = ends(index) - numel(token) + 1;
-                    end
-                    starts = starts(keep);
-                    ends = ends(keep);
+                    targets = yamada.source.ComponentNameRewriter.componentTargets(found);
+                end
+                starts = [found(targets).Start];
+                ends = [found(targets).Stop];
+                if mapping.Kind ~= "method"
                     % Rename the name inside each recorded declaration statement.
                     for declaration = declarations(string({declarations.Name}) == mapping.OldName)
                         span = declaration.Span;
-                        statements = yamada.source.MatlabLexicalScanner.splitStatements( ...
+                        parts = yamada.source.MatlabLexicalScanner.splitStatements( ...
                             extractBetween(source, span.StartOffset, span.EndOffset), ["classdef", "properties"]);
                         parsed = struct("Valid", false);
-                        if isscalar(statements), parsed = yamada.source.PropertyDeclarationSyntax.read(statements.Text); end
+                        if isscalar(parts), parsed = yamada.source.PropertyDeclarationSyntax.read(parts.Text); end
                         if ~parsed.Valid || parsed.Name ~= mapping.OldName
                             error("yamada:DocumentModel:UnsafeComponentRename", "The property declaration could not be read.");
                         end
-                        first = span.StartOffset - 1 + statements.CodeOffsets(parsed.NameStart);
+                        first = span.StartOffset - 1 + parts.CodeOffsets(parsed.NameStart);
                         starts(end + 1) = first; %#ok<AGROW>
                         ends(end + 1) = first + numel(token) - 1; %#ok<AGROW>
                     end
@@ -269,13 +197,36 @@ classdef ComponentNameRewriter
                     edits(end + 1) = struct("Start", helpStarts(index), "End", helpEnds(index), "Text", mapping.NewName); %#ok<AGROW>
                 end
             end
-            if ~isempty(edits)
-                [~, order] = sort([edits.Start], 'descend');
-                for edit = edits(order)
-                    text = [text(1:edit.Start - 1) char(edit.Text) text(edit.End + 1:end)];
+            rewritten = yamada.source.ComponentNameRewriter.applyEdits(text, edits);
+        end
+
+        function rewritten = rewriteExpression(expression, mappings)
+            % rewriteExpression Apply member renames to one expression read by its own tokens.
+            %   An expression is never read as a statement, so f -app.Button is a
+            %   subtraction whose reference is renamed. Components and methods are
+            %   chosen as rewrite chooses them in source.
+            arguments (Input)
+                expression (1, 1) string
+                mappings struct
+            end
+            arguments (Output)
+                rewritten (1, 1) string
+            end
+            edits = struct("Start", {}, "End", {}, "Text", {});
+            reading = yamada.source.ComponentReference.expressionReading(expression);
+            for mapping = mappings(:)'
+                if mapping.OldName == mapping.NewName, continue, end
+                found = yamada.source.ComponentReference.occurrences(reading, mapping.OldName);
+                if isfield(mapping, "Kind") && mapping.Kind == "method"
+                    targets = yamada.source.ComponentNameRewriter.handlerTargets(found, "");
+                else
+                    targets = yamada.source.ComponentNameRewriter.componentTargets(found);
+                end
+                for entry = found(targets)
+                    edits(end + 1) = struct("Start", entry.Start, "End", entry.Stop, "Text", mapping.NewName); %#ok<AGROW>
                 end
             end
-            rewritten = string(text);
+            rewritten = yamada.source.ComponentNameRewriter.applyEdits(char(expression), edits);
         end
     end
 
@@ -340,7 +291,130 @@ classdef ComponentNameRewriter
         end
     end
 
+    methods (Static, Access = {?yamada.source.InitializationSourceAnalyzer})
+        function code = statementMask(statement)
+            % statementMask Mask the text of one statement, blanking quoted text and command arguments.
+            arguments (Input)
+                statement (1, 1) yamada.source.SourceStatement
+            end
+            arguments (Output)
+                code char
+            end
+            code = yamada.source.ComponentNameRewriter.expressionMask(statement.Text);
+            if statement.CommandStart > 0
+                range = statement.CommandStart:numel(code);
+                code(range(code(range) ~= newline)) = ' ';
+            end
+        end
+    end
+
+    methods (Static, Access = {?yamada.source.SubtreeReparentSourceEdits})
+        function targets = componentTargets(found)
+            % componentTargets Select the references that a component rename replaces.
+            %   A component is a member owned by app where app is not itself a
+            %   member, so app.Button is selected and other.app.Button is not.
+            arguments (Input)
+                found struct
+            end
+            arguments (Output)
+                targets logical
+            end
+            targets = false(1, numel(found));
+            for index = 1:numel(found)
+                entry = found(index);
+                targets(index) = entry.Dotted && entry.Owner == "app" && ~entry.OwnerQualified;
+            end
+        end
+
+    end
+
     methods (Static, Access = private)
+        function code = expressionMask(text)
+            % expressionMask Mask expression text from its tokens, keeping offsets and line breaks.
+            %   Only tokens other than quoted text are kept, so quoted text,
+            %   comments, continuations with their trailing text, and white space
+            %   are blank. TEXT may be taken from source and span lines.
+            arguments (Input)
+                text (1, 1) string
+            end
+            arguments (Output)
+                code char
+            end
+            source = char(text);
+            breaks = source == newline | source == char(13);
+            code = repmat(' ', 1, numel(source));
+            code(breaks) = source(breaks);
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
+            for index = find(~ismember(tokens.Kind, ["characters", "string", "unterminated"]))
+                code(tokens.Start(index):tokens.Stop(index)) = source(tokens.Start(index):tokens.Stop(index));
+            end
+        end
+
+        function [targets, blocking] = handlerTargets(found, className)
+            % handlerTargets Select the references that a handler rename replaces and those that forbid it.
+            %   A member of another object is neither. A member of app or of the
+            %   class, a function handle, a call whose first argument is exactly
+            %   app, and the declared method name are targets. Every other use,
+            %   such as a local variable or a call with another first argument,
+            %   blocks the rename. canRenameHandler and rewrite share this choice.
+            arguments (Input)
+                found struct
+                className (1, 1) string
+            end
+            arguments (Output)
+                targets logical
+                blocking logical
+            end
+            targets = false(1, numel(found));
+            blocking = false(1, numel(found));
+            owners = "app";
+            if strlength(className) > 0, owners(end + 1) = className; end
+            for index = 1:numel(found)
+                entry = found(index);
+                if entry.Dotted && (entry.OwnerQualified || ~ismember(entry.Owner, owners)), continue, end
+                directCall = false;
+                if entry.Call && entry.Argument(2) == entry.Argument(1)
+                    tokens = entry.Reading.Tokens;
+                    first = entry.Argument(1);
+                    directCall = tokens.Kind(first) == "identifier" && ...
+                        extractBetween(entry.Reading.Text, tokens.Start(first), tokens.Stop(first)) == "app";
+                end
+                targets(index) = entry.Dotted || entry.Handle || entry.Declaration || directCall;
+                blocking(index) = ~targets(index);
+            end
+        end
+
+        function name = className(code)
+            % className Return the class name declared in the code mask, or "".
+            arguments (Input)
+                code char
+            end
+            arguments (Output)
+                name (1, 1) string
+            end
+            declaration = regexp(code, '^\s*classdef(?:\s*\([^)]*\))?\s+(\w+)', 'tokens', 'once');
+            name = "";
+            if ~isempty(declaration), name = string(declaration{1}); end
+        end
+
+        function text = applyEdits(text, edits)
+            % applyEdits Replace edited ranges from the end so earlier offsets stay valid.
+            arguments (Input)
+                text char
+                edits struct
+            end
+            arguments (Output)
+                text (1, 1) string
+            end
+            if ~isempty(edits)
+                [~, order] = sort([edits.Start], 'descend');
+                for edit = edits(order)
+                    text = [text(1:edit.Start - 1) char(edit.Text) text(edit.End + 1:end)];
+                end
+            end
+            text = string(text);
+        end
+
         function [starts, ends] = excludeForeignMembers(text, starts, ends, className)
             % excludeForeignMembers Preserve identically named members of other objects or namespaces.
             arguments (Input)

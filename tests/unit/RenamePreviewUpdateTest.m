@@ -32,6 +32,10 @@ classdef (TestTags = {'ui', 'preview', 'rename'}) RenamePreviewUpdateTest < matl
             rectangle = native.Position;
             renameThroughEditor(testCase, figure, "RenamedSubject");
             testCase.verifyEqual(subject.Name, "RenamedSubject");
+            % A value expression is not a command, so f -app.Subject is a subtraction whose reference is renamed.
+            testCase.verifySubstring(app.Document.GeneratedText, "app.RenamedSubject.FontSize = f -app.RenamedSubject.FontSize;");
+            canvas = findall(figure, "Tag", "yamada-preview-canvas");
+            testCase.verifyTrue(isequal(findall(canvas, "Type", "uibutton"), native));
             testCase.verifySubstring(app.Document.GeneratedText, "RenamedSubjectPushed");
             for action = ["Undo", "Redo"]
                 menus = findall(figure, "Type", "uimenu");
@@ -178,7 +182,8 @@ if layout ~= "absolute"
     end
 end
 body = [body, "app.Subject = uibutton(app." + parent + ");", ...
-    "app.Subject.Text = 'Rename subject';", "app.Subject.ButtonPushedFcn = @app.SubjectButtonPushed;"];
+    "app.Subject.Text = 'Rename subject';", "app.Subject.ButtonPushedFcn = @app.SubjectButtonPushed;", ...
+    "f = 20;", "app.Subject.FontSize = f -app.Subject.FontSize;"];
 if layout == "absolute", body(end + 1) = "app.Subject.Position = [20 20 180 30];"; end
 source = strjoin(["classdef RenamePreviewFixture < handle", "properties", properties, "end", ...
     "methods", "function app = RenamePreviewFixture", "createComponents(app);", "end", ...

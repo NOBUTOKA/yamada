@@ -109,10 +109,10 @@ classdef SubtreeReparentSourceEdits
             anchor = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, yamada.model.SourceSpan(anchor, anchor)).EndOffset;
             % Only known static references constrain the order; dynamic spellings stay as written.
             code = yamada.source.ComponentNameRewriter.codeMask(source, statements);
-            for name = names
-                positions = regexp(code, '(?<!\w)app\s*\.\s*' + name + '(?!\w)', 'start');
-                positions = positions(arrayfun(@(item) yamada.source.ComponentReference.isAppObject(code, item), positions));
-                for position = positions
+            found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, names);
+            found = found(yamada.source.ComponentNameRewriter.componentTargets(found));
+            if ~isempty(found)
+                for position = [found.Start]
                     owned = any([spans.StartOffset] <= position & [spans.EndOffset] >= position);
                     if ~owned && position >= methodSpan.StartOffset && position <= anchor
                         error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization outside the moved subtree depends on its original order.");
@@ -362,13 +362,11 @@ classdef SubtreeReparentSourceEdits
                             "Placement", false, "Path", setting.Path, "Reference", isReference, "TargetId", targetId); %#ok<AGROW>
                         continue
                     end
-                    expressionCode = yamada.source.ComponentNameRewriter.expressionMask(setting.SourceExpression);
-                    [references, starts] = regexp(expressionCode, '(?<!\w)app\s*\.\s*([A-Za-z]\w*)', 'tokens', 'start');
-                    for match = find(arrayfun(@(item) yamada.source.ComponentReference.isAppObject(expressionCode, item), starts))
-                        if any(names == string(references{match}{1}))
-                            error("yamada:SubtreeReparentSourceEdits:UnsafeSource", ...
-                                "An unsupported internal component reference prevents safe relocation.");
-                        end
+                    found = yamada.source.ComponentReference.occurrences( ...
+                        yamada.source.ComponentReference.expressionReading(setting.SourceExpression), names);
+                    if any(yamada.source.ComponentNameRewriter.componentTargets(found))
+                        error("yamada:SubtreeReparentSourceEdits:UnsafeSource", ...
+                            "An unsupported internal component reference prevents safe relocation.");
                     end
                 end
                 occurrences(end + 1) = struct("Text", assignment, "Position", setting.SourceSpan.StartOffset, ...

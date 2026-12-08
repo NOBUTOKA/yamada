@@ -18,11 +18,15 @@ classdef SourceEffectSummary
                 if ~sourceOnly, concrete = registry.get(member.Factory, member.CreationArguments); end
                 for setting = member.Settings
                     if setting.ValueKind == "expression"
-                        expression = strtrim(string(yamada.source.ComponentNameRewriter.expressionMask(setting.SourceExpression)));
-                        deferred = startsWith(expression, "@");
+                        % A call is a name, or the last name of a dotted chain, followed by a parenthesis; a handle defers it.
+                        reading = yamada.source.ComponentReference.expressionReading(setting.SourceExpression);
+                        deferred = ~isempty(reading.Tokens.Kind) && reading.Tokens.Kind(1) == "@";
+                        calls = arrayfun(@(entry) entry.Call && (entry.ChainStart == 1 || ...
+                            ~any(reading.Tokens.Kind(entry.ChainStart - 1) == ["@", "."])), ...
+                            yamada.source.ComponentReference.occurrences(reading));
                         blocked = string({document.Metadata.InitializationContext.Layout.Methods.Name});
                         inert = yamada.source.InitializationSourceAnalyzer.isLiteralDataCall(setting.SourceExpression, blocked);
-                        if ~deferred && ~inert && ~isempty(regexp(expression, '(?<![\w.@])(?:\w+\.)*\w+\s*\(', 'once'))
+                        if ~deferred && ~inert && any(calls)
                             document.Metadata.HasUnresolvedExecutableEffects = true;
                         end
                     end

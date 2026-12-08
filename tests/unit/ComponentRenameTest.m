@@ -70,6 +70,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 "            Button.Text = 'Local alias';"; ...
                 "            other.ButtonPushed = @(~, ~) [];"; ...
                 "            other.ButtonPushed(app, event);"; ...
+                "            other.app.Button.Text = 'Foreign';"; ...
                 "            disp app.Button"; "            disp a""b"; "            quoted = app.Button.Text;"; ...
                 "            v = x''; w = x.''; transposed = app.Button.Text;"; ...
                 "            disp(1); %{"; "            inline = app.Button.Text;"; ...
@@ -100,6 +101,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifySubstring(result, "Button.Text = 'Local alias';");
             testCase.verifySubstring(result, "other.ButtonPushed = @(~, ~) [];");
             testCase.verifySubstring(result, "other.ButtonPushed(app, event);");
+            % An app that is itself a member of another object does not own the component.
+            testCase.verifySubstring(result, "other.app.Button.Text = 'Foreign';");
             % Block comments open and close only on lines of their own, and they nest.
             testCase.verifySubstring(result, "inline = app.GoButton.Text;");
             % Command arguments are text, and neither they nor repeated transposes hide later references.
@@ -151,6 +154,27 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
             testCase.verifySubstring(parsed.GeneratedText, "ButtonPushed = 1; data = who('ButtonPushed');");
+            % A use that ends a statement is not a direct call by the parentheses on the next line.
+            separated = replace(source, "            % Add callback behavior here.", ...
+                "            ButtonPushed" + newline + "            (app);");
+            parsed = yamada.source.AppSourceParser.parseText(separated);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+            % A call that passes a component instead of the app is another use of the name.
+            passed = replace(source, "            % Add callback behavior here.", "            ButtonPushed(app.Button);");
+            parsed = yamada.source.AppSourceParser.parseText(passed);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+            testCase.verifySubstring(parsed.GeneratedText, "ButtonPushed(app.GoButton);");
+            % Continued text keeps the call in one statement.
+            continued = replace(source, "            % Add callback behavior here.", ...
+                "            ButtonPushed ..." + newline + "                (app);");
+            parsed = yamada.source.AppSourceParser.parseText(continued);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "GoButtonPushed ..." + newline + "                (app);");
         end
 
         % Guarantee: renames that would collide or that cannot be resolved statically are rejected without change.
