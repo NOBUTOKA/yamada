@@ -348,11 +348,15 @@ classdef ComponentReference
             % Statement starts ascend, so discretize finds each holder by binary search.
             holders = discretize(starts, [firsts Inf]);
             holders(isnan(holders)) = 0;
-            for holder = unique(holders(holders > 0))
+            % Candidates ascend, so the candidates of one statement form one run.
+            runs = [find([true, diff(holders) ~= 0]), numel(holders) + 1];
+            for run = 1:numel(runs) - 1
+                holder = holders(runs(run));
+                if holder == 0, continue, end
                 reading = yamada.source.ComponentReference.statementReading(statements(holder));
                 entries = yamada.source.ComponentReference.occurrences(reading, names);
                 if isempty(entries), continue, end
-                found = [found, entries(ismember([entries.Start], starts(holders == holder)))]; %#ok<AGROW>
+                found = [found, entries(ismember([entries.Start], starts(runs(run):runs(run + 1) - 1)))]; %#ok<AGROW>
             end
         end
     end
