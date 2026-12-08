@@ -46,7 +46,10 @@ classdef SourceFormatting
                 [before, after] = analysis.statementNeighbors(edit.End);
                 if ~isempty(after) && analysis.Statements(after).Span.StartOffset < edit.Start, continue, end
                 % Inserted statements belong to the edited owners by the shared statement-owner rule.
-                inserted = yamada.source.MatlabLexicalScanner.splitStatements(edit.Text);
+                % Inserted statements continue the blocks open after the statement before them.
+                context = strings(1, 0);
+                if ~isempty(before), context = analysis.Statements(before).blocksAfter(); end
+                inserted = yamada.source.MatlabLexicalScanner.splitStatements(edit.Text, context);
                 if isempty(inserted), continue, end
                 owners = arrayfun(@(statement) yamada.source.SourceFormatting.statementOwner(statement.Text), inserted);
                 known = ismember(owners, name);
@@ -117,7 +120,10 @@ classdef SourceFormatting
                     suffix = extractBetween(source, edit.Start, statements(after).Span.EndOffset);
                 end
                 text = prefix + edit.Text + suffix;
-                local = yamada.source.MatlabLexicalScanner.splitStatements(text);
+                % The text starts at the statement before the insertion, in the blocks it recorded.
+                context = strings(1, 0);
+                if ~isempty(before), context = statements(before).Blocks; end
+                local = yamada.source.MatlabLexicalScanner.splitStatements(text, context);
                 if isempty(local), continue, end
                 % Existing neighbors keep the owners their analysis recorded, including inferred call targets.
                 owners = arrayfun(@(statement) yamada.source.SourceFormatting.statementOwner(statement.Text), local);

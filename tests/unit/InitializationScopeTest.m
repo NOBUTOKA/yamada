@@ -204,6 +204,12 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             unresolved = diagnostics(string({diagnostics.Code}) == "unresolved-initialization-call");
             testCase.verifyEqual(numel(unresolved), 1);
             testCase.verifySubstring(extractBetween(source, unresolved.SourceSpan.StartOffset, unresolved.SourceSpan.EndOffset), "feval");
+            % Command arguments are text, so a command is reviewed as a command and never as an embedded call.
+            command = replace(source, "            feval(@changed, app, []);", "            disp createComponents(app);");
+            [~, diagnostics] = yamada.source.AppSourceParser.parseText(command);
+            unresolved = diagnostics(string({diagnostics.Code}) == "unresolved-initialization-call");
+            testCase.verifyEqual(numel(unresolved), 1);
+            testCase.verifyEqual(unresolved.Message, "An initialization command requires an explicit effect review.");
         end
 
         function directCallsMayReceiveHandlesWithoutInvokingThem(testCase)

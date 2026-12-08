@@ -3,7 +3,43 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
     %   This test class covers statement boundaries around quoted text, comments,
     %   continuations, and the conservative literal subset used by source parsing.
 
+    properties (TestParameter)
+        % statementCase - Sources whose statement boundaries were observed in MATLAB R2023a and R2026b.
+        statementCase = LexicalParsingTest.statementCases()
+    end
+
     methods (Test)
+        % Guarantee: statements split where MATLAB R2023a and R2026b end them, with code offsets into the source.
+        % Failure mode: a comment or command form hides or merges later statements, so components after it are not read or a rename misses or invents references.
+        function scannerSplitsStatementsAsMatlab(testCase, statementCase)
+            % scannerSplitsStatementsAsMatlab Compare statement texts with the observed boundaries.
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(statementCase.Source, statementCase.Context);
+            testCase.verifyEqual([statements.Text], statementCase.Texts);
+            if ~isempty(statementCase.Commands)
+                testCase.verifyEqual([statements.CommandStart] > 0, statementCase.Commands);
+            end
+            if ~isempty(statementCase.Blocks)
+                testCase.verifyEqual(arrayfun(@(statement) strjoin(statement.Blocks, "/"), statements), statementCase.Blocks);
+            end
+            if ~isempty(statementCase.Terminated)
+                testCase.verifyEqual([statements.Terminated], statementCase.Terminated);
+            end
+            if ~isempty(statementCase.Readings)
+                readings = repmat("", size(statements));
+                readings([statements.Attached]) = "attached";
+                testCase.verifyEqual(readings, statementCase.Readings);
+            end
+
+            % Every code unit of a statement maps to the same source unit, except continuation spaces.
+            source = char(statementCase.Source);
+            for statement = statements
+                text = char(statement.Text);
+                testCase.verifyTrue(all(source(statement.CodeOffsets) == text | text == ' '));
+                % A statement that the scanner ended with a separator ends its span with it.
+                if statement.Terminated, testCase.verifyTrue(any(source(statement.Span.EndOffset) == ';,')); end
+            end
+        end
+
         % Guarantee: encoded literals parse back to equal values of the same class and shape.
         % Failure mode: an edit writes source that reparses differently, such as cell(0,2) as {}, strings as char, Inf as a name, or dates with time.
         function literalEncoderRoundTripsEmptyCells(testCase)
@@ -115,6 +151,10 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(nnz(tokens.Kind == "transpose"), 1);
             testCase.verifyEqual(nnz(tokens.Kind == "newline"), 1);
             testCase.verifyEqual(tokens.Partner(1), numel(tokens.Kind));
+
+            % Comments in an expression taken from source are white space, and a newline stays a row break.
+            tokens = scanner("[x % fake(1)" + newline + "2 %{ line" + newline + "%{" + newline + "fake(2)" + newline + "%}" + newline + "3]");
+            testCase.verifyEqual(tokens.Kind, ["[", "identifier", "newline", "number", "newline", "number", "]"]);
 
             % Unterminated text and mismatched brackets leave brackets unpaired.
             tokens = scanner("(a, 'b)");
@@ -266,6 +306,162 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEmpty(invalidDate);
         end
     end
+
+    methods (Static, Access = private)
+        function cases = statementCases()
+            % statementCases Build sources with the statement texts MATLAB R2023a and R2026b read from them.
+            arguments (Output)
+                cases (1, 1) struct
+            end
+            n = newline;
+            crlf = string(sprintf('\r\n'));
+            cases = struct();
+
+            % Block comments open and close only on lines of their own, nest, and hide whole lines.
+            cases.ownLineBlockComment = statementCase("q a" + n + "%{" + n + "q inside" + n + "%}" + n + "q after", ...
+                ["q a", "q after"]);
+            cases.midLineBlockOpenIsLineComment = statementCase("disp(1); %{" + n + "q next", ["disp(1)", "q next"]);
+            cases.nestedBlockComment = statementCase("%{" + n + "%{" + n + "q x" + n + "%}" + n + "q still" + n + "%}" + n + "q after", ...
+                "q after");
+            cases.closeWithTextStaysInComment = statementCase("%{" + n + "%} still" + n + "q x" + n + "%}" + n + "q after", "q after");
+            cases.indentedDelimiters = statementCase("  %{  " + n + "q x" + n + sprintf('\t%%}\t') + n + "q after", "q after");
+            cases.crlfBlockComment = statementCase("%{" + crlf + "q x" + crlf + "%}" + crlf + "q after", "q after");
+            cases.blockCommentInsideBrackets = statementCase("x = [1" + n + "%{" + n + "2" + n + "%}" + n + "3];", "x = [1" + n + "3]");
+            cases.continuationAcrossBlockComment = statementCase("y = 1 + ..." + n + "%{" + n + "q x" + n + "%}" + n + "2", "y = 1 +  2");
+
+            % Command arguments do not open brackets or double-quoted text across lines.
+            cases.commandOpenParenthesis = statementCase("disp a(b" + n + "q x", ["disp a(b", "q x"], [true true]);
+            cases.commandDoubleQuote = statementCase("disp a""b" + n + "q x", ["disp a""b", "q x"], [true true]);
+            cases.commandClosingBrackets = statementCase("disp ]" + n + "disp }" + n + "q .5", ["disp ]", "disp }", "q .5"], [true true true]);
+
+            % White space after the first word and after an operator selects the syntax.
+            spacing = ["q -1", "q - 1", "q +", "q + % c", "q ++ 1", "q ./1", "q ~ 1", "q (1)", "q =1", "q == 1", "q ==1", "q ? double"];
+            cases.operatorSpacing = statementCase(join(spacing, n), replace(spacing, " % c", ""), ...
+                [true false true true true true true false false false true true]);
+            cases.continuedBinaryOperator = statementCase("q + ..." + n + "1", "q +  1", false);
+            cases.keywordIsNotCommand = statementCase("global a b", "global a b", false);
+
+            % Before .name or {, an equals sign later on the line outside quotes and brackets selects function syntax.
+            lookahead = ["q .foo = 6", "q {1} = 2", "q .foo ==1", "q {1}==1", "q . ('foo') = 6", "x {1''} == 8", ...
+                "q .foo < 1", "q .foo(1 == 2)", "q .foo 'a = 6'", "q .foo ""a = 6""", "q a = 6", "q .('foo') = 6", "q {1'} == 8"];
+            cases.dotAndBraceLookahead = statementCase(join(lookahead, n), lookahead, [false(1, 6) true(1, 7)]);
+
+            % Single quotes open text in command arguments only outside brackets.
+            cases.quotedSeparators = statementCase("q a.';b'" + n + "q 'a;b'" + n + "q 'a''b'" + n + "q ['a' b] x" + n + "q .'a;b'" + n + "q @(x) x", ...
+                ["q a.';b'", "q 'a;b'", "q 'a''b'", "q ['a' b] x", "q .'a;b'", "q @(x) x"], true(1, 6));
+            cases.quotedPercentInBrackets = statementCase("q ['a%b']", "q ['a", true);
+            cases.quoteAfterNegativeDepth = statementCase("q a)'b; q 'c'", ["q a)'b", "q 'c'"], [true true]);
+            cases.quoteAfterClosedBracket = statementCase("q [a]'b;c', disp(456)", ["q [a]'b;c'", "disp(456)"], [true false]);
+            cases.continuationResetsDepth = statementCase("q a[..." + n + "'b;c', disp(456)" + n + "q a)..." + n + "'b;c', disp(456)", ...
+                ["q a[ 'b;c'", "disp(456)", "q a) 'b;c'", "disp(456)"], [true false true false]);
+
+            % A semicolon ends a command at any depth and a comma only at depth zero.
+            cases.commandSeparators = statementCase("q a(x; disp(456)" + n + "q a(1,2) b, disp(456)" + n + "q a(x], disp(456)" + n + "q a)q, disp(456)", ...
+                ["q a(x", "disp(456)", "q a(1,2) b", "disp(456)", "q a(x]", "disp(456)", "q a)q, disp(456)"], [true false true false true false true]);
+            cases.continuedSeparator = statementCase("q hello ..." + n + "; disp(456);" + n + "x = 1 % a;", ["q hello", "disp(456)", "x = 1"], ...
+                [true false false], strings(1, 0), strings(1, 0), [true true false]);
+            cases.commandContinuationAndComment = statementCase("q a..." + n + "b" + n + "q a %{ x" + n + "q b", ["q a b", "q a", "q b"], [true true true]);
+
+            % A control statement ends before a body that follows on its line without a separator.
+            bodies = ["if true q a(b", "if 1 -1 q a(b", "for k = 1:2 q a(b", "for (k = 1) q a(b", "while k<1 q a(b", "if s.t q a(b"];
+            for index = 1:numel(bodies)
+                header = extractBefore(bodies(index), " q a(b");
+                cases.("sameLineBody" + index) = statementCase(bodies(index) + n + "end", [header, "q a(b", "end"], [false true false]);
+            end
+            cases.elseAndTryBodies = statementCase("if false" + n + "elseif true q a(b" + n + "else q c" + n + "end" + n + ...
+                "try q a(b" + n + "catch q c(d" + n + "end" + n + "switch 1" + n + "otherwise q a(b" + n + "end", ...
+                ["if false", "elseif true", "q a(b", "else", "q c", "end", "try", "q a(b", "catch", "q c(d", "end", ...
+                "switch 1", "otherwise", "q a(b", "end"]);
+            cases.catchNames = statementCase("try" + n + "catch ME" + n + "end" + n + "try" + n + "catch ME, q a(b" + n + "end" + n + ...
+                "try" + n + "catch ME q a(b" + n + "end", ...
+                ["try", "catch ME", "end", "try", "catch ME", "q a(b", "end", "try", "catch", "ME q a(b", "end"]);
+            cases.catchBodies = statementCase("try, error('x'), catch q(1), end" + n + "try, catch q (1), end" + n + "try, catch q=1, end", ...
+                ["try", "error('x')", "catch", "q(1)", "end", "try", "catch", "q (1)", "end", "try", "catch", "q=1", "end"]);
+            cases.catchContinuations = statementCase("try, catch ME ..." + n + ", q(1), end" + n + "try, catch ME ..." + n + "= 32, end" + n + ...
+                "try, catch q ..." + n + "(31), end", ...
+                ["try", "catch ME", "q(1)", "end", "try", "catch", "ME  = 32", "end", "try", "catch", "q  (31)", "end"]);
+
+            % After an operand and white space, the next token continues a condition or starts the body.
+            continuing = ["if x (1) q a(b", "if 1 -1 q a(b", "if x {1} a=1", "if x .ok, a=1", "if x . ok a=1", "if x .' a=1", "if 1 :3 a=1", ...
+                "for k = 1 :1 a=1", "if x ==1 a=1", "if x ~= 1 a=1"];
+            headers = ["if x (1)", "if 1 -1", "if x {1}", "if x .ok", "if x . ok", "if x .'", "if 1 :3", "for k = 1 :1", "if x ==1", "if x ~= 1"];
+            bodies = ["q a(b", "q a(b", "a=1", "a=1", "a=1", "a=1", "a=1", "a=1", "a=1", "a=1"];
+            starting = ["if true [a,b] = deal(1,2)", "if true ~isempty([])", "if (true) @sin", "if 1 @sin", "if 'a' @sin", "if true .5", ...
+                "if true 'hello'", "if x ""hello""", "if x !echo y", "if x' a=1"];
+            headers = [headers, "if true", "if true", "if (true)", "if 1", "if 'a'", "if true", "if true", "if x", "if x", "if x'"];
+            bodies = [bodies, "[a,b] = deal(1,2)", "~isempty([])", "@sin", "@sin", "@sin", ".5", "'hello'", """hello""", "!echo y", "a=1"];
+            texts = strings(1, 0);
+            for index = 1:numel(headers), texts = [texts, headers(index), bodies(index), "end"]; end %#ok<AGROW>
+            cases.conditionBoundaries = statementCase(join([continuing, starting] + n + "end", n), texts);
+            cases.superclassCallCondition = statementCase("if f@SuperProbe(obj), v=7; end", ["if f@SuperProbe(obj)", "v=7", "end"]);
+
+            % A switch value ends before case or otherwise; a case value ends at its separator; spmd takes one argument list.
+            cases.switchCaseAndSpmd = statementCase("switch 1 case 1, a=1; end" + n + "switch 1 otherwise a=1; end" + n + ...
+                "switch 1; case 1 a=1; end" + n + "spmd (1) a=1; end" + n + "spmd(1) a=1; end" + n + "spmd a=1; end", ...
+                ["switch 1", "case 1", "a=1", "end", "switch 1", "otherwise", "a=1", "end", "switch 1", "case 1 a=1", "end", ...
+                "spmd (1)", "a=1", "end", "spmd(1)", "a=1", "end", "spmd", "a=1", "end"]);
+
+            % A comment inside the square brackets of a header is white space, so the body after them still starts a statement.
+            cases.headerBracketComment = statementCase("if all([a % note" + n + "b]) disp(11)" + n + "switch [a % note" + n + "] case 1, end" + n + "while [a % note" + n + "] disp(14), end", ...
+                ["if all([a " + n + "b])", "disp(11)", "switch [a " + n + "]", "case 1", "end", "while [a " + n + "]", "disp(14)", "end"]);
+
+            % A keyword that starts a statement is not an operand, so a quote right after it opens text; end inside an index is one.
+            cases.quoteAfterKeyword = statementCase("if'(' disp a(b" + n + "end" + n + "marker = 456;" + n + "a = 1; if a(end'), marker = 7; end", ...
+                ["if'('", "disp a(b", "end", "marker = 456", "a = 1", "if a(end')", "marker = 7", "end"], [false true false(1, 6)]);
+
+            % A body may start without white space; it is then attached and reads no command syntax, but keywords as usual.
+            cases.attachedBodies = statementCase(join(["if(true)app.Button = 2;", "end", "if x(1)y=4; end", "if c{1}y=4; end", ...
+                "if 1.2.3, end", "if(true)x -1; end", "if(true)global z; y=4; end", "if(true)if(true)x -1; end; end"], n), ...
+                ["if(true)", "app.Button = 2", "end", "if x(1)", "y=4", "end", "if c{1}", "y=4", "end", "if 1.2", ".3", "end", ...
+                "if(true)", "x -1", "end", "if(true)", "global z", "y=4", "end", "if(true)", "if(true)", "x -1", "end", "end"], ...
+                false(1, 24), strings(1, 0), strings(1, 0), false(1, 0), ...
+                ["", "attached", "", "", "attached", "", "", "attached", "", "", "attached", "", "", "attached", "", ...
+                "", "attached", "", "", "", "attached", "attached", "", ""]);
+
+            % An index into a name, a dynamic field, or an index continues the condition; after a group, only operators and transposes do.
+            cases.indexAndGroupOperands = statementCase("if s.(f)(2), m = 7; end" + n + "if c{1}(2), m = 7; end" + n + "if c{1} (2), m = 7; end" + n + "if (x) .' disp a(b" + n + "end", ...
+                ["if s.(f)(2)", "m = 7", "end", "if c{1}(2)", "m = 7", "end", "if c{1} (2)", "m = 7", "end", "if (x) .'", "disp a(b", "end"], [false(1, 10) true false]);
+
+            % Declarations never use command syntax, so the blocks open where reading starts matter.
+            cases.declarationContext = statementCase("Value double = [1" + n + "2]", "Value double = [1" + n + "2]", false, ["classdef", "properties"]);
+            cases.executableContext = statementCase("Value double = [1" + n + "2]", ["Value double = [1", "2]"], [true false]);
+
+            % Blocks open by keyword and context; arguments blocks open only before other statements.
+            cases.classBlocks = statementCase(join(["classdef C", "properties", "A", "end", "methods", "function f(app)", ...
+                "arguments", "app", "end", "arguments (Output)", "end", "disp a(b", "properties x", "arguments", "end", "end", "end"], n), ...
+                ["classdef C", "properties", "A", "end", "methods", "function f(app)", "arguments", "app", "end", ...
+                "arguments (Output)", "end", "disp a(b", "properties x", "arguments", "end", "end", "end"], ...
+                [false(1, 11) true true false false false false], strings(1, 0), ...
+                ["", "classdef", "classdef/properties", "classdef/properties", "classdef", "classdef/methods", ...
+                "classdef/methods/function", "classdef/methods/function/arguments", "classdef/methods/function/arguments", ...
+                "classdef/methods/function", "classdef/methods/function/arguments", "classdef/methods/function", ...
+                "classdef/methods/function-body", "classdef/methods/function-body", "classdef/methods/function-body", ...
+                "classdef/methods", "classdef"]);
+        end
+    end
+end
+
+function value = statementCase(source, texts, commands, context, blocks, terminated, readings)
+% statementCase Pair a source with the statements expected from it.
+%   COMMANDS tells which statements use command syntax, CONTEXT gives the
+%   blocks open where reading starts, and BLOCKS joins the blocks each
+%   statement records with "/". TERMINATED tells which statements end with
+%   a separator. READINGS is "attached" for a control body that starts
+%   directly after its header, and "" otherwise. An empty COMMANDS, BLOCKS, TERMINATED, or
+%   READINGS is not checked.
+arguments (Input)
+    source (1, 1) string
+    texts (1, :) string
+    commands (1, :) logical = false(1, 0)
+    context (1, :) string = strings(1, 0)
+    blocks (1, :) string = strings(1, 0)
+    terminated (1, :) logical = false(1, 0)
+    readings (1, :) string = strings(1, 0)
+end
+arguments (Output)
+    value (1, 1) struct
+end
+value = struct("Source", source, "Texts", texts, "Commands", commands, "Context", context, "Blocks", blocks, "Terminated", terminated, "Readings", readings);
 end
 
 %{

@@ -65,6 +65,34 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             testCase.verifyTrue(all(string({states.State}) == "unsupported"));
         end
 
+        % Guarantee: callback ownership after editor commands that patch source equals the ownership read from a fresh parse of the edited source.
+        % Failure mode: the method reference index carried through a local patch keeps a statement's earlier position or membership, so a handler's references are counted in the wrong statements.
+        function ownershipAfterLocalPatchesMatchesFreshParse(testCase)
+            % ownershipAfterLocalPatchesMatchesFreshParse Compare callback states after property, rename, disconnect, connect, and new-callback edits with a reparse.
+            source = CallbackSourceAnalyzerTest.fixture("app.Button.ButtonPushedFcn = @app.Pressed;", ...
+                "app.Button.Text = ""Pressed"";");
+            document = yamada.source.AppSourceParser.parseText(source);
+            button = document.getComponentByName("Button");
+            states = yamada.source.CallbackSourceAnalyzer.analyze(document, button.Id);
+            testCase.assertEqual(states(string({states.Name}) == "ButtonPushedFcn").State, "editable");
+            steps = {@() document.setProperty(button.Id, "Text", "A label long enough to move every later statement"), ...
+                @() document.renameComponent(button.Id, "GoButton"), ...
+                @() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect"), ...
+                @() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", "Pressed"), ...
+                @() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Disconnect"), ...
+                @() document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", ...
+                yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"))};
+            for step = steps
+                step{1}();
+                actual = yamada.source.CallbackSourceAnalyzer.analyze(document, button.Id);
+                fresh = yamada.source.AppSourceParser.parseText(document.CurrentText);
+                expected = yamada.source.CallbackSourceAnalyzer.analyze(fresh, fresh.getComponentByName(document.getComponent(button.Id).Name).Id);
+                testCase.verifyEqual(string({actual.State}), string({expected.State}));
+                testCase.verifyEqual(string({actual.HandlerName}), string({expected.HandlerName}));
+                testCase.verifyEqual({actual.MethodSpan}, {expected.MethodSpan});
+            end
+        end
+
         % Guarantee: supported binding and method forms are recognized with complete spans.
         % Failure mode: a method end inside nested blocks, a continuation, or a forwarding wrapper is misread, so edits cut the method or binding.
         function recognizesOwnedMethodIncludingNestedBlocks(testCase)
@@ -210,14 +238,11 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             end
         end
 
-        function rejectsConstructorBindingsAndUnbalancedScopes(testCase)
-            % rejectsConstructorBindingsAndUnbalancedScopes Avoid unsafe edits of embedded or incomplete source.
+        function rejectsConstructorBindings(testCase)
+            % rejectsConstructorBindings Avoid unsafe edits of callbacks bound inside a constructor call.
             source = CallbackSourceAnalyzerTest.fixture("", "");
             source = replace(source, "app.Button = uibutton(app.UIFigure);", ...
                 "app.Button = uibutton(app.UIFigure, ""ButtonPushedFcn"", @app.Pressed);");
-            [state, ~] = CallbackSourceAnalyzerTest.inspect(source);
-            testCase.verifyEqual(state.State, "unsupported");
-            source = CallbackSourceAnalyzerTest.fixture("", "if true");
             [state, ~] = CallbackSourceAnalyzerTest.inspect(source);
             testCase.verifyEqual(state.State, "unsupported");
         end

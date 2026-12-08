@@ -52,8 +52,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             [document, button, registry] = ComponentRenameTest.newButton();
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
             source = yamada.source.NewAppGenerator().generate(document);
+            generated = source;
             source = replace(source, "        Button matlab.ui.control.Button", ...
-                "        % Button - UI component handle." + newline + "        Button matlab.ui.control.Button");
+                "        %{" + newline + "        % Button - UI component handle." + newline + "        %}" + newline + ...
+                "        Button matlab.ui.control.Button % Button trailing prose");
             source = replace(source, "% ButtonPushed Handle the ButtonPushedFcn callback.", ...
                 "% ButtonPushed Handle the ButtonPushedFcn callback." + newline + ...
                 "            %   Example: ButtonPushed(app, event); app.Button.Text = 'Run';");
@@ -68,6 +70,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 "            Button.Text = 'Local alias';"; ...
                 "            other.ButtonPushed = @(~, ~) [];"; ...
                 "            other.ButtonPushed(app, event);"; ...
+                "            other.app.Button.Text = 'Foreign';"; ...
+                "            disp app.Button"; "            disp a""b"; "            quoted = app.Button.Text;"; ...
+                "            v = x''; w = x.''; transposed = app.Button.Text;"; ...
+                "            disp(1); %{"; "            inline = app.Button.Text;"; ...
+                "            %{"; "            %{"; "            app.Button nested"; "            %}"; ...
+                "            app.Button still nested"; "            %}"; ...
+                "            %{"; "            %} app.Button still a comment"; "            app.Button after text"; "            %}"; ...
+                "            properties char"; "            % Button stays prose after a command."; ...
                 "            z = app.Button.Text;"];
             source = replace(source, "            % Add callback behavior here.", strjoin(body, newline));
             parsed = yamada.source.AppSourceParser.parseText(source);
@@ -75,8 +85,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             parsed.renameComponent(button.Id, "GoButton");
             result = parsed.GeneratedText;
             testCase.verifyEqual(parsed.OriginalText, source);
+            % Property help is the run of percent lines before the declaration, block markers included.
             testCase.verifySubstring(result, "% GoButton - UI component handle.");
-            testCase.verifySubstring(result, "GoButton matlab.ui.control.Button");
+            testCase.verifySubstring(result, "GoButton matlab.ui.control.Button % Button trailing prose");
+            testCase.verifySubstring(result, "% Button stays prose after a command.");
             testCase.verifySubstring(result, "x = app.GoButton.Position'");
             testCase.verifySubstring(result, "y = app . GoButton.Text");
             testCase.verifySubstring(result, "z = app.GoButton.Text");
@@ -89,10 +101,31 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifySubstring(result, "Button.Text = 'Local alias';");
             testCase.verifySubstring(result, "other.ButtonPushed = @(~, ~) [];");
             testCase.verifySubstring(result, "other.ButtonPushed(app, event);");
+            % An app that is itself a member of another object does not own the component.
+            testCase.verifySubstring(result, "other.app.Button.Text = 'Foreign';");
+            % Block comments open and close only on lines of their own, and they nest.
+            testCase.verifySubstring(result, "inline = app.GoButton.Text;");
+            % Command arguments are text, and neither they nor repeated transposes hide later references.
+            testCase.verifySubstring(result, "disp app.Button");
+            testCase.verifySubstring(result, "quoted = app.GoButton.Text;");
+            testCase.verifySubstring(result, "transposed = app.GoButton.Text;");
+            for comment = ["app.Button nested", "app.Button still nested", "%} app.Button still a comment", "app.Button after text"]
+                testCase.verifySubstring(result, comment);
+            end
             testCase.verifySubstring(result, "% GoButtonPushed Handle");
             testCase.verifySubstring(result, "%   Example: GoButtonPushed(app, event); app.GoButton.Text = 'Run';");
             parsed.undo();
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(parsed), source);
+            % Without preceding help, the trailing comment of the line where a declaration starts first is its help.
+            source = replace(generated, "        Button matlab.ui.control.Button", ...
+                "        Button matlab.ui.control.Button % Button - Run button." + newline + ...
+                "        Extra = ... % See Button here." + newline + "            1;");
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "GoButton matlab.ui.control.Button % GoButton - Run button.");
+            % A declaration continued to later lines takes the comment after the continuation on its first line.
+            testCase.verifySubstring(parsed.GeneratedText, "Extra = ... % See GoButton here.");
         end
 
         function customAndSharedCallbackNamesRemainUnchanged(testCase)
@@ -121,6 +154,72 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
             testCase.verifySubstring(parsed.GeneratedText, "ButtonPushed = 1; data = who('ButtonPushed');");
+            % A use that ends a statement is not a direct call by the parentheses on the next line.
+            separated = replace(source, "            % Add callback behavior here.", ...
+                "            ButtonPushed" + newline + "            (app);");
+            parsed = yamada.source.AppSourceParser.parseText(separated);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+            % A call that passes a component instead of the app is another use of the name.
+            passed = replace(source, "            % Add callback behavior here.", "            ButtonPushed(app.Button);");
+            parsed = yamada.source.AppSourceParser.parseText(passed);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+            testCase.verifySubstring(parsed.GeneratedText, "ButtonPushed(app.GoButton);");
+            % Continued text keeps the call in one statement.
+            continued = replace(source, "            % Add callback behavior here.", ...
+                "            ButtonPushed ..." + newline + "                (app);");
+            parsed = yamada.source.AppSourceParser.parseText(continued);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "GoButtonPushed ..." + newline + "                (app);");
+            % An output named like the handler in another method's header is not the handler's declaration;
+            % with no other use in that method, nothing else blocks the rename.
+            output = replace(source, "            % Add callback behavior here.", "            % Add callback behavior here." + newline + ...
+                "        end" + newline + newline + "        function ButtonPushed = unrelated(app)" + newline + ...
+                "            % unrelated Declare an output under the handler's name.");
+            parsed = yamada.source.AppSourceParser.parseText(output);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+            testCase.verifySubstring(parsed.GeneratedText, "function ButtonPushed = unrelated(app)");
+            % A local function after the class is another function, even under the handler's name and
+            % with app as its first argument, which its header declares rather than passes.
+            lines = splitlines(source);
+            last = find(strtrim(lines) == "end", 1, "last");
+            for argument = ["value", "app"]
+                local = strjoin([lines(1:last); ""; "function ButtonPushed(" + argument + ")"; ...
+                    "% ButtonPushed Show a value."; "disp(" + argument + ")"; "end"; lines(last + 1:end)], newline);
+                parsed = yamada.source.AppSourceParser.parseText(local);
+                button = parsed.getComponentByName("Button");
+                parsed.renameComponent(button.Id, "GoButton");
+                testCase.verifySubstring(parsed.GeneratedText, "@app.ButtonPushed");
+                testCase.verifySubstring(parsed.GeneratedText, "function ButtonPushed(" + argument + ")");
+            end
+        end
+
+        % Guarantee: a rename rewrites a body attached to its header and keeps its mark.
+        % Failure mode: rewriting a statement drops its attached mark, so a later local rescan reads it as a command.
+        function attachedBodiesFollowTheRename(testCase)
+            % attachedBodiesFollowTheRename Rename a component used in an attached body and compare with a fresh scan.
+            [document, button] = ComponentRenameTest.newButton();
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            source = yamada.source.NewAppGenerator().generate(document);
+            source = replace(source, "            % Add callback behavior here.", strjoin([ ...
+                "            if(true)app.Button.Tag = ""a""; end", ...
+                "            app.Button.Text = ""Go"";"], newline));
+            parsed = yamada.source.AppSourceParser.parseText(source);
+            button = parsed.getComponentByName("Button");
+            parsed.renameComponent(button.Id, "GoButton");
+            testCase.verifySubstring(parsed.GeneratedText, "if(true)app.GoButton.Tag = ""a""; end");
+            testCase.verifySubstring(parsed.GeneratedText, "app.GoButton.Text = ""Go"";");
+            actual = parsed.maintainedStatements();
+            expected = yamada.source.SourceAnalysis(parsed.CurrentText).Statements;
+            testCase.verifyEqual([actual.Text], [expected.Text]);
+            testCase.verifyEqual([actual.Attached], [expected.Attached]);
+            testCase.verifyEqual(nnz([actual.Attached] & [actual.Text] == "app.GoButton.Tag = ""a"""), 1);
         end
 
         % Guarantee: renames that would collide or that cannot be resolved statically are rejected without change.

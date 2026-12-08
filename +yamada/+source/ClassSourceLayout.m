@@ -16,7 +16,12 @@ classdef ClassSourceLayout
             %   whose matching end was found, with the statement indices of its
             %   opening and end and whether its attributes allow assignment. Blocks
             %   closed before a structural error remain listed even when the layout
-            %   is not valid; a block left open is omitted.
+            %   is not valid; a block left open is omitted. LAYOUT.VALID tells
+            %   whether every block was closed and every function header named,
+            %   so that method ranges are known; when it is false,
+            %   LAYOUT.UNRESOLVED is the index of the first statement that
+            %   decided it: an end without a block, a function header whose name
+            %   is not read, or the opening of a block left open.
             arguments (Input)
                 statements yamada.source.SourceStatement
             end
@@ -30,12 +35,17 @@ classdef ClassSourceLayout
                 "StraightLine", false(1, numel(statements)), ...
                 "Owner", strings(1, numel(statements)), "ClassName", "", ...
                 "InstanceNames", strings(1, 0), ...
-                "Methods", struct("Name", {}, "Span", {}, "Signature", {}), "MethodAnchor", 0);
-            stack = struct("Kind", {}, "Name", {}, "Start", {}, "Instance", {}, "Index", {});
+                "Methods", struct("Name", {}, "Span", {}, "Signature", {}, "NameToken", {}), "MethodAnchor", 0, "Unresolved", 0);
+            stack = struct("Kind", {}, "Name", {}, "Start", {}, "Instance", {}, "Index", {}, "NameToken", {});
             propertyBlocks = struct("Start", {}, "End", {}, "Assignable", {});
             constructorTry = zeros(1, numel(statements));
+            % Blocks open and close by the scanner's rule; the stack adds what the layout records.
+            kinds = strings(1, 0);
             for index = 1:numel(statements)
                 text = char(strtrim(statements(index).Text));
+                opened = numel(kinds);
+                kinds = yamada.source.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
+                opened = numel(kinds) > opened;
                 % Associate branch statements with their method, excluding nested bodies.
                 instanceBody = numel(stack) >= 3 && ...
                     stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
@@ -55,13 +65,18 @@ classdef ClassSourceLayout
                     if ~isempty(declaration), layout.ClassName = string(declaration{1}); end
                 end
                 if keyword == "end" && ~isempty(regexp(text, '^end\s*$', 'once'))
-                    if isempty(stack), layout.Valid = false; break, end
+                    if isempty(stack)
+                        layout.Valid = false;
+                        layout.Unresolved = index;
+                        break
+                    end
                     block = stack(end);
                     stack(end) = [];
                     if block.Kind == "function" && block.Instance
                         layout.Methods(end + 1) = struct("Name", block.Name, ...
                             "Span", yamada.model.SourceSpan(block.Start, statements(index).Span.EndOffset), ...
-                            "Signature", yamada.source.CallbackMethodSignature(statements(block.Index:index)));
+                            "Signature", yamada.source.CallbackMethodSignature(statements(block.Index:index)), ...
+                            "NameToken", block.NameToken);
                     elseif block.Kind == "properties" && isscalar(stack)
                         propertyBlocks(end + 1) = struct("Start", block.Index, "End", index, ...
                             "Assignable", yamada.source.ClassSourceLayout.assignableBlock(statements(block.Index).Text)); %#ok<AGROW>
@@ -88,29 +103,31 @@ classdef ClassSourceLayout
                     stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
                     stack(2).Instance && stack(3).Kind == "function" && ...
                     stack(3).Name == "createComponents";
-                % Class block keywords are also ordinary introspection function names.
-                if any(keyword == ["methods", "properties", "events", "enumeration"]) && ...
-                        ~(isscalar(stack) && stack(1).Kind == "classdef")
-                    continue
-                end
-                if any(keyword == ["classdef", "methods", "properties", "events", "enumeration", ...
-                        "function", "arguments", "if", "for", "parfor", "while", "switch", "try", "spmd"])
+                if opened
                     name = "";
+                    nameToken = 0;
                     instance = false;
                     if keyword == "methods"
                         instance = isempty(regexp(text, '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'));
                     elseif keyword == "function"
-                        name = yamada.source.ClassSourceLayout.functionName(statements(index).Text);
+                        [name, nameToken] = yamada.source.ClassSourceLayout.functionName(statements(index).Text);
                         % Keep tracking scopes so later class members are still found.
-                        if name == "", layout.Valid = false; end
+                        if name == "" && layout.Valid
+                            layout.Valid = false;
+                            layout.Unresolved = index;
+                        end
                         instance = numel(stack) == 2 && stack(2).Kind == "methods" && stack(2).Instance;
                         if instance, layout.InstanceNames(end + 1) = name; end
                     end
                     stack(end + 1) = struct("Kind", keyword, "Name", name, ...
-                        "Start", statements(index).Span.StartOffset, "Instance", instance, "Index", index); %#ok<AGROW>
+                        "Start", statements(index).Span.StartOffset, "Instance", instance, "Index", index, ...
+                        "NameToken", nameToken); %#ok<AGROW>
                 end
             end
-            layout.Valid = layout.Valid && isempty(stack);
+            if layout.Valid && ~isempty(stack)
+                layout.Valid = false;
+                layout.Unresolved = stack(end).Index;
+            end
         end
     end
 
@@ -170,18 +187,23 @@ classdef ClassSourceLayout
             result = true;
         end
 
-        function name = functionName(text)
+        function [name, token] = functionName(text)
             % functionName Return the name declared by a function header, or "" for another statement.
-            %   Bracketed or single outputs followed by "=" are skipped, and a get. or
-            %   set. accessor prefix touching the name is kept. The name must end the
-            %   statement or be followed by its argument list.
+            %   Bracketed or single outputs followed by "=" are skipped, so in
+            %   function out = name(app) the name is name, and a get. or set.
+            %   accessor prefix is kept, written without the white space or
+            %   continuation MATLAB allows around its dot. The name must end the
+            %   statement or be followed by its argument list. TOKEN is the index
+            %   of the name's first token among the tokens of TEXT, or 0.
             arguments (Input)
                 text (1, 1) string
             end
             arguments (Output)
                 name (1, 1) string
+                token (1, 1) double
             end
             name = "";
+            token = 0;
             code = char(text);
             tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
             count = numel(tokens.Kind);
@@ -199,13 +221,16 @@ classdef ClassSourceLayout
             end
             if index > count || tokens.Kind(index) ~= "identifier", return, end
             last = index;
-            if any(strcmp(code(tokens.Start(index):tokens.Stop(index)), {'get', 'set'})) && last + 2 <= count && ...
-                    tokens.Kind(last + 1) == "." && tokens.Kind(last + 2) == "identifier" && ...
-                    tokens.Start(last + 1) == tokens.Stop(last) + 1 && tokens.Start(last + 2) == tokens.Stop(last + 1) + 1
+            declared = string(code(tokens.Start(index):tokens.Stop(index)));
+            % An accessor name may hold white space or a continuation around its dot, as MATLAB allows.
+            if any(declared == ["get", "set"]) && last + 2 <= count && ...
+                    tokens.Kind(last + 1) == "." && tokens.Kind(last + 2) == "identifier"
                 last = last + 2;
+                declared = declared + "." + string(code(tokens.Start(last):tokens.Stop(last)));
             end
             if last < count && tokens.Kind(last + 1) ~= "(", return, end
-            name = string(code(tokens.Start(index):tokens.Stop(last)));
+            name = declared;
+            token = index;
         end
     end
 end

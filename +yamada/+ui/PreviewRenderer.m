@@ -488,7 +488,7 @@ classdef PreviewRenderer < handle
             end
             if ~isempty(properties), properties = rmfield(properties, ["SourceSpan", "Metadata"]); end
             for propertyIndex = 1:numel(properties)
-                properties(propertyIndex).SourceExpression = yamada.source.ComponentNameRewriter.rewrite( ...
+                properties(propertyIndex).SourceExpression = yamada.source.ComponentNameRewriter.rewriteExpression( ...
                     properties(propertyIndex).SourceExpression, mappings);
             end
             settings = component.Settings;
@@ -499,7 +499,7 @@ classdef PreviewRenderer < handle
                 location = settings(settingIndex).Location;
                 expression = "";
                 if isfield(location, "SourceExpression")
-                    expression = yamada.source.ComponentNameRewriter.rewrite(location.SourceExpression, mappings);
+                    expression = yamada.source.ComponentNameRewriter.rewriteExpression(location.SourceExpression, mappings);
                 end
                 settings(settingIndex).Location = struct("IsCertain", location.IsCertain, ...
                     "IsEditable", location.IsEditable, "Method", location.Method, "SourceExpression", expression);

@@ -18,7 +18,8 @@ classdef SourceInitializationProjection
             end
             result = struct();
             proven = false;
-            if ~before.Layout.Valid || ~after.Layout.Valid || isempty(before.Statements), return, end
+            assert(before.Layout.Valid && after.Layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
+            if isempty(before.Statements), return, end
             old = before.Statements;
             current = after.Statements;
             if isempty(current), return, end

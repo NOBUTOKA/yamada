@@ -464,6 +464,7 @@ classdef yamada < handle
             clear shown
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Open failed; the current document is unchanged.");
+                app.reportLoadFailure("Open", filePath, diagnostics);
                 return
             end
             app.replaceDocument(document, "Opened " + filePath);
@@ -4584,6 +4585,7 @@ classdef yamada < handle
                 end
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
                     app.setStatus("Reload failed; source has parse errors. The current document is retained.");
+                    app.reportLoadFailure("Reload", targetPath, diagnostics);
                     return
                 end
             catch exception
@@ -4697,6 +4699,26 @@ classdef yamada < handle
 
             % Keep status text separate from persistent document diagnostics.
             app.StatusLabel.Text = message;
+        end
+
+        function reportLoadFailure(app, action, filePath, diagnostics)
+            % reportLoadFailure Show the errors that kept a source file from being loaded.
+            %   At most five errors are listed, followed by the number of the rest.
+            arguments (Input)
+                app (1, 1) yamada
+                action (1, 1) string
+                filePath (1, 1) string
+                diagnostics yamada.model.Diagnostic
+            end
+
+            % List the error messages; the status line keeps its short summary.
+            errors = diagnostics([diagnostics.Severity] == "error");
+            shown = min(numel(errors), 5);
+            lines = [filePath + " could not be loaded:", "- " + [errors(1:shown).Message]];
+            if numel(errors) > shown
+                lines(end + 1) = "...and " + (numel(errors) - shown) + " more.";
+            end
+            app.Lifecycle.reportLoadFailure(action + " Failed", strjoin(lines, newline));
         end
 
         function focusEditorControl(app, control)

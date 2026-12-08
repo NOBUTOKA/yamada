@@ -113,7 +113,7 @@ classdef InitializationSourceAnalyzer
                 end
                 % Registered outer factories are decoded separately, including opaque argument effects.
                 if ismember(statements(index).Span.StartOffset, creationOffsets) || declarations(index), continue, end
-                [target, reason] = yamada.source.InitializationSourceAnalyzer.callTarget(statements(index).Text, names, blockedNames);
+                [target, reason] = yamada.source.InitializationSourceAnalyzer.callTarget(statements(index), names, blockedNames);
                 if strlength(target) > 0 && any(string({queue.Name}) == target)
                     reason = "Recursive initialization cannot be expanded safely.";
                     target = "";
@@ -132,10 +132,11 @@ classdef InitializationSourceAnalyzer
     end
 
     methods (Static, Access = private)
-        function [target, reason] = callTarget(source, names, blockedNames)
+        function [target, reason] = callTarget(statement, names, blockedNames)
             % callTarget Resolve supported direct calls while excluding deferred callback bodies.
+            %   The arguments of a command are text and never hold a call.
             arguments (Input)
-                source (1, 1) string
+                statement (1, 1) yamada.source.SourceStatement
                 names string
                 blockedNames string
             end
@@ -144,7 +145,8 @@ classdef InitializationSourceAnalyzer
                 reason (1, 1) string
             end
 
-            code = strtrim(string(yamada.source.ComponentNameRewriter.codeMask(source)));
+            source = statement.Text;
+            code = strtrim(string(yamada.source.ComponentNameRewriter.statementMask(statement)));
             target = "";
             reason = "";
             % Argument declarations are structural syntax, never executable instance calls.
@@ -181,9 +183,15 @@ classdef InitializationSourceAnalyzer
                     return
                 end
                 % Do not silently drop same-class calls embedded in unsupported expressions.
-                for name = names
-                    pattern = '(?<![\w.])app\s*\.\s*' + name + '\s*\(|(?<![\w.@])' + name + '\s*\(\s*app(?!\w)';
-                    if ~isempty(regexp(code, pattern, 'once')) && ...
+                reading = yamada.source.ComponentReference.statementReading(statement);
+                for entry = yamada.source.ComponentReference.occurrences(reading, names)
+                    % An app method call, or a call whose first argument starts with app.
+                    member = entry.Dotted && entry.Owner == "app" && ~entry.OwnerQualified;
+                    first = entry.Argument(1);
+                    passed = ~entry.Dotted && ~entry.Handle && first <= entry.Argument(2) && ...
+                        reading.Tokens.Kind(first) == "identifier" && ...
+                        extractBetween(reading.Text, reading.Tokens.Start(first), reading.Tokens.Stop(first)) == "app";
+                    if entry.Call && (member || passed) && ...
                             isempty(regexp(code, '^function(?!\w)', 'once'))
                         reason = "An embedded initialization call requires manual review.";
                         return

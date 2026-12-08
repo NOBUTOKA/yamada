@@ -29,6 +29,7 @@ classdef SourceAnalysis < handle
         CallbackInsertion logical = false
         HasCallbackInsertion logical = false
         CallbackCandidates dictionary = dictionary(string([]), {})
+        MethodReferences dictionary = dictionary(string([]), {})
         NameIndex struct = struct()
         StatementStarts double = []
         StatementEnds double = []
@@ -49,6 +50,25 @@ classdef SourceAnalysis < handle
             obj.Layout = yamada.source.ClassSourceLayout.analyze(obj.Statements);
             obj.compileStatementFacts();
             obj.NameIndex = yamada.source.ComponentNameRewriter.index(source, obj.Statements);
+        end
+
+        function blocks = blocksAt(obj, offset)
+            % blocksAt Return the blocks open at OFFSET between or at the start of statements.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                offset (1, 1) double
+            end
+            arguments (Output)
+                blocks (1, :) string
+            end
+            blocks = strings(1, 0);
+            starting = find(obj.StatementStarts == offset, 1);
+            if ~isempty(starting)
+                blocks = obj.Statements(starting).Blocks;
+                return
+            end
+            previous = find(obj.StatementEnds < offset, 1, "last");
+            if ~isempty(previous), blocks = obj.Statements(previous).blocksAfter(); end
         end
 
         function names = nameIndex(obj)
@@ -154,7 +174,7 @@ classdef SourceAnalysis < handle
                     mapped = [mapped(1:first - 1) points mapped(last + 1:end)];
                     offsets = [offsets(1:first - 1) repmat(edit.Start, 1, numel(inserted)) offsets(last + 1:end)];
                 end
-                statements(position) = yamada.source.SourceStatement(string(text), ranges{original(position)}, mapped);
+                statements(position) = old.withText(string(text), ranges{original(position)}, mapped);
             end
             tags = [original -(1:numel(additions))];
             parents = [original anchors];
@@ -280,13 +300,14 @@ classdef SourceAnalysis < handle
                 end
             end
             analysis.Layout = layout;
-            analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings);
+            analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
             analysis.Facts = facts;
             analysis.indexStatements(); analysis.Trace = trace; analysis.HasTrace = true;
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, obj.TraceOffsets));
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
                 arrayfun(@(item) item.Span.StartOffset, additions(addedKinds == "creation"))]);
             analysis.Execution = execution;
+            analysis.projectMethodReferences(obj, mapping);
         end
 
         function [analysis, additions] = withComponentPatches(obj, batch, names, document, relocating)
@@ -328,7 +349,9 @@ classdef SourceAnalysis < handle
                 tail = extractAfter(batch.AfterText, edit.Start + shift + strlength(edit.Text) - 1);
                 terminator = regexp(char(tail), '^[ \t\r]*\n', 'match', 'once');
                 if ~isempty(terminator), fragmentText = fragmentText + string(terminator); end
-                fragment = yamada.source.MatlabLexicalScanner.splitStatements(fragmentText);
+                % Emitted statements continue the blocks open after their anchor.
+                fragment = yamada.source.MatlabLexicalScanner.splitStatements(fragmentText, ...
+                    obj.Statements(anchor).blocksAfter());
                 for emitted = fragment
                     span = emitted.Span;
                     statement = emitted.withSpan(yamada.model.SourceSpan( ...
@@ -409,7 +432,7 @@ classdef SourceAnalysis < handle
             deleted = strings(1, 0);
             if ~isempty(removed), deleted = names; end
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
-                struct("OldName", {}, "NewName", {}), inserted, deleted);
+                struct("OldName", {}, "NewName", {}), inserted, deleted, obj);
         end
 
         function [analysis, local, statistics] = withPatches(obj, batch, editorOwned)
@@ -449,6 +472,10 @@ classdef SourceAnalysis < handle
                         find(obj.StatementStarts > edit.End, 1)];
                 end
                 first = max(1, min(touched) - 1);
+                % An attached body is read only after its header, so start at the header.
+                while first > 1 && obj.Statements(first).Attached
+                    first = first - 1;
+                end
                 last = min(numel(obj.Statements), max(touched) + 1);
                 windows(end + 1, :) = [min(obj.StatementStarts(first), edit.Start), ...
                     max(obj.StatementEnds(last), edit.End)]; %#ok<AGROW>
@@ -473,7 +500,18 @@ classdef SourceAnalysis < handle
                 assert(startValid && endValid);
                 if startBoundary == endBoundary, continue, end
                 fragment = extractBetween(batch.AfterText, startBoundary + 1, endBoundary);
-                scanned = yamada.source.MatlabLexicalScanner.splitStatements(fragment);
+                % Read the window in the blocks open where it starts, as the whole source would.
+                context = obj.blocksAt(first);
+                scanned = yamada.source.MatlabLexicalScanner.splitStatements(fragment, context);
+                % Owned edits add or remove whole blocks, so the blocks open after the
+                % window are those the retained statement after it recorded.
+                following = find(obj.StatementStarts > last, 1);
+                if ~isempty(following)
+                    after = context;
+                    if ~isempty(scanned), after = scanned(end).blocksAfter(); end
+                    assert(isequal(after, obj.Statements(following).Blocks), "yamada:SourceAnalysis:StructuralPatch", ...
+                        "A local rescan must leave the blocks after it unchanged.");
+                end
                 statistics.ScannedCharacters = statistics.ScannedCharacters + strlength(fragment);
                 for statement = scanned
                     span = statement.Span;
@@ -506,7 +544,8 @@ classdef SourceAnalysis < handle
                             item.CodeOffsets(1) == code.StartOffset && item.CodeOffsets(end) == code.EndOffset, statements));
                     end
                 end
-                if numel(matches) ~= 1 || statements(matches).Text ~= old.Text
+                if numel(matches) ~= 1 || statements(matches).Text ~= old.Text || ...
+                        statements(matches).Attached ~= old.Attached
                     local = false;
                     break
                 end
@@ -523,10 +562,13 @@ classdef SourceAnalysis < handle
                 statistics.ReusedStatements = 0;
                 return
             end
+            % Record which earlier statement each retained statement was, for the reference index.
+            origin = [zeros(1, numel(statements) - nnz(retained)) find(retained)];
             if ~isempty(statements)
                 spans = [statements.Span];
                 [~, order] = sort([spans.StartOffset]);
                 statements = statements(order);
+                origin = origin(order);
             end
             analysis = yamada.source.SourceAnalysis();
             analysis.Source = batch.AfterText;
@@ -539,13 +581,16 @@ classdef SourceAnalysis < handle
                 current = [string({analysis.Layout.Methods.Name}) yamada.source.EditorSourceProjection.changedMembers(analysis, ...
                     setdiff(1:numel(analysis.Statements), mapping(mapping > 0)))];
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
-                    struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current));
+                    struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current), obj);
             else
                 analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText, statements);
             end
             if editorOwned, analysis.compileStatementFacts(obj, batch);
             else, analysis.compileStatementFacts(); end
+            mapping = zeros(1, numel(obj.Statements));
+            mapping(origin(origin > 0)) = find(origin > 0);
+            analysis.projectMethodReferences(obj, mapping);
             % Source-bound trace/callback caches are rebuilt lazily from this exact lexical revision.
         end
 
@@ -661,7 +706,8 @@ classdef SourceAnalysis < handle
                 result = obj.CallbackInsertion;
                 return
             end
-            result = obj.Layout.Valid && obj.Layout.MethodAnchor > 0 && ~isempty(creationOffsets);
+            assert(obj.Layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
+            result = obj.Layout.MethodAnchor > 0 && ~isempty(creationOffsets);
             if result
                 % Build a value-only index once; ambiguous statement offsets are excluded.
                 if ~obj.HasCallbackIndex
@@ -836,6 +882,74 @@ classdef SourceAnalysis < handle
                 obj.CallbackCandidates{name} = yamada.source.CallbackSourceAnalyzer.sourceCallbackCandidates(obj.Statements, name);
             end
             indices = obj.CallbackCandidates{name};
+        end
+    end
+
+    methods (Access = {?yamada.source.ComponentNameRewriter, ?yamada.source.CallbackSourceAnalyzer, ?yamada.model.DocumentModel})
+        function indices = methodReferences(obj, name)
+            % methodReferences Return the statements whose text mentions the method NAME.
+            %   The indices are candidates: ComponentReference.statementOccurrences
+            %   reads each statement's tokens to tell references from quoted text
+            %   and command arguments. They are found once per source revision and
+            %   carried through local patches by projectMethodReferences.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                name (1, 1) string
+            end
+            arguments (Output)
+                indices (1, :) double
+            end
+            if ~isKey(obj.MethodReferences, name)
+                obj.MethodReferences{name} = yamada.source.SourceAnalysis.mentioning(obj.Statements, name);
+            end
+            indices = obj.MethodReferences{name};
+        end
+    end
+
+    methods (Access = private)
+        function projectMethodReferences(obj, previous, mapping)
+            % projectMethodReferences Carry the method reference index of PREVIOUS through a local patch.
+            %   MAPPING gives the index in OBJ of each statement of PREVIOUS, or 0
+            %   for a removed one. Whether a statement mentions a name depends only
+            %   on its text, so a statement whose text is unchanged keeps its
+            %   membership under its new index and only new or changed statements
+            %   are read again. Offsets are never stored, so a shift elsewhere in
+            %   the source needs no correction.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                previous (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+            end
+            if numEntries(previous.MethodReferences) == 0, return, end
+            origin = zeros(1, numel(obj.Statements));
+            kept = find(mapping > 0);
+            origin(mapping(kept)) = kept;
+            same = origin > 0;
+            same(same) = [obj.Statements(same).Text] == [previous.Statements(origin(same)).Text];
+            fresh = find(~same);
+            for name = reshape(keys(previous.MethodReferences), 1, [])
+                carried = find(same & ismember(origin, previous.MethodReferences{name}));
+                found = fresh(yamada.source.SourceAnalysis.mentioning(obj.Statements(fresh), name));
+                obj.MethodReferences{name} = sort([carried found]);
+            end
+        end
+    end
+
+    methods (Static, Access = private)
+        function indices = mentioning(statements, name)
+            % mentioning Return the positions in STATEMENTS whose text holds NAME as a whole identifier.
+            arguments (Input)
+                statements yamada.source.SourceStatement
+                name (1, 1) string
+            end
+            arguments (Output)
+                indices (1, :) double
+            end
+            indices = zeros(1, 0);
+            if isempty(statements), return, end
+            matches = regexp([statements.Text], "(?<!\w)" + regexptranslate("escape", name) + "(?!\w)", "once");
+            if ~iscell(matches), matches = {matches}; end
+            indices = reshape(find(~cellfun(@isempty, matches)), 1, []);
         end
     end
 

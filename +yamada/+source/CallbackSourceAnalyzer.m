@@ -147,7 +147,8 @@ classdef CallbackSourceAnalyzer
             arguments (Output)
                 result (1, 1) logical
             end
-            result = analysis.Layout.Valid && analysis.Layout.MethodAnchor > 0;
+            assert(analysis.Layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
+            result = analysis.Layout.MethodAnchor > 0;
             if ~result, return, end
             % Source spans are mutable, so capture the current parsed set before sharing its answer.
             parsed = document.Components(arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
@@ -190,7 +191,8 @@ classdef CallbackSourceAnalyzer
             methodSpan = yamada.model.SourceSpan.empty;
             bindingAnchor = 0;
             methodAnchor = layout.MethodAnchor;
-            if ~layout.Valid || methodAnchor == 0 || isempty(component.SourceSpans.Creation), return, end
+            assert(layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
+            if methodAnchor == 0 || isempty(component.SourceSpans.Creation), return, end
             creation = component.SourceSpans.Creation;
             creationIndex = analysis.statementIndices(creation, false);
             if numel(creationIndex) ~= 1 || ~layout.Direct(creationIndex), return, end
@@ -254,11 +256,8 @@ classdef CallbackSourceAnalyzer
             methods = layout.Methods(string({layout.Methods.Name}) == handler);
             reason = "The callback method is missing, shared, or referenced elsewhere.";
             if numel(methods) ~= 1, return, end
-            count = 0;
-            for statement = statements(:)'
-                code = yamada.source.ComponentNameRewriter.codeMask(statement.Text);
-                count = count + numel(regexp(code, '(?<!\w)' + handler + '(?!\w)', 'match'));
-            end
+            count = numel(yamada.source.ComponentReference.statementOccurrences(statements, ...
+                analysis.methodReferences(handler), handler));
             if count ~= 2, return, end
             methodSpan = methods.Span;
             state = "editable";

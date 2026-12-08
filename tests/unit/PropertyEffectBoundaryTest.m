@@ -166,6 +166,18 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             testCase.verifyFalse(document.IsDirty);
         end
 
+        % Guarantee: a call only in a comment or continuation text of a value expression is not an execution effect, while a call in the expression is.
+        % Failure mode: an edit is refused because of prose after a continuation or comment, or an expression call hidden by command-style reading lets an edit through.
+        function expressionCommentsAreNotExecutionEffects(testCase)
+            % expressionCommentsAreNotExecutionEffects Read value expressions by their tokens.
+            values = ["x + ... fake(1)" + newline + "                2", "[x % fake(1)" + newline + "                2]", "f -g(1)"];
+            for index = 1:numel(values)
+                source = PropertyEffectBoundaryTest.fixture("app.Label.UserData = " + values(index) + ";");
+                document = yamada.source.AppSourceParser.parseText(source);
+                testCase.verifyEqual(document.Metadata.HasUnresolvedExecutableEffects, index == 3, values(index));
+            end
+        end
+
         function externalHtmlEffectsDoNotProveOtherComponentValues(testCase)
             % externalHtmlEffectsDoNotProveOtherComponentValues Preserve external sources without running their code.
             source = PropertyEffectBoundaryTest.fixture("app.HTML = uihtml(app.UIFigure, HTMLSource='owned.html');");

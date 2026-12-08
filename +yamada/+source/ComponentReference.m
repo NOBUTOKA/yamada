@@ -29,17 +29,15 @@ classdef ComponentReference
 
             name = ""; first = 0; last = -1;
             if ~isscalar(expression) || ismissing(expression) || strlength(expression) == 0, return, end
-            if ~contains(expression, "...")
-                [name, first, last] = yamada.source.ComponentReference.expressionText(expression);
+            % An expression is not a statement: read its tokens, in which continuations and comments are white space.
+            tokens = yamada.source.MatlabLexicalScanner.tokenize(expression);
+            code = char(expression);
+            if ~isequal(tokens.Kind, ["identifier", ".", "identifier"]) || ...
+                    ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'app')
                 return
             end
-            % Continuations are normalized by the scanner exactly as in full parsing.
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(expression);
-            if ~isscalar(statements), return, end
-            [name, nameFirst, nameLast] = yamada.source.ComponentReference.expressionText(statements.Text);
-            if strlength(name) == 0, return, end
-            offsets = statements.CodeOffsets;
-            first = offsets(nameFirst); last = offsets(nameLast);
+            name = string(code(tokens.Start(3):tokens.Stop(3)));
+            first = tokens.Start(3); last = tokens.Stop(3);
         end
 
         function [name, first, last] = expressionText(text)
@@ -182,29 +180,181 @@ classdef ComponentReference
     end
 
     methods (Static)
-        function result = isAppObject(code, first)
-            % isAppObject Test whether an app token denotes the app object rather than a member of another object.
-            %   CODE is source masked by ComponentNameRewriter.codeMask, so
-            %   continuations and their comments are blank and only line breaks
-            %   remain between them. FIRST indexes the token's first character.
-            %   A dot before the token, across spaces, tabs, and continued lines,
-            %   makes app a member, as in other. app; a dot that ends a number
-            %   such as 1. does not.
+        function reading = expressionReading(expression)
+            % expressionReading Read the tokens of an expression for reference queries.
+            %   READING holds the expression Text, its Tokens from
+            %   MatlabLexicalScanner.tokenize, and Offsets, the position of each
+            %   code unit of Text, here its own index. Continuations and comments
+            %   in the expression are white space.
             arguments (Input)
-                code char
-                first (1, 1) double {mustBeInteger, mustBePositive}
+                expression (1, 1) string
             end
             arguments (Output)
-                result (1, 1) logical
+                reading (1, 1) struct
             end
+            reading = struct("Text", expression, ...
+                "Tokens", yamada.source.MatlabLexicalScanner.tokenize(expression), ...
+                "Offsets", 1:strlength(expression));
+        end
 
-            prefix = code(1:first - 1);
-            if ~isempty(regexp(prefix, '\w$', 'once'))
-                result = false;
-                return
+        function reading = statementReading(statement)
+            % statementReading Read the tokens of a statement up to its command arguments.
+            %   The arguments of a command are text, so only the part of the
+            %   statement before SourceStatement.CommandStart is read. Offsets map
+            %   each code unit of Text to the source.
+            arguments (Input)
+                statement (1, 1) yamada.source.SourceStatement
             end
-            result = isempty(regexp(prefix, '\.\s*$', 'once')) || ...
-                ~isempty(regexp(prefix, '(?<![\w.])\d+\.\s*$', 'once'));
+            arguments (Output)
+                reading (1, 1) struct
+            end
+            text = statement.Text;
+            offsets = statement.CodeOffsets;
+            if statement.CommandStart > 0
+                text = extractBefore(text, statement.CommandStart);
+                offsets = offsets(1:statement.CommandStart - 1);
+            end
+            reading = struct("Text", text, ...
+                "Tokens", yamada.source.MatlabLexicalScanner.tokenize(text), "Offsets", offsets);
+        end
+
+        function found = occurrences(reading, names)
+            % occurrences Report facts about each identifier token of a reading.
+            %   NAMES limits the report to those identifiers; when it is omitted,
+            %   every identifier is reported. Each entry records neutral facts and
+            %   leaves the decision to the caller:
+            %     Name, Start, Stop   the identifier and its offsets in the source
+            %                         (or in the expression for expressionReading).
+            %     Token, ChainStart   its token index and the index of the first
+            %                         name of the dotted chain that ends with it.
+            %     Dotted              a dot precedes it.
+            %     Owner               the identifier before that dot, or "".
+            %     OwnerQualified      a dot also precedes the owner, as in other.app.
+            %     Handle              an @ precedes the dotted chain, as in @app.f.
+            %     Call                an opening parenthesis follows it.
+            %     Argument            the first and last token of its first call
+            %                         argument, or [0 -1] without a call.
+            %     Reading             the reading, so that callers can inspect the
+            %                         surrounding tokens without reading them again.
+            %
+            %   Example:
+            %       reading = yamada.source.ComponentReference.expressionReading("@app.f");
+            %       found = yamada.source.ComponentReference.occurrences(reading, "f");
+            %       [found.Owner, found.Handle]   % "app", true
+            arguments (Input)
+                reading (1, 1) struct
+                names string = strings(1, 0)
+            end
+            arguments (Output)
+                found struct
+            end
+            tokens = reading.Tokens;
+            kinds = tokens.Kind;
+            text = char(reading.Text);
+            found = struct("Name", {}, "Start", {}, "Stop", {}, "Token", {}, "ChainStart", {}, "Dotted", {}, ...
+                "Owner", {}, "OwnerQualified", {}, "Handle", {}, "Call", {}, "Argument", {}, "Reading", {});
+            identifiers = find(kinds == "identifier");
+            if isempty(identifiers), return, end
+            words = strings(1, numel(kinds));
+            for index = identifiers, words(index) = string(text(tokens.Start(index):tokens.Stop(index))); end
+            selected = identifiers;
+            if ~isempty(names), selected = identifiers(ismember(words(identifiers), names)); end
+
+            % Record the neighboring tokens of each selected identifier.
+            for index = selected
+                dotted = index > 1 && kinds(index - 1) == ".";
+                owner = "";
+                qualified = false;
+                if dotted && index > 2 && kinds(index - 2) == "identifier"
+                    owner = words(index - 2);
+                    qualified = index > 3 && kinds(index - 3) == ".";
+                end
+                chain = index;
+                while chain > 2 && kinds(chain - 1) == "." && kinds(chain - 2) == "identifier"
+                    chain = chain - 2;
+                end
+                handle = chain > 1 && kinds(chain - 1) == "@";
+                call = index < numel(kinds) && kinds(index + 1) == "(";
+                argument = [0 -1];
+                if call
+                    % The first argument ends before a top-level comma or the closing parenthesis.
+                    close = tokens.Partner(index + 1);
+                    if close == 0, close = numel(kinds) + 1; end
+                    stop = close - 1;
+                    commas = yamada.source.MatlabLexicalScanner.topLevelTokens(tokens, index + 2, close - 1, ",");
+                    if ~isempty(commas), stop = commas(1) - 1; end
+                    argument = [index + 2, stop];
+                end
+                found(end + 1) = struct("Name", words(index), ... %#ok<AGROW>
+                    "Start", reading.Offsets(tokens.Start(index)), "Stop", reading.Offsets(tokens.Stop(index)), ...
+                    "Token", index, "ChainStart", chain, "Dotted", dotted, "Owner", owner, "OwnerQualified", qualified, ...
+                    "Handle", handle, "Call", call, "Argument", argument, "Reading", reading);
+            end
+        end
+
+        function found = statementOccurrences(statements, indices, names)
+            % statementOccurrences Report identifier facts for names in the statements at INDICES.
+            %   Each statement is read by statementReading, so command arguments,
+            %   comments, and quoted text never report a name. INDICES usually
+            %   comes from an index of candidate statements such as
+            %   SourceAnalysis.methodReferences. The entries are those of
+            %   occurrences.
+            arguments (Input)
+                statements yamada.source.SourceStatement
+                indices (1, :) double
+                names string
+            end
+            arguments (Output)
+                found struct
+            end
+            found = yamada.source.ComponentReference.occurrences( ...
+                yamada.source.ComponentReference.expressionReading(""), "");
+            for index = indices
+                entries = yamada.source.ComponentReference.occurrences( ...
+                    yamada.source.ComponentReference.statementReading(statements(index)), names);
+                found = [found, entries]; %#ok<AGROW>
+            end
+        end
+
+        function found = sourceOccurrences(source, statements, code, names)
+            % sourceOccurrences Report identifier facts for names throughout a source.
+            %   CODE, the mask of ComponentNameRewriter.codeMask, locates candidate
+            %   positions of NAMES. Each candidate is judged by the tokens of the
+            %   statement in STATEMENTS that holds it, read by statementReading, so
+            %   command arguments, comments, and quoted text never report a name.
+            %   The entries are those of occurrences.
+            arguments (Input)
+                source (1, 1) string
+                statements yamada.source.SourceStatement
+                code char
+                names string
+            end
+            arguments (Output)
+                found struct
+            end
+            found = yamada.source.ComponentReference.occurrences( ...
+                yamada.source.ComponentReference.expressionReading(""), "");
+            if isempty(statements) || isempty(names) || strlength(source) == 0, return, end
+            pattern = '(?<!\w)(' + strjoin(regexptranslate('escape', names), '|') + ')(?!\w)';
+            starts = regexp(code, pattern);
+            if isempty(starts), return, end
+
+            % Find the statement holding each candidate and read each statement once.
+            spans = [statements.Span];
+            firsts = [spans.StartOffset];
+            % Statement starts ascend, so discretize finds each holder by binary search.
+            holders = discretize(starts, [firsts Inf]);
+            holders(isnan(holders)) = 0;
+            % Candidates ascend, so the candidates of one statement form one run.
+            runs = [find([true, diff(holders) ~= 0]), numel(holders) + 1];
+            for run = 1:numel(runs) - 1
+                holder = holders(runs(run));
+                if holder == 0, continue, end
+                reading = yamada.source.ComponentReference.statementReading(statements(holder));
+                entries = yamada.source.ComponentReference.occurrences(reading, names);
+                if isempty(entries), continue, end
+                found = [found, entries(ismember([entries.Start], starts(runs(run):runs(run + 1) - 1)))]; %#ok<AGROW>
+            end
         end
     end
 

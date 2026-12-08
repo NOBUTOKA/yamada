@@ -340,7 +340,8 @@ classdef PropertyInsertionPlanner
             layout = analysis.Layout;
             returns = initialization.Returns;
             created = find(order == creation);
-            if ~isscalar(created) || ~certain(created) || ~layout.Valid
+            assert(layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
+            if ~isscalar(created) || ~certain(created)
                 error("yamada:PropertyInsertionPlanner:UnsafePlacement", "The factory is conditional, repeated, or outside a proven initializer.");
             end
             [selectionSettings, selectionCreations] = yamada.model.ButtonSelectionPolicy.insertionSurface(component, document);
