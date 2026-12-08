@@ -435,11 +435,37 @@ classdef ComponentNameRewriter
                 prefix = text(1:starts(index) - 1);
                 if ~isempty(regexp(prefix, '\.\s*$', 'once'))
                     first = regexp(prefix, '(?<!\w)(' + owner + ')\s*\.\s*$', 'once');
-                    keep(index) = ~isempty(first) && yamada.source.ComponentReference.isAppObject(char(text), first);
+                    keep(index) = ~isempty(first) && yamada.source.ComponentNameRewriter.isAppObject(char(text), first);
                 end
             end
             starts = starts(keep);
             ends = ends(keep);
+        end
+
+        function result = isAppObject(code, first)
+            % isAppObject Test whether an app token in help text denotes the app object rather than a member of another object.
+            %   Code is judged by occurrences; help text has no tokens, so this
+            %   test reads the text itself. CODE is masked text, so
+            %   continuations and their comments are blank and only line breaks
+            %   remain between them. FIRST indexes the token's first character.
+            %   A dot before the token, across spaces, tabs, and continued lines,
+            %   makes app a member, as in other. app; a dot that ends a number
+            %   such as 1. does not.
+            arguments (Input)
+                code char
+                first (1, 1) double {mustBeInteger, mustBePositive}
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+
+            prefix = code(1:first - 1);
+            if ~isempty(regexp(prefix, '\w$', 'once'))
+                result = false;
+                return
+            end
+            result = isempty(regexp(prefix, '\.\s*$', 'once')) || ...
+                ~isempty(regexp(prefix, '(?<![\w.])\d+\.\s*$', 'once'));
         end
 
         function documentation = documentationMask(source, statements)
