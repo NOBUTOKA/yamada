@@ -24,6 +24,12 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             if ~isempty(statementCase.Terminated)
                 testCase.verifyEqual([statements.Terminated], statementCase.Terminated);
             end
+            if ~isempty(statementCase.Readings)
+                readings = repmat("", size(statements));
+                readings([statements.Attached]) = "attached";
+                readings([statements.Unreadable]) = "unreadable";
+                testCase.verifyEqual(readings, statementCase.Readings);
+            end
 
             % Every code unit of a statement maps to the same source unit, except continuation spaces.
             source = char(statementCase.Source);
@@ -401,6 +407,31 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             cases.headerBracketComment = statementCase("if all([a % note" + n + "b]) disp(11)" + n + "switch [a % note" + n + "] case 1, end" + n + "while [a % note" + n + "] disp(14), end", ...
                 ["if all([a " + n + "b])", "disp(11)", "switch [a " + n + "]", "case 1", "end", "while [a " + n + "]", "disp(14)", "end"]);
 
+            % A keyword that starts a statement is not an operand, so a quote right after it opens text; end inside an index is one.
+            cases.quoteAfterKeyword = statementCase("if'(' disp a(b" + n + "end" + n + "marker = 456;" + n + "a = 1; if a(end'), marker = 7; end", ...
+                ["if'('", "disp a(b", "end", "marker = 456", "a = 1", "if a(end')", "marker = 7", "end"], [false true false(1, 6)]);
+
+            % A body may start without white space; it is then attached and reads no command syntax, but keywords as usual.
+            cases.attachedBodies = statementCase(join(["if(true)app.Button = 2;", "end", "if x(1)y=4; end", "if c{1}y=4; end", ...
+                "if 1.2.3, end", "if(true)x -1; end", "if(true)global z; y=4; end", "if(true)if(true)x -1; end; end"], n), ...
+                ["if(true)", "app.Button = 2", "end", "if x(1)", "y=4", "end", "if c{1}", "y=4", "end", "if 1.2", ".3", "end", ...
+                "if(true)", "x -1", "end", "if(true)", "global z", "y=4", "end", "if(true)", "if(true)", "x -1", "end", "end"], ...
+                false(1, 24), strings(1, 0), strings(1, 0), false(1, 0), ...
+                ["", "attached", "", "", "attached", "", "", "attached", "", "", "attached", "", "", "attached", "", ...
+                "", "attached", "", "", "", "attached", "attached", "", ""]);
+
+            % An index into a name, a dynamic field, or an index continues the condition; after a group, only operators and transposes do.
+            cases.indexAndGroupOperands = statementCase("if s.(f)(2), m = 7; end" + n + "if c{1}(2), m = 7; end" + n + "if c{1} (2), m = 7; end" + n + "if (x) .' disp a(b" + n + "end", ...
+                ["if s.(f)(2)", "m = 7", "end", "if c{1}(2)", "m = 7", "end", "if c{1} (2)", "m = 7", "end", "if (x) .'", "disp a(b", "end"], [false(1, 10) true false]);
+
+            % An attached body in command form is rejected by MATLAB at its line; it stays unread and later lines are read.
+            cases.unreadableAttachedBody = statementCase("if(true)disp a(b" + n + "end" + n + "marker = 456;", ...
+                ["if(true)", "disp a(b", "end", "marker = 456"], false(1, 4), strings(1, 0), strings(1, 0), false(1, 0), ...
+                ["", "unreadable", "", ""]);
+
+            % A number directly followed by a name is rejected by MATLAB and stays one statement.
+            cases.numberBeforeName = statementCase("if 1disp(10)" + n + "for k=1:2disp(k)", ["if 1disp(10)", "for k=1:2disp(k)"]);
+
             % Declarations never use command syntax, so the blocks open where reading starts matter.
             cases.declarationContext = statementCase("Value double = [1" + n + "2]", "Value double = [1" + n + "2]", false, ["classdef", "properties"]);
             cases.executableContext = statementCase("Value double = [1" + n + "2]", ["Value double = [1", "2]"], [true false]);
@@ -420,12 +451,15 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
     end
 end
 
-function value = statementCase(source, texts, commands, context, blocks, terminated)
+function value = statementCase(source, texts, commands, context, blocks, terminated, readings)
 % statementCase Pair a source with the statements expected from it.
 %   COMMANDS tells which statements use command syntax, CONTEXT gives the
 %   blocks open where reading starts, and BLOCKS joins the blocks each
 %   statement records with "/". TERMINATED tells which statements end with
-%   a separator. An empty COMMANDS, BLOCKS, or TERMINATED is not checked.
+%   a separator. READINGS is "attached" for a control body that starts
+%   directly after its header, "unreadable" for such a body in a form MATLAB
+%   rejects, and "" otherwise. An empty COMMANDS, BLOCKS, TERMINATED, or
+%   READINGS is not checked.
 arguments (Input)
     source (1, 1) string
     texts (1, :) string
@@ -433,11 +467,12 @@ arguments (Input)
     context (1, :) string = strings(1, 0)
     blocks (1, :) string = strings(1, 0)
     terminated (1, :) logical = false(1, 0)
+    readings (1, :) string = strings(1, 0)
 end
 arguments (Output)
     value (1, 1) struct
 end
-value = struct("Source", source, "Texts", texts, "Commands", commands, "Context", context, "Blocks", blocks, "Terminated", terminated);
+value = struct("Source", source, "Texts", texts, "Commands", commands, "Context", context, "Blocks", blocks, "Terminated", terminated, "Readings", readings);
 end
 
 %{

@@ -593,6 +593,17 @@ classdef DocumentModel < handle
             end
             [settings, owners] = obj.SettingStore.inSourceOrder();
         end
+
+        function statements = maintainedStatements(obj)
+            % maintainedStatements Return the statements of the lexical analysis maintained across source edits.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                statements yamada.source.SourceStatement
+            end
+            statements = obj.CurrentSource.Analysis.Statements;
+        end
     end
 
     methods (Access = ?yamada.model.EvaluationContext)

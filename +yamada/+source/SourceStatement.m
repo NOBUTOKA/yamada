@@ -2,8 +2,9 @@ classdef SourceStatement
     % SourceStatement Represent one lexically complete MATLAB source statement.
     %   This immutable value class retains comment-free statement text, its
     %   original source range, the blocks open before it, where its command
-    %   arguments start when it uses command syntax, and whether it ends with
-    %   a separator. It does not interpret
+    %   arguments start when it uses command syntax, whether it ends with a
+    %   separator, and whether it is a control body attached to its header.
+    %   It does not interpret
     %   MATLAB syntax further or evaluate source code.
     %
     %   Example:
@@ -21,6 +22,10 @@ classdef SourceStatement
         CommandStart double = 0
         % Terminated - Whether the last code unit of Span is the semicolon or comma that the scanner ended the statement with.
         Terminated logical = false
+        % Attached - Whether the statement is a control body that starts directly after its header, so it cannot use command syntax.
+        Attached logical = false
+        % Unreadable - Whether the statement is an attached body in a form MATLAB rejects; it is kept as text and not read.
+        Unreadable logical = false
     end
 
     properties (Dependent, SetAccess = private)
@@ -33,7 +38,7 @@ classdef SourceStatement
     end
 
     methods
-        function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart, terminated)
+        function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart, terminated, attached, unreadable)
             % SourceStatement Create an immutable statement and source range.
             arguments (Input)
                 text string = ""
@@ -42,6 +47,8 @@ classdef SourceStatement
                 blocks (1, :) string = strings(1, 0)
                 commandStart (1, 1) double = 0
                 terminated (1, 1) logical = false
+                attached (1, 1) logical = false
+                unreadable (1, 1) logical = false
             end
             arguments (Output)
                 obj (1, 1) yamada.source.SourceStatement
@@ -53,6 +60,8 @@ classdef SourceStatement
             obj.Blocks = blocks;
             obj.CommandStart = commandStart;
             obj.Terminated = terminated;
+            obj.Attached = attached;
+            obj.Unreadable = unreadable;
             if ~isempty(codeOffsets) && numel(codeOffsets) ~= strlength(text)
                 error("yamada:SourceStatement:InvalidOffsets", ...
                     "Code offsets must identify every code unit of the statement text.");
@@ -84,6 +93,24 @@ classdef SourceStatement
                 blocks (1, :) string
             end
             blocks = yamada.source.MatlabLexicalScanner.nextBlocks(obj.Blocks, obj.Text);
+        end
+
+        function obj = withText(obj, text, span, codeOffsets)
+            % withText Replace the text and its positions while keeping how the statement is read.
+            %   The blocks, the command arguments, the terminator, and whether the
+            %   statement is an attached or unreadable body stay those of OBJ, so a
+            %   literal edit that keeps the statement's syntax keeps its reading.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceStatement
+                text (1, 1) string
+                span (1, 1) yamada.model.SourceSpan
+                codeOffsets (1, :) double
+            end
+            arguments (Output)
+                obj (1, 1) yamada.source.SourceStatement
+            end
+            obj = yamada.source.SourceStatement(text, span, codeOffsets, obj.Blocks, obj.CommandStart, ...
+                obj.Terminated, obj.Attached, obj.Unreadable);
         end
 
         function obj = withSpans(obj, spans)

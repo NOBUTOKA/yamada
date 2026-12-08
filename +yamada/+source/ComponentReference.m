@@ -200,7 +200,8 @@ classdef ComponentReference
         function reading = statementReading(statement)
             % statementReading Read the tokens of a statement up to its command arguments.
             %   The arguments of a command are text, so only the part of the
-            %   statement before SourceStatement.CommandStart is read. Offsets map
+            %   statement before SourceStatement.CommandStart is read, and an
+            %   unreadable statement is not read at all. Offsets map
             %   each code unit of Text to the source.
             arguments (Input)
                 statement (1, 1) yamada.source.SourceStatement
@@ -210,7 +211,11 @@ classdef ComponentReference
             end
             text = statement.Text;
             offsets = statement.CodeOffsets;
-            if statement.CommandStart > 0
+            if statement.Unreadable
+                % MATLAB rejects the statement, so none of its text is read.
+                text = "";
+                offsets = zeros(1, 0);
+            elseif statement.CommandStart > 0
                 text = extractBefore(text, statement.CommandStart);
                 offsets = offsets(1:statement.CommandStart - 1);
             end

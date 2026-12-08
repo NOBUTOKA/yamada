@@ -174,8 +174,7 @@ classdef SourceAnalysis < handle
                     mapped = [mapped(1:first - 1) points mapped(last + 1:end)];
                     offsets = [offsets(1:first - 1) repmat(edit.Start, 1, numel(inserted)) offsets(last + 1:end)];
                 end
-                statements(position) = yamada.source.SourceStatement(string(text), ranges{original(position)}, mapped, ...
-                    old.Blocks, old.CommandStart, old.Terminated);
+                statements(position) = old.withText(string(text), ranges{original(position)}, mapped);
             end
             tags = [original -(1:numel(additions))];
             parents = [original anchors];
@@ -473,6 +472,10 @@ classdef SourceAnalysis < handle
                         find(obj.StatementStarts > edit.End, 1)];
                 end
                 first = max(1, min(touched) - 1);
+                % An attached body is read only after its header, so start at the header.
+                while first > 1 && obj.Statements(first).Attached
+                    first = first - 1;
+                end
                 last = min(numel(obj.Statements), max(touched) + 1);
                 windows(end + 1, :) = [min(obj.StatementStarts(first), edit.Start), ...
                     max(obj.StatementEnds(last), edit.End)]; %#ok<AGROW>
@@ -541,7 +544,8 @@ classdef SourceAnalysis < handle
                             item.CodeOffsets(1) == code.StartOffset && item.CodeOffsets(end) == code.EndOffset, statements));
                     end
                 end
-                if numel(matches) ~= 1 || statements(matches).Text ~= old.Text
+                if numel(matches) ~= 1 || statements(matches).Text ~= old.Text || ...
+                        statements(matches).Attached ~= old.Attached || statements(matches).Unreadable ~= old.Unreadable
                     local = false;
                     break
                 end

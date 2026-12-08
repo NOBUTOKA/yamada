@@ -139,6 +139,38 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
             end
         end
 
+        % Guarantee: a local rescan whose window starts at an attached body rereads it from its outermost header without a full scan.
+        % Failure mode: the window starts at "x -1" or at the inner header, so the body is read as a command or loses its mark, and only a fallback full scan hides the error.
+        function attachedBodiesAreRereadFromTheirHeader(testCase)
+            % attachedBodiesAreRereadFromTheirHeader Apply the patch Save As makes and compare it with a full scan.
+            crlf = string(sprintf("\r\n"));
+            source = strjoin(["classdef OldApp < handle", "    methods (Access = private)", "        function createComponents(app)", ...
+                "            x = 3;", "            if(true)if(true)x -1;", "            end", "            % OldApp example", "            end", ...
+                "        end", "    end", "    methods (Access = public)", "        function app = OldApp", "            createComponents(app)", ...
+                "        end", "    end", "end", ""], crlf);
+            [renamed, diagnostics] = yamada.source.AppClassIdentityRewriter.rewrite(source, "NewApp");
+            testCase.assertEmpty(diagnostics);
+            batch = yamada.model.SourceHistoryRebaser.lineChanges(source, renamed);
+            original = yamada.source.SourceAnalysis(source);
+
+            % The comment edit lies after the inner end, so the window would start at the attached "x -1".
+            comment = strfind(source, "% OldApp example");
+            testCase.assertTrue(any([batch.Edits.Start] >= comment & [batch.Edits.Start] < comment + 16));
+            body = find([original.Statements.Text] == "x -1");
+            testCase.assertTrue(isscalar(body) && original.Statements(body).Attached && ...
+                original.Statements(body + 1).Text == "end" && original.Statements(body + 1).Span.EndOffset < comment);
+
+            [actual, local, statistics] = original.withPatches(batch);
+            testCase.verifyTrue(local);
+            testCase.verifyFalse(statistics.FullScan);
+            expected = yamada.source.SourceAnalysis(batch.AfterText);
+            testCase.verifyEqual(actual.Statements, expected.Statements);
+            reread = actual.Statements(body - 2:body);
+            testCase.verifyEqual([reread.Text], ["if(true)", "if(true)", "x -1"]);
+            testCase.verifyEqual([reread.Attached], [false true true]);
+            testCase.verifyEqual(reread(3).CommandStart, 0);
+        end
+
         % Guarantee: shared analysis never shares mutable values, never applies to changed source, and keeps opaque values read-only.
         % Failure mode: a cache lets one candidate mutate another, survives a source change, or upgrades an opaque value to editable.
         function candidatesShareDerivedInputButNotComponentValues(testCase)

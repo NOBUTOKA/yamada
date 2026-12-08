@@ -31,7 +31,10 @@ classdef MatlabLexicalScanner
             %   by nextBlocks, so a fragment starting inside a method is read as in
             %   the whole file when it receives the blocks recorded there. A
             %   control statement whose body starts on its own line without a
-            %   separator, as in "if true disp x", ends before its body.
+            %   separator, as in "if true disp x", ends before its body. A body that
+            %   touches its header, as in "if(true)x -1", is attached: it cannot use
+            %   command syntax, and in command form MATLAB rejects it, so it is
+            %   kept unread up to the end of its line.
             arguments (Input)
                 source string
                 blocks (1, :) string = strings(1, 0)
@@ -46,6 +49,7 @@ classdef MatlabLexicalScanner
             [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(text);
             classes = yamada.source.MatlabLexicalScanner.characterClasses(text);
             index = 1;
+            attached = false;
 
             % Read one statement per pass in the syntax its first characters select.
             while true
@@ -54,11 +58,19 @@ classdef MatlabLexicalScanner
                 commands = yamada.source.MatlabLexicalScanner.readsCommands(blocks);
                 argumentStart = 0;
                 bodyStart = 0;
+                unreadable = false;
                 if commands
                     bodyStart = yamada.source.MatlabLexicalScanner.headerBody(text, index, opens, closes, classes);
                     if bodyStart == 0
                         argumentStart = yamada.source.MatlabLexicalScanner.commandArguments(text, index);
                     end
+                end
+                if attached && argumentStart > 0
+                    % A body attached to its header cannot use command syntax. Where an
+                    % expression continues, as in "x -1", it is read as one; otherwise
+                    % MATLAB rejects the line, which stays unread up to its end.
+                    unreadable = yamada.source.MatlabLexicalScanner.startsOperand(text, argumentStart);
+                    if ~unreadable, argumentStart = 0; end
                 end
                 if bodyStart > 0
                     % Read only the header of a control statement; its body is the next statement.
@@ -78,12 +90,15 @@ classdef MatlabLexicalScanner
                 % Trim the statement text; it starts at code, so only its end can hold white space.
                 last = find(~isspace(buffer), 1, "last");
                 commandStart = 0;
-                if argumentStart > 0, commandStart = argumentStart - index + 1; end
+                if argumentStart > 0 && ~unreadable, commandStart = argumentStart - index + 1; end
                 statement = yamada.source.SourceStatement(string(buffer(1:last)), ...
-                    yamada.model.SourceSpan(index, stop), offsets(1:last), blocks, commandStart, terminated);
+                    yamada.model.SourceSpan(index, stop), offsets(1:last), blocks, commandStart, terminated, ...
+                    attached, unreadable);
 
                 statements(end + 1) = statement; %#ok<AGROW>
                 blocks = yamada.source.MatlabLexicalScanner.nextBlocks(blocks, statement.Text);
+                % The next statement is attached when the body follows the header directly.
+                attached = bodyStart > 0 && bodyStart == stop + 1;
                 index = next;
             end
         end
@@ -158,7 +173,8 @@ classdef MatlabLexicalScanner
             %
             %   Quotes follow the rule of splitStatements: a single quote directly after
             %   an identifier, number, closing bracket, quoted text, transpose, or dot
-            %   is a transpose, and quoted text consumes its doubled quotes. A newline is
+            %   is a transpose, except after a keyword that starts TEXT, and quoted
+            %   text consumes its doubled quotes. A newline is
             %   a token because it separates rows inside brackets. An ellipsis and the
             %   rest of its line, including the newline, are white space, as MATLAB
             %   reads a continuation. Comments are white space under the rules of
@@ -192,8 +208,10 @@ classdef MatlabLexicalScanner
             [opens, closes] = yamada.source.MatlabLexicalScanner.blockCommentLines(code);
 
             % Read one token per pass; white space, comments, and continuations produce none.
+            % A keyword that starts the text is not an operand, so a quote right after it opens text.
             previous = "";
             previousStop = 0;
+            keywordQuote = yamada.source.MatlabLexicalScanner.afterKeyword(code, 1);
             while true
                 [kind, first, last] = yamada.source.MatlabLexicalScanner.nextToken( ...
                     code, position, opens, closes, classes, previous, previousStop);
@@ -204,6 +222,7 @@ classdef MatlabLexicalScanner
                 stops(total) = last;
                 previous = kind;
                 previousStop = last;
+                if last + 1 == keywordQuote, previous = ""; end
                 position = last + 1;
             end
             kinds = kinds(1:total);
@@ -477,6 +496,26 @@ classdef MatlabLexicalScanner
             end
         end
 
+        function result = startsOperand(text, position)
+            % startsOperand Tell whether the code at POSITION starts an operand instead of continuing an expression.
+            %   A name, a number, quoted text, an opening square bracket, an @, a
+            %   unary ~, or a shell escape ! starts an operand, which cannot follow
+            %   another operand in an expression.
+            arguments (Input)
+                text char
+                position (1, 1) double
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            character = text(position);
+            following = char(0);
+            if position < numel(text), following = text(position + 1); end
+            result = isletter(character) || (character >= '0' && character <= '9') || ...
+                any(character == '''"[@!') || (character == '~' && following ~= '=') || ...
+                (character == '.' && following >= '0' && following <= '9');
+        end
+
         function [buffer, offsets, stop, next, terminated] = commandEnd(text, index, argumentStart, opens, closes)
             % commandEnd Read a command statement from INDEX whose arguments start at ARGUMENTSTART.
             %   Outside quoted text, brackets of every kind count one depth up or
@@ -585,7 +624,8 @@ classdef MatlabLexicalScanner
             %     switch                 the value ends before case or otherwise.
             %     if, elseif, while,     after an operand and white space outside
             %     for, parfor            brackets, the next token either continues
-            %                            the condition or starts the body.
+            %                            the condition or starts the body,
+            %                            as headerEnd describes.
             %   A case value is read to its separator, since MATLAB rejects a body
             %   after it without one. These rules follow R2023a and R2026b.
             %   CLASSES comes from characterClasses(TEXT).
@@ -607,10 +647,10 @@ classdef MatlabLexicalScanner
             stop = position - 1;
             switch keyword
                 case {'else', 'otherwise', 'try'}
-                    [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "identifier", stop);
+                    [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
                     if ~yamada.source.MatlabLexicalScanner.endsHeader(kind), bodyStart = first; end
                 case 'catch'
-                    [kind, first, last] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "identifier", stop);
+                    [kind, first, last] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
                     if yamada.source.MatlabLexicalScanner.endsHeader(kind), return, end
                     if kind ~= "identifier"
                         bodyStart = first;
@@ -626,7 +666,7 @@ classdef MatlabLexicalScanner
                         bodyStart = first;
                     end
                 case 'spmd'
-                    [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "identifier", stop);
+                    [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
                     if yamada.source.MatlabLexicalScanner.endsHeader(kind), return, end
                     if kind == "("
                         position = yamada.source.MatlabLexicalScanner.headerEnd(text, first, opens, closes, classes, true);
@@ -659,16 +699,25 @@ classdef MatlabLexicalScanner
 
         function bodyStart = headerEnd(text, position, opens, closes, classes, group)
             % headerEnd Read a control header expression and return where a same-line body starts.
-            %   Outside brackets, after an operand followed by white space, a binary
-            %   operator, an indexing parenthesis or brace, a member dot, or a
-            %   transpose continues the expression. An identifier, a number, quoted
-            %   text, an opening square bracket, a unary ~, a shell escape !, or an
-            %   @ after anything but an identifier starts the body. BODYSTART is 0
-            %   when the header ends at a separator, a line break, or the end of
-            %   TEXT outside brackets. With GROUP, POSITION is an opening
-            %   parenthesis and BODYSTART is the position after its matching
-            %   parenthesis. Tokens come from nextToken, so a comment inside
-            %   brackets is skipped like any other white space.
+            %   Outside brackets, after an operand, with or without white space
+            %   before the next token, a binary operator, a member dot, or a
+            %   transpose continues the expression, and an identifier, a number,
+            %   quoted text, an opening square bracket, a unary ~, or a shell escape
+            %   ! starts the body. What follows depends on the operand. A name, or a
+            %   closing bracket of an index into one, can be indexed again, so a
+            %   parenthesis or a brace continues the expression and an @ is
+            %   rejected by MATLAB. A dynamic field name, as in s.(f), counts as a
+            %   name. After any other operand (a parenthesized group,
+            %   a closing square bracket, quoted text, a number, or a transpose), a
+            %   parenthesis, a brace, or an @ starts the body. A number directly
+            %   followed by a name is rejected by MATLAB. A rejected form stays one
+            %   statement, so BODYSTART is then 0, as it is when the header ends at
+            %   a separator, a line break, or the end of TEXT outside brackets. With
+            %   GROUP, POSITION is an opening parenthesis and BODYSTART is the
+            %   position after its matching parenthesis. Tokens come from nextToken,
+            %   so a comment inside brackets is skipped like any other white space.
+            %   POSITION follows a keyword, which is not an operand, so a quote
+            %   there opens text.
             arguments (Input)
                 text char
                 position (1, 1) double
@@ -682,7 +731,8 @@ classdef MatlabLexicalScanner
             end
             depth = 0;
             last = "";
-            previous = "identifier";
+            indexes = false(1, 0);
+            previous = "";
             previousStop = position - 1;
             bodyStart = 0;
             while true
@@ -693,28 +743,38 @@ classdef MatlabLexicalScanner
                     return
                 end
 
-                % Decide whether a token after an operand and white space starts the body.
-                if depth == 0 && last ~= "" && first > previousStop + 1
+                % Decide whether a token after an operand starts the body.
+                if depth == 0 && last ~= ""
+                    if last == "number" && kind == "identifier" && first == previousStop + 1
+                        return
+                    end
                     starts = any(kind == ["identifier", "number", "characters", "string", "!", "[", "~"]) || ...
-                        (kind == "@" && last ~= "identifier");
+                        (last ~= "indexable" && any(kind == ["(", "{", "@"]));
                     if starts
                         bodyStart = first;
                         return
                     end
                 end
 
-                % Remember whether the token ends an operand.
+                % Remember whether the token ends an operand and whether it can be indexed.
                 switch kind
                     case "identifier"
-                        last = "identifier";
-                    case {"number", "characters", "string", "transpose"}
+                        last = "indexable";
+                    case "number"
+                        last = "number";
+                    case {"characters", "string", "transpose"}
                         last = "operand";
                     case {"(", "[", "{"}
                         depth = depth + 1;
+                        indexes(end + 1) = kind ~= "[" && (last == "indexable" || (kind == "(" && previous == ".")); %#ok<AGROW>
                         last = "";
                     case {")", "]", "}"}
                         depth = depth - 1;
                         last = "operand";
+                        if ~isempty(indexes)
+                            if indexes(end), last = "indexable"; end
+                            indexes(end) = [];
+                        end
                         if group && depth == 0
                             bodyStart = stop + 1;
                             return
@@ -758,6 +818,8 @@ classdef MatlabLexicalScanner
             braceDepth = 0;
             inCharacterVector = false;
             inString = false;
+            % A keyword that starts the statement is not an operand, so a quote right after it opens text.
+            keywordQuote = yamada.source.MatlabLexicalScanner.afterKeyword(text, index);
             while index <= count
                 % Skip a block comment, which only a line holding nothing but its opening starts.
                 if opens(index) && ~inCharacterVector && ~inString
@@ -801,7 +863,7 @@ classdef MatlabLexicalScanner
                         continue
                     end
                     % Adjacent expression-ending characters distinguish transpose from text.
-                    isTranspose = ~inCharacterVector && ...
+                    isTranspose = ~inCharacterVector && index ~= keywordQuote && ...
                         ~yamada.source.MatlabLexicalScanner.opensQuotedText(text, index);
                     if ~isTranspose, inCharacterVector = ~inCharacterVector; end
                 elseif character == '"' && ~inCharacterVector
@@ -973,14 +1035,32 @@ classdef MatlabLexicalScanner
             end
         end
 
+        function position = afterKeyword(text, index)
+            % afterKeyword Return the position right after a keyword that starts at INDEX, or 0.
+            arguments (Input)
+                text char
+                index (1, 1) double
+            end
+            arguments (Output)
+                position (1, 1) double
+            end
+            position = 0;
+            word = regexp(text(index:min(numel(text), index + 15)), '^[A-Za-z]\w*', 'match', 'once');
+            if any(strcmp(word, yamada.source.MatlabLexicalScanner.Keywords))
+                position = index + numel(word);
+            end
+        end
+
         function opens = opensQuotedText(text, index)
             % opensQuotedText Tell whether the quote at INDEX of code outside quoted text opens text.
             %   A double quote always opens text. A single quote is a transpose only when it
             %   directly follows an expression-ending character; whitespace before it makes it
             %   open text, as in ['a' '(']. A preceding single quote outside text ends a
             %   transpose, because splitStatements consumes doubled quotes inside text
-            %   first, so a'', a.'' and a''' are repeated transposes. tokenize applies
-            %   the same rule to its tokens.
+            %   first, so a'', a.'' and a''' are repeated transposes. A quote right
+            %   after a keyword that starts the statement opens text; the callers
+            %   check that case with afterKeyword. tokenize applies the same rule to
+            %   its tokens.
             arguments (Input)
                 text char
                 index (1, 1) double
