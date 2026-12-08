@@ -12,9 +12,8 @@ classdef EditorInspectorInteractionTest < matlab.unittest.TestCase
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 "app.Slider = uislider(app.UIFigure);", "app.Slider.Value = 20;", ...
                 "app.Slider.Limits = [50 100];", "end", "end", "end"], sprintf("\r\n"));
-            fixture = string(tempname()) + ".m";
+            fixture = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "StateUIApp.m");
             yamada.source.SourceWriter.write(fixture, source);
-            testCase.addTeardown(@() delete(fixture));
             lifecycle = yamada.ui.DocumentLifecycleService(struct( ...
                 "RequestOpenPathFcn", @() acceptedOpenPath(fixture)));
             app = yamada(lifecycle, Visible="off");
@@ -96,9 +95,8 @@ classdef EditorInspectorInteractionTest < matlab.unittest.TestCase
                 "app.Field = uieditfield(app.Grid,'numeric');", "app.Field.Value = 1;", ...
                 "app.Field.Layout.Row = 1;", "app.Field.Layout.Column = 1;", ...
                 "end", "end", "end"], sprintf("\r\n"));
-            fixture = string(tempname()) + ".m";
+            fixture = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "GridCacheUI.m");
             yamada.source.SourceWriter.write(fixture, source);
-            testCase.addTeardown(@() delete(fixture));
             lifecycle = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() acceptedOpenPath(fixture)));
             app = yamada(lifecycle);
             cleanup = onCleanup(@() deleteIfValid(app));
@@ -155,9 +153,8 @@ classdef EditorInspectorInteractionTest < matlab.unittest.TestCase
                 "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
                 "app.StatusLabel = uilabel(app.UIFigure, Text=""Local validation label"");", ...
                 "end", "end", "end"], sprintf("\r\n"));
-            fixture = string(tempname()) + ".m";
+            fixture = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "LocalValidationUI.m");
             yamada.source.SourceWriter.write(fixture, source);
-            testCase.addTeardown(@() delete(fixture));
             lifecycle = yamada.ui.DocumentLifecycleService(struct( ...
                 "RequestOpenPathFcn", @() acceptedOpenPath(fixture)));
             app = yamada(lifecycle, Visible="off");

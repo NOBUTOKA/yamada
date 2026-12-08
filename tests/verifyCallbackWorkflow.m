@@ -15,8 +15,10 @@ evalin("base", "clear yamadaCallbackWorkflowSentinel");
 % Build a nested fixture with shared handlers, an anonymous binding, and ordinary controls.
 registry = yamada.model.ComponentRegistry.current();
 [source, leftName, rightName] = mixedFixture(registry);
-path = string(tempname) + ".m";
-fileCleanup = onCleanup(@() delete(path));
+folder = string(tempname);
+mkdir(folder);
+fileCleanup = onCleanup(@() rmdir(folder, "s"));
+path = fullfile(folder, "MixedCallbackFixture.m");
 yamada.source.SourceWriter.write(path, source, "CRLF");
 service = yamada.ui.DocumentLifecycleService(struct( ...
     "RequestOpenPathFcn", @() deal(true, path), ...

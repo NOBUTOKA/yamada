@@ -308,6 +308,29 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyTrue(app.Document.canUndo());
         end
 
+        % Guarantee: Open and Reload refuse a file with a MATLAB syntax error, keep the current document, and report the error.
+        % Failure mode: the erroneous file replaces the document, the refusal is silent, or Reload reports a concurrent change instead of the error.
+        function syntaxErrorsAreRefusedAndReported(testCase)
+            % syntaxErrorsAreRefusedAndReported Keep the open document when Open or Reload meets a syntax error.
+            [target, source] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            failures = containers.Map("KeyType", "double", "ValueType", "any");
+            app = yamada(lifecycleForTest(struct("OpenPath", target, "LoadFailures", failures)), Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
+            original = app.Document;
+            broken = regexprep(source, "^(\s*)end", "$1x = (1;\n$1end", "once", "lineanchors");
+            yamada.source.SourceWriter.write(target, broken, "CRLF");
+            invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
+            testCase.verifyTrue(app.Document == original);
+            invokeEditorMenu("Open...");
+            testCase.verifyTrue(app.Document == original);
+            testCase.verifyEqual(double(failures.Count), 2);
+            reports = [failures(1); failures(2)];
+            testCase.verifyEqual(reports(:, 1), ["Reload Failed"; "Open Failed"]);
+            testCase.verifyTrue(all(contains(reports(:, 2), "Line ")));
+        end
+
         function reloadConflictProtectsExternalFileDuringSaveAs(testCase)
             % reloadConflictProtectsExternalFileDuringSaveAs Reject same-path saving and retain the original reload target.
             [target, source] = reloadFixture();
@@ -496,9 +519,8 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
 
         function propertyHistorySurvivesMenuSaveAndReopen(testCase)
             % propertyHistorySurvivesMenuSaveAndReopen Keep source ownership across Save As, Undo/Redo, and fresh parsing.
-            originalPath = string(tempname) + ".m";
+            originalPath = fullfile(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder, "SaveHistoryFixture.m");
             target = string(tempname) + ".m";
-            originalCleanup = onCleanup(@() deleteTemporaryFile(originalPath));
             targetCleanup = onCleanup(@() deleteTemporaryFile(target));
             source = strjoin(["classdef SaveHistoryFixture < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Choice matlab.ui.control.DropDown", "end", "methods", ...
@@ -789,7 +811,9 @@ end
 document = yamada.model.NewAppFactory.createEmpty("ReloadFixture");
 document.insertComponent("uibutton", document.RootComponentId);
 source = yamada.source.RoundTripGenerator().generate(document);
-target = string(tempname) + ".m";
+folder = string(tempname);
+mkdir(folder);
+target = fullfile(folder, "ReloadFixture.m");
 yamada.source.SourceWriter.write(target, source, "CRLF");
 end
 
@@ -802,7 +826,8 @@ end
 defaults = struct("NewClassName", "NextApp", "OpenPath", "", ...
     "SavePath", "", "SaveAccepted", true, "UnsavedChoice", "Cancel", ...
     "FileExists", [], "ReplaceAccepted", true, "WriteSucceeds", true, ...
-    "ConfirmMustNotRun", false, "ReloadChoice", "Cancel", "ExternalAccepted", false);
+    "ConfirmMustNotRun", false, "ReloadChoice", "Cancel", "ExternalAccepted", false, ...
+    "LoadFailures", containers.Map("KeyType", "double", "ValueType", "any"));
 names = string(fieldnames(defaults));
 for index = 1:numel(names)
     name = names(index);
@@ -820,7 +845,8 @@ callbacks = struct( ...
     "ConfirmReplaceFcn", @(~) options.ReplaceAccepted, ...
     "FileExistsFcn", @(path) fileExistsForTest(path, options.FileExists), ...
     "WriteSourceFcn", @(path, source, lineEnding) writeForTest( ...
-    path, source, lineEnding, options.WriteSucceeds));
+    path, source, lineEnding, options.WriteSucceeds), ...
+    "ReportLoadFailureFcn", @(title, message) recordLoadFailure(options.LoadFailures, title, message));
 service = yamada.ui.DocumentLifecycleService(callbacks);
 end
 
@@ -937,10 +963,30 @@ if ~isempty(value) && isvalid(value)
 end
 end
 
+function recordLoadFailure(failures, title, message)
+% recordLoadFailure Keep a reported load failure instead of showing a dialog.
+arguments (Input)
+    failures containers.Map
+    title (1, 1) string
+    message (1, 1) string
+end
+failures(failures.Count + 1) = [title, message];
+end
+
 function deleteTemporaryFile(path)
 % deleteTemporaryFile Remove one exact temporary test file when it exists.
+arguments (Input)
+    path (1, 1) string
+end
 if isfile(path)
     delete(path);
+end
+
+% Remove the fixture folder that reloadFixture created once it holds nothing else.
+folder = fileparts(path);
+if startsWith(folder, string(tempdir)) && isfolder(folder) && folder ~= fileparts(string(tempname)) ...
+        && numel(dir(folder)) == 2
+    rmdir(folder);
 end
 end
 

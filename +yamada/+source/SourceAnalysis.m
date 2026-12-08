@@ -545,7 +545,7 @@ classdef SourceAnalysis < handle
                     end
                 end
                 if numel(matches) ~= 1 || statements(matches).Text ~= old.Text || ...
-                        statements(matches).Attached ~= old.Attached || statements(matches).Unreadable ~= old.Unreadable
+                        statements(matches).Attached ~= old.Attached
                     local = false;
                     break
                 end
@@ -706,7 +706,8 @@ classdef SourceAnalysis < handle
                 result = obj.CallbackInsertion;
                 return
             end
-            result = obj.Layout.Valid && obj.Layout.MethodAnchor > 0 && ~isempty(creationOffsets);
+            assert(obj.Layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
+            result = obj.Layout.MethodAnchor > 0 && ~isempty(creationOffsets);
             if result
                 % Build a value-only index once; ambiguous statement offsets are excluded.
                 if ~obj.HasCallbackIndex

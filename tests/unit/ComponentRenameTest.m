@@ -200,28 +200,25 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             end
         end
 
-        % Guarantee: a rename rewrites a body attached to its header and keeps its mark, while an attached body MATLAB rejects keeps its text and later lines still follow.
-        % Failure mode: rewriting a statement drops its attached mark, so a later local rescan reads it as a command, or the rejected line is rewritten or swallows the lines after it.
-        function attachedBodiesFollowTheRenameWhereReadable(testCase)
-            % attachedBodiesFollowTheRenameWhereReadable Rename a component used in attached bodies and compare with a fresh scan.
+        % Guarantee: a rename rewrites a body attached to its header and keeps its mark.
+        % Failure mode: rewriting a statement drops its attached mark, so a later local rescan reads it as a command.
+        function attachedBodiesFollowTheRename(testCase)
+            % attachedBodiesFollowTheRename Rename a component used in an attached body and compare with a fresh scan.
             [document, button] = ComponentRenameTest.newButton();
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
             source = yamada.source.NewAppGenerator().generate(document);
             source = replace(source, "            % Add callback behavior here.", strjoin([ ...
                 "            if(true)app.Button.Tag = ""a""; end", ...
-                "            if(true)disp app.Button", "            end", ...
                 "            app.Button.Text = ""Go"";"], newline));
             parsed = yamada.source.AppSourceParser.parseText(source);
             button = parsed.getComponentByName("Button");
             parsed.renameComponent(button.Id, "GoButton");
             testCase.verifySubstring(parsed.GeneratedText, "if(true)app.GoButton.Tag = ""a""; end");
-            testCase.verifySubstring(parsed.GeneratedText, "if(true)disp app.Button" + newline + "            end" + newline + ...
-                "            app.GoButton.Text = ""Go"";");
+            testCase.verifySubstring(parsed.GeneratedText, "app.GoButton.Text = ""Go"";");
             actual = parsed.maintainedStatements();
             expected = yamada.source.SourceAnalysis(parsed.CurrentText).Statements;
             testCase.verifyEqual([actual.Text], [expected.Text]);
             testCase.verifyEqual([actual.Attached], [expected.Attached]);
-            testCase.verifyEqual([actual.Unreadable], [expected.Unreadable]);
             testCase.verifyEqual(nnz([actual.Attached] & [actual.Text] == "app.GoButton.Tag = ""a"""), 1);
         end
 

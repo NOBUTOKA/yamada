@@ -23,6 +23,7 @@ classdef AppSourceParser
 
             % Read and validate UTF-8 bytes without executing input source.
             [bytes, readDiagnostic] = yamada.source.AppSourceParser.readBytes(filePath);
+            fileBytes = bytes;
             hasBom = numel(bytes) >= 3 && ...
                 isequal(bytes(1:3), uint8([239 187 191]));
             if hasBom
@@ -42,6 +43,22 @@ classdef AppSourceParser
                     "invalid-utf8", "error", ...
                     "Input source is not valid UTF-8 and cannot be edited safely.", ...
                     "", yamada.model.SourceSpan.empty);
+                document.Diagnostics = diagnostics;
+                return
+            end
+
+            % Refuse source that MATLAB rejects, keeping the text that was read for the caller's checks.
+            syntaxErrors = yamada.model.Diagnostic.empty;
+            if isempty(readDiagnostic)
+                syntaxErrors = yamada.source.AppSourceParser.syntaxDiagnostics(fileBytes, filePath, source);
+            end
+            if ~isempty(syntaxErrors)
+                document = yamada.model.DocumentModel("ParsedApp");
+                document.FilePath = filePath;
+                document.OriginalText = source;
+                document.Encoding = "UTF-8";
+                document.LineEnding = yamada.source.AppSourceParser.lineEnding(source);
+                diagnostics = syntaxErrors;
                 document.Diagnostics = diagnostics;
                 return
             end
@@ -137,6 +154,15 @@ classdef AppSourceParser
             end
             [initializationOrder, initializationDiagnostics, initializationCertain, initializationLayout, initializationReturns] = ...
                 yamada.source.CallbackSourceAnalyzer.initializationStatements(statements, creationOffsets);
+            % Refuse a class whose method ranges are not known, at the statement that decided it.
+            if ~initializationLayout.Valid
+                diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
+                    "method-layout-unresolved", "error", ...
+                    yamada.source.AppSourceParser.unresolvedLayoutMessage(source, statements(initializationLayout.Unresolved)), ...
+                    "", statements(initializationLayout.Unresolved).Span);
+                document.Diagnostics = diagnostics;
+                return
+            end
             analysis = yamada.source.SourceAnalysis.fromParsed(source, statements, initializationLayout, creationOffsets, ...
                 struct("Order", initializationOrder, "Diagnostics", initializationDiagnostics, ...
                 "Certain", initializationCertain, "Returns", initializationReturns));
@@ -658,6 +684,96 @@ classdef AppSourceParser
             if isscalar(match), span = layout.Methods(match).Span; end
             setting = setting.withScope(owner, span);
         end
+        function diagnostics = syntaxDiagnostics(bytes, filePath, source)
+            % syntaxDiagnostics Report the errors MATLAB's Code Analyzer finds in the bytes that were read.
+            %   codeIssues reads files only, so BYTES are written to a new
+            %   temporary folder under the name of FILEPATH, so that the class
+            %   name matches the file name, and the folder is deleted afterwards.
+            %   Reading the original file again could see a later change. The
+            %   factory configuration keeps user settings out of the check, and
+            %   only issues of severity "error" are reported, each with its
+            %   range in SOURCE, the decoded text without a byte order mark. The
+            %   check never runs the source. When the copy cannot be written
+            %   completely or Code Analyzer fails, one error reports that the
+            %   source could not be checked, so unchecked source is never parsed.
+            arguments (Input)
+                bytes uint8
+                filePath (1, 1) string
+                source (1, 1) string
+            end
+            arguments (Output)
+                diagnostics yamada.model.Diagnostic
+            end
+            diagnostics = yamada.model.Diagnostic.empty;
+
+            % Write every byte that was read into a folder of their own, and check that copy.
+            folder = string(tempname);
+            [~, name, extension] = fileparts(filePath);
+            copy = fullfile(folder, name + extension);
+            cleanup = onCleanup(@() yamada.source.AppSourceParser.removeFolder(folder));
+            fileId = -1;
+            try
+                [created, message] = mkdir(folder);
+                if ~created, error("yamada:AppSourceParser:SyntaxCheckCopy", "%s", message); end
+                [fileId, message] = fopen(copy, "wb");
+                if fileId < 0, error("yamada:AppSourceParser:SyntaxCheckCopy", "%s", message); end
+                written = fwrite(fileId, bytes, "uint8");
+                closed = fclose(fileId);
+                fileId = -1;
+                if written ~= numel(bytes) || closed ~= 0
+                    error("yamada:AppSourceParser:SyntaxCheckCopy", "The copy of the source could not be written completely.");
+                end
+                issues = codeIssues(copy, CodeAnalyzerConfiguration="factory").Issues;
+            catch exception
+                % Close a copy left open by a failed write, so the folder can be removed.
+                if fileId >= 0, fclose(fileId); end
+                diagnostics = yamada.source.AppSourceParser.diagnostic("syntax-check-failed", "error", ...
+                    "The source could not be checked for syntax errors: " + string(exception.message), "", yamada.model.SourceSpan.empty);
+                return
+            end
+
+            % Report each error with its range in the decoded text.
+            issues = issues(issues.Severity == "error", :);
+            code = char(source);
+            lineStarts = [1, find(code == newline) + 1];
+            for index = 1:height(issues)
+                first = min(issues.LineStart(index), numel(lineStarts));
+                last = min(issues.LineEnd(index), numel(lineStarts));
+                startOffset = min(lineStarts(first) + max(issues.ColumnStart(index), 1) - 1, max(numel(code), 1));
+                endOffset = min(max(lineStarts(last) + issues.ColumnEnd(index) - 1, startOffset), max(numel(code), 1));
+                diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic("matlab-syntax-error", "error", ...
+                    "Line " + issues.LineStart(index) + ": " + string(issues.Description(index)), "", ...
+                    yamada.model.SourceSpan(startOffset, endOffset)); %#ok<AGROW>
+            end
+            clear cleanup
+        end
+
+        function message = unresolvedLayoutMessage(source, statement)
+            % unresolvedLayoutMessage Name the line and text of the statement that left the block structure unknown.
+            arguments (Input)
+                source (1, 1) string
+                statement (1, 1) yamada.source.SourceStatement
+            end
+            arguments (Output)
+                message (1, 1) string
+            end
+            code = char(source);
+            line = 1 + nnz(code(1:statement.Span.StartOffset - 1) == newline);
+            text = strtrim(statement.Text);
+            if strlength(text) > 60, text = extractBefore(text, 58) + "..."; end
+            message = "Line " + line + ": yamada could not determine the block structure of the class at """ + text + ...
+                """: an end without a block, a function name it cannot read, or a block whose end it cannot find. " + ...
+                "Its methods cannot be edited safely.";
+        end
+
+        function removeFolder(folder)
+            % removeFolder Delete a temporary folder and its files when it exists.
+            arguments (Input)
+                folder (1, 1) string
+            end
+            if isfolder(folder), rmdir(folder, "s"); end
+        end
+
         function [bytes, diagnostic] = readBytes(filePath)
             % readBytes Read a file in binary mode without source execution.
             arguments (Input)

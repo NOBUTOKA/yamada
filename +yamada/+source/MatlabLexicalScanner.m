@@ -33,8 +33,7 @@ classdef MatlabLexicalScanner
             %   control statement whose body starts on its own line without a
             %   separator, as in "if true disp x", ends before its body. A body that
             %   touches its header, as in "if(true)x -1", is attached: it cannot use
-            %   command syntax, and in command form MATLAB rejects it, so it is
-            %   kept unread up to the end of its line.
+            %   command syntax, so it is read as an expression.
             arguments (Input)
                 source string
                 blocks (1, :) string = strings(1, 0)
@@ -58,19 +57,15 @@ classdef MatlabLexicalScanner
                 commands = yamada.source.MatlabLexicalScanner.readsCommands(blocks);
                 argumentStart = 0;
                 bodyStart = 0;
-                unreadable = false;
                 if commands
                     bodyStart = yamada.source.MatlabLexicalScanner.headerBody(text, index, opens, closes, classes);
                     if bodyStart == 0
                         argumentStart = yamada.source.MatlabLexicalScanner.commandArguments(text, index);
                     end
                 end
-                if attached && argumentStart > 0
-                    % A body attached to its header cannot use command syntax. Where an
-                    % expression continues, as in "x -1", it is read as one; otherwise
-                    % MATLAB rejects the line, which stays unread up to its end.
-                    unreadable = yamada.source.MatlabLexicalScanner.startsOperand(text, argumentStart);
-                    if ~unreadable, argumentStart = 0; end
+                if attached
+                    % A body attached to its header cannot use command syntax, so "x -1" subtracts.
+                    argumentStart = 0;
                 end
                 if bodyStart > 0
                     % Read only the header of a control statement; its body is the next statement.
@@ -90,10 +85,10 @@ classdef MatlabLexicalScanner
                 % Trim the statement text; it starts at code, so only its end can hold white space.
                 last = find(~isspace(buffer), 1, "last");
                 commandStart = 0;
-                if argumentStart > 0 && ~unreadable, commandStart = argumentStart - index + 1; end
+                if argumentStart > 0, commandStart = argumentStart - index + 1; end
                 statement = yamada.source.SourceStatement(string(buffer(1:last)), ...
                     yamada.model.SourceSpan(index, stop), offsets(1:last), blocks, commandStart, terminated, ...
-                    attached, unreadable);
+                    attached);
 
                 statements(end + 1) = statement; %#ok<AGROW>
                 blocks = yamada.source.MatlabLexicalScanner.nextBlocks(blocks, statement.Text);
@@ -496,26 +491,6 @@ classdef MatlabLexicalScanner
             end
         end
 
-        function result = startsOperand(text, position)
-            % startsOperand Tell whether the code at POSITION starts an operand instead of continuing an expression.
-            %   A name, a number, quoted text, an opening square bracket, an @, a
-            %   unary ~, or a shell escape ! starts an operand, which cannot follow
-            %   another operand in an expression.
-            arguments (Input)
-                text char
-                position (1, 1) double
-            end
-            arguments (Output)
-                result (1, 1) logical
-            end
-            character = text(position);
-            following = char(0);
-            if position < numel(text), following = text(position + 1); end
-            result = isletter(character) || (character >= '0' && character <= '9') || ...
-                any(character == '''"[@!') || (character == '~' && following ~= '=') || ...
-                (character == '.' && following >= '0' && following <= '9');
-        end
-
         function [buffer, offsets, stop, next, terminated] = commandEnd(text, index, argumentStart, opens, closes)
             % commandEnd Read a command statement from INDEX whose arguments start at ARGUMENTSTART.
             %   Outside quoted text, brackets of every kind count one depth up or
@@ -611,9 +586,9 @@ classdef MatlabLexicalScanner
             %   INDEX is the start of a statement. When it starts with a control
             %   keyword whose body follows without a separator, BODYSTART is the
             %   offset of the body's first character; it is 0 when the statement
-            %   is not a control statement, has no such body, or is a form MATLAB
-            %   rejects, which then stays one statement. The header is read
-            %   token by token with nextToken, which skips white space, comments,
+            %   is not a control statement or has no such body. Source that MATLAB
+            %   rejects is refused when it is loaded, so only accepted syntax is
+            %   read here. The header is read
             %   and continuations as tokenize does, and the body is not read:
             %     else, otherwise, try   the header is the keyword alone.
             %     catch                  one identifier alone before the end of
@@ -656,15 +631,8 @@ classdef MatlabLexicalScanner
                         bodyStart = first;
                         return
                     end
-                    [after, next] = yamada.source.MatlabLexicalScanner.nextToken(text, last + 1, opens, closes, classes, kind, last);
-                    % A line break inside the gap belongs to a continuation, since a
-                    % line break that ends the statement is a token of its own.
-                    continued = any(text(last + 1:next - 1) == newline);
-                    % A name continued by another name is rejected by MATLAB and stays one statement.
-                    if ~yamada.source.MatlabLexicalScanner.endsHeader(after) && ...
-                            ~(continued && after == "identifier")
-                        bodyStart = first;
-                    end
+                    after = yamada.source.MatlabLexicalScanner.nextToken(text, last + 1, opens, closes, classes, kind, last);
+                    if ~yamada.source.MatlabLexicalScanner.endsHeader(after), bodyStart = first; end
                 case 'spmd'
                     [kind, first] = yamada.source.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
                     if yamada.source.MatlabLexicalScanner.endsHeader(kind), return, end
@@ -677,10 +645,6 @@ classdef MatlabLexicalScanner
                     bodyStart = first;
                 case 'switch'
                     bodyStart = yamada.source.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
-                    if bodyStart > 0 && isempty(regexp(text(bodyStart:min(numel(text), bodyStart + 9)), ...
-                            '^(case|otherwise)(?!\w)', 'once'))
-                        bodyStart = 0;
-                    end
                 otherwise
                     bodyStart = yamada.source.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
             end
@@ -705,14 +669,13 @@ classdef MatlabLexicalScanner
             %   quoted text, an opening square bracket, a unary ~, or a shell escape
             %   ! starts the body. What follows depends on the operand. A name, or a
             %   closing bracket of an index into one, can be indexed again, so a
-            %   parenthesis or a brace continues the expression and an @ is
-            %   rejected by MATLAB. A dynamic field name, as in s.(f), counts as a
-            %   name. After any other operand (a parenthesized group,
-            %   a closing square bracket, quoted text, a number, or a transpose), a
-            %   parenthesis, a brace, or an @ starts the body. A number directly
-            %   followed by a name is rejected by MATLAB. A rejected form stays one
-            %   statement, so BODYSTART is then 0, as it is when the header ends at
-            %   a separator, a line break, or the end of TEXT outside brackets. With
+            %   parenthesis or a brace continues the expression, and an @ continues
+            %   it as a call of a superclass method, as in f@Super(obj). A dynamic
+            %   field name, as in s.(f), counts as a name. After any other operand
+            %   (a parenthesized group, a closing square bracket, quoted text, a
+            %   number, or a transpose), a parenthesis, a brace, or an @ starts the
+            %   body. BODYSTART is 0 when the header ends at a separator, a line
+            %   break, or the end of TEXT outside brackets. With
             %   GROUP, POSITION is an opening parenthesis and BODYSTART is the
             %   position after its matching parenthesis. Tokens come from nextToken,
             %   so a comment inside brackets is skipped like any other white space.
@@ -745,9 +708,6 @@ classdef MatlabLexicalScanner
 
                 % Decide whether a token after an operand starts the body.
                 if depth == 0 && last ~= ""
-                    if last == "number" && kind == "identifier" && first == previousStop + 1
-                        return
-                    end
                     starts = any(kind == ["identifier", "number", "characters", "string", "!", "[", "~"]) || ...
                         (last ~= "indexable" && any(kind == ["(", "{", "@"]));
                     if starts
@@ -760,9 +720,7 @@ classdef MatlabLexicalScanner
                 switch kind
                     case "identifier"
                         last = "indexable";
-                    case "number"
-                        last = "number";
-                    case {"characters", "string", "transpose"}
+                    case {"number", "characters", "string", "transpose"}
                         last = "operand";
                     case {"(", "[", "{"}
                         depth = depth + 1;
@@ -919,7 +877,7 @@ classdef MatlabLexicalScanner
                 index = index + 1;
             end
 
-            % Retain a final unterminated statement for conservative diagnostics.
+            % The end of the text ends the last statement, as after a final end without a line break.
             stop = count;
             next = count + 1;
         end

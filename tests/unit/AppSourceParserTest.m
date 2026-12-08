@@ -619,6 +619,79 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             testCase.verifyEqual(document.LineEnding, "LF");
             clear cleanup
         end
+
+        % Guarantee: a file MATLAB reports as erroneous, or whose block structure yamada cannot determine, is refused at load with its location.
+        % Failure mode: a file with a syntax error or an unreadable block structure opens as an editable model, and later edits rewrite methods at the wrong place.
+        function parseFileRefusesSourceWithSyntaxErrors(testCase)
+            % parseFileRefusesSourceWithSyntaxErrors Report MATLAB's error with its line and keep the read bytes.
+            source = strjoin(["classdef SyntaxErrorApp < handle", "methods", ...
+                "function app = SyntaxErrorApp", "x = (1;", "end", "end", "end"], newline) + newline;
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            fixturePath = fullfile(string(folder), "SyntaxErrorApp.m");
+            yamada.source.SourceWriter.write(fixturePath, source, "LF");
+            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(fixturePath);
+            syntax = diagnostics([diagnostics.Code] == "matlab-syntax-error");
+            testCase.verifyNotEmpty(syntax);
+            testCase.verifyEqual(unique([syntax.Severity]), "error");
+            testCase.verifyTrue(startsWith(syntax(1).Message, "Line 4:"));
+            testCase.verifyEqual(document.OriginalText, source);
+            testCase.verifyEmpty(document.Components);
+        end
+
+        function parseFileRefusesClassNameThatDiffersFromFileName(testCase)
+            % parseFileRefusesClassNameThatDiffersFromFileName Read a class file the way MATLAB resolves it.
+            source = strjoin(["classdef OtherName < handle", "end"], newline) + newline;
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            fixturePath = fullfile(string(folder), "FileName.m");
+            yamada.source.SourceWriter.write(fixturePath, source, "LF");
+            [~, diagnostics] = yamada.source.AppSourceParser.parseFile(fixturePath);
+            testCase.verifyTrue(any([diagnostics.Code] == "matlab-syntax-error"));
+        end
+
+        function sourceThatCannotBeCheckedIsRefused(testCase)
+            % sourceThatCannotBeCheckedIsRefused Refuse a file when Code Analyzer itself fails on it.
+            source = strjoin(["classdef TextApp < handle", "end"], newline) + newline;
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            fixturePath = fullfile(string(folder), "TextApp.txt");
+            yamada.source.SourceWriter.write(fixturePath, source, "LF");
+            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(fixturePath);
+            testCase.verifyEqual([diagnostics.Code], "syntax-check-failed");
+            testCase.verifyEqual(document.OriginalText, source);
+        end
+
+        function unresolvedBlockStructureIsRefused(testCase)
+            % unresolvedBlockStructureIsRefused Refuse a shell escape that MATLAB accepts but yamada cannot place.
+            % The escape hides the ends after it, so the method it is in is the block left open.
+            source = strjoin(["classdef BangApp < handle", "methods", ...
+                "function app = BangApp", "!echo (", "end", "end", "end"], newline) + newline;
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            fixturePath = fullfile(string(folder), "BangApp.m");
+            yamada.source.SourceWriter.write(fixturePath, source, "LF");
+            [~, fileDiagnostics] = yamada.source.AppSourceParser.parseFile(fixturePath);
+            [~, textDiagnostics] = yamada.source.AppSourceParser.parseText(source);
+            for diagnostics = {fileDiagnostics, textDiagnostics}
+                codes = [diagnostics{1}.Code];
+                testCase.verifyFalse(any(codes == "matlab-syntax-error"));
+                unresolved = diagnostics{1}(codes == "method-layout-unresolved");
+                testCase.verifyNumElements(unresolved, 1);
+                testCase.verifyEqual(unresolved.Severity, "error");
+                testCase.verifyTrue(startsWith(unresolved.Message, "Line 3:"));
+                testCase.verifySubstring(unresolved.Message, "function app = BangApp");
+            end
+        end
+
+        % Guarantee: property accessors written with white space or a continuation around the dot are read as the methods MATLAB defines.
+        % Failure mode: such a class is refused as having an unknown block structure, or its accessor is recorded under another name.
+        function spacedAccessorNamesAreRead(testCase)
+            % spacedAccessorNamesAreRead Record get.Value and set.Value whatever separates their parts.
+            source = strjoin(["classdef AccessorApp < handle", "properties", "Value", "end", "methods", ...
+                "function v = get . Value(obj)", "v = obj.Value;", "end", ...
+                "function set ...", ".Value(obj, v)", "obj.Value = v;", "end", "end", "end"], newline) + newline;
+            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            layout = yamada.source.ClassSourceLayout.analyze(statements);
+            testCase.verifyTrue(layout.Valid);
+            testCase.verifyEqual(sort([layout.Methods.Name]), ["get.Value", "set.Value"]);
+        end
     end
 
     methods (Static, Access = private)

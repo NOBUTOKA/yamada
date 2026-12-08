@@ -238,14 +238,11 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             end
         end
 
-        function rejectsConstructorBindingsAndUnbalancedScopes(testCase)
-            % rejectsConstructorBindingsAndUnbalancedScopes Avoid unsafe edits of embedded or incomplete source.
+        function rejectsConstructorBindings(testCase)
+            % rejectsConstructorBindings Avoid unsafe edits of callbacks bound inside a constructor call.
             source = CallbackSourceAnalyzerTest.fixture("", "");
             source = replace(source, "app.Button = uibutton(app.UIFigure);", ...
                 "app.Button = uibutton(app.UIFigure, ""ButtonPushedFcn"", @app.Pressed);");
-            [state, ~] = CallbackSourceAnalyzerTest.inspect(source);
-            testCase.verifyEqual(state.State, "unsupported");
-            source = CallbackSourceAnalyzerTest.fixture("", "if true");
             [state, ~] = CallbackSourceAnalyzerTest.inspect(source);
             testCase.verifyEqual(state.State, "unsupported");
         end

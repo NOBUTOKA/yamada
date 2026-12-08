@@ -74,7 +74,7 @@ classdef CallbackMethodTargets
             definition = definitions(string({definitions.Path}) == name);
             if ~isscalar(definition), return, end
             analysis = document.sourceAnalysis();
-            if ~analysis.Layout.Valid, return, end
+            assert(analysis.Layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
             methods = analysis.Layout.Methods;
             for method = methods
                 signature = method.Signature;

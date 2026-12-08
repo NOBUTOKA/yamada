@@ -27,7 +27,6 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             if ~isempty(statementCase.Readings)
                 readings = repmat("", size(statements));
                 readings([statements.Attached]) = "attached";
-                readings([statements.Unreadable]) = "unreadable";
                 testCase.verifyEqual(readings, statementCase.Readings);
             end
 
@@ -379,8 +378,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             cases.catchBodies = statementCase("try, error('x'), catch q(1), end" + n + "try, catch q (1), end" + n + "try, catch q=1, end", ...
                 ["try", "error('x')", "catch", "q(1)", "end", "try", "catch", "q (1)", "end", "try", "catch", "q=1", "end"]);
             cases.catchContinuations = statementCase("try, catch ME ..." + n + ", q(1), end" + n + "try, catch ME ..." + n + "= 32, end" + n + ...
-                "try, catch q ..." + n + "(31), end" + n + "try, catch ME ..." + n + "q(33), end", ...
-                ["try", "catch ME", "q(1)", "end", "try", "catch", "ME  = 32", "end", "try", "catch", "q  (31)", "end", "try", "catch ME  q(33)", "end"]);
+                "try, catch q ..." + n + "(31), end", ...
+                ["try", "catch ME", "q(1)", "end", "try", "catch", "ME  = 32", "end", "try", "catch", "q  (31)", "end"]);
 
             % After an operand and white space, the next token continues a condition or starts the body.
             continuing = ["if x (1) q a(b", "if 1 -1 q a(b", "if x {1} a=1", "if x .ok, a=1", "if x . ok a=1", "if x .' a=1", "if 1 :3 a=1", ...
@@ -394,8 +393,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             texts = strings(1, 0);
             for index = 1:numel(headers), texts = [texts, headers(index), bodies(index), "end"]; end %#ok<AGROW>
             cases.conditionBoundaries = statementCase(join([continuing, starting] + n + "end", n), texts);
-            cases.rejectedHeadersStayWhole = statementCase("if true @sin" + n + "end" + n + "switch 1 q(21), case 1, end", ...
-                ["if true @sin", "end", "switch 1 q(21)", "case 1", "end"]);
+            cases.superclassCallCondition = statementCase("if f@SuperProbe(obj), v=7; end", ["if f@SuperProbe(obj)", "v=7", "end"]);
 
             % A switch value ends before case or otherwise; a case value ends at its separator; spmd takes one argument list.
             cases.switchCaseAndSpmd = statementCase("switch 1 case 1, a=1; end" + n + "switch 1 otherwise a=1; end" + n + ...
@@ -424,14 +422,6 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             cases.indexAndGroupOperands = statementCase("if s.(f)(2), m = 7; end" + n + "if c{1}(2), m = 7; end" + n + "if c{1} (2), m = 7; end" + n + "if (x) .' disp a(b" + n + "end", ...
                 ["if s.(f)(2)", "m = 7", "end", "if c{1}(2)", "m = 7", "end", "if c{1} (2)", "m = 7", "end", "if (x) .'", "disp a(b", "end"], [false(1, 10) true false]);
 
-            % An attached body in command form is rejected by MATLAB at its line; it stays unread and later lines are read.
-            cases.unreadableAttachedBody = statementCase("if(true)disp a(b" + n + "end" + n + "marker = 456;", ...
-                ["if(true)", "disp a(b", "end", "marker = 456"], false(1, 4), strings(1, 0), strings(1, 0), false(1, 0), ...
-                ["", "unreadable", "", ""]);
-
-            % A number directly followed by a name is rejected by MATLAB and stays one statement.
-            cases.numberBeforeName = statementCase("if 1disp(10)" + n + "for k=1:2disp(k)", ["if 1disp(10)", "for k=1:2disp(k)"]);
-
             % Declarations never use command syntax, so the blocks open where reading starts matter.
             cases.declarationContext = statementCase("Value double = [1" + n + "2]", "Value double = [1" + n + "2]", false, ["classdef", "properties"]);
             cases.executableContext = statementCase("Value double = [1" + n + "2]", ["Value double = [1", "2]"], [true false]);
@@ -457,8 +447,7 @@ function value = statementCase(source, texts, commands, context, blocks, termina
 %   blocks open where reading starts, and BLOCKS joins the blocks each
 %   statement records with "/". TERMINATED tells which statements end with
 %   a separator. READINGS is "attached" for a control body that starts
-%   directly after its header, "unreadable" for such a body in a form MATLAB
-%   rejects, and "" otherwise. An empty COMMANDS, BLOCKS, TERMINATED, or
+%   directly after its header, and "" otherwise. An empty COMMANDS, BLOCKS, TERMINATED, or
 %   READINGS is not checked.
 arguments (Input)
     source (1, 1) string

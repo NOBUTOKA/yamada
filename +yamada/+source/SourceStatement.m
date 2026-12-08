@@ -24,8 +24,6 @@ classdef SourceStatement
         Terminated logical = false
         % Attached - Whether the statement is a control body that starts directly after its header, so it cannot use command syntax.
         Attached logical = false
-        % Unreadable - Whether the statement is an attached body in a form MATLAB rejects; it is kept as text and not read.
-        Unreadable logical = false
     end
 
     properties (Dependent, SetAccess = private)
@@ -38,7 +36,7 @@ classdef SourceStatement
     end
 
     methods
-        function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart, terminated, attached, unreadable)
+        function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart, terminated, attached)
             % SourceStatement Create an immutable statement and source range.
             arguments (Input)
                 text string = ""
@@ -48,7 +46,6 @@ classdef SourceStatement
                 commandStart (1, 1) double = 0
                 terminated (1, 1) logical = false
                 attached (1, 1) logical = false
-                unreadable (1, 1) logical = false
             end
             arguments (Output)
                 obj (1, 1) yamada.source.SourceStatement
@@ -61,7 +58,6 @@ classdef SourceStatement
             obj.CommandStart = commandStart;
             obj.Terminated = terminated;
             obj.Attached = attached;
-            obj.Unreadable = unreadable;
             if ~isempty(codeOffsets) && numel(codeOffsets) ~= strlength(text)
                 error("yamada:SourceStatement:InvalidOffsets", ...
                     "Code offsets must identify every code unit of the statement text.");
@@ -98,7 +94,7 @@ classdef SourceStatement
         function obj = withText(obj, text, span, codeOffsets)
             % withText Replace the text and its positions while keeping how the statement is read.
             %   The blocks, the command arguments, the terminator, and whether the
-            %   statement is an attached or unreadable body stay those of OBJ, so a
+            %   statement is an attached body stay those of OBJ, so a
             %   literal edit that keeps the statement's syntax keeps its reading.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceStatement
@@ -110,7 +106,7 @@ classdef SourceStatement
                 obj (1, 1) yamada.source.SourceStatement
             end
             obj = yamada.source.SourceStatement(text, span, codeOffsets, obj.Blocks, obj.CommandStart, ...
-                obj.Terminated, obj.Attached, obj.Unreadable);
+                obj.Terminated, obj.Attached);
         end
 
         function obj = withSpans(obj, spans)

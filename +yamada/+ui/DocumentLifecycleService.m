@@ -18,6 +18,7 @@ classdef DocumentLifecycleService < handle
         ReadSourceBytesFcn function_handle
         ConfirmExternalSourceChangeFcn function_handle
         ConfirmReloadConflictFcn function_handle
+        ReportLoadFailureFcn function_handle
     end
 
     methods
@@ -38,6 +39,7 @@ classdef DocumentLifecycleService < handle
             obj.ReadSourceBytesFcn = @yamada.ui.DocumentLifecycleService.readNativeSourceBytes;
             obj.ConfirmReloadConflictFcn = @yamada.ui.DocumentLifecycleService.confirmNativeReloadConflict;
             obj.ConfirmExternalSourceChangeFcn = @yamada.ui.DocumentLifecycleService.confirmNativeExternalSourceChange;
+            obj.ReportLoadFailureFcn = @yamada.ui.DocumentLifecycleService.reportNativeLoadFailure;
             obj.installCallbacks(callbacks);
         end
 
@@ -127,6 +129,16 @@ classdef DocumentLifecycleService < handle
             choice = string(obj.ConfirmReloadConflictFcn());
         end
 
+        function reportLoadFailure(obj, title, message)
+            % reportLoadFailure Tell the user why a source file was not opened or reloaded.
+            arguments (Input)
+                obj (1, 1) yamada.ui.DocumentLifecycleService
+                title (1, 1) string
+                message (1, 1) string
+            end
+            obj.ReportLoadFailureFcn(title, message);
+        end
+
         function writeSource(obj, filePath, source, lineEnding)
             % writeSource Write generated text through the configured filesystem seam.
             arguments (Input)
@@ -146,7 +158,8 @@ classdef DocumentLifecycleService < handle
             names = ["RequestNewClassNameFcn", "RequestOpenPathFcn", ...
                 "RequestSavePathFcn", "ConfirmUnsavedChangesFcn", ...
                 "ConfirmReplaceFcn", "FileExistsFcn", "WriteSourceFcn", ...
-                "ReadSourceBytesFcn", "ConfirmReloadConflictFcn", "ConfirmExternalSourceChangeFcn"];
+                "ReadSourceBytesFcn", "ConfirmReloadConflictFcn", "ConfirmExternalSourceChangeFcn", ...
+                "ReportLoadFailureFcn"];
             for index = 1:numel(names)
                 name = names(index);
                 if isfield(callbacks, name)
@@ -190,6 +203,15 @@ classdef DocumentLifecycleService < handle
             choice = string(questdlg("The source file has changed. Reload it?", ...
                 "Source File Changed", "Reload", "Cancel", "Cancel"));
             accepted = choice == "Reload";
+        end
+
+        function reportNativeLoadFailure(title, message)
+            % reportNativeLoadFailure Show why a source file was not loaded, without waiting for the dialog.
+            arguments (Input)
+                title (1, 1) string
+                message (1, 1) string
+            end
+            errordlg(char(message), char(title), "modal");
         end
 
         function choice = confirmNativeReloadConflict()
