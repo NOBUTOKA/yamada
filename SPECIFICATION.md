@@ -159,6 +159,14 @@ Use **Edit > Reload Source**, the toolbar refresh button, or **F5** after saving
 - With unsaved edits in yamada, choose Save, Discard, or Cancel. To keep both versions, save yamada's copy under another name.
 - A failed reload leaves the current document open.
 
+### Help and license notices
+
+The **Help** menu opens the Getting Started guide, the User Guide (the README), and the issue list in the system web browser.
+
+- An installed Toolbox opens documents at its release tag. A Git checkout opens them on `main`, because its commit may not be on GitHub.
+- **Help > About yamada** shows the version, copyright, the no-warranty notice, the full GPL-3.0 text, and the notices of bundled libraries.
+- A Git checkout shows its version with `+dev` and the short commit hash.
+
 ## Standard Component Catalog
 
 The catalog includes the following persistent MATLAB UI components:

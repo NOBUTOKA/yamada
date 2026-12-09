@@ -46,6 +46,7 @@ Record the source commit, MATLAB release/update, operating system, commands, com
 - In a graphical local R2023a session, run `runYamadaFullTestPartition("ui")` as described in [Testing](../CONTRIBUTING.md#testing). Run the desktop-mode checks below in the environments affected by the candidate, including the launch and Preview paths that depend on the MATLAB desktop. Also run relevant HTML/JavaScript checks and applicable static and convention checks.
 - Build from the final intended source commit. Install the resulting Toolbox with the source checkout absent from the MATLAB path and confirm the resolved entry point belongs to the installed copy.
 - Launch with `yamada` without parentheses or an output assignment. Verify the app survives startup and cleans up correctly when closed.
+- Open **Help > About yamada** and verify it shows the release version without `+dev`. Verify the Help documents open at the `v<version>` tag.
 - Exercise New/Open, component and property editing, Validate, Diff Preview, Save/Save As, and reopen. Cover subtree operations, rename, callback management, and Undo/Redo.
 - Verify source preservation and non-execution of input code. Exercise cancellation, external changes, save failures, Japanese and space-containing paths, and startup from another working folder.
 - Check runtime resource discovery, cleanup of figures/listeners/timers, and uninstallation. For updates, test replacement of an installed earlier version and verify the stable Toolbox identity and resolved paths.

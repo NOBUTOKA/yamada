@@ -1010,7 +1010,7 @@ It waits for 220 ms without a resize, because Grid Layouts delay their last rela
 
 The route was verified on R2023a through R2026b with fit content, tables, axes, HTML, tabs, nested grids, icons, images, and text areas.
 
-**Updating the library.** It is vendored from [waitForFigureLayout](https://github.com/NOBUTOKA/waitForFigureLayout) at a released tag. Update it with `git subtree pull --prefix=+yamada/+ui/+layoutwait --squash https://github.com/NOBUTOKA/waitForFigureLayout.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license.
+**Updating the library.** It is vendored from [waitForFigureLayout](https://github.com/NOBUTOKA/waitForFigureLayout) at a released tag. Update it with `git subtree pull --prefix=+yamada/+ui/+layoutwait --squash https://github.com/NOBUTOKA/waitForFigureLayout.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license. `resources/third-party.json` lists its copyright, license, and source for the About dialog; keep that entry current, and add one for any other vendored library.
 
 **Before supporting another MATLAB release:**
 
@@ -1330,7 +1330,7 @@ Runtime resources, resolved relative to the project root:
 
 Ledgers and scripts under `dev/component-data` are not runtime dependencies. The ledger is the review surface for catalog research; promotion generates the runtime catalog, and tests check that it reconstructs the audited property surfaces. Property descriptions are written by `dev/component-data/ProjectPropertyText.ps1` from API identifiers and reviewed contracts, so stale reference headings never become help text.
 
-`dev/release/yamadaToolboxFiles.m` lists the user documents, example, runtime MATLAB files, and resources to package. `toolbox.json` supplies the version and Toolbox identity. The Apps gallery runs `yamada.m` directly. `buildYamadaToolbox` records input hashes and source identity, builds through the packager, and checks that inputs did not change meanwhile.
+`dev/release/yamadaToolboxFiles.m` lists the user documents, example, runtime MATLAB files, and resources to package. `resources/toolbox.json` supplies the version and Toolbox identity. It lives under `resources` so that the installed copy can read it: `yamada.ui.ProductInfo` reads it for the About dialog and for Help links. A `.git` file or folder directly beside `yamada.m` marks a development checkout; `ProductInfo` then reads the commit from Git's files rather than starting a Git process, so About works without Git installed. The Apps gallery runs `yamada.m` directly. `buildYamadaToolbox` records input hashes and source identity, builds through the packager, and checks that inputs did not change meanwhile.
 
 ### Release boundaries
 
