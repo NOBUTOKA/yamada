@@ -6,7 +6,14 @@ Each section starts with **Conditions to preserve**, the rules a change must not
 
 ## Where to Look
 
-Find the change you are making in the first column. Read the main section, then the related sections whose conditions the change also relies on.
+To get the overall picture before a first change, read these in order:
+
+1. [Architectural Principles](#architectural-principles): the rules every change keeps.
+2. [Terms](#terms): skim it now and come back when a word is unclear.
+3. [System Map](#system-map): the layers and the package that owns each one.
+4. [A Typical Property Edit](#a-typical-property-edit): one user action followed through those layers.
+
+To make a specific change, find it in the first column. Read the main section, then the related sections whose conditions the change also relies on.
 
 | Change | Main section | Also read |
 | --- | --- | --- |
@@ -30,6 +37,17 @@ Find the change you are making in the first column. Read the main section, then 
 | Change generation, Diff, or Save | [Generation, Diff, and Save](#generation-diff-and-save) | [Saved-source checkpoints](#saved-source-checkpoints) |
 | Change packaging or resources | [Resources and Packaging](#resources-and-packaging) | [Release boundaries](#release-boundaries) |
 | Add or change tests | [Verification Boundaries](#verification-boundaries) | The Testing section of [CONTRIBUTING.md](../CONTRIBUTING.md#testing) |
+
+## Architectural Principles
+
+**Conditions to preserve**
+
+- Ordinary MATLAB `.m` class files are the persistent source of truth. The project does not read or write the private `.mlapp` format.
+- New and opened applications share the same `DocumentModel`, registry, validation, Inspector, Preview, and generation pipeline.
+- Opening a source file is static. The input class, its constructor, callbacks, helper methods, and arbitrary expressions are never executed.
+- Preview handles, Inspector controls, hierarchy nodes, and overlay state are disposable views. Only model state is used for source generation.
+- yamada rewrites a part of existing source only when it has proved which component and purpose that part belongs to. Unsupported or ambiguous source is preserved and can block an unsafe edit or save.
+- Component and property capabilities are declarative JSON data. Executable behavior is chosen only through fixed MATLAB allowlists.
 
 ## Terms
 
@@ -59,17 +77,6 @@ These words have a narrower meaning here than in general MATLAB use, and each ke
 | Parent context | Properties added or removed by the direct parent; a Grid Layout parent adds `Layout.Row` and removes `Position`. |
 | Safe Preview | The editor-owned controls drawn from the model on the canvas. They never run the app's code. |
 | Overlay | The transparent HTML layer over the canvas that handles selection and pointer gestures. |
-
-## Architectural Principles
-
-**Conditions to preserve**
-
-- Ordinary MATLAB `.m` class files are the persistent source of truth. The project does not read or write the private `.mlapp` format.
-- New and opened applications share the same `DocumentModel`, registry, validation, Inspector, Preview, and generation pipeline.
-- Opening a source file is static. The input class, its constructor, callbacks, helper methods, and arbitrary expressions are never executed.
-- Preview handles, Inspector controls, hierarchy nodes, and overlay state are disposable views. Only model state is used for source generation.
-- Existing source changes only through owned source spans. Unsupported or ambiguous source is preserved and can block an unsafe edit or save.
-- Component and property capabilities are declarative JSON data. Executable behavior is chosen only through fixed MATLAB allowlists.
 
 ## System Map
 
@@ -115,6 +122,18 @@ Open App ─> AppSourceParser ───────> DocumentModel
 | [`tests`](../tests) | Tests and preserved input fixtures |
 
 Save, Save As, New, Open, and closing the editor go through the injected [`DocumentLifecycleService`](../+yamada/+ui/DocumentLifecycleService.m). The native implementation uses MATLAB dialogs and writes UTF-8 bytes; tests replace its dialog, existence, and write functions to cover cancellation and failures. The editor title is derived from the document identity and `IsDirty`.
+
+## A Typical Property Edit
+
+This walk-through follows one value typed into the Inspector, for example a new `Text` for a label, through the layers above. Each step names the section that states its conditions.
+
+1. The Inspector row converts the user's input into a typed property value and hands it to `yamada.inspectorValuesCommitted` as a one-change batch. Editor dialogs and overlay gestures enter the same path through `commitPropertyBatch`. See [Property transactions](#property-transactions).
+2. A value equal to the known effective value is dropped as no edit. The rest is staged in a `PropertyTransaction`, which reconciles dependent values, and checked by `PropertyBatchValidator`. A rejection is reported in the status bar and commits nothing.
+3. The editor adds dependent changes, such as geometry carried across a `Units` change, and submits the batch to `DocumentModel.setPropertyBatch`.
+4. The model finds the setting that owns the value. When the edit can be proved local, `SourceLiteralTransaction` replaces only that literal in the source text and updates the affected positions and states. Otherwise, the full path first generates, reparses, and validates a candidate to prove the edit is safe. The candidate is used only for validation; the model then applies the change to the live property records, and `RoundTripGenerator` writes the changes into the source as localized edits. Both paths publish consistent source and model states. See [Property setting history](#property-setting-history) and [Source Transactions](#source-transactions-and-incremental-evaluation).
+5. The model records the batch as one history step. Undo, Redo, and rollback on failure all operate at the same batch boundary. See [Source publication and history](#source-publication-and-history).
+6. The editor revalidates the changed scope and refreshes the views from the model: the Preview updates the affected controls, and the Inspector and diagnostics are refreshed. No view writes back to the model. See [Validation and Diagnostics](#validation-and-diagnostics).
+7. Save writes the resulting source through `DocumentLifecycleService`. Source outside the owned edit spans is preserved.
 
 ## Shared Document Model
 
