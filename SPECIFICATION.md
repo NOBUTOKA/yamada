@@ -166,6 +166,7 @@ The **Help** menu opens the Getting Started guide, the User Guide (the README), 
 - An installed Toolbox opens documents at its release tag. A Git checkout opens them on `main`, because its commit may not be on GitHub.
 - **Help > About yamada** shows the version, copyright, the no-warranty notice, the full GPL-3.0 text, and the notices of bundled libraries.
 - A Git checkout shows its version with `+dev` and the short commit hash.
+- **Help > Check for Updates** asks GitHub for the latest release only when chosen. It shows the CHANGELOG sections of every newer release and opens the release page on request. It never downloads or installs a Toolbox.
 
 ## Standard Component Catalog
 
