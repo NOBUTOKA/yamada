@@ -25,7 +25,7 @@ classdef EditorSourceProjection
             for index = find(mapping == 0)
                 offsets = before.Statements(index).CodeOffsets;
                 if isempty(offsets), continue, end
-                [span, survives] = batch.mapSpan(yamada.model.SourceSpan(offsets(1), offsets(end)));
+                [span, survives] = batch.mapSpan(yamada.omal.SourceSpan(offsets(1), offsets(end)));
                 if ~survives, continue, end
                 for candidate = find([ranges.StartOffset] == span.StartOffset)
                     current = after.Statements(candidate).CodeOffsets;
@@ -70,7 +70,7 @@ classdef EditorSourceProjection
                 first = find([oldRanges.StartOffset] == method.Span.StartOffset);
                 last = find([oldRanges.EndOffset] == method.Span.EndOffset);
                 if ~isscalar(first) || ~isscalar(last) || mapping(first) == 0 || mapping(last) == 0, continue, end
-                method.Span = yamada.model.SourceSpan(after.Statements(mapping(first)).Span.StartOffset, ...
+                method.Span = yamada.omal.SourceSpan(after.Statements(mapping(first)).Span.StartOffset, ...
                     after.Statements(mapping(last)).Span.EndOffset);
                 methods(end + 1) = method; %#ok<AGROW>
             end
@@ -87,13 +87,13 @@ classdef EditorSourceProjection
                     for index = 1:numel(fragment.Statements)
                         statement = fragment.Statements(index); span = statement.Span;
                         if span.StartOffset <= strlength(prefix) || span.EndOffset > strlength(prefix + edit.Text), continue, end
-                        methodStatements(end + 1) = statement.withSpan(yamada.model.SourceSpan(span.StartOffset + offset, span.EndOffset + offset)); %#ok<AGROW>
+                        methodStatements(end + 1) = statement.withSpan(yamada.omal.SourceSpan(span.StartOffset + offset, span.EndOffset + offset)); %#ok<AGROW>
                         methodOwner(end + 1) = compiled.Owner(index); methodDirect(end + 1) = compiled.Direct(index); %#ok<AGROW>
                         methodStraight(end + 1) = compiled.StraightLine(index); %#ok<AGROW>
                     end
                     for method = compiled.Methods
                         offset = edit.Start + shift - strlength(prefix) - 1;
-                        method.Span = yamada.model.SourceSpan(method.Span.StartOffset + offset, method.Span.EndOffset + offset);
+                        method.Span = yamada.omal.SourceSpan(method.Span.StartOffset + offset, method.Span.EndOffset + offset);
                         methods(end + 1) = method; %#ok<AGROW>
                     end
                 end

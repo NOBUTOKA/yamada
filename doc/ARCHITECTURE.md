@@ -113,7 +113,7 @@ Open App ─> AppSourceParser ───────> DocumentModel
 | [`yamada.m`](../yamada.m) | Application shell, commands, selection, view synchronization, and save coordination |
 | [`+yamada/+model`](../+yamada/+model) | Document state, catalog value objects, property transactions, and Undo/Redo history |
 | [`+yamada/+catalog`](../+yamada/+catalog) | Strict JSON loading and allowlisted behavior identifiers |
-| [`+yamada/+omal`](../+yamada/+omal) | Lexical scanning, statement splitting, and the conservative literal subset, kept free of yamada concepts so it can become a separate library |
+| [`+yamada/+omal`](../+yamada/+omal) | Source ranges, lexical scanning, statement splitting, and the conservative literal subset, kept free of yamada concepts so it can become a separate library |
 | [`+yamada/+source`](../+yamada/+source) | App-class parsing, new-source generation, and localized edits |
 | [`+yamada/+validation`](../+yamada/+validation) | Document invariants and candidate property validation |
 | [`+yamada/+ui`](../+yamada/+ui) | Safe Preview and Inspector presentation |

@@ -312,7 +312,7 @@ classdef PropertyInsertionPlanner
             if isfield(document.Metadata, "SourceSnapshotText") && document.Metadata.SourceSnapshotText ~= source
                 error("yamada:PropertyInsertionPlanner:UnsafePlacement", "The source baseline changed without reparsing.");
             end
-            if ~component.IsEditable || isempty(component.SourceSpans.Creation) || ~component.SourceSpans.Creation.isKnown()
+            if ~component.IsEditable || isempty(component.SourceSpans.Creation)
                 error("yamada:PropertyInsertionPlanner:UnsafePlacement", "New settings require a proven component creation.");
             end
             entries = yamada.model.PropertyApplicationPlanner.order(entries, definitions);
@@ -598,7 +598,7 @@ classdef PropertyInsertionPlanner
                 end
                 span = setting.ValueSpan;
                 if setting.ValueKind ~= "literal" || ~setting.IsEditable || ~setting.IsCertain || ...
-                        setting.Method == "functionCall" || isempty(span) || ~span.isKnown()
+                        setting.Method == "functionCall" || isempty(span)
                     rewritable = false;
                     return
                 end
@@ -769,7 +769,7 @@ classdef PropertyInsertionPlanner
                     original = settings(string({settings.Id}) == string(entry.Metadata.SourceSettingId));
                     if isempty(original) || isequaln(original(end).LiteralValue, entry.LiteralValue), continue, end
                     span = original(end).ValueSpan;
-                    if ~isempty(span) && span.isKnown()
+                    if ~isempty(span)
                         edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
                             "Text", yamada.omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
                     end

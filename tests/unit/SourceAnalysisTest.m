@@ -80,12 +80,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
                         actual(:) = 0;
                         testCase.verifyEqual(analysis.statementIndices(span, matchEnd), expected);
                     end
-                    shifted = yamada.model.SourceSpan(span.StartOffset, span.EndOffset + 1);
+                    shifted = yamada.omal.SourceSpan(span.StartOffset, span.EndOffset + 1);
                     testCase.verifyEmpty(analysis.statementIndices(shifted));
                     testCase.verifyEqual(analysis.statementIndices(shifted, false), ...
                         analysis.statementIndices(span, false));
                 end
-                testCase.verifyEmpty(analysis.statementIndices(yamada.model.SourceSpan()));
+                testCase.verifyEmpty(analysis.statementIndices(yamada.omal.SourceSpan()));
             end
         end
 

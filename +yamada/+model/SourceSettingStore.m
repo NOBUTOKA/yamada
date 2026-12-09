@@ -84,7 +84,7 @@ classdef SourceSettingStore < handle
             removed = setdiff(slots, ids);
             obj.Active(removed) = false;
             for slot = removed, obj.Records(slot) = yamada.model.PropertySetting(); end
-            obj.Ranges(:, removed) = repmat({yamada.model.SourceSpan.empty}, 5, numel(removed));
+            obj.Ranges(:, removed) = repmat({yamada.omal.SourceSpan.empty}, 5, numel(removed));
             slots = ids;
             count = numel(slots);
             if ~isempty(slots) && max(slots) > numel(obj.Records)
@@ -92,7 +92,7 @@ classdef SourceSettingStore < handle
                 obj.Records(last) = yamada.model.PropertySetting();
                 obj.Active(last) = false;
                 obj.Owners(last) = "";
-                obj.Ranges(:, end + 1:last) = repmat({yamada.model.SourceSpan.empty}, 5, last - size(obj.Ranges, 2));
+                obj.Ranges(:, end + 1:last) = repmat({yamada.omal.SourceSpan.empty}, 5, last - size(obj.Ranges, 2));
             end
             if count > 0
                 obj.Records(slots) = reshape(settings, 1, []);
@@ -136,8 +136,8 @@ classdef SourceSettingStore < handle
             slots = obj.SourceOrder(~ismember(obj.Owners(obj.SourceOrder), excludedOwner));
             indexed = obj.Ranges;
             excluded = find(obj.Active & ismember(obj.Owners, excludedOwner));
-            indexed(:, excluded) = repmat({yamada.model.SourceSpan.empty}, 5, numel(excluded));
-            if isfield(execution, "ScopeMethods"), indexed(5, :) = {yamada.model.SourceSpan.empty}; end
+            indexed(:, excluded) = repmat({yamada.omal.SourceSpan.empty}, 5, numel(excluded));
+            if isfield(execution, "ScopeMethods"), indexed(5, :) = {yamada.omal.SourceSpan.empty}; end
             [ranges, valid] = batch.mapSpanCells(indexed);
             ranges(:, excluded) = obj.Ranges(:, excluded);
             assert(all(valid, "all"), "yamada:SourceLiteralTransaction:WiderProof", "Indexed settings require syntax rebinding.");

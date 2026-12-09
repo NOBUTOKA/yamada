@@ -64,7 +64,7 @@ classdef FactoryCallEditor
             value = yamada.omal.LiteralEncoder.encode(entry.LiteralValue);
             if style.Syntax == "nameEquals"
                 pair = entry.Path + "=" + value;
-            elseif style.Syntax == "quotedPair" && ~isempty(style.NameSpan) && style.NameSpan.isKnown()
+            elseif style.Syntax == "quotedPair" && ~isempty(style.NameSpan)
                 quote = extractBetween(source, style.NameSpan.StartOffset, style.NameSpan.StartOffset);
                 if quote == "'"
                     name = yamada.omal.LiteralEncoder.encode(char(entry.Path));
@@ -86,7 +86,7 @@ classdef FactoryCallEditor
                 offset = statement.CodeOffsets(closing) - 1;
                 inserted = ", " + pair;
             else
-                if isempty(before.PairSpan) || ~before.PairSpan.isKnown()
+                if isempty(before.PairSpan)
                     error("yamada:FactoryCallEditor:UnsafeSource", "The following argument has no token ownership.");
                 end
                 offset = before.PairSpan.StartOffset - 1;

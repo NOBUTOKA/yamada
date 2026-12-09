@@ -33,7 +33,7 @@ classdef ComponentRecord < handle
         % Diagnostics - Diagnostics currently associated with this component.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
         % SourceSpans - Named source locations retained from parsed code.
-        SourceSpans struct = struct("Declaration", yamada.model.SourceSpan.empty, "Creation", yamada.model.SourceSpan.empty)
+        SourceSpans struct = struct("Declaration", yamada.omal.SourceSpan.empty, "Creation", yamada.omal.SourceSpan.empty)
         % Metadata - Extensible component-specific data not interpreted by the model.
         Metadata struct = struct()
     end

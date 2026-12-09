@@ -42,7 +42,7 @@ classdef AppSourceParser
                 diagnostics = yamada.source.AppSourceParser.diagnostic( ...
                     "invalid-utf8", "error", ...
                     "Input source is not valid UTF-8 and cannot be edited safely.", ...
-                    "", yamada.model.SourceSpan.empty);
+                    "", yamada.omal.SourceSpan.empty);
                 document.Diagnostics = diagnostics;
                 return
             end
@@ -73,7 +73,7 @@ classdef AppSourceParser
                 diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
                     "utf8-bom", "warning", ...
                     "Input source has a UTF-8 BOM; it is retained only in diagnostics.", ...
-                    "", yamada.model.SourceSpan.empty);
+                    "", yamada.omal.SourceSpan.empty);
             end
             document.Diagnostics = diagnostics;
         end
@@ -118,7 +118,7 @@ classdef AppSourceParser
                 diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
                     "not-handle-class", "error", ...
                     "Source does not declare a class derived from handle.", ...
-                    "", yamada.model.SourceSpan.empty);
+                    "", yamada.omal.SourceSpan.empty);
                 document.Diagnostics = diagnostics;
                 return
             end
@@ -238,7 +238,7 @@ classdef AppSourceParser
 
                 % Resolve declaration metadata and parent identity before mutation.
                 declaredType = definition.DeclaredType;
-                declarationSpan = yamada.model.SourceSpan.empty;
+                declarationSpan = yamada.omal.SourceSpan.empty;
                 if isKey(declarations, creation.Name)
                     % An untyped declaration keeps the catalog type in the model only.
                     declaration = declarations(creation.Name);
@@ -645,7 +645,7 @@ classdef AppSourceParser
                 return
             end
             diagnostic = yamada.source.AppSourceParser.diagnostic("source-release-range", "warning", ...
-                message, "", yamada.model.SourceSpan.empty);
+                message, "", yamada.omal.SourceSpan.empty);
         end
 
         function [minimum, before] = intersectReleases(minimum, before, bounds)
@@ -679,7 +679,7 @@ classdef AppSourceParser
                 setting (1, 1) yamada.model.PropertySetting
             end
             owner = layout.Owner(index);
-            span = yamada.model.SourceSpan.empty;
+            span = yamada.omal.SourceSpan.empty;
             match = find(string({layout.Methods.Name}) == owner);
             if isscalar(match), span = layout.Methods(match).Span; end
             setting = setting.withScope(owner, span);
@@ -728,7 +728,7 @@ classdef AppSourceParser
                 % Close a copy left open by a failed write, so the folder can be removed.
                 if fileId >= 0, fclose(fileId); end
                 diagnostics = yamada.source.AppSourceParser.diagnostic("syntax-check-failed", "error", ...
-                    "The source could not be checked for syntax errors: " + string(exception.message), "", yamada.model.SourceSpan.empty);
+                    "The source could not be checked for syntax errors: " + string(exception.message), "", yamada.omal.SourceSpan.empty);
                 return
             end
 
@@ -743,7 +743,7 @@ classdef AppSourceParser
                 endOffset = min(max(lineStarts(last) + issues.ColumnEnd(index) - 1, startOffset), max(numel(code), 1));
                 diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic("matlab-syntax-error", "error", ...
                     "Line " + issues.LineStart(index) + ": " + string(issues.Description(index)), "", ...
-                    yamada.model.SourceSpan(startOffset, endOffset)); %#ok<AGROW>
+                    yamada.omal.SourceSpan(startOffset, endOffset)); %#ok<AGROW>
             end
             clear cleanup
         end
@@ -791,7 +791,7 @@ classdef AppSourceParser
             if fileId < 0
                 diagnostic = yamada.source.AppSourceParser.diagnostic( ...
                     "read-failed", "error", string(message), "", ...
-                    yamada.model.SourceSpan.empty);
+                    yamada.omal.SourceSpan.empty);
                 return
             end
             cleanup = onCleanup(@() fclose(fileId));
@@ -948,7 +948,7 @@ classdef AppSourceParser
                 severity string
                 message string
                 componentId string
-                span yamada.model.SourceSpan
+                span yamada.omal.SourceSpan
             end
             arguments (Output)
                 result (1, 1) yamada.model.Diagnostic

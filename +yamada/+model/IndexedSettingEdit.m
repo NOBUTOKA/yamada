@@ -144,11 +144,11 @@ classdef IndexedSettingEdit
                         prefix = "app." + sourceName + "." + placement.Path + " = ";
                         raw = prefix + encoded;
                         first = yamada.model.IndexedSettingEdit.insertedOffset(batch, raw + ";");
-                        location.SourceSpan = yamada.model.SourceSpan(first, first + strlength(raw));
+                        location.SourceSpan = yamada.omal.SourceSpan(first, first + strlength(raw));
                         location.PairSpan = location.SourceSpan;
                         nameStart = first + strlength("app." + sourceName + ".");
-                        location.NameSpan = yamada.model.SourceSpan(nameStart, nameStart + strlength(placement.Path) - 1);
-                        location.ValueSpan = yamada.model.SourceSpan(first + strlength(prefix), first + strlength(raw) - 1);
+                        location.NameSpan = yamada.omal.SourceSpan(nameStart, nameStart + strlength(placement.Path) - 1);
+                        location.ValueSpan = yamada.omal.SourceSpan(first + strlength(prefix), first + strlength(raw) - 1);
                         addedOwners(end + 1) = sourceName; %#ok<AGROW>
                         addedCounts(end + 1) = 1; %#ok<AGROW>
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
@@ -163,9 +163,9 @@ classdef IndexedSettingEdit
                         [prefix, suffix] = yamada.source.AxesSettingPlacement.callText(form, "app." + sourceName);
                         raw = prefix + encoded + suffix;
                         first = yamada.model.IndexedSettingEdit.insertedOffset(batch, raw + ";");
-                        sourceSpan = yamada.model.SourceSpan(first, first + strlength(raw));
+                        sourceSpan = yamada.omal.SourceSpan(first, first + strlength(raw));
                         valueFirst = first + strlength(prefix);
-                        valueSpan = yamada.model.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1);
+                        valueSpan = yamada.omal.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1);
                         created = yamada.source.AxesSettingPlacement.callSettings(component.Factory, form, value, ...
                             placement.Path, sourceSpan, valueSpan, source.StateId);
                         for setting = created
@@ -195,9 +195,9 @@ classdef IndexedSettingEdit
                         raw = name + separator + encoded;
                         first = yamada.model.IndexedSettingEdit.insertedOffset(batch, raw);
                         location.SourceSpan = creationSpan;
-                        location.PairSpan = yamada.model.SourceSpan(first, first + strlength(raw) - 1);
-                        location.NameSpan = yamada.model.SourceSpan(first, first + strlength(name) - 1);
-                        location.ValueSpan = yamada.model.SourceSpan(first + strlength(name + separator), first + strlength(raw) - 1);
+                        location.PairSpan = yamada.omal.SourceSpan(first, first + strlength(raw) - 1);
+                        location.NameSpan = yamada.omal.SourceSpan(first, first + strlength(name) - 1);
+                        location.ValueSpan = yamada.omal.SourceSpan(first + strlength(name + separator), first + strlength(raw) - 1);
                         location.StatementId = style.StatementId;
                         location.InitializationScopeId = style.InitializationScopeId;
                         constructorDelta(creationVisit) = constructorDelta(creationVisit) + 1;

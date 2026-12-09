@@ -134,7 +134,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
             % slice Read a token's exact source spelling using its retained offsets.
             arguments (Input)
                 source (1, 1) string
-                span (1, 1) yamada.model.SourceSpan
+                span (1, 1) yamada.omal.SourceSpan
             end
             arguments (Output)
                 text (1, 1) string

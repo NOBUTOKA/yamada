@@ -24,7 +24,7 @@ classdef SourceSettingRebinder
             offsets = zeros(1, 0);
             for record = document.Components
                 span = record.SourceSpans.Creation;
-                if isempty(span) || ~span.isKnown(), continue, end
+                if isempty(span), continue, end
                 [current, valid] = batch.mapSpan(span);
                 assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership changed.");
                 offsets(end + 1) = current.StartOffset; %#ok<AGROW>
@@ -226,7 +226,7 @@ classdef SourceSettingRebinder
                 setting (1, 1) yamada.model.PropertySetting
             end
             owner = layout.Owner(index);
-            span = yamada.model.SourceSpan.empty;
+            span = yamada.omal.SourceSpan.empty;
             match = find(string({layout.Methods.Name}) == owner);
             if isscalar(match), span = layout.Methods(match).Span; end
             setting = setting.withScope(owner, span);

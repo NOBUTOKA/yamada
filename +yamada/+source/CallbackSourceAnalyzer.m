@@ -88,8 +88,8 @@ classdef CallbackSourceAnalyzer
                 state = "absent";
                 reason = "";
                 handler = "";
-                bindingSpan = yamada.model.SourceSpan.empty;
-                methodSpan = yamada.model.SourceSpan.empty;
+                bindingSpan = yamada.omal.SourceSpan.empty;
+                methodSpan = yamada.omal.SourceSpan.empty;
                 bindingAnchor = 0;
                 methodAnchor = 0;
                 if strlength(source) > 0
@@ -123,7 +123,7 @@ classdef CallbackSourceAnalyzer
                     handler = edit.HandlerName;
                     bindingSpan = edit.BindingSpan;
                     % A pending intention owns no original method body.
-                    methodSpan = yamada.model.SourceSpan.empty;
+                    methodSpan = yamada.omal.SourceSpan.empty;
                     bindingAnchor = edit.BindingAnchor;
                     methodAnchor = edit.MethodAnchor;
                     if edit.OriginalSource ~= source
@@ -177,8 +177,8 @@ classdef CallbackSourceAnalyzer
                 state (1, 1) string
                 reason (1, 1) string
                 handler (1, 1) string
-                bindingSpan yamada.model.SourceSpan
-                methodSpan yamada.model.SourceSpan
+                bindingSpan yamada.omal.SourceSpan
+                methodSpan yamada.omal.SourceSpan
                 bindingAnchor (1, 1) double
                 methodAnchor (1, 1) double
             end
@@ -187,8 +187,8 @@ classdef CallbackSourceAnalyzer
             state = "unsupported";
             reason = "Source structure or insertion anchors cannot be proven safe.";
             handler = "";
-            bindingSpan = yamada.model.SourceSpan.empty;
-            methodSpan = yamada.model.SourceSpan.empty;
+            bindingSpan = yamada.omal.SourceSpan.empty;
+            methodSpan = yamada.omal.SourceSpan.empty;
             bindingAnchor = 0;
             methodAnchor = layout.MethodAnchor;
             assert(layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");

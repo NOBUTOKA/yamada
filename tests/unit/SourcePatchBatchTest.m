@@ -53,17 +53,17 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
         function rangesAndInsertionAffinityStayConsistent(testCase)
             % rangesAndInsertionAffinityStayConsistent Expand owners without absorbing neighboring statements.
             batch = yamada.source.SourcePatchBatch("0123456789", change(4, 5, "LONGER"));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(2, 9));
+            [span, valid] = batch.mapSpan(yamada.omal.SourceSpan(2, 9));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [2 13]);
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(7, 10));
+            [span, valid] = batch.mapSpan(yamada.omal.SourceSpan(7, 10));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [11 14]);
             batch = yamada.source.SourcePatchBatch("abcdef", change(4, 3, "NEW"));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(1, 3));
+            [span, valid] = batch.mapSpan(yamada.omal.SourceSpan(1, 3));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [1 3]);
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(4, 6));
+            [span, valid] = batch.mapSpan(yamada.omal.SourceSpan(4, 6));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [7 9]);
             testCase.verifyEqual(batch.mapBoundary(3, "left"), 3);
@@ -92,9 +92,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
         function settingIdentitySurvivesValueChanges(testCase)
             % settingIdentitySurvivesValueChanges Separate occurrence identity from literal replacement.
             original = yamada.model.PropertySetting("Text", "Old", struct("Method", "assignment", ...
-                "Syntax", "dot", "SourceSnapshotId", "epoch", "SourceSpan", yamada.model.SourceSpan(10, 30), ...
-                "ValueSpan", yamada.model.SourceSpan(20, 24)));
-            original = original.withScope("createComponents", yamada.model.SourceSpan(1, 100));
+                "Syntax", "dot", "SourceSnapshotId", "epoch", "SourceSpan", yamada.omal.SourceSpan(10, 30), ...
+                "ValueSpan", yamada.omal.SourceSpan(20, 24)));
+            original = original.withScope("createComponents", yamada.omal.SourceSpan(1, 100));
             current = original.withLiteral("New longer value");
             testCase.verifyEqual(current.Id, original.Id);
             testCase.verifyEqual(current.StatementId, original.StatementId);
@@ -306,11 +306,11 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             % deletedAndInteriorRangesNeedRebinding Avoid inventing source ownership inside replaced syntax.
             % Guarantee and failure mode: shared with rangesAndInsertionAffinityStayConsistent.
             batch = yamada.source.SourcePatchBatch("abcdef", change(2, 4, "X"));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(3, 6));
+            [span, valid] = batch.mapSpan(yamada.omal.SourceSpan(3, 6));
             testCase.verifyFalse(valid);
             testCase.verifyEmpty(span);
             batch = yamada.source.SourcePatchBatch("abcdef", change(2, 4, ""));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(2, 4));
+            [span, valid] = batch.mapSpan(yamada.omal.SourceSpan(2, 4));
             testCase.verifyFalse(valid);
             testCase.verifyEmpty(span);
         end

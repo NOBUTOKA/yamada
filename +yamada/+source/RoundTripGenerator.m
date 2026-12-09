@@ -462,7 +462,7 @@ classdef RoundTripGenerator
 
         function result = isKnownSpan(~, span)
             % isKnownSpan Return false for an empty optional source span.
-            result = ~isempty(span) && span.isKnown();
+            result = ~isempty(span);
         end
 
         function result = edit(~, span, text)

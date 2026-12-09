@@ -352,7 +352,7 @@ classdef SourceLiteralTransaction
                     assert(entry.IsEditable && entry.ValueKind == "literal" && isfield(entry.Metadata, "ValueSpan"), ...
                         "yamada:SourceLiteralTransaction:WiderProof", "Existing value ownership is not proven.");
                     span = entry.Metadata.ValueSpan;
-                    assert(~isempty(span) && span.isKnown());
+                    assert(~isempty(span));
                     % A slice of a call's vector argument rewrites the whole vector, keeping the other
                     % slices and any earlier slice change of the same token in this batch.
                     existing = find([edits.Start] == span.StartOffset & [edits.End] == span.EndOffset, 1);

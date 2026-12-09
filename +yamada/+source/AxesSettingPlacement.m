@@ -28,7 +28,7 @@ classdef AxesSettingPlacement
                 call (1, 1) struct
             end
             call = struct("Name", "", "Target", "", "Command", "", "Tokens", strings(1, 0), ...
-                "ValueSpans", yamada.model.SourceSpan.empty, "Forms", {{}}, "IsSelection", false, "IsBlocked", false);
+                "ValueSpans", yamada.omal.SourceSpan.empty, "Forms", {{}}, "IsSelection", false, "IsBlocked", false);
             % Command syntax such as "axis tight" always targets the current axes implicitly.
             command = yamada.source.PropertySettingSyntax.axesCommand(statement);
             if any(blockedNames == command), command = ""; end
@@ -108,7 +108,7 @@ classdef AxesSettingPlacement
                 owned (1, :) logical
                 argumentsUsed (1, :) double
                 tokens (1, :) string
-                spans yamada.model.SourceSpan
+                spans yamada.omal.SourceSpan
                 elements cell = {}
             end
             arguments (Output)
@@ -122,7 +122,7 @@ classdef AxesSettingPlacement
             specialized = [yamada.model.AxesInspectorProperties.paths(factory), ...
                 "RequestedLatitudeLimits", "RequestedLongitudeLimits", "AxisStyle"];
             for effect = 1:count
-                if ~owned(effect), valueSpans{effect} = yamada.model.SourceSpan.empty; continue, end
+                if ~owned(effect), valueSpans{effect} = yamada.omal.SourceSpan.empty; continue, end
                 argument = argumentsUsed(effect);
                 valueSpans{effect} = spans(argument);
                 sharing = find(owned & argumentsUsed == argument);
@@ -138,7 +138,7 @@ classdef AxesSettingPlacement
                 % A token that sets several paths, such as "tight" of axis, cannot change for one
                 % of them; like an implied effect, it owns no span and is superseded after the call.
                 if shared && ~isSpecialized
-                    valueSpans{effect} = yamada.model.SourceSpan.empty;
+                    valueSpans{effect} = yamada.omal.SourceSpan.empty;
                 end
                 editable(effect) = ~shared && ~multiline && ~isSpecialized;
             end
@@ -185,8 +185,8 @@ classdef AxesSettingPlacement
                 form (1, 1) struct
                 value
                 path (1, 1) string
-                sourceSpan (1, 1) yamada.model.SourceSpan
-                valueSpan (1, 1) yamada.model.SourceSpan
+                sourceSpan (1, 1) yamada.omal.SourceSpan
+                valueSpan (1, 1) yamada.omal.SourceSpan
                 snapshot (1, 1) string
             end
             arguments (Output)
@@ -269,7 +269,7 @@ classdef AxesSettingPlacement
                 assert(valid, "yamada:AxesSettingPlacement:Ownership", "The call range cannot hold a new option.");
                 valueFirst = offset + strlength(", ") + valueOffset + 1;
                 location = struct("Method", "functionCall", "Syntax", "call", "SourceSpan", span, ...
-                    "ValueSpan", yamada.model.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1), ...
+                    "ValueSpan", yamada.omal.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1), ...
                     "SourceSnapshotId", call.SourceSnapshotId, "IsEditable", false);
                 setting = yamada.model.PropertySetting(path, value, location);
                 [scope, valid] = batch.mapSpan(call.ScopeSpan);

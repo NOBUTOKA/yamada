@@ -60,7 +60,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             button = copy.getComponentByName("Button");
             states = yamada.source.CallbackSourceAnalyzer.analyze(copy, button.Id);
             testCase.verifyEqual(states(string({states.Name}) == "ButtonPushedFcn").State, "absent");
-            button.SourceSpans.Creation = yamada.model.SourceSpan(1, 1);
+            button.SourceSpans.Creation = yamada.omal.SourceSpan(1, 1);
             states = yamada.source.CallbackSourceAnalyzer.analyze(copy, button.Id);
             testCase.verifyTrue(all(string({states.State}) == "unsupported"));
         end
@@ -126,7 +126,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             [empty, ~] = CallbackSourceAnalyzerTest.inspect( ...
                 CallbackSourceAnalyzerTest.fixture("app.Button.ButtonPushedFcn = [];", ""));
             testCase.verifyEqual(empty.State, "absent");
-            testCase.verifyTrue(empty.BindingSpan.isKnown());
+            testCase.verifyNotEmpty(empty.BindingSpan);
         end
 
         function rejectsAmbiguousAssignmentsAndReferences(testCase)
@@ -174,7 +174,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
                 [state, document] = CallbackSourceAnalyzerTest.inspect(source);
                 testCase.verifyEqual(state.State, "editable", expression);
                 testCase.verifyEqual(state.HandlerName, "Pressed", expression);
-                testCase.verifyTrue(state.MethodSpan.isKnown(), expression);
+                testCase.verifyNotEmpty(state.MethodSpan, expression);
                 testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
                 testCase.verifyEmpty(document.History);
             end
@@ -261,7 +261,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             candidate = document.structuralCandidate();
             button = candidate.getComponentByName("Button");
             original = button.SourceSpans;
-            for creation = {[], yamada.model.SourceSpan(1, 1), yamada.model.SourceSpan()}
+            for creation = {[], yamada.omal.SourceSpan(1, 1)}
                 changed = original;
                 changed.Creation = creation{1};
                 button.SourceSpans = changed;

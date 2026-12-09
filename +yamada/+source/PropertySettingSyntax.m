@@ -118,12 +118,12 @@ classdef PropertySettingSyntax
                 name (1, 1) string
                 target (1, 1) string
                 tokens (1, :) string
-                spans yamada.model.SourceSpan
+                spans yamada.omal.SourceSpan
                 forms cell
             end
 
             name = ""; target = ""; tokens = strings(1,0);
-            spans = yamada.model.SourceSpan.empty; forms = {};
+            spans = yamada.omal.SourceSpan.empty; forms = {};
             text = char(statement.Text);
             [prefix, match] = regexp(text,'^(?<name>[A-Za-z]\w*)\s*\(','end','names','once');
             if isempty(prefix) || text(end) ~= ')', return, end
@@ -181,11 +181,11 @@ classdef PropertySettingSyntax
             arguments (Output)
                 name (1, 1) string
                 tokens (1, :) string
-                spans yamada.model.SourceSpan
+                spans yamada.omal.SourceSpan
                 forms cell
             end
 
-            tokens = strings(1,0); spans = yamada.model.SourceSpan.empty; forms = {};
+            tokens = strings(1,0); spans = yamada.omal.SourceSpan.empty; forms = {};
             name = yamada.source.PropertySettingSyntax.axesCommand(statement);
             if strlength(name) == 0, return, end
             forms = yamada.catalog.AxesSettingFunctionCatalog.forName(name);
@@ -196,7 +196,7 @@ classdef PropertySettingSyntax
             if numel(firsts) < 2, return, end
             for index = 2:numel(firsts)
                 if isempty(regexp(text(firsts(index):lasts(index)), '^[A-Za-z]\w*$', 'once'))
-                    tokens = strings(1,0); spans = yamada.model.SourceSpan.empty;
+                    tokens = strings(1,0); spans = yamada.omal.SourceSpan.empty;
                     return
                 end
                 tokens(end+1) = "'" + string(text(firsts(index):lasts(index))) + "'"; %#ok<AGROW>
@@ -249,11 +249,11 @@ classdef PropertySettingSyntax
             end
             arguments (Output)
                 name (1, 1) string
-                span yamada.model.SourceSpan
+                span yamada.omal.SourceSpan
             end
 
             name = "";
-            span = yamada.model.SourceSpan.empty;
+            span = yamada.omal.SourceSpan.empty;
             text = char(statement.Text);
             opening = find(text == '(', 1);
             if isempty(opening) || text(end) ~= ')', return, end
@@ -272,13 +272,13 @@ classdef PropertySettingSyntax
                 last (1, 1) double
             end
             arguments (Output)
-                result (1, 1) yamada.model.SourceSpan
+                result (1, 1) yamada.omal.SourceSpan
             end
 
             if isempty(statement.CodeOffsets) || first > last
                 error("yamada:PropertySettingSyntax:MissingOffsets", "Token ownership requires scanner-provided offsets.");
             end
-            result = yamada.model.SourceSpan(statement.CodeOffsets(first), statement.CodeOffsets(last));
+            result = yamada.omal.SourceSpan(statement.CodeOffsets(first), statement.CodeOffsets(last));
         end
 
         function ranges = argumentRanges(text, first, last)

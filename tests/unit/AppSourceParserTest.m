@@ -230,8 +230,8 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             testCase.verifyEqual(root.Factory, "uifigure");
             testCase.verifyEqual(grid.ParentId, root.Id);
             testCase.verifyEqual(label.ParentId, grid.Id);
-            testCase.verifyTrue(root.SourceSpans.Declaration.isKnown());
-            testCase.verifyTrue(root.SourceSpans.Creation.isKnown());
+            testCase.verifyNotEmpty(root.SourceSpans.Declaration);
+            testCase.verifyNotEmpty(root.SourceSpans.Creation);
         end
 
         function parsesSafeLiteralsAndRetainsCallbackExpression(testCase)
@@ -248,7 +248,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             text = label.getProperty("Text");
             items = dropDown.getProperty("Items");
             testCase.verifyEqual(text.LiteralValue, 'Left value');
-            testCase.verifyTrue(text.SourceSpan.isKnown());
+            testCase.verifyNotEmpty(text.SourceSpan);
             testCase.verifyEqual(items.LiteralValue, ...
                 {'Add', 'Subtract', 'Multiply', 'Divide'});
 

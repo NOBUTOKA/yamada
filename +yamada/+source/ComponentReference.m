@@ -67,10 +67,10 @@ classdef ComponentReference
             end
             arguments (Output)
                 name (1, 1) string
-                span yamada.model.SourceSpan
+                span yamada.omal.SourceSpan
             end
 
-            span = yamada.model.SourceSpan.empty;
+            span = yamada.omal.SourceSpan.empty;
             text = char(statement.Text);
             [name, nameFirst, nameLast] = yamada.source.ComponentReference.expressionText(string(text(first:last)));
             if strlength(name) == 0, return, end
@@ -147,10 +147,10 @@ classdef ComponentReference
             end
             arguments (Output)
                 name (1, 1) string
-                span yamada.model.SourceSpan
+                span yamada.omal.SourceSpan
             end
 
-            span = yamada.model.SourceSpan.empty;
+            span = yamada.omal.SourceSpan.empty;
             [name, first, last] = yamada.source.ComponentReference.creationTargetText(statement.Text);
             if strlength(name) > 0
                 span = yamada.source.ComponentReference.span(statement, first, last);
@@ -165,11 +165,11 @@ classdef ComponentReference
             arguments (Output)
                 component (1, 1) string
                 path (1, 1) string
-                componentSpan yamada.model.SourceSpan
-                pathSpan yamada.model.SourceSpan
+                componentSpan yamada.omal.SourceSpan
+                pathSpan yamada.omal.SourceSpan
             end
 
-            componentSpan = yamada.model.SourceSpan.empty; pathSpan = yamada.model.SourceSpan.empty;
+            componentSpan = yamada.omal.SourceSpan.empty; pathSpan = yamada.omal.SourceSpan.empty;
             [component, path, componentFirst, componentLast, pathFirst, pathLast] = ...
                 yamada.source.ComponentReference.propertyTargetText(statement.Text);
             if strlength(component) > 0
@@ -367,14 +367,14 @@ classdef ComponentReference
                 last (1, 1) double
             end
             arguments (Output)
-                result (1, 1) yamada.model.SourceSpan
+                result (1, 1) yamada.omal.SourceSpan
             end
 
             offsets = statement.CodeOffsets;
             if isempty(offsets)
                 error("yamada:ComponentReference:MissingOffsets", "Name ownership requires scanner-provided offsets.");
             end
-            result = yamada.model.SourceSpan(offsets(first), offsets(last));
+            result = yamada.omal.SourceSpan(offsets(first), offsets(last));
         end
     end
 end

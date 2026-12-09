@@ -107,7 +107,7 @@ classdef (TestTags = {'model', 'catalog', 'preview', 'ui'}) PositionGeometryRunt
             component = yamada.model.ComponentRecord("owned", "Owned", definition.Factory, definition.DeclaredType, "parsed");
             component.CreationArguments = definition.CreationArguments;
             for index = 1:size(writes, 1)
-                span = yamada.model.SourceSpan(index * 10, index * 10 + 1);
+                span = yamada.omal.SourceSpan(index * 10, index * 10 + 1);
                 location = struct("Method", method, "Syntax", "dot", "Sequence", index, ...
                     "StatementId", "owned-constructor", "SourceSnapshotId", "owned", ...
                     "SourceSpan", span, "ValueSpan", span);

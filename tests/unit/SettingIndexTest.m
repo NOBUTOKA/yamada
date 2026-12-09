@@ -109,17 +109,17 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
         function constructorOrderDoesNotFollowRecycledSlotNumbers(testCase)
             % constructorOrderDoesNotFollowRecycledSlotNumbers Derive constructor ordinals from physical pair order.
             store = yamada.model.SourceSettingStore();
-            dummy = yamada.model.PropertySetting("Text", "temporary", struct("SourceSpan", yamada.model.SourceSpan(1, 9)));
+            dummy = yamada.model.PropertySetting("Text", "temporary", struct("SourceSpan", yamada.omal.SourceSpan(1, 9)));
             released = store.replace("removed", zeros(1, 0), dummy);
             location = struct("Method", "nameValue", "Syntax", "quotedPair", "StatementId", "factory", ...
-                "SourceSpan", yamada.model.SourceSpan(20, 80), "SourceSnapshotId", "epoch");
-            location.Id = 1; location.ValueSpan = yamada.model.SourceSpan(40, 43);
+                "SourceSpan", yamada.omal.SourceSpan(20, 80), "SourceSnapshotId", "epoch");
+            location.Id = 1; location.ValueSpan = yamada.omal.SourceSpan(40, 43);
             first = yamada.model.PropertySetting("Text", "first", location);
-            location.Id = 3; location.ValueSpan = yamada.model.SourceSpan(60, 63);
+            location.Id = 3; location.ValueSpan = yamada.omal.SourceSpan(60, 63);
             last = yamada.model.PropertySetting("Tooltip", "last", location);
             slots = store.replace("owner", zeros(1, 0), [first last]);
             store.replace("removed", released, yamada.model.PropertySetting.empty);
-            location.Id = 2; location.ValueSpan = yamada.model.SourceSpan(50, 53);
+            location.Id = 2; location.ValueSpan = yamada.omal.SourceSpan(50, 53);
             middle = yamada.model.PropertySetting("Tag", "middle", location);
             slots = store.replace("owner", slots, [first middle last]);
             testCase.verifyEqual(slots, [store.get(slots).Id]);
@@ -134,8 +134,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
         function storesReleaseRemovedSlotsWithoutSharingValues(testCase)
             % storesReleaseRemovedSlotsWithoutSharingValues Reuse storage slots without exposing deleted settings or stale order.
             store = yamada.model.SourceSettingStore();
-            first = yamada.model.PropertySetting("Text", "first", struct("SourceSpan", yamada.model.SourceSpan(10, 30)));
-            second = yamada.model.PropertySetting("Text", "second", struct("SourceSpan", yamada.model.SourceSpan(2, 8)));
+            first = yamada.model.PropertySetting("Text", "first", struct("SourceSpan", yamada.omal.SourceSpan(10, 30)));
+            second = yamada.model.PropertySetting("Text", "second", struct("SourceSpan", yamada.omal.SourceSpan(2, 8)));
             a = store.replace("a", zeros(1, 0), first);
             b = store.replace("b", zeros(1, 0), second);
             [values, owners] = store.inSourceOrder();

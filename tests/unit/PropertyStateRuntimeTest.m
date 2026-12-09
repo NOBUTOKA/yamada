@@ -109,7 +109,7 @@ classdef (TestTags = {'model', 'preview', 'ui'}) PropertyStateRuntimeTest < matl
             syntax = "dot";
             statementId = "assignment-" + sequence;
             if method == "nameValue", syntax = "quotedPair"; statementId = "owned-constructor"; end
-            span = yamada.model.SourceSpan(sequence * 10, sequence * 10 + 1);
+            span = yamada.omal.SourceSpan(sequence * 10, sequence * 10 + 1);
             setting = yamada.model.PropertySetting(path, value, struct("Method", method, "Syntax", syntax, ...
                 "Sequence", sequence, "SourceSnapshotId", "owned-runtime", ...
                 "StatementId", statementId, "SourceSpan", span, "ValueSpan", span));

@@ -13,9 +13,9 @@ classdef CallbackState
         % HandlerName - Method referenced by a supported binding.
         HandlerName string = ""
         % BindingSpan - Owned assignment range, including an explicit empty binding.
-        BindingSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        BindingSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % MethodSpan - Complete owned handler declaration, help, body, and end.
-        MethodSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        MethodSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % BindingAnchor - Offset after component creation for a new binding.
         BindingAnchor double = 0
         % MethodAnchor - Offset before the closing end of an instance methods block.
@@ -30,8 +30,8 @@ classdef CallbackState
                 state (1, 1) string {mustBeMember(state, ["absent", "editable", "unsupported"])}
                 reason (1, 1) string = ""
                 handlerName (1, 1) string = ""
-                bindingSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
-                methodSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+                bindingSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+                methodSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
                 bindingAnchor (1, 1) double = 0
                 methodAnchor (1, 1) double = 0
             end

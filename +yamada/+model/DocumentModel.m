@@ -1807,8 +1807,8 @@ classdef DocumentModel < handle
                 error("yamada:DocumentModel:UnsafeComponentRename", "This component cannot be renamed safely.");
             end
             if yamada.model.SourceOwnership.hasSource(component) && ...
-                    (isempty(component.SourceSpans.Declaration) || ~component.SourceSpans.Declaration.isKnown() || ...
-                    isempty(component.SourceSpans.Creation) || ~component.SourceSpans.Creation.isKnown())
+                    (isempty(component.SourceSpans.Declaration) || ...
+                    isempty(component.SourceSpans.Creation))
                 error("yamada:DocumentModel:UnsafeComponentRename", "Component declaration or creation ownership is unknown.");
             end
             oldName = component.Name;
@@ -1989,7 +1989,7 @@ classdef DocumentModel < handle
             if ~isempty(existing)
                 prior = before(existing);
                 original = yamada.model.CallbackState(name, state.State, "", "", ...
-                    prior.BindingSpan, yamada.model.SourceSpan.empty, prior.BindingAnchor, prior.MethodAnchor);
+                    prior.BindingSpan, yamada.omal.SourceSpan.empty, prior.BindingAnchor, prior.MethodAnchor);
                 after(existing) = [];
             end
             handler = "";
@@ -3122,7 +3122,7 @@ classdef DocumentModel < handle
                         value = extractBetween(obj.CurrentText, span.StartOffset, span.EndOffset);
                         [~, first, last] = yamada.source.ComponentReference.expressionName(value);
                         assert(last >= first, "yamada:DocumentModel:UnsafeSubtreeEdit", "The parent selection value is not a static reference.");
-                        span = yamada.model.SourceSpan(span.StartOffset + first - 1, span.StartOffset + last - 1);
+                        span = yamada.omal.SourceSpan(span.StartOffset + first - 1, span.StartOffset + last - 1);
                         text = target.Name;
                     end
                     edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", text); %#ok<AGROW>
@@ -3247,7 +3247,7 @@ classdef DocumentModel < handle
                 component = obj.getComponentByName(name); if isempty(component), continue, end
                 previous = component.Settings;
                 settings = yamada.model.PropertySetting.empty;
-                declaration = yamada.model.SourceSpan.empty; creation = declaration;
+                declaration = yamada.omal.SourceSpan.empty; creation = declaration;
                 arguments = component.CreationArguments;
                 definition = registry.sourceDefinition(component);
                 for statement = statements

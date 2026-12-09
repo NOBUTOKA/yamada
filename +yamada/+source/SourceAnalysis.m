@@ -266,7 +266,7 @@ classdef SourceAnalysis < handle
             for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
                 facts.(field) = facts.(field)(parents);
             end
-            [anchorSpans, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, obj.Facts.AnchorOffset));
+            [anchorSpans, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, obj.Facts.AnchorOffset));
             offsets = NaN(size(obj.Facts.AnchorOffset));
             for index = find(valid), offsets(index) = anchorSpans{index}.StartOffset; end
             % A rename can replace the last token of a statement, such as a name-only
@@ -303,7 +303,7 @@ classdef SourceAnalysis < handle
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
             analysis.Facts = facts;
             analysis.indexStatements(); analysis.Trace = trace; analysis.HasTrace = true;
-            [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, obj.TraceOffsets));
+            [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
                 arrayfun(@(item) item.Span.StartOffset, additions(addedKinds == "creation"))]);
             analysis.Execution = execution;
@@ -354,7 +354,7 @@ classdef SourceAnalysis < handle
                     obj.Statements(anchor).blocksAfter());
                 for emitted = fragment
                     span = emitted.Span;
-                    statement = emitted.withSpan(yamada.model.SourceSpan( ...
+                    statement = emitted.withSpan(yamada.omal.SourceSpan( ...
                         edit.Start + shift + span.StartOffset - 1, edit.Start + shift + span.EndOffset - 1));
                     code = statement.Text;
                     % Pasted statements keep their original spacing, so use the shared reader.
@@ -515,7 +515,7 @@ classdef SourceAnalysis < handle
                 statistics.ScannedCharacters = statistics.ScannedCharacters + strlength(fragment);
                 for statement = scanned
                     span = statement.Span;
-                    statements(end + 1) = statement.withSpan(yamada.model.SourceSpan( ...
+                    statements(end + 1) = statement.withSpan(yamada.omal.SourceSpan( ...
                         span.StartOffset + startBoundary, span.EndOffset + startBoundary)); %#ok<AGROW>
                 end
             end
@@ -538,7 +538,7 @@ classdef SourceAnalysis < handle
                     matches = find([spans.StartOffset] == span.StartOffset & [spans.EndOffset] == span.EndOffset);
                 end
                 if numel(matches) ~= 1 && editorOwned && ~isempty(old.CodeOffsets)
-                    [code, survived] = batch.mapSpan(yamada.model.SourceSpan(old.CodeOffsets(1), old.CodeOffsets(end)));
+                    [code, survived] = batch.mapSpan(yamada.omal.SourceSpan(old.CodeOffsets(1), old.CodeOffsets(end)));
                     if survived
                         matches = find(arrayfun(@(item) ~isempty(item.CodeOffsets) && ...
                             item.CodeOffsets(1) == code.StartOffset && item.CodeOffsets(end) == code.EndOffset, statements));
@@ -629,7 +629,7 @@ classdef SourceAnalysis < handle
             % statementIndices Find exact source ranges without repeated statement-object traversal.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
-                span (1, 1) yamada.model.SourceSpan
+                span (1, 1) yamada.omal.SourceSpan
                 matchEnd (1, 1) logical = true
             end
             arguments (Output)
@@ -681,7 +681,7 @@ classdef SourceAnalysis < handle
             end
             arguments (Output)
                 direct logical
-                span (1, 1) yamada.model.SourceSpan
+                span (1, 1) yamada.omal.SourceSpan
             end
             methods = obj.Layout.Methods; matches = find(string({methods.Name}) == "createComponents");
             assert(obj.Layout.Valid && isscalar(matches), "yamada:SubtreeReparentSourceEdits:UnsafeSource", ...
@@ -790,7 +790,7 @@ classdef SourceAnalysis < handle
             offsets = sort(offsets);
             projected = false;
             if obj.HasTrace || ~previous.HasTrace || ~previous.matches(batch.BeforeText) || ~obj.matches(batch.AfterText), return, end
-            [mapped, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, previous.TraceOffsets));
+            [mapped, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, previous.TraceOffsets));
             if ~all(valid), return, end
             starts = cellfun(@(span) span.StartOffset, mapped);
             if ~isequal(starts, offsets), return, end
@@ -816,7 +816,7 @@ classdef SourceAnalysis < handle
             refresh = true(1, count); inferred = strings(1, count);
             if ~isempty(previous)
                 mapping = yamada.source.EditorSourceProjection.statementMap(previous, obj, batch);
-                [anchors, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.model.SourceSpan(offset, offset)}, previous.Facts.AnchorOffset));
+                [anchors, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, previous.Facts.AnchorOffset));
                 for old = find(mapping > 0 & valid)
                     current = mapping(old);
                     % A rewritten value token keeps a target the parser inferred for its call.

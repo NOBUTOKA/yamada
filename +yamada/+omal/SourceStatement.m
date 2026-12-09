@@ -9,13 +9,13 @@ classdef SourceStatement
     %
     %   Example:
     %       statement = yamada.omal.SourceStatement( ...
-    %           "app.Label.Text = 'Ready'", yamada.model.SourceSpan(1, 25));
+    %           "app.Label.Text = 'Ready'", yamada.omal.SourceSpan(1, 25));
 
     properties (SetAccess = private)
         % Text - Comment-free source text for the complete statement.
         Text string = ""
         % Span - Inclusive offset range of the original statement.
-        Span yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        Span yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % Blocks - Kinds of the blocks open before the statement, outermost first, as MatlabLexicalScanner.nextBlocks names them.
         Blocks string = strings(1, 0)
         % CommandStart - Position in Text where command arguments start, or 0 for a statement in function syntax.
@@ -40,7 +40,7 @@ classdef SourceStatement
             % SourceStatement Create an immutable statement and source range.
             arguments (Input)
                 text string = ""
-                span yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+                span yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
                 codeOffsets (1, :) double = zeros(1, 0)
                 blocks (1, :) string = strings(1, 0)
                 commandStart (1, 1) double = 0
@@ -99,7 +99,7 @@ classdef SourceStatement
             arguments (Input)
                 obj (1, 1) yamada.omal.SourceStatement
                 text (1, 1) string
-                span (1, 1) yamada.model.SourceSpan
+                span (1, 1) yamada.omal.SourceSpan
                 codeOffsets (1, :) double
             end
             arguments (Output)
@@ -128,12 +128,12 @@ classdef SourceStatement
             % withSpan Relocate unchanged syntax while retaining shared statement-local positions.
             arguments (Input)
                 obj (1, 1) yamada.omal.SourceStatement
-                span (1, 1) yamada.model.SourceSpan
+                span (1, 1) yamada.omal.SourceSpan
             end
             arguments (Output)
                 obj (1, 1) yamada.omal.SourceStatement
             end
-            assert(~isempty(obj.Span) && obj.Span.isKnown() && span.isKnown() && ...
+            assert(~isempty(obj.Span) && ...
                 span.EndOffset - span.StartOffset == obj.Span.EndOffset - obj.Span.StartOffset, ...
                 "omal:SourceStatement:ChangedSyntax", "Changed statement syntax requires local rescanning.");
             obj.Span = span;

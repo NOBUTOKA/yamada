@@ -267,9 +267,9 @@ classdef SourceStrategyExperiment < handle
                 value
                 key (1, 1) string
             end
-            if isa(value, "yamada.model.SourceSpan")
+            if isa(value, "yamada.omal.SourceSpan")
                 for index = 1:numel(value)
-                    if value(index).isKnown(), obj.add(key + ":" + index, value(index).StartOffset, value(index).EndOffset); end
+                    obj.add(key + ":" + index, value(index).StartOffset, value(index).EndOffset);
                 end
             elseif isstruct(value)
                 for index = 1:numel(value)

@@ -20,8 +20,8 @@ classdef PropertyEntry < handle
     end
 
     properties
-        % SourceSpan - Optional yamada.model.SourceSpan for the source assignment.
-        SourceSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        % SourceSpan - Optional yamada.omal.SourceSpan for the source assignment.
+        SourceSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % Diagnostics - Diagnostics associated with this property value.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
         % Metadata - Extensible property data not interpreted by the core model.

@@ -22,13 +22,13 @@ classdef PropertySetting
         % Syntax - quotedPair, nameEquals, dot, call, implicitCall, or generated spelling.
         Syntax string = "generated"
         % SourceSpan - Complete owning statement in the original source.
-        SourceSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        SourceSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % ValueSpan - Original token range that may be replaced by a literal.
-        ValueSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        ValueSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % NameSpan - Property name token range in the original source.
-        NameSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        NameSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % PairSpan - Complete constructor pair or property assignment range.
-        PairSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        PairSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % SourceSnapshotId - Provenance epoch used when allocating this occurrence identity.
         % Current positions belong to the document CurrentText and are guarded by its revision.
         SourceSnapshotId string = ""
@@ -39,7 +39,7 @@ classdef PropertySetting
         % OwnerMethod - Instance initializer method that contains this source occurrence.
         OwnerMethod string = ""
         % ScopeSpan - Original complete initializer method span, when proven.
-        ScopeSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        ScopeSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
         % InitializationScopeId - Source-version-bound identity of the owning method.
         InitializationScopeId string = ""
         % FactoryArgumentIndex - Literal value index in the legacy factory-argument projection.
@@ -152,14 +152,14 @@ classdef PropertySetting
             arguments (Input)
                 obj (1, 1) yamada.model.PropertySetting
                 owner (1, 1) string
-                span yamada.model.SourceSpan
+                span yamada.omal.SourceSpan
             end
             arguments (Output)
                 obj (1, 1) yamada.model.PropertySetting
             end
             obj.OwnerMethod = owner;
             obj.ScopeSpan = span;
-            if ~isempty(span) && span.isKnown()
+            if ~isempty(span)
                 obj.InitializationScopeId = obj.SourceSnapshotId + ":scope:" + span.StartOffset;
             end
         end

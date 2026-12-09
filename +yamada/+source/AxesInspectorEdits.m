@@ -444,7 +444,7 @@ classdef AxesInspectorEdits
             delta = strlength(text) - (last - first + 1);
             newText = extractBefore(statement.Text,head) + text + extractAfter(statement.Text,tail);
             newOffsets = [offsets(1:head-1), first + (0:strlength(text)-1), offsets(tail+1:end) + delta];
-            sourceSpan = yamada.model.SourceSpan(call.SourceSpan.StartOffset,call.SourceSpan.EndOffset + delta);
+            sourceSpan = yamada.omal.SourceSpan(call.SourceSpan.StartOffset,call.SourceSpan.EndOffset + delta);
             replaced = statement.withText(newText,sourceSpan,newOffsets);
             [~, ~, newTokens, newSpans, forms] = yamada.source.PropertySettingSyntax.axesCall(replaced);
             [effectPaths, values, used, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
@@ -731,7 +731,7 @@ classdef AxesInspectorEdits
             statement = lead + statement + trail;
             edit = struct("Start",offset+1,"End",offset,"Text",statement);
             first = offset + strlength(lead) + 1;
-            sourceSpan = yamada.model.SourceSpan(first,first + strlength(raw));
+            sourceSpan = yamada.omal.SourceSpan(first,first + strlength(raw));
             indexed = yamada.omal.SourceStatement(raw,sourceSpan,first + (0:strlength(raw)-1));
             if syntax == "assignment"
                 setting = yamada.source.PropertySettingSyntax.assignment(indexed,snapshot,0);
@@ -740,8 +740,8 @@ classdef AxesInspectorEdits
                 latitudeLength = strlength(yamada.omal.LiteralEncoder.encode(value(1,:)));
                 latitudeStart = first + strlength(prefix);
                 longitudeStart = latitudeStart + latitudeLength + 2;
-                spans = [yamada.model.SourceSpan(latitudeStart,latitudeStart+latitudeLength-1), ...
-                    yamada.model.SourceSpan(longitudeStart,first+strlength(raw)-2)];
+                spans = [yamada.omal.SourceSpan(latitudeStart,latitudeStart+latitudeLength-1), ...
+                    yamada.omal.SourceSpan(longitudeStart,first+strlength(raw)-2)];
                 paths = ["RequestedLatitudeLimits","RequestedLongitudeLimits"];
                 setting = yamada.model.PropertySetting.empty;
                 for index = 1:2
@@ -752,7 +752,7 @@ classdef AxesInspectorEdits
             else
                 valueFirst = first + strlength(prefix);
                 setting = yamada.source.AxesSettingPlacement.callSettings(component.Factory,form,value,path, ...
-                    sourceSpan,yamada.model.SourceSpan(valueFirst,valueFirst+strlength(encoded)-1),snapshot);
+                    sourceSpan,yamada.omal.SourceSpan(valueFirst,valueFirst+strlength(encoded)-1),snapshot);
             end
             batch = yamada.source.SourcePatchBatch(source,edit);
             [scope, valid] = batch.mapSpan(method.Span);
