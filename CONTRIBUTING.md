@@ -15,14 +15,8 @@ Use `main` as the shared integration branch for the next release. There is no pe
 
 1. Create a focused work branch from up-to-date `main`, or use a branch in your fork. Use a descriptive name such as `feature/<purpose>`, `fix/<purpose>`, or `docs/<purpose>`.
 2. Make the change and run the relevant checks before submitting a pull request. Include the results and explain any checks not run. For documentation-only changes, inspect the diff and links and run `git diff --check`; MATLAB tests are unnecessary unless executable examples or behavior change.
-3. Open a pull request targeting `main`. Draft pull requests are welcome while work is incomplete. Check the final diff and validation evidence before merging; rerun affected checks if the change or integration base invalidates that evidence.
-4. A maintainer merges the pull request after reviewing scope, source safety, and validation. A separate person's approval is not mandatory for sole-maintainer work. Delete the work branch when it is no longer needed.
-
-Use pull requests for documentation and maintenance changes too. Do not push changes directly to `main` or routinely bypass its protection.
-
-Create `release/<major>.<minor>` only when a release needs stabilization or maintenance while `main` advances. For a patch to an older release, branch from its published tag if that maintenance branch does not exist. Prefer fixing on `main` and backporting the necessary commits through a pull request; for an old-version-specific fix, record whether `main` also needs it. Do not merge unrelated next-version features into a maintenance branch.
-
-See [the release procedure](doc/RELEASING.md) for versioning, publication checks, and repository protection settings.
+3. Open a pull request targeting `main`. Draft pull requests are welcome while work is incomplete. Use pull requests for documentation and maintenance changes too.
+4. A maintainer reviews and merges the pull request. Delete the work branch when it is no longer needed.
 
 ## Reporting Bugs
 
@@ -40,6 +34,16 @@ Before attaching source, make sure it does not contain secrets, personal informa
 ## Development Environment
 
 The supported release targets are currently MATLAB R2023a through R2026b, and project-owned MATLAB source must run on R2023a and later; see [MATLAB Release Compatibility](#matlab-release-compatibility). After cloning the repository, add its root to the MATLAB path.
+
+Development needs:
+
+- 64-bit Windows with a graphical session, as for running yamada. The editor and UI tests open MATLAB figures.
+- An enabled JVM. R2026b installs no Java runtime, so install the MATLAB Support for OpenJDK add-on or another OpenJDK distribution; see [Java and environment](#features-unavailable-in-r2023a).
+- PowerShell 7, for catalog generation and the catalog checks.
+
+Optional, only for changing the HTML resources under `resources`:
+
+- Node.js 22 or later, to run the browser tests in `tests/*.test.cjs`; see [HTML Editing Canvas Overlay](#html-editing-canvas-overlay). yamada itself does not need Node.js.
 
 ```matlab
 projectRoot = "/path/to/yamada";
@@ -84,7 +88,8 @@ Use the [roadmap](ROADMAP.md) to find proposed work. The [architecture reference
 - Add explicit `arguments (Input)` and `arguments (Output)` blocks to every function and method you add or modify, except nested functions, test methods, and handle-class `delete` methods.
 - Prefer MATLAB `string` values and double-quoted string literals for text.
 - Put English help comments immediately before public properties. Make implementation state `Access = private`, and use `SetAccess = private` for state that other classes only read.
-- Declare a property class whenever all accepted values share one class. Do not add size constraints to property declarations.
+- Declare a property class whenever all accepted values share one class.
+- Do not add size constraints to property declarations.
 - End each project-owned `.m` file with the same GNU GPL notice used by neighboring files. Do not add the project's GPL notice automatically to saved user applications or preserved input fixtures.
 - Add concise English comments before meaningful operation groups and explain non-obvious intent, but avoid comments that merely restate self-explanatory assignments.
 
@@ -94,12 +99,13 @@ Follow the formatting of existing code, and do not include unrelated formatting 
 
 ### Policy
 
-- Project-owned MATLAB source outside the component catalog must run on MATLAB R2023a and every later release. R2023a is a source-compatibility floor, not a support statement: the supported release targets are those listed in the README and the specification, because each target also needs a verified catalog.
+- Project-owned MATLAB source outside the component catalog must run on MATLAB R2023a and every later release.
 - Absorb release differences in the release-specific component catalogs under `resources/component-catalog/<release>`, which are generated from availability annotations in the surface ledger under `dev/component-data`. Components, creation variants, properties, defaults, value sets, and parent-context effects that differ between releases are catalog data. Do not branch MATLAB source on the running release to reproduce catalog facts, and do not reference a UI component property in MATLAB source when the catalog can supply it.
-- When a release difference cannot be expressed as catalog data, such as an undocumented integration point like the Preview layout adapter or a behavior change in a MATLAB function that the editor calls, isolate it behind one adapter with a bounded fallback and record the verified releases in the [architecture reference](doc/ARCHITECTURE.md). Gate on the release with `isMATLABReleaseOlderThan`, not by parsing `version` output or calling `ver` or `verLessThan`; those two are not recommended from R2023b, and from R2023b `version` reports numbers such as 23.2 and 24.1 instead of the earlier 9.x scheme.
+- When a release difference cannot be expressed as catalog data, such as an undocumented integration point like the Preview layout adapter or a behavior change in a MATLAB function that the editor calls, isolate it behind one adapter with a bounded fallback and record the verified releases in the [architecture reference](doc/ARCHITECTURE.md).
+- Gate on the release with `isMATLABReleaseOlderThan`, not by parsing `version` output or calling `ver` or `verLessThan`; those two are not recommended from R2023b, and from R2023b `version` reports numbers such as 23.2 and 24.1 instead of the earlier 9.x scheme.
 - Verify MATLAB source changes on the minimum release R2023a as well as on the surface release of the component ledger. See [Testing](#testing) for the required profiles.
 - Keep tests shared across releases. When a test exercises a component or property that only some releases' catalogs contain, gate it with `assumeCatalogSupports`, which checks the loaded catalog rather than the release name, so the test is incomplete instead of failing where the catalog lacks it. Put a fixture variant for an older release in `tests/fixtures/<release>/` and load fixtures through `yamadaFixturePath`; see the [fixture notes](tests/fixtures/README.md#release-specific-variants).
-- To reproduce an older release, make its catalog current with `useCatalogRelease(testCase, release)` instead of passing a catalog. Code reads the current catalog, and the helper restores the running release when the test ends, so later tests in the same MATLAB session do not run against the older catalog.
+- To reproduce an older release, make its catalog current with `useCatalogRelease(testCase, release)`. Code reads the current catalog, and the helper restores the running release when the test ends, so later tests in the same MATLAB session do not run against the older catalog.
 
 ### Features Unavailable in R2023a
 
@@ -150,6 +156,13 @@ Java and environment:
 
 When adding or changing a standard component or property, start with the [catalog generation guide](dev/component-data/README.md) and update the versioned JSON catalog rather than hard-coding declarative specifications in `ComponentRegistry`.
 
+The catalog has two forms:
+
+- The *ledger* under `dev/component-data` is the audited, hand-maintained record of components and properties. It is the only form you edit.
+- The *runtime catalogs* under `resources/component-catalog/<release>` are generated from the ledger, one per supported release, and are what yamada loads.
+
+The ledger describes one MATLAB release exactly, the *surface release*, usually the newest one. Differences in older releases are recorded as availability annotations and overrides in the same ledger, and generation projects them into each release's catalog.
+
 - Edit only the ledger of the surface release named in `dev/component-data/releases.json`, then run `dev/component-data/RegenerateReleaseCatalogs.ps1` to regenerate every release catalog. Do not edit generated catalogs or projection reports by hand.
 - A MATLAB session keeps the catalogs it has loaded. After regenerating catalogs, run `clear classes` or restart MATLAB before running yamada or tests in the same session.
 - Check the official MATLAB documentation of the surface release and, when necessary, verify behavior in its runtime.
@@ -164,7 +177,13 @@ Prefer small tests of behavior and meaningful state transitions; avoid assertion
 
 Add a test when it protects a behavior that matters to the specification, an invariant, or a fixed defect against a concrete failure mode that existing tests do not adequately detect. Do not add tests that only confirm the code just written or duplicate existing coverage.
 
-Begin each new test with a brief comment that states the property it guarantees and the concrete failure mode that could break it. Tests that check the same failure mode may share one comment. The comment explains why the test is needed, not how the implementation works.
+Begin each new test with two comment lines immediately before its declaration: `Guarantee:` states the property it protects, and `Failure mode:` names the concrete defect that would break it. Tests that check the same failure mode may share one pair. The comment explains why the test is needed, not how the implementation works.
+
+```matlab
+% Guarantee: property edits and resets are reversible units, and rejected batches change nothing.
+% Failure mode: a batch is undone in several steps, or a reset deletes a parsed assignment that yamada does not own.
+function propertyEditsUndoAndRedo(testCase)
+```
 
 ### Test Admission
 
@@ -174,7 +193,7 @@ Apply these rules when adding a test and when reviewing existing tests. A test t
 - **No mirrored implementation or data.** Do not compare fixed source text, catalog data, or internal routing verbatim, because such a test fails on every intentional edit and detects nothing else. When fixed text is part of a contract, keep it in a reviewed artifact, such as `resources/NewAppTemplate.txt`, and test properties of the result, such as reparsing or safe execution. Reviewed golden data, such as the component ledger comparison, is a contract and remains allowed.
 - **No duplicate guarantees.** Do not add a test whose failure mode an existing test already detects. Before adding a test, search `tests` for the public entry point it exercises, such as the editor command, `DocumentModel` method, or parser or generator function. If a test exercises the same entry point, extend it with a case or state in the new comment what the new test detects that it does not. If no test exercises it, no reference is needed.
 - **Scratch checks stay local.** Checks written to observe behavior while developing are not regression tests. Commit a test only when it satisfies the rules above.
-- **Documented exceptions.** Record an approved exception in the comment block immediately before the test declaration, with its `Guarantee:` and `Failure mode:` lines: start a line with `Admission exception:`, name the rule the test violates, and explain why it is kept. The MATLAB help immediately after the declaration still starts with the method name. A pull request that adds an exception, designates an existing test as one for the first time, or widens an existing exception lists it in its description.
+- **Documented exceptions.** Record an approved exception in the same comment block as the test's `Guarantee:` and `Failure mode:` lines: start a line with `Admission exception:`, name the rule the test violates, and explain why it is kept. The MATLAB help immediately after the declaration still starts with the method name. A pull request that adds an exception, designates an existing test as one for the first time, or widens an existing exception lists it in its description.
 
 Before each commit, run the tests relevant to your changes. Include the results in the pull request as described in Pull Request Validation. If you could not run a test, name it and explain why in the pull request.
 
@@ -190,7 +209,7 @@ Running the full suites locally before opening a pull request is not required, b
 
 GitHub Actions starts **MATLAB tests** when a pull request to `main` or a maintenance branch is opened or reopened as ready for review, marked ready for review, or updated while ready. It runs the R2026b full suite in 20 jobs and then the R2023a full suite without the `ui` tag in 20 jobs. Each job runs one MATLAB session on its own Windows runner.
 
-For changes that affect behavior or executable examples, also run the R2023a tests tagged `ui` locally in a graphical MATLAB session from the pull request revision. Record the tested commit, MATLAB update, and the pass, failure, and incomplete counts in the pull request. If you do not have a graphical R2023a session, ask the maintainer to run this subset before merging. A successful CI run covers the hosted jobs. Review the separately recorded R2023a UI result before merging.
+CI cannot run the R2023a tests tagged `ui`, so run them locally in a graphical MATLAB session from the pull request revision. Record the tested commit, MATLAB update, and the pass, failure, and incomplete counts in the pull request. If you do not have a graphical R2023a session, ask the maintainer to run this subset before merging.
 
 From the repository root in R2023a, run the UI portion of the full suite with:
 
@@ -199,11 +218,13 @@ addpath(pwd, fullfile(pwd, "tests"));
 results = runYamadaFullTestPartition("ui");
 ```
 
-Use quick and area profiles while iterating. Start the runner from the executable of the release under test. Parallel local workers start from the same `matlabroot`. Before a release, follow the [release validation procedure](doc/RELEASING.md).
+Use quick and area profiles while iterating. Start the runner from the executable of the release under test. Parallel local workers start from the same `matlabroot`.
 
 ### Local Test Profiles
 
-The quick profile contains every non-UI test except catalog-wide sweeps, plus a bounded UI smoke set. Catalog-wide sweeps, which repeat a check for every catalog variant through rendering, generation, or ledger comparison, carry the `exhaustive` tag instead of `fast`; they run in the full suite and in area profiles that select them. Area profiles add their tagged tests to the quick profile. Supported area tags are `parser`, `catalog`, `model`, `generation`, `preview`, `gridOverlay`, `inspector`, `dialog`, `editorShell`, `previewTab`, `lifecycle`, and `exhaustive`. Run the `exhaustive` area while iterating on catalog changes.
+The quick profile contains every non-UI test except catalog-wide sweeps, plus a bounded UI smoke set. Catalog-wide sweeps, which repeat a check for every catalog variant through rendering, generation, or ledger comparison, carry the `exhaustive` tag instead of `fast`; they run in the full suite and in area profiles that select them.
+
+Area profiles add their tagged tests to the quick profile. The area tags are `parser`, `catalog`, `model`, `generation`, `preview`, `gridOverlay`, `inspector`, `dialog`, `editorShell`, `previewTab`, `lifecycle`, and `exhaustive`. Run the `exhaustive` area while iterating on catalog changes.
 
 Use `yamada(Visible="off")` in tests that exercise editor handles and callbacks without requiring a visible window. A test that creates a native figure or control still carries the `ui` tag, including when the figure is hidden. Keep source and model checks free of figure creation so that the R2023a non-UI CI suite can run them. The CI matrix assigns whole test classes to jobs, so group editor integration tests into focused classes that can run independently.
 
@@ -269,29 +290,17 @@ areaResults = runYamadaTests("area", "inspector");
 
 ## HTML Editing Canvas Overlay
 
-For overlay data flow, event handling, and source-update responsibilities, see the [architecture reference](doc/ARCHITECTURE.md#safe-preview-and-canvas-overlay). Overlay changes should include the relevant browser tests and editor integration tests, such as `tests/unit/EditorGridActionTest.m`, `tests/unit/EditorGridSelectionTest.m`, and `tests/unit/EditorPreviewCanvasTest.m`.
+For overlay data flow, event handling, and source-update responsibilities, see the [architecture reference](doc/ARCHITECTURE.md#safe-preview-and-canvas-overlay). Run the browser tests from the repository root with `node --test "tests/*.test.cjs"`; they load the shipped HTML files and run their scripts without MATLAB. Overlay changes should include the relevant browser tests and editor integration tests, such as `tests/unit/EditorGridActionTest.m`, `tests/unit/EditorGridSelectionTest.m`, and `tests/unit/EditorPreviewCanvasTest.m`.
 
 ## Pull Requests
 
-Include the following in a pull request:
+Fill in the [pull request template](.github/pull_request_template.md), including its checklist. It asks for the change and its reason, the effects on source preservation and Safe Preview, and the checks run and not run. For a UI change, add before-and-after images or reproduction steps when useful.
 
-- What changed and why
-- The related issue, if any
-- Effects on source preservation, Safe Preview, and the supported scope
-- Tests run, the MATLAB release of each run, and their results
-- Checks not run and the reason, including a request for the maintainer to run the R2023a UI tests if you could not run them
-- Before-and-after images or reproduction steps when useful for a UI change
+## For Maintainers
 
-Before submitting:
-
-- [ ] The change has one focused purpose
-- [ ] Tests cover the new behavior or fixed bug
-- [ ] The product specification or README is updated when necessary
-- [ ] MATLAB file encoding, line endings, docstrings, and GPL notices are correct
-- [ ] Changed MATLAB source avoids features unavailable in R2023a
-- [ ] The full suite passes on R2023a and the surface release, or the pull request asks the maintainer to run it on R2023a
-- [ ] Relevant tests pass and `git diff --check` reports no problems
-- [ ] Unsupported source remains preserved and the input application is never executed
+- Before merging, check the final diff and validation evidence, including the separately recorded R2023a UI result. Rerun affected checks if the change or integration base invalidates that evidence. A separate person's approval is not mandatory for sole-maintainer work.
+- Do not push changes directly to `main` or routinely bypass its protection.
+- Follow [the release procedure](doc/RELEASING.md) for versioning, release validation, publication, maintenance branches, and repository protection settings.
 
 ## License
 

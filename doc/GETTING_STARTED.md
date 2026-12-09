@@ -6,7 +6,9 @@ For users new to yamada, this guide covers installation, a first edit, updates, 
 
 ## Install and launch
 
-To install, download the `.mltbx` file from the [latest GitHub Release](https://github.com/NOBUTOKA/yamada/releases/latest). Open the downloaded file in MATLAB and follow the installation dialog. MATLAB R2023a through R2026b on 64-bit Windows is required, with a graphical session, JVM, and .NET support. R2026b installs no Java runtime, so install the MATLAB Support for OpenJDK add-on or another OpenJDK distribution first.
+Check the [Supported Environment](../README.md#supported-environment) first. On R2026b, also install the MATLAB Support for OpenJDK add-on or another OpenJDK distribution, because R2026b installs no Java runtime.
+
+To install, download the `.mltbx` file from the [latest GitHub Release](https://github.com/NOBUTOKA/yamada/releases/latest). Open the downloaded file in MATLAB and follow the installation dialog.
 
 In the Command Window, enter:
 
@@ -44,7 +46,11 @@ fullfile(fileparts(which("yamada")), "examples", "WelcomeApp.m")
 
 ![The WelcomeApp example opened in yamada](images/welcome-example.png)
 
-Use **Undo** and **Redo** to step through edits. An asterisk in the window title means the document has unsaved changes. When switching documents or closing, use the Save, Discard, or Cancel prompt to decide what to keep.
+## Tips
+
+- Use **Undo** and **Redo** to step through edits.
+- An asterisk in the window title means the document has unsaved changes.
+- When you switch documents or close yamada, a prompt asks whether to Save, Discard, or Cancel.
 
 ## Update or remove
 
@@ -54,8 +60,10 @@ To remove yamada, find its installed entry and choose **Uninstall**. In R2023a t
 
 ## Scope and help
 
-Only MATLAB R2023a through R2026b on Windows are supported release targets. On R2026b, radio and toggle buttons outside a button group and `uiselectiongroup` are not supported yet. Apps must directly inherit from `handle`, own one `uifigure`, and use supported source syntax. `.mlapp` and AppBase inputs are outside the supported format. See the [specification](../SPECIFICATION.md) and [README](../README.md) for details.
+yamada edits apps that directly inherit from `handle` and own one `uifigure`. `.mlapp` files and AppBase apps are not supported. See the [README](../README.md#scope-and-limitations) and the [specification](../SPECIFICATION.md) for details.
 
-To open an app that uses features from a newer MATLAB release, choose **File > Open**. Check the diagnostics for any features unavailable in your MATLAB release. Unavailable components appear as read-only entries in the hierarchy and as labels in Safe Preview. You can edit supported settings and save while retaining unavailable features in the source. To run the saved app, use a MATLAB release that supports its features.
+You can open an app that uses features from a newer MATLAB release. Features your release lacks are kept in the source and shown read-only, and the diagnostics list them. Run the saved app on a release that has those features.
 
-Keep your application under version control or make backups. Saving does not guarantee recovery from power loss or storage failure. Use [GitHub Issues](https://github.com/NOBUTOKA/yamada/issues) for bug reports; include MATLAB version, Windows version, and reproducible steps. Public contact: nobutoka@gmail.com.
+- Keep your apps under version control or make backups. Saving does not protect against power loss or storage failure.
+- Report bugs in [GitHub Issues](https://github.com/NOBUTOKA/yamada/issues) with your MATLAB version, Windows version, and steps to reproduce.
+- Ask questions in [GitHub Discussions](https://github.com/NOBUTOKA/yamada/discussions). For anything you cannot post publicly, email nobutoka@gmail.com.

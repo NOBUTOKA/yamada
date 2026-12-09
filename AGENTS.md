@@ -25,7 +25,6 @@ These conventions apply to project-owned source code.
 - Document every publicly readable property immediately before its declaration, using its declared name as the H1 name.
 - Add a concise comment before each meaningful group of operations, such as validation, model mutation, traversal, generation, I/O, and cleanup.
 - Explain non-obvious intent and implementation constraints without commenting self-evident code.
-- Write each Markdown prose paragraph on one source line without hard-wrapping. Preserve structural line breaks.
 
 ### MATLAB Types and Interfaces
 
@@ -47,6 +46,16 @@ These conventions apply to project-owned source code.
 
 - Preserve input fixtures as test data without imposing project coding conventions.
 - Follow `SPECIFICATION.md` and `doc/ARCHITECTURE.md` when changing application source generation or editing.
+
+## Project Documentation
+
+These rules apply to project-owned Markdown documents.
+
+- Keep one idea per bullet and one topic per paragraph. Split a bullet or paragraph that grows past about 60 words. Use a table for parallel fields, options, or cases.
+- Use each term a document defines with that single meaning throughout the document.
+- State each fact in one owning document and link to it from others. Do not copy procedures, checklists, or option lists.
+- Keep durable documents free of dated investigation notes, current-state narration, and fixed version numbers. Use placeholders such as `<version>`, and keep ROADMAP items to planned work.
+- Write each Markdown prose paragraph on one source line without hard-wrapping. Preserve structural line breaks.
 
 ## Verification
 

@@ -4,7 +4,10 @@ For contributors updating a component catalog, this guide describes the generati
 
 ## Releases and projection
 
-One ledger describes every release. [`releases.json`](releases.json) lists the known MATLAB releases in chronological order and names the surface release, whose directory holds the ledger; its records describe that release exactly. Each other release has a status: `verified` releases have their annotations checked against native controls and receive a generated catalog, while `known` releases are described by release notes only and receive none, so the runtime loader serves them the newest older catalog.
+One ledger describes every release. [`releases.json`](releases.json) lists the known MATLAB releases in chronological order and names the *surface release*, whose directory holds the ledger and whose records describe that release exactly. Every other release has a status:
+
+- `verified`: its annotations were checked against native controls, and it receives a generated catalog.
+- `known`: it is described by release notes only and receives no catalog, so the runtime loader serves it the newest older catalog.
 
 The surface ledger describes other releases with annotations:
 
@@ -12,21 +15,57 @@ The surface ledger describes other releases with annotations:
 - `overrides` on a component document, a property, or a runtime metadata factory entry applies a JSON merge patch (RFC 7386) for a release range. A range may not include the surface release, and overlapping ranges may not patch the same field.
 - `valueContract.valueAvailability` gives the range of one enum value.
 
-Every annotation carries `evidence` naming release notes, MathWorks documentation, a native observation, or a project decision. `ProbeReleaseSurface.m` records the native surface of the running release and `CompareReleaseSurfaces.m` compares two such records when verifying annotations.
+Every annotation carries `evidence` naming release notes, MathWorks documentation, a native observation, or a project decision. `ProbeReleaseSurface.m` records the native surface of the running release, and `CompareReleaseSurfaces.m` compares two such records when verifying annotations.
 
-`ProjectReleaseLedger.ps1` projects the ledger onto one release: it applies overrides, removes unavailable variants, properties, and values, repairs dependent grouping data such as shared subsets, inspector rows, and category order, and strips the annotations. It rejects contradictory input, such as an unknown release, a constraint on a removed property, or removal of a default variant, before writing output. Each projection report in `projections/` lists what was removed, overridden, or repaired.
+`ProjectReleaseLedger.ps1` projects the ledger onto one release. It applies overrides, removes unavailable variants, properties, and values, repairs dependent grouping data such as shared subsets, Inspector rows, and category order, and strips the annotations. It rejects contradictory input before writing output, such as an unknown release, a constraint on a removed property, or removal of a default variant. Each projection report in `projections/` lists what was removed, overridden, or repaired.
 
-Run `RegenerateReleaseCatalogs.ps1` with PowerShell 7 after changing the ledger or the release list. With Git on `PATH`, the grouping baseline records the last commit that changed the ledger inputs; without it, the commit is recorded as unavailable. It refreshes presentation text, projects, groups, and promotes every release with a catalog, writes the projection reports and the surface release's grouping review artifacts, and writes `resources/component-catalog/availability.json`, which records the release range of every annotated variant, property, and value so that another release can explain what it lacks.
+### Regenerating
 
-To move the surface to a newer release, audit the new release, express the differences of older releases as annotations, update `releases.json`, and regenerate. The catalogs of verified releases must not change unless the audit corrects them. Document sources and the reviews that cite them keep the documentation release where the ledger was audited property by property, which the schema URL pattern names; a later surface records its differences through annotations with their own evidence, and projections accept that documentation release and the target release.
+Run `RegenerateReleaseCatalogs.ps1` with PowerShell 7 after changing the ledger or the release list. It:
 
-The surface ledger also owns `axes-setting-functions.json`. Regeneration publishes a call-form catalog beside each verified release catalog and removes the availability annotations from its runtime records. Source analysis selects the call forms from the same catalog root as the component registry. An argument-owned effect may list `elements`, the 1-based slice of an `axisLimits` vector argument that its path owns, so that `axis` limits keep one token per call while each axis limit is edited separately. A form's `automaticPaths` lists explicit values that the call returns to automatic without setting them, such as a label's `FontSize`; a form `overrides` entry replaces such top-level fields for the releases before its `before` bound and records native evidence. A form marked `companionInsertion` is used for a new setting only when every value it implies is requested in the same edit, such as `XLimMode` `auto` for `xlim(ax, "padded")`. An `enum` argument whose values are `on` and `off` may list in `onOffForms` every form of state that the call accepts: `text` for `on` and `off` in any letter case, `lowercaseText` for lowercase only, `logical`, `finiteNumber` for a real finite numeric scalar that is on when nonzero, `nonfiniteNumber`, and `switchState` for a `matlab.lang.OnOffSwitchState` member. The forms are independent, so the list names each accepted form, and they match the members of `yamada.model.OnOffForm`. Regeneration validates the ledger against `axes-setting-functions.schema.json`, which also restricts `onOffForms` to `enum` arguments whose values are `on` and `off`; source analysis keeps such a state as written and reads it with `yamada.model.OnOffState`, and an override records the forms of older releases. A form marked `composable` may be combined with other composable forms in one call, such as `axis(ax, "equal", "vis3d")`, which then records each keyword's effects in order; mark only forms whose combined call matches their single calls in sequence. A form marked `insertion` is used for new settings of the one path its argument owns, so mark only forms whose implied effects match a plain assignment of that path. A `settingGroups` entry names a main path and the form whose options write paths that are meaningless without it; regeneration publishes a group only in releases that have its form. The separate axes setting function review retains research and documentation references.
+- refreshes presentation text, then projects, groups, and promotes every release with a catalog;
+- writes the projection reports and the surface release's grouping review artifacts;
+- writes `resources/component-catalog/availability.json`, the release range of every annotated variant, property, and value, so that another release can explain what it lacks; and
+- records in the grouping baseline the last commit that changed the ledger inputs, or records it as unavailable when Git is not on `PATH`.
+
+### Moving the surface release
+
+To move the surface to a newer release, audit the new release, express the differences of older releases as annotations, update `releases.json`, and regenerate. The catalogs of verified releases must not change unless the audit corrects them.
+
+Document sources, and the reviews that cite them, keep the documentation release in which the ledger was audited property by property; the schema URL pattern names it. A later surface records its differences through annotations with their own evidence, and projections accept both that documentation release and the target release.
+
+### Axes setting functions
+
+The surface ledger also owns `axes-setting-functions.json`, which describes calls such as `xlim` and `axis`. Regeneration validates it against `axes-setting-functions.schema.json`, publishes a call-form catalog beside each verified release catalog, and removes the availability annotations from its runtime records. Source analysis reads the call forms from the same catalog root as the component registry. The separate axes setting function review keeps research and documentation references.
+
+Fields of a call form:
+
+| Field | Meaning |
+| --- | --- |
+| `elements` | The 1-based slice of an `axisLimits` vector argument that an effect owns, so `axis` limits keep one token per call while each limit is edited separately. |
+| `automaticPaths` | Explicit values the call returns to automatic without setting them, such as a label's `FontSize`. |
+| `overrides` | Replaces top-level fields such as `automaticPaths` for releases before its `before` bound, with native evidence. |
+| `companionInsertion` | Use the form for a new setting only when every value it implies is requested in the same edit, such as `XLimMode` `auto` for `xlim(ax, "padded")`. |
+| `composable` | The form may be combined with other composable forms in one call, such as `axis(ax, "equal", "vis3d")`, which records each keyword's effects in order. Mark only forms whose combined call matches their single calls in sequence. |
+| `insertion` | Use the form for new settings of the one path its argument owns. Mark only forms whose implied effects match a plain assignment of that path. |
+| `onOffForms` | On an `enum` argument whose values are `on` and `off`, every state form the call accepts (see below). |
+
+A `settingGroups` entry names a main path and the form whose options write paths that are meaningless without it. Regeneration publishes a group only in releases that have its form.
+
+The `onOffForms` values match the members of `yamada.model.OnOffForm`. The forms are independent, so the list names each accepted one:
+
+- `text`: `on` and `off` in any letter case; `lowercaseText`: lowercase only;
+- `logical`;
+- `finiteNumber`: a real finite numeric scalar, on when nonzero; `nonfiniteNumber`;
+- `switchState`: a `matlab.lang.OnOffSwitchState` member.
+
+Source analysis keeps such a state as written and reads it with `yamada.model.OnOffState`. An override records the forms of older releases.
 
 ## Inputs and output
 
 Each ledger component file describes one concrete factory variant. The release directory contains the schemas, reviewed property contracts, component capabilities, and parent-context rules. Keep documented API facts, observed runtime behavior, and product policy in their respective fields. Refresh presentation text with `UpdateProjectPropertyText.ps1`. Enum and multiline classification use the typed `valueContract` fields.
 
-The generators validate complete component documents against the release schema before writing output. Use the release ledger page for the commands and input paths. The editor loads the promoted catalog under `resources/component-catalog/`.
+The generators validate complete component documents against the release schema before writing output. See the release ledger page for its input paths. The editor loads the promoted catalog under `resources/component-catalog/`.
 
 ## Expansion and runtime contracts
 
