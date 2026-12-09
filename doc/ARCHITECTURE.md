@@ -1,8 +1,8 @@
 # yamada Architecture
 
-For contributors changing yamada, this reference explains the internal structure and conditions to preserve during development.
+For contributors about to read or change yamada's source, this reference explains the internal structure and conditions to preserve during development. It assumes general MATLAB knowledge and briefly explains anything else a reader needs, including terms that only the source reveals and techniques that rely on undocumented MATLAB behavior.
 
-Each section starts with **Conditions to preserve**, the rules a change must not break, followed by **Details** that explain how the current code meets them. Read the conditions of every section your change touches; read the details when you need to change the mechanism itself.
+Each section starts with **Conditions to preserve**, the rules a change must not break, followed by **Details** that explain how the current code meets them. Conditions do not depend on the current mechanism; that belongs in Details. Read the conditions of every section your change touches; read the details when you need to change the mechanism itself.
 
 ## Where to Look
 
@@ -33,7 +33,7 @@ Find the change you are making in the first column. Read the main section, then 
 
 ## Terms
 
-These words have a narrower meaning here than in general MATLAB use. Names of UI features, such as the row and column settings buttons, keep their everyday meaning.
+These words have a narrower meaning here than in general MATLAB use, and each keeps that meaning throughout this document. Names of UI features, such as the row and column settings buttons, keep their everyday meaning.
 
 | Term | Meaning |
 | --- | --- |
