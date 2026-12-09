@@ -13,11 +13,12 @@ Describe effects on source preservation, Safe Preview, and the supported input/o
 - Checks run and results:
 - Checks not run and why:
 - MATLAB release and platform, when applicable:
-- Local R2023a UI subset (commit, MATLAB update, passed/failed/incomplete, or reason not run):
+- Local R2023a UI subset (commit, MATLAB update, passed/failed/incomplete, or reason not run, such as documentation-only):
 
 ## Checklist
 
-- [ ] The change has one focused purpose and targets the intended integration or maintenance branch.
-- [ ] Relevant checks pass; omitted checks are explained above.
-- [ ] Documentation reflects any public behavior changes.
-- [ ] `git diff --check` passes.
+- [ ] The change has one focused purpose
+- [ ] Tests cover the new behavior or fixed bug
+- [ ] The product specification or README is updated when necessary
+- [ ] The R2023a UI subset passes locally, or the pull request asks the maintainer to run it (not needed for documentation-only changes)
+- [ ] Validation lists the checks run, with results, and any not run
