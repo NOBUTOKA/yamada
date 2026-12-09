@@ -1073,6 +1073,7 @@ The *figure host* is the internal layer that decides how a uifigure's browser vi
 - Under `matlab -batch`, and in the desktop through R2024b, every uifigure has its own window.
 - From R2025a the desktop draws uifigures inside its own page, where MATLAB cannot run scripts.
 - So `yamada.ui.createEditorFigure`, the one adapter for this, calls `uifigure` before R2025a and the undocumented `matlab.ui.internal.uifigureIsolated` from R2025a, falling back to `uifigure` if that fails. An isolated figure gets its own window whenever the local browser is available.
+- `uifigureIsolated` builds the figure through the same internal implementation as `uifigure`, with the same defaults, Figure model, and controller; only an isolation flag differs, and it reaches the layer that chooses the figure host. So the isolated editor figure behaves as a `uifigure` apart from having its own window. Observed in R2025a through R2026b; the host internals differ between R2025 and R2026 releases, so recheck this on a new release.
 - Verified in desktop sessions of R2025a, R2025b, R2026a, and R2026b, including a resize burst inside the throttle window.
 - Because the editor figure is not created by a `uifigure` call, `yamada.m` is not an editable yamada document.
 
