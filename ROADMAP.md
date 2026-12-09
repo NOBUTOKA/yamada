@@ -4,7 +4,7 @@ For users following planned features and contributors choosing work, this roadma
 
 ## Easier property editing
 
-- **Reset properties from the Inspector.** Show when a property can be reset and let users undo the reset. Explain when an existing source expression prevents the change. Include settings that were already in the opened file, and offer Reset to auto value on rows with an Auto button, which turns Auto back on and removes the value setting.
+- **Reset properties from the Inspector.** Show when a property can be reset, including settings already in the opened file, and let users undo the reset. Explain when a source expression prevents it. On rows with an Auto button, Reset turns Auto back on and removes the value setting.
 - **Choose related components from the Inspector.** Add selectors for supported references such as `ContextMenu` and `SelectedTab`, with choices limited to valid targets in the same application.
 - **Choose component styles in the palette.** Offer a distinct creation choice for each supported style, with the correct initial settings and allowed parents.
 
@@ -16,7 +16,7 @@ For users following planned features and contributors choosing work, this roadma
 ## Broader axes support
 
 - **Extend ruler details.** Add individual latitude and longitude ruler formats and type-specific controls for Cartesian datetime, duration, and categorical rulers when their types can be established.
-- **Recognize more axes setup calls.** Support absolute camera settings and the state-dependent `fill` form of `axis`. Extend coverage of compound and data-dependent calls as their effects and ownership can be established. Recognized single-property calls such as `xlim`, `xticks`, and `box` are already editable in place and used for new settings, and the limits, limit-method, mode, direction, visibility, and aspect-ratio forms of `axis` are recognized.
+- **Recognize more axes setup calls.** Support absolute camera settings and the state-dependent `fill` form of `axis`. Extend coverage of compound and data-dependent calls as their effects and ownership can be established.
 - **Resolve conflicting axes settings.** When a later setting overrides an effect of an earlier call, such as an explicit `DataAspectRatio` after `axis equal`, let the user open the conflict from the Inspector and choose which setting comes last.
 
 ## More control when saving
