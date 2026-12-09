@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $artifactPath = (Resolve-Path -LiteralPath $Artifact).Path
 $folder = Split-Path -Parent $artifactPath
 $manifest = Get-Content -LiteralPath (Join-Path $folder 'build-manifest.json') -Raw | ConvertFrom-Json
-$metadata = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'toolbox.json') -Raw | ConvertFrom-Json
+$metadata = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\..\resources\toolbox.json') -Raw | ConvertFrom-Json
 $expectedName = 'yamada-' + $metadata.version + '.mltbx'
 if ((Split-Path -Leaf $artifactPath) -ne $expectedName -or $manifest.version -ne $metadata.version -or $manifest.identifier -ne $metadata.identifier) {
     throw 'The artifact, build manifest, and release metadata do not agree.'

@@ -9,7 +9,7 @@ arguments (Output)
 end
 
 % Load the single version and stable identity shared by every release artifact.
-metadata = jsondecode(fileread(fullfile(projectRoot, "dev", "release", "toolbox.json")));
+metadata = jsondecode(fileread(fullfile(projectRoot, "resources", "toolbox.json")));
 assert(~isempty(regexp(metadata.version, "^\d+\.\d+\.\d+$", "once")), ...
     "yamada:Release:InvalidVersion", "Expected a major.minor.patch version.");
 assert(~isempty(regexp(metadata.identifier, "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "once")), ...

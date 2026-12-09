@@ -14,7 +14,7 @@ Use `major.minor.patch`: `1.0.0` for the first stable release, `1.0.1` for compa
 
 Use `1.0.0` in Toolbox metadata, `v1.0.0` as the Git tag, `v1.0.0` as the GitHub Release title, and `yamada-1.0.0.mltbx` as the asset name. Set the Toolbox version in the release metadata, enter the tag exactly as the GitHub Release title, and verify the asset name uses the same version. Keep the Toolbox UUID stable across versions.
 
-The version, permanent UUID, author, public contact, description, and compatibility are defined in [`dev/release/toolbox.json`](../dev/release/toolbox.json). Use [`buildYamadaToolbox`](../dev/release/buildYamadaToolbox.m) to create a candidate, input manifest, and `.mltbx.sha256`; see the [build procedure](../dev/release/README.md). The default output is ignored under `build/`. Existing candidates are not overwritten.
+The version, permanent UUID, author, public contact, description, and compatibility are defined in [`resources/toolbox.json`](../resources/toolbox.json). Use [`buildYamadaToolbox`](../dev/release/buildYamadaToolbox.m) to create a candidate, input manifest, and `.mltbx.sha256`; see the [build procedure](../dev/release/README.md). The default output is ignored under `build/`. Existing candidates are not overwritten.
 
 ## Repository Settings
 
