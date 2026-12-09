@@ -146,6 +146,13 @@ Java and environment:
 
 When adding or changing a standard component or property, start with the [catalog generation guide](dev/component-data/README.md) and update the versioned JSON catalog rather than hard-coding declarative specifications in `ComponentRegistry`.
 
+The catalog has two forms:
+
+- The *ledger* under `dev/component-data` is the audited, hand-maintained record of components and properties. It is the only form you edit.
+- The *runtime catalogs* under `resources/component-catalog/<release>` are generated from the ledger, one per supported release, and are what yamada loads.
+
+The ledger describes one MATLAB release exactly, the *surface release*, usually the newest one. Differences in older releases are recorded as availability annotations and overrides in the same ledger, and generation projects them into each release's catalog.
+
 - Edit only the ledger of the surface release named in `dev/component-data/releases.json`, then run `dev/component-data/RegenerateReleaseCatalogs.ps1` to regenerate every release catalog. Do not edit generated catalogs or projection reports by hand.
 - A MATLAB session keeps the catalogs it has loaded. After regenerating catalogs, run `clear classes` or restart MATLAB before running yamada or tests in the same session.
 - Check the official MATLAB documentation of the surface release and, when necessary, verify behavior in its runtime.
