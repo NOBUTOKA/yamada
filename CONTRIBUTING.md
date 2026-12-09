@@ -35,6 +35,16 @@ Before attaching source, make sure it does not contain secrets, personal informa
 
 The supported release targets are currently MATLAB R2023a through R2026b, and project-owned MATLAB source must run on R2023a and later; see [MATLAB Release Compatibility](#matlab-release-compatibility). After cloning the repository, add its root to the MATLAB path.
 
+Development needs:
+
+- 64-bit Windows with a graphical session, as for running yamada. The editor and UI tests open MATLAB figures.
+- An enabled JVM. R2026b installs no Java runtime, so install the MATLAB Support for OpenJDK add-on or another OpenJDK distribution; see [Java and environment](#features-unavailable-in-r2023a).
+- PowerShell 7, for catalog generation and the catalog checks.
+
+Optional, only for changing the HTML resources under `resources`:
+
+- Node.js 22 or later, to run the browser tests in `tests/*.test.cjs`; see [HTML Editing Canvas Overlay](#html-editing-canvas-overlay). yamada itself does not need Node.js.
+
 ```matlab
 projectRoot = "/path/to/yamada";
 addpath(projectRoot);
@@ -280,7 +290,7 @@ areaResults = runYamadaTests("area", "inspector");
 
 ## HTML Editing Canvas Overlay
 
-For overlay data flow, event handling, and source-update responsibilities, see the [architecture reference](doc/ARCHITECTURE.md#safe-preview-and-canvas-overlay). Overlay changes should include the relevant browser tests and editor integration tests, such as `tests/unit/EditorGridActionTest.m`, `tests/unit/EditorGridSelectionTest.m`, and `tests/unit/EditorPreviewCanvasTest.m`.
+For overlay data flow, event handling, and source-update responsibilities, see the [architecture reference](doc/ARCHITECTURE.md#safe-preview-and-canvas-overlay). Run the browser tests from the repository root with `node --test "tests/*.test.cjs"`; they load the shipped HTML files and run their scripts without MATLAB. Overlay changes should include the relevant browser tests and editor integration tests, such as `tests/unit/EditorGridActionTest.m`, `tests/unit/EditorGridSelectionTest.m`, and `tests/unit/EditorPreviewCanvasTest.m`.
 
 ## Pull Requests
 
