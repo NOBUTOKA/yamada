@@ -113,7 +113,8 @@ Open App ─> AppSourceParser ───────> DocumentModel
 | [`yamada.m`](../yamada.m) | Application shell, commands, selection, view synchronization, and save coordination |
 | [`+yamada/+model`](../+yamada/+model) | Document state, catalog value objects, property transactions, and Undo/Redo history |
 | [`+yamada/+catalog`](../+yamada/+catalog) | Strict JSON loading and allowlisted behavior identifiers |
-| [`+yamada/+source`](../+yamada/+source) | Lexical scanning, conservative parsing, literal encoding, new-source generation, and localized edits |
+| [`+yamada/+omal`](../+yamada/+omal) | Lexical scanning, statement splitting, and the conservative literal subset, kept free of yamada concepts so it can become a separate library |
+| [`+yamada/+source`](../+yamada/+source) | App-class parsing, new-source generation, and localized edits |
 | [`+yamada/+validation`](../+yamada/+validation) | Document invariants and candidate property validation |
 | [`+yamada/+ui`](../+yamada/+ui) | Safe Preview and Inspector presentation |
 | [`resources/component-catalog/<release>`](../resources/component-catalog) | Runtime catalog of each release, generated from the ledger |
@@ -392,9 +393,9 @@ Palette insertion asks the registry for the selected variant and allowed parent,
 - Callback values, expressions, unsupported statements, and uncertain regions are kept as source-backed data or `UnknownSourceRegion` records.
 - Constructor tracing follows ordinary same-class calls only. Parsing never uses `eval` and never constructs the application.
 - Each kind of source reading belongs to one class:
-  - [`MatlabLexicalScanner`](../+yamada/+source/MatlabLexicalScanner.m) alone decides quoted text, transposes, escaped quotes, and bracket pairs.
+  - [`MatlabLexicalScanner`](../+yamada/+omal/MatlabLexicalScanner.m) alone decides quoted text, transposes, escaped quotes, and bracket pairs.
   - [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone reads class block structure.
-  - [`PropertyDeclarationSyntax`](../+yamada/+source/PropertyDeclarationSyntax.m) alone reads one property declaration.
+  - [`PropertyDeclarationSyntax`](../+yamada/+omal/PropertyDeclarationSyntax.m) alone reads one property declaration.
 - A class whose layout is not valid is refused with a `method-layout-unresolved` diagnostic, so readers of a maintained layout can assert `Layout.Valid`.
 
 **Details**

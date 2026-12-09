@@ -30,7 +30,7 @@ classdef TypedCellCodec
                         values{row, column} = [];
                         continue
                     end
-                    [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(text);
+                    [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse(text);
                     if ~isLiteral
                         if allowPlainText && yamada.ui.inspector.TypedCellCodec.isPlainText(text)
                             value = text;
@@ -163,7 +163,7 @@ classdef TypedCellCodec
             end
 
             try
-                text = yamada.source.LiteralEncoder.encode(value);
+                text = yamada.omal.LiteralEncoder.encode(value);
             catch
                 text = "<unsupported>";
             end
@@ -195,7 +195,7 @@ classdef TypedCellCodec
             end
 
             if kind == "charCell"
-                [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(text);
+                [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse(text);
                 if isLiteral && ischar(value) && isrow(value)
                     % Retain explicitly quoted character text without its delimiters.
                 elseif isLiteral && isstring(value) && isscalar(value)
@@ -209,7 +209,7 @@ classdef TypedCellCodec
                 return
             end
 
-            [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(text);
+            [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse(text);
             if ~isLiteral && yamada.ui.inspector.TypedCellCodec.isPlainText(text)
                 value = text;
                 isLiteral = true;

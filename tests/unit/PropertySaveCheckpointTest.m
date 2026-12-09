@@ -106,7 +106,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             settings = record.Settings(string({record.Settings.Path}) == "Tooltip");
             span = settings.Location.ValueSpan;
             testCase.verifyEqual(extractBetween(checkpoint.SourceText, span.StartOffset, span.EndOffset), ...
-                yamada.source.LiteralEncoder.encode("保存値 日本語"));
+                yamada.omal.LiteralEncoder.encode("保存値 日本語"));
             document.setProperty(control.Id, "Value", 'B');
             next = testCase.save(document, registry);
             testCase.verifySubstring(next.SourceText, "classdef RenamedSavedApp");

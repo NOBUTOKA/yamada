@@ -217,7 +217,7 @@ classdef SubtreeReparentSourceEdits
             end
             argumentsText = "app." + parent.Name;
             for index = 1:numel(component.CreationArguments)
-                argumentsText = argumentsText + ", " + yamada.source.LiteralEncoder.encode(component.CreationArguments{index});
+                argumentsText = argumentsText + ", " + yamada.omal.LiteralEncoder.encode(component.CreationArguments{index});
             end
             text = ending + "            app." + component.Name + " = " + component.Factory + "(" + argumentsText + ");";
             entries = yamada.model.PropertyApplicationPlanner.forComponent(component, document);
@@ -228,14 +228,14 @@ classdef SubtreeReparentSourceEdits
                     error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Generated properties require a literal representation.");
                 end
                 text = text + ending + "            app." + component.Name + "." + entry.Path + ...
-                    " = " + yamada.source.LiteralEncoder.encode(entry.LiteralValue) + ";";
+                    " = " + yamada.omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
             end
         end
 
         function [direct, methodSpan] = directScope(statements)
             % directScope Recognize direct initialization scope with explicit block nesting.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
             end
             arguments (Output)
                 direct logical
@@ -252,7 +252,7 @@ classdef SubtreeReparentSourceEdits
             for index = 1:numel(statements)
                 text = char(strtrim(statements(index).Text));
                 opened = numel(kinds);
-                kinds = yamada.source.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
+                kinds = yamada.omal.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
                 opened = numel(kinds) > opened;
                 token = regexp(text, '^([A-Za-z]\w*)(?!\w)', 'tokens', 'once');
                 if isempty(token), continue, end
@@ -296,7 +296,7 @@ classdef SubtreeReparentSourceEdits
             %   so orderEvents can place it after that target's creation.
             arguments (Input)
                 source (1, 1) string
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 record (1, 1) struct
                 component (1, 1) yamada.model.ComponentRecord
                 names string
@@ -337,7 +337,7 @@ classdef SubtreeReparentSourceEdits
                         error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "A replacement has no proven value token.");
                     end
                     patches(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
-                        "Text", yamada.source.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
+                        "Text", yamada.omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
                 end
                 if any(placementPaths == setting.Path) && setting.Method == "assignment" && ...
                         isfield(entry.Metadata, "SourceSettingId") && entry.Metadata.SourceSettingId == setting.Id
@@ -381,7 +381,7 @@ classdef SubtreeReparentSourceEdits
             for path = placementPaths
                 entry = component.getProperty(path); if isempty(entry), continue, end
                 existing = find(string({terminal.Path}) == path, 1);
-                text = "app." + component.Name + "." + path + " = " + yamada.source.LiteralEncoder.encode(entry.LiteralValue) + ";";
+                text = "app." + component.Name + "." + path + " = " + yamada.omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
                 if ~isempty(existing), text = terminal(existing).Text; end
                 occurrences(end + 1) = struct("Text", text, "Position", last + 1, ...
                     "Placement", true, "Path", path, "Reference", false, "TargetId", ""); %#ok<AGROW>

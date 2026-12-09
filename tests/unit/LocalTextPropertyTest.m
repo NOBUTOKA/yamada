@@ -141,7 +141,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
                 testCase.verifyEqual(actual, expected, cases(index));
                 if cases(index) == "exact-nested-cell"
                     % Exact literal decoding permits local schema acceptance or rejection without a source trial.
-                    [decoded, literal] = yamada.source.MatlabLiteralParser.parse(yamada.source.LiteralEncoder.encode(values{index}));
+                    [decoded, literal] = yamada.omal.MatlabLiteralParser.parse(yamada.omal.LiteralEncoder.encode(values{index}));
                     testCase.verifyTrue(literal);
                     testCase.verifyEqual(decoded, values{index});
                 end

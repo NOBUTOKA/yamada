@@ -100,7 +100,7 @@ classdef AppSourceParser
 
             % Split source lexically before applying limited structural recognition.
             source = join(reshape(source, 1, []), "");
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
             [className, isHandle] = yamada.source.AppSourceParser.findHandleClass( ...
                 statements);
             if strlength(className) == 0
@@ -569,7 +569,7 @@ classdef AppSourceParser
         function diagnostic = releaseDiagnostic(statements, order, sourceRegistry, availability, runningRelease)
             % releaseDiagnostic Intersect catalog availability of recognizable initialization syntax.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 order double
                 sourceRegistry (1, 1) yamada.model.ComponentRegistry
                 availability (1, 1) struct
@@ -752,7 +752,7 @@ classdef AppSourceParser
             % unresolvedLayoutMessage Name the line and text of the statement that left the block structure unknown.
             arguments (Input)
                 source (1, 1) string
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 message (1, 1) string
@@ -817,7 +817,7 @@ classdef AppSourceParser
         function [className, isHandle] = findHandleClass(statements)
             % findHandleClass Locate a supported handle-based class declaration.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
             end
             arguments (Output)
                 className string
@@ -847,7 +847,7 @@ classdef AppSourceParser
             %   including in other blocks or with a default, is omitted because no
             %   single declaration can be bound to it.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
             end
             arguments (Output)
                 declarations dictionary
@@ -860,7 +860,7 @@ classdef AppSourceParser
             for block = blocks
                 for index = block.Start + 1:block.End - 1
                     statement = statements(index);
-                    declaration = yamada.source.PropertyDeclarationSyntax.read(statement.Text);
+                    declaration = yamada.omal.PropertyDeclarationSyntax.read(statement.Text);
                     if ~declaration.Valid, continue, end
                     declared(end + 1) = declaration.Name; %#ok<AGROW>
                     if block.Assignable && ~declaration.HasDefault

@@ -208,7 +208,7 @@ classdef PropertyEntry < handle
             expression = setting.SourceExpression;
             if ~setting.IsEditable && kind == "literal"
                 kind = "expression";
-                expression = yamada.source.LiteralEncoder.encode(value);
+                expression = yamada.omal.LiteralEncoder.encode(value);
                 value = [];
             end
             if obj.ValueKind ~= kind, obj.ValueKind = kind; end

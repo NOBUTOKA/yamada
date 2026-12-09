@@ -600,7 +600,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
             end
             statements = obj.CurrentSource.Analysis.Statements;
         end
@@ -1881,7 +1881,7 @@ classdef DocumentModel < handle
                 [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations, analysis);
                 batch = yamada.source.SourcePatchBatch(source, edits);
                 execution = analysis.executionIndex();
-                [projected, ~] = analysis.withLiteralPatches(batch, yamada.source.SourceStatement.empty, ...
+                [projected, ~] = analysis.withLiteralPatches(batch, yamada.omal.SourceStatement.empty, ...
                     [], [], zeros(size(execution.Counts)), execution, strings(1, 0), after);
             catch exception
                 component.Name = oldName;
@@ -2238,7 +2238,7 @@ classdef DocumentModel < handle
                         end
                         span = settings(end).ValueSpan;
                         sourcePatches(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
-                            "Text", yamada.source.LiteralEncoder.encode(change.Value)); %#ok<AGROW>
+                            "Text", yamada.omal.LiteralEncoder.encode(change.Value)); %#ok<AGROW>
                     end
                     batch = yamada.source.SourcePatchBatch(obj.CurrentText, sourcePatches);
                     if batch.AfterText == obj.CurrentText, return, end
@@ -2633,7 +2633,7 @@ classdef DocumentModel < handle
             try
                 prepared = yamada.model.SourceLiteralTransaction(obj, before, id, changes);
             catch exception
-                if startsWith(string(exception.identifier), "yamada:LiteralEncoder:") || ...
+                if startsWith(string(exception.identifier), "omal:LiteralEncoder:") || ...
                         (string(exception.identifier) == "yamada:SourceLiteralTransaction:InvalidValue" && ...
                         all(ismember(string({changes.Path}), string({beforeSettings.Path}))))
                     error("yamada:DocumentModel:UnsafePropertyEdit", "%s", exception.message);
@@ -3234,7 +3234,7 @@ classdef DocumentModel < handle
             % bindInsertedComponents Recover only editor-emitted factory and property tokens with stable numeric identities.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 names (1, :) string
                 analysis (1, 1) yamada.source.SourceAnalysis
                 state (1, 1) yamada.model.CurrentSourceState
@@ -3252,7 +3252,7 @@ classdef DocumentModel < handle
                 definition = registry.sourceDefinition(component);
                 for statement = statements
                     code = statement.Text;
-                    declared = yamada.source.PropertyDeclarationSyntax.read(code);
+                    declared = yamada.omal.PropertyDeclarationSyntax.read(code);
                     if declared.Valid && ~declared.HasDefault && declared.Name == name
                         declaration = statement.Span; continue
                     end
@@ -3498,7 +3498,7 @@ classdef DocumentModel < handle
             end
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
             analysis = obj.sourceAnalysis(); execution = analysis.executionIndex();
-            [analysis, ~] = analysis.withLiteralPatches(batch, yamada.source.SourceStatement.empty, ...
+            [analysis, ~] = analysis.withLiteralPatches(batch, yamada.omal.SourceStatement.empty, ...
                 [], [], zeros(size(execution.Counts)), execution, strings(1, 0), mappings);
             obj.publishIdentifierPatch(batch, analysis, mappings, edit.ComponentId, name, stateId);
         end
@@ -3850,7 +3850,7 @@ classdef DocumentModel < handle
             % Use independent records and avoid recording candidate-only user history.
             for change = changes
                 try
-                    encoded = yamada.source.LiteralEncoder.encode(change.Value);
+                    encoded = yamada.omal.LiteralEncoder.encode(change.Value);
                     if any(ismissing(encoded), "all")
                         error("yamada:DocumentModel:MissingLiteral", "Missing text cannot be emitted as a literal.");
                     end
@@ -3920,7 +3920,7 @@ classdef DocumentModel < handle
                 if ~yamada.model.PropertyStateResolver.matchesRequested(state, change.Value)
                     error("yamada:DocumentModel:UnsafePropertyEdit", ...
                         "Initialization changes requested %s to %s; update the constraining settings or choose a surviving value.", ...
-                        change.Path, yamada.source.LiteralEncoder.encode(state.EffectiveValue));
+                        change.Path, yamada.omal.LiteralEncoder.encode(state.EffectiveValue));
                 end
                 valueIndex = find(arrayfun(@(state) state.Definition.Path == "Value", states), 1);
                 if ~isempty(valueIndex) && any(states(valueIndex).Resolution.ReasonCode == ["constraint", "adjustment"]) && ...

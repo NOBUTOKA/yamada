@@ -11,7 +11,7 @@ classdef MatlabLiteralParser
     %   rejected so callers can retain them as source-backed text.
     %
     %   Example:
-    %       [value, isLiteral] = yamada.source.MatlabLiteralParser.parse("[1 -2]");
+    %       [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse("[1 -2]");
 
     properties (Constant, Access = private)
         % NumberPattern Real decimal number text, optionally signed, that str2double may convert.
@@ -37,12 +37,12 @@ classdef MatlabLiteralParser
             end
 
             % Unterminated text is never a literal.
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(string(source));
+            tokens = yamada.omal.MatlabLexicalScanner.tokenize(string(source));
             count = numel(tokens.Kind);
             if count == 0 || any(tokens.Kind == "unterminated")
                 return
             end
-            [value, isLiteral] = yamada.source.MatlabLiteralParser.parseRange(source, tokens, 1, count);
+            [value, isLiteral] = yamada.omal.MatlabLiteralParser.parseRange(source, tokens, 1, count);
         end
     end
 
@@ -65,20 +65,20 @@ classdef MatlabLiteralParser
             % Bracketed lists are split from tokens before any element is converted.
             if any(tokens.Kind(first) == ["[", "{"]) && tokens.Partner(first) == last
                 inCell = tokens.Kind(first) == "{";
-                [ranges, rowIds, classes, isList] = yamada.source.MatlabLiteralParser.splitElements( ...
+                [ranges, rowIds, classes, isList] = yamada.omal.MatlabLiteralParser.splitElements( ...
                     source, tokens, first + 1, last - 1, inCell);
                 if ~isList
                     return
                 end
                 if inCell
-                    [value, isLiteral] = yamada.source.MatlabLiteralParser.assembleCell(source, tokens, ranges, rowIds);
+                    [value, isLiteral] = yamada.omal.MatlabLiteralParser.assembleCell(source, tokens, ranges, rowIds);
                 else
-                    [value, isLiteral] = yamada.source.MatlabLiteralParser.assembleMatrix(source, tokens, ranges, rowIds, classes);
+                    [value, isLiteral] = yamada.omal.MatlabLiteralParser.assembleMatrix(source, tokens, ranges, rowIds, classes);
                 end
                 return
             end
             if last - first <= 1
-                [value, isLiteral] = yamada.source.MatlabLiteralParser.parseConstant(source, tokens, first, last);
+                [value, isLiteral] = yamada.omal.MatlabLiteralParser.parseConstant(source, tokens, first, last);
                 if isLiteral
                     return
                 end
@@ -89,7 +89,7 @@ classdef MatlabLiteralParser
                 return
             end
             text = source(tokens.Start(first):tokens.Stop(last));
-            [value, isLiteral] = yamada.source.MatlabLiteralParser.parseDateTimeScalar(text);
+            [value, isLiteral] = yamada.omal.MatlabLiteralParser.parseDateTimeScalar(text);
             if isLiteral
                 return
             end
@@ -152,7 +152,7 @@ classdef MatlabLiteralParser
             % imaginary, or other forms the parser does not support.
             if any(kind == ["number", "identifier"])
                 text = source(tokens.Start(first):tokens.Stop(last));
-                if ~isempty(regexp(text, yamada.source.MatlabLiteralParser.NumberPattern, 'once'))
+                if ~isempty(regexp(text, yamada.omal.MatlabLiteralParser.NumberPattern, 'once'))
                     value = str2double(text);
                     isLiteral = true;
                 end
@@ -218,7 +218,7 @@ classdef MatlabLiteralParser
                 if afterElement && tokens.Start(index) == tokens.Stop(index - 1) + 1
                     return
                 end
-                [stop, className] = yamada.source.MatlabLiteralParser.elementEnd(source, tokens, index, last, inCell);
+                [stop, className] = yamada.omal.MatlabLiteralParser.elementEnd(source, tokens, index, last, inCell);
                 if stop == 0, return, end
                 count = count + 1;
                 ranges(count, :) = [index, stop];
@@ -382,7 +382,7 @@ classdef MatlabLiteralParser
                     for index = 1:total
                         texts(index) = source(starts(index):stops(index));
                     end
-                    if any(cellfun(@isempty, regexp(cellstr(texts), yamada.source.MatlabLiteralParser.NumberPattern, 'once')))
+                    if any(cellfun(@isempty, regexp(cellstr(texts), yamada.omal.MatlabLiteralParser.NumberPattern, 'once')))
                         return
                     end
                     values = str2double(texts);
@@ -397,7 +397,7 @@ classdef MatlabLiteralParser
                 case "datetime"
                     values = NaT(total, 1);
                     for index = 1:total
-                        [item, isItem] = yamada.source.MatlabLiteralParser.parseRange( ...
+                        [item, isItem] = yamada.omal.MatlabLiteralParser.parseRange( ...
                             source, tokens, ranges(index, 1), ranges(index, 2));
                         if ~isItem || ~isa(item, "datetime") || ~isscalar(item)
                             return
@@ -432,7 +432,7 @@ classdef MatlabLiteralParser
             end
             value = cell(1, size(ranges, 1));
             for index = 1:size(ranges, 1)
-                [element, isElement] = yamada.source.MatlabLiteralParser.parseRange( ...
+                [element, isElement] = yamada.omal.MatlabLiteralParser.parseRange( ...
                     source, tokens, ranges(index, 1), ranges(index, 2));
                 if ~isElement
                     value = {};

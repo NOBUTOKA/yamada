@@ -22,9 +22,9 @@ classdef InspectorValueFormatter
 
             % Reuse source encoding while keeping unsupported values nonblocking.
             try
-                text = yamada.source.LiteralEncoder.encode(entry.LiteralValue);
+                text = yamada.omal.LiteralEncoder.encode(entry.LiteralValue);
             catch exception
-                if exception.identifier ~= "yamada:LiteralEncoder:UnsupportedValue"
+                if exception.identifier ~= "omal:LiteralEncoder:UnsupportedValue"
                     rethrow(exception)
                 end
                 text = "<unsupported: " + ...

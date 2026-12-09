@@ -74,10 +74,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             % translatedStatementsMatchAnIndependentScan Keep code-unit projections correct across earlier length changes.
             source = "app.A.Value = 9;" + string(sprintf("\r\n")) + ...
                 "app.B.Text = ['a' ..." + string(sprintf("\r\n")) + " 'b'];";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
             offset = strfind(source, "9");
             batch = yamada.source.SourcePatchBatch(source, change(offset, offset, "10000"));
-            parsed = yamada.source.MatlabLexicalScanner.splitStatements(batch.AfterText);
+            parsed = yamada.omal.MatlabLexicalScanner.splitStatements(batch.AfterText);
             before = statements(2);
             [span, valid] = batch.mapSpan(before.Span);
             testCase.verifyTrue(valid);
@@ -136,7 +136,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             span = entry.Metadata.ValueSpan;
             replacement = "A longer source string";
             batch = yamada.source.SourcePatchBatch(source, change(span.StartOffset, span.EndOffset, ...
-                yamada.source.LiteralEncoder.encode(replacement)));
+                yamada.omal.LiteralEncoder.encode(replacement)));
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = document.Components
                 changes = struct("SettingId", {}, "Value", {});
@@ -174,7 +174,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             span = entry.Metadata.ValueSpan;
             replacement = string(repmat('X', 1, strlength(string(entry.LiteralValue))));
             batch = yamada.source.SourcePatchBatch(source, change(span.StartOffset, span.EndOffset, ...
-                yamada.source.LiteralEncoder.encode(replacement)));
+                yamada.omal.LiteralEncoder.encode(replacement)));
             testCase.verifyEqual(strlength(batch.AfterText), strlength(source));
             update = yamada.model.SourceLocationUpdate(owner, batch, ...
                 struct("SettingId", setting(end).Id, "Value", replacement));

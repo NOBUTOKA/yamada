@@ -46,7 +46,7 @@ classdef PropertyEditorFactory
                 case {"logical", "onOff", "number"}
                     control.ValueChangedFcn = @(source, ~) commitFcn(source.Value);
                 case "enum"
-                    control.ValueChangedFcn = @(source, ~) commitFcn(yamada.source.LiteralEncoder.encode(char(source.Value)));
+                    control.ValueChangedFcn = @(source, ~) commitFcn(yamada.omal.LiteralEncoder.encode(char(source.Value)));
                 case "text"
                     control.ValueChangedFcn = @(source, ~) yamada.ui.inspector.PropertyEditorFactory.commitText(source, commitFcn);
                 case "multilineText"
@@ -118,7 +118,7 @@ classdef PropertyEditorFactory
                     control = uidropdown(parent, "Items", cellstr(items), ...
                         "Tag", "yamada-inspector-property-editor", ...
                         "ValueChangedFcn", @(source, ~) commitFcn( ...
-                        yamada.source.LiteralEncoder.encode(char(source.Value))));
+                        yamada.omal.LiteralEncoder.encode(char(source.Value))));
                 case "asset"
                     control = uipanel(parent, "BorderType", "none", ...
                         "Tag", "yamada-inspector-asset-editor");
@@ -470,7 +470,7 @@ classdef PropertyEditorFactory
                         yamada.ui.inspector.PropertyEditorFactory.isSafeStructuredLiteral(rawValue)));
                     return
                 end
-                [rgb, isLiteral] = yamada.source.MatlabLiteralParser.parse(value);
+                [rgb, isLiteral] = yamada.omal.MatlabLiteralParser.parse(value);
                 if isLiteral && isnumeric(rgb) && isequal(size(rgb), [1 3]) && ...
                         all(isfinite(rgb)) && all(rgb >= 0) && all(rgb <= 1)
                     control.BackgroundColor = rgb;
@@ -691,7 +691,7 @@ classdef PropertyEditorFactory
             end
             value = yamada.ui.inspector.PropertyEditorFactory.itemSelectionOutput(selectedValues);
             if (ischar(value) && isrow(value)) || (isstring(value) && isscalar(value))
-                value = yamada.source.LiteralEncoder.encode(value);
+                value = yamada.omal.LiteralEncoder.encode(value);
             end
             commitFcn(value);
         end
@@ -1068,7 +1068,7 @@ classdef PropertyEditorFactory
             parts = control.UserData;
             if (ischar(value) || (isstring(value) && isscalar(value))) && ...
                     ~any(parts.Definition.Editor == ["text", "multilineText"])
-                [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(string(value));
+                [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse(string(value));
                 if ~isLiteral
                     control.Tooltip = "Enter a supported MATLAB literal.";
                     return
@@ -1520,7 +1520,7 @@ classdef PropertyEditorFactory
         function text = structuredSummary(value, fallback)
             % structuredSummary Describe safe structured data without coercing its type.
             try
-                text = yamada.source.LiteralEncoder.encode(value);
+                text = yamada.omal.LiteralEncoder.encode(value);
             catch
                 text = string(fallback);
                 if strlength(text) == 0
@@ -1535,10 +1535,10 @@ classdef PropertyEditorFactory
         function result = isSafeStructuredLiteral(value)
             % isSafeStructuredLiteral Return whether data can enter the modal literal editor.
             try
-                yamada.source.LiteralEncoder.encode(value);
+                yamada.omal.LiteralEncoder.encode(value);
                 result = true;
             catch exception
-                if exception.identifier ~= "yamada:LiteralEncoder:UnsupportedValue"
+                if exception.identifier ~= "omal:LiteralEncoder:UnsupportedValue"
                     rethrow(exception)
                 end
                 result = false;

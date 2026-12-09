@@ -6,7 +6,7 @@ classdef ClassSourceLayout
     %   anchor for generated methods. It never evaluates source code.
     %
     %   Example:
-    %       statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+    %       statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
     %       layout = yamada.source.ClassSourceLayout.analyze(statements);
 
     methods (Static)
@@ -23,7 +23,7 @@ classdef ClassSourceLayout
             %   decided it: an end without a block, a function header whose name
             %   is not read, or the opening of a block left open.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
             end
             arguments (Output)
                 layout (1, 1) struct
@@ -44,7 +44,7 @@ classdef ClassSourceLayout
             for index = 1:numel(statements)
                 text = char(strtrim(statements(index).Text));
                 opened = numel(kinds);
-                kinds = yamada.source.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
+                kinds = yamada.omal.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
                 opened = numel(kinds) > opened;
                 % Associate branch statements with their method, excluding nested bodies.
                 instanceBody = numel(stack) >= 3 && ...
@@ -145,7 +145,7 @@ classdef ClassSourceLayout
             end
             result = false;
             code = char(text);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
+            tokens = yamada.omal.MatlabLexicalScanner.tokenize(text);
             count = numel(tokens.Kind);
 
             % Read the attribute list as the parenthesized remainder of the statement.
@@ -156,7 +156,7 @@ classdef ClassSourceLayout
             if count > 1 && (tokens.Kind(2) ~= "(" || tokens.Partner(2) ~= count)
                 return
             end
-            separators = [2, yamada.source.MatlabLexicalScanner.topLevelTokens(tokens, 3, count - 1, ","), count];
+            separators = [2, yamada.omal.MatlabLexicalScanner.topLevelTokens(tokens, 3, count - 1, ","), count];
             if count == 1, separators = [1, 2]; end
 
             % Each attribute is an optional ~, a name, and an optional = value.
@@ -205,7 +205,7 @@ classdef ClassSourceLayout
             name = "";
             token = 0;
             code = char(text);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
+            tokens = yamada.omal.MatlabLexicalScanner.tokenize(text);
             count = numel(tokens.Kind);
             if count < 2 || tokens.Kind(1) ~= "identifier" || ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'function')
                 return

@@ -261,7 +261,7 @@ classdef EditorAxesInteractionTest < matlab.uitest.TestCase
                 end
             end
             before = strip.Data;
-            [map,safe] = yamada.source.MatlabLiteralParser.parse(yamada.source.LiteralEncoder.encode(before.map));
+            [map,safe] = yamada.omal.MatlabLiteralParser.parse(yamada.omal.LiteralEncoder.encode(before.map));
             testCase.assertTrue(safe);
             delete(dialog);
             yamada.ui.inspector.CustomColormapDialog.open(owner,map,@(~) "");

@@ -9,7 +9,7 @@ classdef CallbackSourceAnalyzer
         function indices = sourceCallbackCandidates(statements, name)
             % sourceCallbackCandidates Retain every possible binding, indirect reference, and dynamic dispatch in source order.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 name (1, 1) string
             end
             arguments (Output)
@@ -29,7 +29,7 @@ classdef CallbackSourceAnalyzer
         function [order, diagnostics, certain, layout, returns] = initializationStatements(statements, creationOffsets)
             % initializationStatements Trace constructor-reachable initializers without executing source.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 creationOffsets double = []
             end
             arguments (Output)
@@ -167,7 +167,7 @@ classdef CallbackSourceAnalyzer
                 component (1, 1) yamada.model.ComponentRecord
                 sourceName (1, 1) string
                 name (1, 1) string
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 layout (1, 1) struct
                 candidates (1, :) double
                 analysis (1, 1) yamada.source.SourceAnalysis
@@ -230,7 +230,7 @@ classdef CallbackSourceAnalyzer
             if isempty(assignment), return, end
             expression = strtrim(string(assignment{1}));
             bindingSpan = statements(index).Span;
-            [value, literal] = yamada.source.MatlabLiteralParser.parse(expression);
+            [value, literal] = yamada.omal.MatlabLiteralParser.parse(expression);
             if literal && isempty(value)
                 state = "absent";
                 reason = "";

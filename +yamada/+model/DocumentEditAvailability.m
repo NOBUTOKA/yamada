@@ -85,7 +85,7 @@ classdef DocumentEditAvailability
                 end
                 if ~isempty(before)
                     try
-                        encoded = yamada.source.LiteralEncoder.encode(before.LiteralValue);
+                        encoded = yamada.omal.LiteralEncoder.encode(before.LiteralValue);
                         if any(ismissing(encoded), "all"), return, end
                     catch
                         return

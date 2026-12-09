@@ -21,7 +21,7 @@ classdef AxesSettingPlacement
             %   syntax and for a call without an explicit axes argument; the caller
             %   resolves such an implicit target from its own execution context.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
                 blockedNames (1, :) string
             end
             arguments (Output)
@@ -83,8 +83,8 @@ classdef AxesSettingPlacement
                 text (1, 1) string
                 valid (1, 1) logical
             end
-            text = yamada.source.LiteralEncoder.encode(value); valid = true;
-            [current, safe] = yamada.source.MatlabLiteralParser.parse(whole);
+            text = yamada.omal.LiteralEncoder.encode(value); valid = true;
+            [current, safe] = yamada.omal.MatlabLiteralParser.parse(whole);
             if ~safe, return, end
             slice = yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current);
             if isempty(slice), return, end
@@ -93,7 +93,7 @@ classdef AxesSettingPlacement
             if ~valid, return, end
             current(slice) = value;
             valid = ~isempty(yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current));
-            if valid, text = yamada.source.LiteralEncoder.encode(current); end
+            if valid, text = yamada.omal.LiteralEncoder.encode(current); end
         end
 
         function [valueSpans, editable] = ownership(factory, paths, owned, argumentsUsed, tokens, spans, elements)
@@ -253,13 +253,13 @@ classdef AxesSettingPlacement
                 if any(string({same.Path}) == path), continue, end
 
                 % Follow the call's existing option syntax and keep its trailing trivia.
-                encoded = yamada.source.LiteralEncoder.encode(value);
+                encoded = yamada.omal.LiteralEncoder.encode(value);
                 if any(~cellfun(@isempty, regexp(cellstr(tokens), '^[A-Za-z]\w*\s*=', 'once')))
                     pair = option + "=" + encoded;
                     valueOffset = strlength(option + "=");
                 else
-                    pair = yamada.source.LiteralEncoder.encode(option) + ", " + encoded;
-                    valueOffset = strlength(yamada.source.LiteralEncoder.encode(option) + ", ");
+                    pair = yamada.omal.LiteralEncoder.encode(option) + ", " + encoded;
+                    valueOffset = strlength(yamada.omal.LiteralEncoder.encode(option) + ", ");
                 end
                 offset = spans(end).EndOffset;
                 inserted = ", " + pair;

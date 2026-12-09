@@ -69,7 +69,7 @@ classdef AxesInspectorEdits
                     assert(~shared, "yamada:AxesInspectorEdits:Share", "Unlink this setting before editing it.");
                 end
                 requested = yamada.source.AxesInspectorEdits.checkedValue(path,value,original);
-                encoded = yamada.source.LiteralEncoder.encode(requested);
+                encoded = yamada.omal.LiteralEncoder.encode(requested);
                 % A format only shapes automatic tick labels, so editing it under manual labels
                 % adds a call such as xtickformat that also selects automatic labels.
                 companion = struct([]);
@@ -157,8 +157,8 @@ classdef AxesInspectorEdits
             requested = value;
             latitude = component.getSettings(paths(1));
             longitude = component.getSettings(paths(2));
-            encoded = [yamada.source.LiteralEncoder.encode(value(1,:)), ...
-                yamada.source.LiteralEncoder.encode(value(2,:))];
+            encoded = [yamada.omal.LiteralEncoder.encode(value(1,:)), ...
+                yamada.omal.LiteralEncoder.encode(value(2,:))];
             if isempty(latitude) && isempty(longitude)
                 [edits, forward.Placements] = yamada.source.AxesInspectorEdits.insert( ...
                     document,component,"GeographicLimits",strjoin(encoded,", "),value,yamada.model.PropertySetting.empty);
@@ -328,7 +328,7 @@ classdef AxesInspectorEdits
             forward = struct("Changes",struct("SettingId",{},"Value",{}), ...
                 "Placements",struct("Statement",{},"Setting",{},"Offset",{}),"RemovedIds",zeros(1,0));
             inverse = forward;
-            encoded = strjoin(arrayfun(@(keyword) yamada.source.LiteralEncoder.encode(keyword),keywords),", ");
+            encoded = strjoin(arrayfun(@(keyword) yamada.omal.LiteralEncoder.encode(keyword),keywords),", ");
             [edits, forward.Placements] = yamada.source.AxesInspectorEdits.insert(document,component, ...
                 "AxisStyle",encoded,keywords(1),yamada.model.PropertySetting.empty,form);
 
@@ -378,7 +378,7 @@ classdef AxesInspectorEdits
                 "yamada:AxesInspectorEdits:Ownership","An axis call without its explicit target is read-only.");
             tokens = strings(1,numel(raw));
             for index = 1:numel(raw)
-                [value, safe] = yamada.source.MatlabLiteralParser.parse(raw(index));
+                [value, safe] = yamada.omal.MatlabLiteralParser.parse(raw(index));
                 assert(safe && ((ischar(value) && isrow(value)) || (isstring(value) && isscalar(value))), ...
                     "yamada:AxesInspectorEdits:Ownership","This axis call cannot be replaced safely.");
                 tokens(index) = string(value);
@@ -428,8 +428,8 @@ classdef AxesInspectorEdits
             encoded = strings(size(tokens));
             for index = 1:numel(tokens)
                 yamada.source.AxesInspectorEdits.axisForm(component,tokens(index));
-                if startsWith(raw(1),"'"), encoded(index) = yamada.source.LiteralEncoder.encode(char(tokens(index)));
-                else, encoded(index) = yamada.source.LiteralEncoder.encode(tokens(index)); end
+                if startsWith(raw(1),"'"), encoded(index) = yamada.omal.LiteralEncoder.encode(char(tokens(index)));
+                else, encoded(index) = yamada.omal.LiteralEncoder.encode(tokens(index)); end
             end
             text = strjoin(encoded,", ");
             first = spans(1).StartOffset;
@@ -478,7 +478,7 @@ classdef AxesInspectorEdits
                 call (1,1) yamada.model.PropertySetting
             end
             arguments (Output)
-                statement (1,1) yamada.source.SourceStatement
+                statement (1,1) yamada.omal.SourceStatement
             end
             analysis = document.sourceAnalysis();
             index = analysis.statementIndices(call.SourceSpan);
@@ -669,7 +669,7 @@ classdef AxesInspectorEdits
                     [edit, merged, callEnd] = yamada.source.AxesSettingPlacement.optionMerge( ...
                         document,component,path,value,groupForm);
                     if ~isempty(edit)
-                        placement = struct("Statement",yamada.source.SourceStatement.empty, ...
+                        placement = struct("Statement",yamada.omal.SourceStatement.empty, ...
                             "Setting",merged,"Offset",callEnd);
                         return
                     end
@@ -732,12 +732,12 @@ classdef AxesInspectorEdits
             edit = struct("Start",offset+1,"End",offset,"Text",statement);
             first = offset + strlength(lead) + 1;
             sourceSpan = yamada.model.SourceSpan(first,first + strlength(raw));
-            indexed = yamada.source.SourceStatement(raw,sourceSpan,first + (0:strlength(raw)-1));
+            indexed = yamada.omal.SourceStatement(raw,sourceSpan,first + (0:strlength(raw)-1));
             if syntax == "assignment"
                 setting = yamada.source.PropertySettingSyntax.assignment(indexed,snapshot,0);
             elseif path == "GeographicLimits"
                 % Bind each argument span to the same inserted call.
-                latitudeLength = strlength(yamada.source.LiteralEncoder.encode(value(1,:)));
+                latitudeLength = strlength(yamada.omal.LiteralEncoder.encode(value(1,:)));
                 latitudeStart = first + strlength(prefix);
                 longitudeStart = latitudeStart + latitudeLength + 2;
                 spans = [yamada.model.SourceSpan(latitudeStart,latitudeStart+latitudeLength-1), ...

@@ -49,7 +49,7 @@ classdef SourceFormatting
                 % Inserted statements continue the blocks open after the statement before them.
                 context = strings(1, 0);
                 if ~isempty(before), context = analysis.Statements(before).blocksAfter(); end
-                inserted = yamada.source.MatlabLexicalScanner.splitStatements(edit.Text, context);
+                inserted = yamada.omal.MatlabLexicalScanner.splitStatements(edit.Text, context);
                 if isempty(inserted), continue, end
                 owners = arrayfun(@(statement) yamada.source.SourceFormatting.statementOwner(statement.Text), inserted);
                 known = ismember(owners, name);
@@ -86,7 +86,7 @@ classdef SourceFormatting
             insertions = find([edits.Start] > [edits.End] & string({edits.Text}) ~= "");
             if isempty(insertions), return, end
             if isempty(analysis)
-                statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+                statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
                 starts = zeros(1, 0); ends = starts;
                 if ~isempty(statements)
                     spans = [statements.Span];
@@ -123,7 +123,7 @@ classdef SourceFormatting
                 % The text starts at the statement before the insertion, in the blocks it recorded.
                 context = strings(1, 0);
                 if ~isempty(before), context = statements(before).Blocks; end
-                local = yamada.source.MatlabLexicalScanner.splitStatements(text, context);
+                local = yamada.omal.MatlabLexicalScanner.splitStatements(text, context);
                 if isempty(local), continue, end
                 % Existing neighbors keep the owners their analysis recorded, including inferred call targets.
                 owners = arrayfun(@(statement) yamada.source.SourceFormatting.statementOwner(statement.Text), local);

@@ -203,7 +203,7 @@ classdef SubtreeSourceEdits
             for change = changes
                 if change.Remove, continue, end
                 texts(end + 1) = "app." + names(1) + "." + change.Path + " = " + ...
-                    yamada.source.LiteralEncoder.encode(change.Value) + ";"; %#ok<AGROW>
+                    yamada.omal.LiteralEncoder.encode(change.Value) + ";"; %#ok<AGROW>
             end
         end
     end

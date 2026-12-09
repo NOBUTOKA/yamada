@@ -18,7 +18,7 @@ classdef CallbackMethodSignature
         function obj = CallbackMethodSignature(statements)
             % CallbackMethodSignature Read one method declaration and its input validation blocks.
             arguments (Input)
-                statements yamada.source.SourceStatement = yamada.source.SourceStatement.empty
+                statements yamada.omal.SourceStatement = yamada.omal.SourceStatement.empty
             end
             arguments (Output)
                 obj (1, 1) yamada.source.CallbackMethodSignature

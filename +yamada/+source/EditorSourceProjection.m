@@ -74,7 +74,7 @@ classdef EditorSourceProjection
                     after.Statements(mapping(last)).Span.EndOffset);
                 methods(end + 1) = method; %#ok<AGROW>
             end
-            methodStatements = yamada.source.SourceStatement.empty;
+            methodStatements = yamada.omal.SourceStatement.empty;
             methodOwner = strings(1, 0); methodDirect = false(1, 0); methodStraight = false(1, 0);
             shift = 0;
             for edit = batch.Edits

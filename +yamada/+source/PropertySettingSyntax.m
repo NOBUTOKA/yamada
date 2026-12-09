@@ -7,7 +7,7 @@ classdef PropertySettingSyntax
         function [parent, factoryArguments, settings, skipped, supported] = factory(statement, definition, snapshotId)
             % factory Parse positional arguments and both name-value argument spellings.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
                 definition (1, 1) yamada.model.ComponentDefinition
                 snapshotId (1, 1) string
             end
@@ -51,7 +51,7 @@ classdef PropertySettingSyntax
                     syntax = "nameEquals";
                     consumed = 1;
                 else
-                    [literal, safe] = yamada.source.MatlabLiteralParser.parse(token);
+                    [literal, safe] = yamada.omal.MatlabLiteralParser.parse(token);
                     if ~safe
                         supported = false;
                         return
@@ -75,7 +75,7 @@ classdef PropertySettingSyntax
 
                 % Unsupported values retain their precise source ownership as expressions.
                 valueText = string(text(valueFirst:last));
-                [value, safe] = yamada.source.MatlabLiteralParser.parse(valueText);
+                [value, safe] = yamada.omal.MatlabLiteralParser.parse(valueText);
                 property = definition.getProperty(path);
                 location = struct("Method", "nameValue", "Syntax", syntax, ...
                     "SourceSpan", statement.Span, "NameSpan", nameSpan, ...
@@ -112,7 +112,7 @@ classdef PropertySettingSyntax
         function [name, target, tokens, spans, forms] = axesCall(statement)
             % axesCall Tokenize an exact catalogued axes call or an axes selection.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
@@ -155,7 +155,7 @@ classdef PropertySettingSyntax
             % axesCommand Return the name of a catalogued axes function used without parentheses.
             %   Command syntax such as "axis tight" or a bare "box" has no target argument.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
@@ -176,7 +176,7 @@ classdef PropertySettingSyntax
             %   as MATLAB passes it. Words with quotes, brackets, or other punctuation
             %   yield no tokens, so their effects stay unmodeled.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
@@ -207,7 +207,7 @@ classdef PropertySettingSyntax
         function setting = assignment(statement, snapshotId, sequence, certain)
             % assignment Capture one direct component-property assignment and its value range.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
                 snapshotId (1, 1) string
                 sequence (1, 1) double
                 certain (1, 1) logical = true
@@ -226,7 +226,7 @@ classdef PropertySettingSyntax
             valueFirst = separator + 1;
             while valueFirst <= numel(text) && isspace(text(valueFirst)), valueFirst = valueFirst + 1; end
             valueText = string(text(valueFirst:end));
-            [value, safe] = yamada.source.MatlabLiteralParser.parse(valueText);
+            [value, safe] = yamada.omal.MatlabLiteralParser.parse(valueText);
             location = struct("Method", "assignment", "Syntax", "dot", ...
                 "SourceSpan", statement.Span, "PairSpan", statement.Span, ...
                 "ValueSpan", yamada.source.PropertySettingSyntax.span(statement, valueFirst, numel(text)), ...
@@ -245,7 +245,7 @@ classdef PropertySettingSyntax
             %   locate exactly the name the parser recognized. A reference inside
             %   another argument, such as label text, is never returned.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
@@ -267,7 +267,7 @@ classdef PropertySettingSyntax
         function result = span(statement, first, last)
             % span Translate normalized token offsets into the original source snapshot.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
                 first (1, 1) double
                 last (1, 1) double
             end

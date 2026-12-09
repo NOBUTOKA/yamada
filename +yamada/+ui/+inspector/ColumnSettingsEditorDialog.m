@@ -353,7 +353,7 @@ classdef ColumnSettingsEditorDialog < yamada.ui.inspector.PropertyEditDialog
                     values{index} = char(lower(source));
                     continue
                 end
-                [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(source);
+                [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse(source);
                 if ~isLiteral || ~isnumeric(value) || ~isscalar(value) || ~isfinite(value) || value < 0
                     errorRow = index;
                     message = "Enter auto, fit, 1x, or one nonnegative numeric width.";
@@ -374,7 +374,7 @@ classdef ColumnSettingsEditorDialog < yamada.ui.inspector.PropertyEditDialog
                     values{index} = [];
                     continue
                 end
-                [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(source);
+                [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse(source);
                 if isLiteral && isstring(value) && isscalar(value)
                     value = char(value);
                 end

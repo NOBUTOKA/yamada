@@ -13,7 +13,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
         % Failure mode: a comment or command form hides or merges later statements, so components after it are not read or a rename misses or invents references.
         function scannerSplitsStatementsAsMatlab(testCase, statementCase)
             % scannerSplitsStatementsAsMatlab Compare statement texts with the observed boundaries.
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(statementCase.Source, statementCase.Context);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(statementCase.Source, statementCase.Context);
             testCase.verifyEqual([statements.Text], statementCase.Texts);
             if ~isempty(statementCase.Commands)
                 testCase.verifyEqual([statements.CommandStart] > 0, statementCase.Commands);
@@ -45,18 +45,18 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
         function literalEncoderRoundTripsEmptyCells(testCase)
             % literalEncoderRoundTripsEmptyCells Preserve canonical empty cells and nested cell elements.
             original = {};
-            source = yamada.source.LiteralEncoder.encode(original);
-            [parsed, isLiteral] = yamada.source.MatlabLiteralParser.parse(source);
+            source = yamada.omal.LiteralEncoder.encode(original);
+            [parsed, isLiteral] = yamada.omal.MatlabLiteralParser.parse(source);
             testCase.verifyEqual(source, "{}");
             testCase.verifyTrue(isLiteral);
             testCase.verifyEqual(parsed, original);
             nested = {{}, "value"};
-            [parsed, isLiteral] = yamada.source.MatlabLiteralParser.parse( ...
-                yamada.source.LiteralEncoder.encode(nested));
+            [parsed, isLiteral] = yamada.omal.MatlabLiteralParser.parse( ...
+                yamada.omal.LiteralEncoder.encode(nested));
             testCase.verifyTrue(isLiteral);
             testCase.verifyEqual(parsed, nested);
-            testCase.verifyError(@() yamada.source.LiteralEncoder.encode(cell(0, 2)), ...
-                "yamada:LiteralEncoder:UnsupportedValue");
+            testCase.verifyError(@() yamada.omal.LiteralEncoder.encode(cell(0, 2)), ...
+                "omal:LiteralEncoder:UnsupportedValue");
         end
 
         % Guarantee: statement scanning respects quotes, comments, and continuations.
@@ -67,7 +67,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % Include semicolons and percent signs that must remain inside text.
             source = "app.Label.Text = 'a; % b'; % ignored" + newline + ...
                 "app.Value = [1 2; 3 4];";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
 
             testCase.verifyEqual(numel(statements), 2);
             testCase.verifyEqual(statements(1).Text, ...
@@ -79,14 +79,14 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
 
             % A statement ended by a CRLF line break stops before the CR.
             source = "app.Value = 1" + sprintf('\r\n') + "app.Other = 2";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
             testCase.verifyEqual(numel(statements), 2);
             testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = 1"));
 
             % A top-level comma separates statements, also in command syntax, and stays in the span;
             % commas inside brackets, parentheses, or text do not.
             source = "app.Value = [1, 2], app.Text = 'a, b', axis equal, max(1, 2)";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
             testCase.verifyEqual([statements.Text], ...
                 ["app.Value = [1, 2]", "app.Text = 'a, b'", "axis equal", "max(1, 2)"]);
             testCase.verifyEqual(statements(1).Span.EndOffset, strlength("app.Value = [1, 2],"));
@@ -94,7 +94,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % A quote after a transpose is another transpose, so it neither opens text nor swallows
             % the following statements.
             source = "x=a''; y=4;" + newline + "z=a.''; w=a''';" + newline + "v=5";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
             testCase.verifyEqual([statements.Text], ["x=a''", "y=4", "z=a.''", "w=a'''", "v=5"]);
         end
 
@@ -104,7 +104,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % Keep a callback expression intact without attempting to interpret it.
             source = "app.Button.ButtonPushedFcn = ..." + ...
                 newline + "    @app.Callback;";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
 
             testCase.verifyEqual(numel(statements), 1);
             testCase.verifySubstring(statements.Text, "@app.Callback");
@@ -112,7 +112,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
 
             % Text after an ellipsis is ignored as MATLAB does, and the code before it continues.
             source = "app.Value = 1 + ... first term" + newline + "    2;";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
             testCase.verifyEqual(numel(statements), 1);
             testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
         end
@@ -121,7 +121,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
         % Failure mode: a declaration, attribute, or literal reader splits inside quoted text, opens text at a transpose, or reads past an unmatched bracket.
         function tokenizerSeparatesQuotedTextTransposesAndBrackets(testCase)
             % tokenizerSeparatesQuotedTextTransposesAndBrackets Check representative and edge tokens.
-            scanner = @yamada.source.MatlabLexicalScanner.tokenize;
+            scanner = @yamada.omal.MatlabLexicalScanner.tokenize;
 
             % Doubled quotes stay inside their text, and brackets inside text never pair.
             tokens = scanner("f('it''s', ""say """"hi"""""", {x(1), [2; 3]}, '(')");
@@ -162,7 +162,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(tokens.Partner(1), 0);
             testCase.verifyEqual(scanner("(]").Partner, [0 0]);
             testCase.verifyEqual(scanner("{f(x])}").Partner, zeros(1, 7));
-            testCase.verifyFalse(yamada.source.PropertyDeclarationSyntax.read("Button {mustBeNonempty(Button])}").Valid);
+            testCase.verifyFalse(yamada.omal.PropertyDeclarationSyntax.read("Button {mustBeNonempty(Button])}").Valid);
         end
 
         % Guarantee: only allowlisted literal forms are parsed as values; everything else stays opaque.
@@ -171,22 +171,22 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % literalParserAcceptsSafeValuesWithoutEvaluation Check safe literals.
 
             % Parse representative values that the source generator can round-trip.
-            [matrix, isMatrix] = yamada.source.MatlabLiteralParser.parse("[1 2; 3 4]");
-            [items, isItems] = yamada.source.MatlabLiteralParser.parse( ...
+            [matrix, isMatrix] = yamada.omal.MatlabLiteralParser.parse("[1 2; 3 4]");
+            [items, isItems] = yamada.omal.MatlabLiteralParser.parse( ...
                 "{'Add', 'Subtract'}");
-            [stringItems, isStringItems] = yamada.source.MatlabLiteralParser.parse( ...
+            [stringItems, isStringItems] = yamada.omal.MatlabLiteralParser.parse( ...
                 '["Add", "Subtract"]');
-            [stringLines, isStringLines] = yamada.source.MatlabLiteralParser.parse( ...
+            [stringLines, isStringLines] = yamada.omal.MatlabLiteralParser.parse( ...
                 '["First"; "Second"]');
-            [logicalValues, isLogicalValues] = yamada.source.MatlabLiteralParser.parse( ...
+            [logicalValues, isLogicalValues] = yamada.omal.MatlabLiteralParser.parse( ...
                 "[true false true]");
-            [text, isText] = yamada.source.MatlabLiteralParser.parse("'It''s ready'");
-            [emptyCharacters, isEmptyCharacters] = yamada.source.MatlabLiteralParser.parse("''");
-            [emptyArray, isEmptyArray] = yamada.source.MatlabLiteralParser.parse("[]");
-            [characters, isCharacters] = yamada.source.MatlabLiteralParser.parse("['ab'; 'cd']");
-            [infiniteValues, isInfiniteValues] = yamada.source.MatlabLiteralParser.parse("[-Inf Inf]");
-            [notANumber, isNotANumber] = yamada.source.MatlabLiteralParser.parse("NaN");
-            [lowerInfinity, isLowerInfinity] = yamada.source.MatlabLiteralParser.parse("inf");
+            [text, isText] = yamada.omal.MatlabLiteralParser.parse("'It''s ready'");
+            [emptyCharacters, isEmptyCharacters] = yamada.omal.MatlabLiteralParser.parse("''");
+            [emptyArray, isEmptyArray] = yamada.omal.MatlabLiteralParser.parse("[]");
+            [characters, isCharacters] = yamada.omal.MatlabLiteralParser.parse("['ab'; 'cd']");
+            [infiniteValues, isInfiniteValues] = yamada.omal.MatlabLiteralParser.parse("[-Inf Inf]");
+            [notANumber, isNotANumber] = yamada.omal.MatlabLiteralParser.parse("NaN");
+            [lowerInfinity, isLowerInfinity] = yamada.omal.MatlabLiteralParser.parse("inf");
 
             testCase.verifyTrue(isMatrix);
             testCase.verifyEqual(matrix, [1 2; 3 4]);
@@ -219,7 +219,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
         % Failure mode: [1-2] is read as [1 -2], ['a' 'b'] as a quoted fragment, [1,2,] as an expression, [datetime.empty(1,1)] aborts loading, or double(3 -2) as a call with two literal arguments, so an edit rewrites a value the app never had.
         function literalParserSplitsOnlyConstantElements(testCase)
             % literalParserSplitsOnlyConstantElements Check element splitting against MATLAB's values.
-            parse = @yamada.source.MatlabLiteralParser.parse;
+            parse = @yamada.omal.MatlabLiteralParser.parse;
 
             % A sign starts an element only when it touches its number after a separator or white space.
             read = {"[1 -2]", [1 -2]; "[1 +2]", [1 2]; "[1e-2 -3]", [1e-2 -3]; ...
@@ -252,7 +252,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % literalParserRejectsExpressions Keep executable expressions opaque.
 
             % Confirm parsing never evaluates an expression to discover its value.
-            [value, isLiteral] = yamada.source.MatlabLiteralParser.parse( ...
+            [value, isLiteral] = yamada.omal.MatlabLiteralParser.parse( ...
                 "loadItems(app)");
 
             testCase.verifyFalse(isLiteral);
@@ -264,8 +264,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % Guarantee and failure mode: shared with literalEncoderRoundTripsEmptyCells.
 
             original = ["Low", "High"];
-            source = yamada.source.LiteralEncoder.encode(original);
-            [parsed, isLiteral] = yamada.source.MatlabLiteralParser.parse(source);
+            source = yamada.omal.LiteralEncoder.encode(original);
+            [parsed, isLiteral] = yamada.omal.MatlabLiteralParser.parse(source);
             testCase.verifyEqual(source, "[""Low"" ""High""]");
             testCase.verifyTrue(isLiteral);
             testCase.verifyEqual(parsed, original);
@@ -275,8 +275,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % literalParserRoundTripsInfiniteNumericValues Preserve documented unbounded UI limits.
 
             original = [-Inf Inf];
-            source = yamada.source.LiteralEncoder.encode(original);
-            [parsed, isLiteral] = yamada.source.MatlabLiteralParser.parse(source);
+            source = yamada.omal.LiteralEncoder.encode(original);
+            [parsed, isLiteral] = yamada.omal.MatlabLiteralParser.parse(source);
             testCase.verifyEqual(source, "[-Inf Inf]");
             testCase.verifyTrue(isLiteral);
             testCase.verifyEqual(parsed, original);
@@ -286,12 +286,12 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             % literalParserRoundTripsAllowlistedDateOnlyValues Preserve generated calendar dates without eval.
 
             original = [datetime(2024, 2, 29) datetime(2024, 3, 1)];
-            source = yamada.source.LiteralEncoder.encode(original);
-            [parsed, isLiteral] = yamada.source.MatlabLiteralParser.parse(source);
-            emptySource = yamada.source.LiteralEncoder.encode(datetime.empty(0, 1));
-            [emptyDates, isEmptyLiteral] = yamada.source.MatlabLiteralParser.parse(emptySource);
-            [missingDate, isMissingLiteral] = yamada.source.MatlabLiteralParser.parse("NaT");
-            [invalidDate, isInvalidLiteral] = yamada.source.MatlabLiteralParser.parse( ...
+            source = yamada.omal.LiteralEncoder.encode(original);
+            [parsed, isLiteral] = yamada.omal.MatlabLiteralParser.parse(source);
+            emptySource = yamada.omal.LiteralEncoder.encode(datetime.empty(0, 1));
+            [emptyDates, isEmptyLiteral] = yamada.omal.MatlabLiteralParser.parse(emptySource);
+            [missingDate, isMissingLiteral] = yamada.omal.MatlabLiteralParser.parse("NaT");
+            [invalidDate, isInvalidLiteral] = yamada.omal.MatlabLiteralParser.parse( ...
                 "datetime(2024, 2, 30)");
 
             testCase.verifyEqual(source, "[datetime(2024, 2, 29) datetime(2024, 3, 1)]");

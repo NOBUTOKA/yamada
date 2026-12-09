@@ -30,7 +30,7 @@ classdef ComponentReference
             name = ""; first = 0; last = -1;
             if ~isscalar(expression) || ismissing(expression) || strlength(expression) == 0, return, end
             % An expression is not a statement: read its tokens, in which continuations and comments are white space.
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(expression);
+            tokens = yamada.omal.MatlabLexicalScanner.tokenize(expression);
             code = char(expression);
             if ~isequal(tokens.Kind, ["identifier", ".", "identifier"]) || ...
                     ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'app')
@@ -61,7 +61,7 @@ classdef ComponentReference
         function [name, span] = argument(statement, first, last)
             % argument Read a statement text range that is exactly one component reference.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
                 first (1, 1) double
                 last (1, 1) double
             end
@@ -143,7 +143,7 @@ classdef ComponentReference
         function [name, span] = creationTarget(statement)
             % creationTarget Read the assigned component name and its original source range.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
@@ -160,7 +160,7 @@ classdef ComponentReference
         function [component, path, componentSpan, pathSpan] = propertyTarget(statement)
             % propertyTarget Read an assigned component and property path with their source ranges.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 component (1, 1) string
@@ -193,7 +193,7 @@ classdef ComponentReference
                 reading (1, 1) struct
             end
             reading = struct("Text", expression, ...
-                "Tokens", yamada.source.MatlabLexicalScanner.tokenize(expression), ...
+                "Tokens", yamada.omal.MatlabLexicalScanner.tokenize(expression), ...
                 "Offsets", 1:strlength(expression));
         end
 
@@ -203,7 +203,7 @@ classdef ComponentReference
             %   statement before SourceStatement.CommandStart is read. Offsets map
             %   each code unit of Text to the source.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
             end
             arguments (Output)
                 reading (1, 1) struct
@@ -215,7 +215,7 @@ classdef ComponentReference
                 offsets = offsets(1:statement.CommandStart - 1);
             end
             reading = struct("Text", text, ...
-                "Tokens", yamada.source.MatlabLexicalScanner.tokenize(text), "Offsets", offsets);
+                "Tokens", yamada.omal.MatlabLexicalScanner.tokenize(text), "Offsets", offsets);
         end
 
         function found = occurrences(reading, names)
@@ -281,7 +281,7 @@ classdef ComponentReference
                     close = tokens.Partner(index + 1);
                     if close == 0, close = numel(kinds) + 1; end
                     stop = close - 1;
-                    commas = yamada.source.MatlabLexicalScanner.topLevelTokens(tokens, index + 2, close - 1, ",");
+                    commas = yamada.omal.MatlabLexicalScanner.topLevelTokens(tokens, index + 2, close - 1, ",");
                     if ~isempty(commas), stop = commas(1) - 1; end
                     argument = [index + 2, stop];
                 end
@@ -300,7 +300,7 @@ classdef ComponentReference
             %   SourceAnalysis.methodReferences. The entries are those of
             %   occurrences.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 indices (1, :) double
                 names string
             end
@@ -325,7 +325,7 @@ classdef ComponentReference
             %   The entries are those of occurrences.
             arguments (Input)
                 source (1, 1) string
-                statements yamada.source.SourceStatement
+                statements yamada.omal.SourceStatement
                 code char
                 names string
             end
@@ -362,7 +362,7 @@ classdef ComponentReference
         function result = span(statement, first, last)
             % span Translate statement text indexes into original source offsets.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
                 first (1, 1) double
                 last (1, 1) double
             end

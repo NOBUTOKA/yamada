@@ -405,7 +405,7 @@ classdef AxesSettingFunctionCatalog
             names = strings(1,count);
             for index = 1:count
                 spec = args{index};
-                [value, safe] = yamada.source.MatlabLiteralParser.parse(tokens(index));
+                [value, safe] = yamada.omal.MatlabLiteralParser.parse(tokens(index));
                 if ~safe || ~yamada.catalog.AxesSettingFunctionCatalog.accepts(spec,value), return, end
                 decoded{index} = value;
                 names(index) = string(spec.id);
@@ -463,7 +463,7 @@ classdef AxesSettingFunctionCatalog
                 valid = false;
                 option = regexp(char(tokens(index)), '^([A-Za-z]\w*)\s*=\s*(.+)$', 'tokens', 'once');
                 if isempty(option)
-                    [name, safe] = yamada.source.MatlabLiteralParser.parse(tokens(index));
+                    [name, safe] = yamada.omal.MatlabLiteralParser.parse(tokens(index));
                     if ~safe || ~yamada.catalog.AxesSettingFunctionCatalog.isTextScalar(name) || index == numel(tokens), return, end
                     index = index + 1;
                     token = tokens(index);
@@ -475,7 +475,7 @@ classdef AxesSettingFunctionCatalog
                 selected = options(cellfun(@(item) string(item.name) == string(name),options));
                 if ~isscalar(selected) || any(seen == string(name)), return, end
                 specs = selected{1};
-                [value, safe] = yamada.source.MatlabLiteralParser.parse(token);
+                [value, safe] = yamada.omal.MatlabLiteralParser.parse(token);
                 if ~safe || ~yamada.catalog.AxesSettingFunctionCatalog.accepts(specs,value), return, end
                 affected = reshape(string(specs.paths),1,[]);
                 paths = [paths affected]; %#ok<AGROW>

@@ -153,7 +153,7 @@ classdef RoundTripGenerator
                         end
                         if ~isequaln(originalSetting(end).LiteralValue, entry.LiteralValue)
                             span = entry.Metadata.ValueSpan;
-                            text = yamada.source.LiteralEncoder.encode(entry.LiteralValue);
+                            text = yamada.omal.LiteralEncoder.encode(entry.LiteralValue);
                             existing = [];
                             if originalSetting(end).Method == "functionCall"
                                 % A call's vector argument is shared by its element effects; compose them.
@@ -345,7 +345,7 @@ classdef RoundTripGenerator
                 if initializationEmitted || ~isempty(fragments), continue, end
                 arguments = "app." + parent.Name;
                 for argumentIndex = 1:numel(component.CreationArguments)
-                    arguments = arguments + ", " + yamada.source.LiteralEncoder.encode( ...
+                    arguments = arguments + ", " + yamada.omal.LiteralEncoder.encode( ...
                         component.CreationArguments{argumentIndex});
                 end
                 creationText = creationText + eol + obj.indent(source, creationOffset) + ...
@@ -400,7 +400,7 @@ classdef RoundTripGenerator
         function text = assignmentText(~, component, entry, ~, ~)
             % assignmentText Format one direct assignment using local source indentation.
             text = "app." + component.Name + "." + ...
-                entry.Path + " = " + yamada.source.LiteralEncoder.encode(entry.LiteralValue) + ";";
+                entry.Path + " = " + yamada.omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
         end
 
         function result = isUnchangedLiteral(~, statementText, value)
@@ -416,7 +416,7 @@ classdef RoundTripGenerator
             if endsWith(valueText, ";")
                 valueText = extractBefore(valueText, strlength(valueText));
             end
-            [originalValue, isLiteral] = yamada.source.MatlabLiteralParser.parse( ...
+            [originalValue, isLiteral] = yamada.omal.MatlabLiteralParser.parse( ...
                 valueText);
             result = isLiteral && isequaln(originalValue, value);
         end

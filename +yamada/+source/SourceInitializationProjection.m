@@ -100,7 +100,7 @@ classdef SourceInitializationProjection
         function result = literalAssignment(statement, name)
             % literalAssignment Admit only inert assignments to the explicitly edited component.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) yamada.omal.SourceStatement
                 name (1, 1) string
             end
             arguments (Output)
@@ -109,7 +109,7 @@ classdef SourceInitializationProjection
             [component, ~, ~, ~, ~, ~, separator] = yamada.source.ComponentReference.propertyTargetText(statement.Text);
             result = false;
             if component ~= name, return, end
-            [~, result] = yamada.source.MatlabLiteralParser.parse(strtrim(extractAfter(statement.Text, separator)));
+            [~, result] = yamada.omal.MatlabLiteralParser.parse(strtrim(extractAfter(statement.Text, separator)));
         end
     end
 end
