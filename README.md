@@ -150,7 +150,7 @@ See the [product specification](SPECIFICATION.md) for the full list of supported
 
 ## Feedback and Contributions
 
-Bug reports, feature proposals, documentation improvements, and code contributions are welcome. Use [GitHub Issues](https://github.com/NOBUTOKA/yamada/issues) for reports; public contact: nobutoka@gmail.com. Read [CONTRIBUTING.md](https://github.com/NOBUTOKA/yamada/blob/main/CONTRIBUTING.md) before opening an issue or pull request. Please discuss large features and design changes in an issue before starting implementation.
+Bug reports, feature proposals, documentation improvements, and code contributions are welcome. Use [GitHub Issues](https://github.com/NOBUTOKA/yamada/issues) for reports and [GitHub Discussions](https://github.com/NOBUTOKA/yamada/discussions) for questions. For anything you cannot post publicly, email nobutoka@gmail.com. Read [CONTRIBUTING.md](https://github.com/NOBUTOKA/yamada/blob/main/CONTRIBUTING.md) before opening an issue or pull request. Please discuss large features and design changes in an issue before starting implementation.
 
 ## License
 
