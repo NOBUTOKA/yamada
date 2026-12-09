@@ -23,10 +23,10 @@ A repository administrator configures GitHub Settings > Rules > Rulesets with an
 - Require a pull request before merging, with zero required approvals for sole-maintainer operation.
 - Restrict deletions and block force pushes. Do not configure routine bypass actors.
 - Do not require Code Owner approval or approval of the most recent push for sole-maintainer operation.
-- Add required status checks only after the actual CI jobs exist and have been verified. Until then, maintainers inspect recorded local verification results in the pull request.
+- Required status checks may name the **MATLAB tests** jobs. The local R2023a UI result is not a status check; maintainers inspect it in the pull request.
 - Keep at least one merge method available that preserves individual commits.
 
-Apply equivalent protection to maintenance branches when they are created. Enable Issues for bug reports. Keep the default branch as `main`. Automatic work-branch deletion is optional; retained maintenance branches must not be deleted inadvertently.
+Apply equivalent protection to maintenance branches when they are created. Enable Issues for bug reports and Discussions for questions. Keep the default branch as `main`. Automatic work-branch deletion is optional; retained maintenance branches must not be deleted inadvertently.
 
 GitHub documents these controls in [Available rules for rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets).
 
@@ -35,7 +35,7 @@ GitHub documents these controls in [Available rules for rulesets](https://docs.g
 1. Confirm the version's supported feature set against `SPECIFICATION.md`. Classify known issues as release blockers or documented limitations. Source loss, corrupt saves, execution of input application code, and failure of essential installed workflows block publication.
 2. Confirm the MATLAB releases, platforms, and required products actually verified. The current targets are R2023a through R2026b; complete the two GitHub Actions test groups and the local checks below, and declare only platforms validated for the artifact. Audit internal MATLAB dependencies and their failure behavior.
 3. Reconcile README, specification, examples, and release notes with the implementation. Document installation, update, removal, limitations, and bug reporting. Use `yamada` as the normal launch command; reserve handle-returning forms for development and tests.
-4. Audit runtime resources and redistribution rights. Package runtime MATLAB code, the release-specific JSON catalog, `EditorInteractionOverlay.html`, `RootResizeGuide.html`, `SourceDiffPreview.html`, the bundled waitForFigureLayout runtime and license, license notices, and appropriate user documentation. Explicitly exclude development tools, tests, investigation reports, logs, repository metadata, and build output.
+4. Audit runtime resources and redistribution rights. Package runtime MATLAB code, the JSON catalog of every verified release, `EditorInteractionOverlay.html`, `RootResizeGuide.html`, `SourceDiffPreview.html`, the bundled waitForFigureLayout runtime and license, license notices, and appropriate user documentation. Explicitly exclude development tools, tests, investigation reports, logs, repository metadata, and build output.
 5. Review the explicit packaging inputs and metadata, then build on R2026b, the declared maximum release, with the documented `matlab.addons.toolbox.ToolboxOptions` and `matlab.addons.toolbox.packageToolbox` procedure. Include the Apps gallery entry alongside the documented command, and verify both paths using the installed candidate.
 
 ## Validate the Candidate
@@ -54,7 +54,7 @@ If candidate code or packaged contents change, repeat affected checks and rebuil
 
 ## Publish
 
-1. GPG-sign the final release commit on a work branch and integrate it through a PR while preserving that signed commit. Build from that exact clean revision, resolve remaining blockers, and complete final artifact acceptance. Prepare the detached `.mltbx.asc` signature for the accepted artifact. If a separate merge commit is used, verify the intended release tree and repeat affected acceptance checks after integration.
+1. Sign the final release commit, build from it, complete final artifact acceptance, and prepare the detached `.mltbx.asc` signature, as the [build procedure](../dev/release/README.md#final-source-and-signatures) describes.
 2. Prepare a draft GitHub Release using the [title and body template](../dev/release/RELEASE_TEMPLATE.md). Include the version, source commit, `.mltbx`, `.mltbx.asc`, `.mltbx.sha256`, supported environments, installation and `yamada` launch instructions, features, known limitations, and changes from the prior release. GitHub's automatic source archives are distinct from the installable Toolbox asset.
 3. Review the installer, detached signature, checksums, and Release text together before publishing.
 4. GPG-sign the `v<version>` tag pointing to the accepted source commit, then push the tag and publish the matching assets. Verify that source identity, Toolbox metadata, asset name, checksum, and release notes agree. Resolve any signing failure before publishing.
