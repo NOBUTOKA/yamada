@@ -9,8 +9,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
     end
 
     methods (Test)
-        % Guarantee: statements split where MATLAB R2023a and R2026b end them, with code offsets into the source.
-        % Failure mode: a comment or command form hides or merges later statements, so components after it are not read or a rename misses or invents references.
+        % Guarantee: statements split where MATLAB R2023a and R2026b end them, with code offsets into the source, and the block structure nests each statement in the blocks the scanner records.
+        % Failure mode: a comment or command form hides or merges later statements, so components after it are not read or a rename misses or invents references, or a class member is read in the wrong block.
         function scannerSplitsStatementsAsMatlab(testCase, statementCase)
             % scannerSplitsStatementsAsMatlab Compare statement texts with the observed boundaries.
             statements = yamada.omal.MatlabLexicalScanner.splitStatements(statementCase.Source, statementCase.Context);
@@ -20,6 +20,18 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             end
             if ~isempty(statementCase.Blocks)
                 testCase.verifyEqual(arrayfun(@(statement) strjoin(statement.Blocks, "/"), statements), statementCase.Blocks);
+            end
+
+            % The block structure places each statement inside the blocks it was read in.
+            structure = yamada.omal.SourceBlocks.analyze(statements);
+            for index = 1:numel(statements)
+                chain = strings(1, 0);
+                block = structure.Innermost(index);
+                while block > 0
+                    chain = [structure.Blocks(block).Kind chain]; %#ok<AGROW>
+                    block = structure.Blocks(block).Parent;
+                end
+                testCase.verifyEqual(chain, replace(statements(index).Blocks, "function-body", "function"));
             end
             if ~isempty(statementCase.Terminated)
                 testCase.verifyEqual([statements.Terminated], statementCase.Terminated);
