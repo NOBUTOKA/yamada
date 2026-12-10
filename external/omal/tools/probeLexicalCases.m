@@ -4,8 +4,8 @@ function report = probeLexicalCases(options)
 %   static method of a generated class, with func, and the names in the
 %   "probeFunctions" field of the case, defined as functions that record
 %   their arguments. It observes the calls to func, the
-%   command window output, the identifier of the error that stops the
-%   method, and for a token case the value of y. A source with a syntax
+%   command window output, the variables the source binds or changes,
+%   and the identifier of the error that stops the method. A source with a syntax
 %   error, as codeIssues reports it, is not run. REPORT has one row per
 %   case, and a case whose observation differs from its "observed" field
 %   is listed with both.
@@ -117,7 +117,7 @@ end
 % Each case gets a class of its own, so no earlier definition is reused.
 className = "LexicalCase" + index;
 expected = current.Expected;
-valued = isfield(expected, "tokens");
+valued = false;
 given = "";
 if isfield(expected, "given"), given = string(expected.given); end
 if startsWith(current.Source, "classdef ")
@@ -129,10 +129,14 @@ elseif isfield(expected, "context") && any(string(expected.context) == "properti
     source = "classdef " + className + newline + "properties" + newline + current.Source + newline + "end" + newline + "end";
     run = @() describeClass(className);
 else
-    header = "function run()";
-    if valued, header = "function y = run()"; end
-    source = join(["classdef " + className, "methods (Static)", header, given, current.Source, "end", "end", "end"], newline);
-    run = @() feval(className + ".run");
+    % The method returns its variables after the source and as given, to tell which the source bound.
+    collect = @(name) "for omalProbeName = setdiff(who, {'omalProbeName', 'omalProbeGiven', 'variables'})', " + name + ...
+        ".(omalProbeName{1}) = eval(omalProbeName{1}); end";
+    source = join(["classdef " + className, "methods (Static)", "function [variables, omalProbeGiven] = run()", ...
+        "variables = struct(); omalProbeGiven = struct();", given, collect("omalProbeGiven"), current.Source, ...
+        collect("variables"), "end", "end", "end"], newline);
+    run = @() runMethod(className);
+    valued = true;
 end
 writelines(source, fullfile(folder, className + ".m"));
 clear(className);
@@ -168,10 +172,19 @@ observation = struct();
 if ~isempty(calls), observation.calls = cellstr(calls); end
 % Hyperlinks in the output depend on the desktop, so only their text is kept.
 output = regexprep(string(output), "<a [^>]*>|</a>", "");
-output = strip(output, "right", newline);
+% A variable display spreads one scalar over blank lines, so it is joined
+% onto the line of its name, keeping a class header such as logical.
+output = regexprep(output, "(\w+) =[ \n]*\n\n[ ]*(\w+)[ ]*\n\n[ ]*(\S[^\n]*)", "$1 = $2 $3");
+output = regexprep(output, "(\w+) =[ \n]*\n\n[ ]*(\S[^\n]*)", "$1 = $2");
+% Blank lines only separate displays; every other line break stays.
+output = regexprep(output, "\n{2,}", newline);
+output = strip(output, "both", newline);
 if output ~= "", observation.output = output; end
 if failure ~= "", observation.error = failure; end
-if valued && failure == "", observation.value = string(mat2str(value)); end
+if valued && failure == ""
+    variables = boundVariables(value{:});
+    if ~isempty(fieldnames(variables)), observation.variables = variables; end
+end
 observation = normalized(observation);
 end
 
@@ -199,6 +212,40 @@ catch exception
 end
 end
 
+function value = runMethod(className)
+% runMethod Call the run method of the case class and return its variables with the given ones.
+arguments (Input)
+    className (1, 1) string
+end
+arguments (Output)
+    value (1, 2) cell
+end
+[variables, given] = feval(className + ".run");
+value = {variables, given};
+end
+
+function bound = boundVariables(variables, given)
+% boundVariables Describe each variable the source bound or changed, as MATLAB text.
+arguments (Input)
+    variables (1, 1) struct
+    given (1, 1) struct
+end
+arguments (Output)
+    bound (1, 1) struct
+end
+bound = struct();
+for name = sort(string(fieldnames(variables)))'
+    value = variables.(name);
+    if isfield(given, name) && isequaln(given.(name), value), continue; end
+    % Values mat2str cannot write are described by their class.
+    try
+        bound.(name) = string(mat2str(value));
+    catch
+        bound.(name) = string(class(value));
+    end
+end
+end
+
 function describeClass(className)
 % describeClass Print the properties a class defines with their default values.
 arguments (Input)
@@ -223,10 +270,16 @@ arguments (Output)
     observation (1, 1) struct
 end
 result = struct();
-for field = ["calls", "output", "error", "value"]
+for field = ["calls", "output", "variables", "error"]
     if isfield(observation, field)
         value = observation.(field);
-        if field == "calls", value = cellstr(string(value)); value = reshape(value, 1, []); else, value = string(value); end
+        if field == "calls"
+            value = reshape(cellstr(string(value)), 1, []);
+        elseif field == "variables"
+            value = orderfields(structfun(@string, value, UniformOutput = false));
+        else
+            value = string(value);
+        end
         result.(field) = value;
     end
 end
@@ -251,8 +304,35 @@ members = lines(open + 1:close - 1);
 members = members(~startsWith(members, """observed"""));
 members(end) = regexprep(members(end), ",$", "");
 members(end) = members(end) + ",";
-members(end + 1) = """observed"": " + observed;
+members(end + 1) = """observed"": " + spaced(observed);
 lines = [lines(1:open); members(:); lines(close:end)];
+end
+
+function text = spaced(text)
+% spaced Put a space after each comma and colon of compact JSON that is outside its strings, as the other members are written.
+arguments (Input)
+    text (1, 1) string
+end
+arguments (Output)
+    text (1, 1) string
+end
+characters = char(text);
+inString = false;
+escaped = false;
+result = blanks(0);
+for character = characters
+    result(end + 1) = character; %#ok<AGROW>
+    if escaped
+        escaped = false;
+    elseif inString && character == '\'
+        escaped = true;
+    elseif character == '"'
+        inString = ~inString;
+    elseif ~inString && any(character == ',:')
+        result(end + 1) = ' '; %#ok<AGROW>
+    end
+end
+text = string(result);
 end
 
 function source = recorderSource(name)

@@ -21,7 +21,7 @@ The `json` block has these fields. Only `statements` is always present; a field 
 | `attached` | Whether each statement is a control body that touches its header |
 | `given` | Statements that set the variables the case reads before it runs; omal does not read them |
 | `probeFunctions` | Names the case calls as functions; the probe defines each to record its calls, as it does `func` |
-| `observed` | What running the case in MATLAB did: the calls to `func`, the command window output, the identifier of the error that stopped it, and for a token case the value of `y` |
+| `observed` | What running the case in MATLAB did: the calls to `func` and the names in `probeFunctions`, the command window output with each variable display on one line and without blank lines, the variables the case bound or changed with their values as MATLAB text, and the identifier of the error that stopped it |
 | `lineEnding` | `CRLF` when every line break of the source is CR LF; the source is shown with plain line breaks |
 
 ## Checking the cases in MATLAB
@@ -51,7 +51,7 @@ func after
 
 ```json
 "statements": ["func a", "func after"],
-"observed": {"calls":["func('a')","func('after')"]}
+"observed": {"calls": ["func('a')", "func('after')"]}
 ```
 
 #### midLineBlockOpenIsLineComment
@@ -63,7 +63,7 @@ func next
 
 ```json
 "statements": ["disp(1)", "func next"],
-"observed": {"calls":["func('next')"],"output":"     1"}
+"observed": {"calls": ["func('next')"], "output": "     1"}
 ```
 
 #### nestedBlockComment
@@ -80,7 +80,7 @@ func after
 
 ```json
 "statements": ["func after"],
-"observed": {"calls":["func('after')"]}
+"observed": {"calls": ["func('after')"]}
 ```
 
 #### closeWithTextStaysInComment
@@ -95,7 +95,7 @@ func after
 
 ```json
 "statements": ["func after"],
-"observed": {"calls":["func('after')"]}
+"observed": {"calls": ["func('after')"]}
 ```
 
 #### indentedDelimiters
@@ -109,7 +109,7 @@ func after
 
 ```json
 "statements": ["func after"],
-"observed": {"calls":["func('after')"]}
+"observed": {"calls": ["func('after')"]}
 ```
 
 #### crlfBlockComment
@@ -124,7 +124,7 @@ func after
 ```json
 "statements": ["func after"],
 "lineEnding": "CRLF",
-"observed": {"calls":["func('after')"]}
+"observed": {"calls": ["func('after')"]}
 ```
 
 #### blockCommentInsideBrackets
@@ -134,12 +134,12 @@ x = [1
 %{
 2
 %}
-3]
+3];
 ```
 
 ```json
 "statements": ["x = [1\n3]"],
-"observed": {"output":"\nx =\n\n     1\n     3"}
+"observed": {"variables": {"x": "[1;3]"}}
 ```
 
 #### continuationAcrossBlockComment
@@ -149,12 +149,12 @@ y = 1 + ...
 %{
 func x
 %}
-2
+2;
 ```
 
 ```json
 "statements": ["y = 1 +  2"],
-"observed": {"output":"\ny =\n\n     3"}
+"observed": {"variables": {"y": "3"}}
 ```
 
 ### Command arguments across lines
@@ -171,7 +171,7 @@ func x
 ```json
 "statements": ["disp a(b", "func x"],
 "commands": [true, true],
-"observed": {"calls":["func('x')"],"output":"a(b"}
+"observed": {"calls": ["func('x')"], "output": "a(b"}
 ```
 
 #### commandDoubleQuote
@@ -184,7 +184,7 @@ func x
 ```json
 "statements": ["disp a\"b", "func x"],
 "commands": [true, true],
-"observed": {"calls":["func('x')"],"output":"a\"b"}
+"observed": {"calls": ["func('x')"], "output": "a\"b"}
 ```
 
 #### commandClosingBrackets
@@ -198,7 +198,7 @@ func .5
 ```json
 "statements": ["disp ]", "disp }", "func .5"],
 "commands": [true, true, true],
-"observed": {"calls":["func('.5')"],"output":"]\n}"}
+"observed": {"calls": ["func('.5')"], "output": "]\n}"}
 ```
 
 ### White space and the choice of syntax
@@ -218,7 +218,7 @@ func ==1
 ```json
 "statements": ["func -1", "func ./1", "func ==1"],
 "commands": [true, true, true],
-"observed": {"calls":["func('-1')","func('./1')","func('==1')"]}
+"observed": {"calls": ["func('-1')", "func('./1')", "func('==1')"]}
 ```
 
 #### expressionAroundSpacedOperator
@@ -233,7 +233,7 @@ func == 1
 ```json
 "statements": ["func - 1", "func == 1"],
 "commands": [false, false],
-"observed": {"error":"MATLAB:TooManyOutputs"}
+"observed": {"error": "MATLAB:TooManyOutputs"}
 ```
 
 #### commandBeforeLineEndOperator
@@ -248,7 +248,7 @@ func + % c
 ```json
 "statements": ["func +", "func +"],
 "commands": [true, true],
-"observed": {"calls":["func('+')","func('+')"]}
+"observed": {"calls": ["func('+')", "func('+')"]}
 ```
 
 #### commandBeforeDoubledOperator
@@ -262,7 +262,7 @@ func ++ 1
 ```json
 "statements": "func ++ 1",
 "commands": true,
-"observed": {"calls":["func('++', '1')"]}
+"observed": {"calls": ["func('++', '1')"]}
 ```
 
 #### commandBeforeSpacedNot
@@ -276,7 +276,7 @@ func ~ 1
 ```json
 "statements": "func ~ 1",
 "commands": true,
-"observed": {"calls":["func('~', '1')"]}
+"observed": {"calls": ["func('~', '1')"]}
 ```
 
 #### functionBeforeParenthesis
@@ -290,7 +290,7 @@ func (1)
 ```json
 "statements": "func (1)",
 "commands": false,
-"observed": {"calls":["func(1)"]}
+"observed": {"calls": ["func(1)"]}
 ```
 
 #### assignmentBeforeEquals
@@ -298,13 +298,13 @@ func (1)
 An equals sign after white space makes an assignment, even when it touches the value.
 
 ```matlab
-func =1
+func =1;
 ```
 
 ```json
 "statements": "func =1",
 "commands": false,
-"observed": {"output":"\nfunc =\n\n     1"}
+"observed": {"variables": {"func": "1"}}
 ```
 
 #### commandBeforeQuestionMark
@@ -318,7 +318,7 @@ func ? double
 ```json
 "statements": "func ? double",
 "commands": true,
-"observed": {"calls":["func('?', 'double')"]}
+"observed": {"calls": ["func('?', 'double')"]}
 ```
 
 #### continuedBinaryOperator
@@ -331,7 +331,7 @@ func + ...
 ```json
 "statements": ["func +  1"],
 "commands": [false],
-"observed": {"error":"MATLAB:TooManyOutputs"}
+"observed": {"error": "MATLAB:TooManyOutputs"}
 ```
 
 #### keywordIsNotCommand
@@ -343,7 +343,7 @@ global a b
 ```json
 "statements": ["global a b"],
 "commands": [false],
-"observed": {}
+"observed": {"variables": {"a": "[]", "b": "[]"}}
 ```
 
 ### An equals sign after a member or brace
@@ -363,7 +363,7 @@ disp([v.a v.b])
 ```json
 "statements": ["v .a = 6", "v . ('b') = 7", "disp([v.a v.b])"],
 "commands": [false, false, false],
-"observed": {"output":"     6     7"}
+"observed": {"output": "     6     7", "variables": {"v": "struct"}}
 ```
 
 #### assignmentAfterBrace
@@ -378,7 +378,7 @@ disp(c{1})
 ```json
 "statements": ["c {1} = 2", "disp(c{1})"],
 "commands": [false, false],
-"observed": {"output":"     2"}
+"observed": {"output": "     2", "variables": {"c": "cell"}}
 ```
 
 #### comparisonAfterMemberOrBrace
@@ -395,7 +395,7 @@ x {1''} == 8
 "given": "v.foo = 1; c = {1}; x = {8};",
 "statements": ["v .foo ==1", "c {1}==1", "x {1''} == 8"],
 "commands": [false, false, false],
-"observed": {"output":"\nans =\n\n  logical\n\n   1\n\n\nans =\n\n  logical\n\n   1\n\n\nans =\n\n  logical\n\n   1"}
+"observed": {"output": "ans = logical 1\nans = logical 1\nans = logical 1", "variables": {"ans": "true"}}
 ```
 
 #### commandWithoutEquals
@@ -409,7 +409,7 @@ func .foo < 1
 ```json
 "statements": "func .foo < 1",
 "commands": true,
-"observed": {"calls":["func('.foo', '<', '1')"]}
+"observed": {"calls": ["func('.foo', '<', '1')"]}
 ```
 
 #### equalsInsideBrackets
@@ -423,7 +423,7 @@ func .foo(1 == 2)
 ```json
 "statements": "func .foo(1 == 2)",
 "commands": true,
-"observed": {"calls":["func('.foo(1 == 2)')"]}
+"observed": {"calls": ["func('.foo(1 == 2)')"]}
 ```
 
 #### equalsInsideQuotes
@@ -438,7 +438,7 @@ func .foo "a = 6"
 ```json
 "statements": ["func .foo 'a = 6'", "func .foo \"a = 6\""],
 "commands": [true, true],
-"observed": {"calls":["func('.foo', 'a = 6')","func('.foo', '\"a', '=', '6\"')"]}
+"observed": {"calls": ["func('.foo', 'a = 6')", "func('.foo', '\"a', '=', '6\"')"]}
 ```
 
 #### commandBeforeName
@@ -452,7 +452,7 @@ func a = 6
 ```json
 "statements": "func a = 6",
 "commands": true,
-"observed": {"calls":["func('a', '=', '6')"]}
+"observed": {"calls": ["func('a', '=', '6')"]}
 ```
 
 #### commandBeforeDynamicField
@@ -466,7 +466,7 @@ func .('foo') = 6
 ```json
 "statements": "func .('foo') = 6",
 "commands": true,
-"observed": {"calls":["func('.(''foo'')', '=', '6')"]}
+"observed": {"calls": ["func('.(''foo'')', '=', '6')"]}
 ```
 
 #### quoteInBraceHidesEquals
@@ -480,7 +480,7 @@ func {1'} == 8
 ```json
 "statements": "func {1'} == 8",
 "commands": true,
-"observed": {"calls":["func('{1''}', '==', '8')"]}
+"observed": {"calls": ["func('{1''}', '==', '8')"]}
 ```
 
 ### Quotes in command arguments
@@ -499,7 +499,7 @@ func 'a''b'
 ```json
 "statements": ["func 'a;b'", "func 'a''b'"],
 "commands": [true, true],
-"observed": {"calls":["func('a;b')","func('a''b')"]}
+"observed": {"calls": ["func('a;b')", "func('a''b')"]}
 ```
 
 #### quoteAfterDotOpensText
@@ -514,7 +514,7 @@ func .'a;b'
 ```json
 "statements": ["func a.';b'", "func .'a;b'"],
 "commands": [true, true],
-"observed": {"calls":["func('a.;b')","func('.a;b')"]}
+"observed": {"calls": ["func('a.;b')", "func('.a;b')"]}
 ```
 
 #### quoteInBracketsIsCharacter
@@ -528,7 +528,7 @@ func ['a' b] x
 ```json
 "statements": "func ['a' b] x",
 "commands": true,
-"observed": {"calls":["func('[''a'' b]', 'x')"]}
+"observed": {"calls": ["func('[''a'' b]', 'x')"]}
 ```
 
 #### anonymousFunctionArguments
@@ -542,7 +542,7 @@ func @(x) x
 ```json
 "statements": "func @(x) x",
 "commands": true,
-"observed": {"calls":["func('@(x)', 'x')"]}
+"observed": {"calls": ["func('@(x)', 'x')"]}
 ```
 
 #### quotedPercentInBrackets
@@ -554,7 +554,7 @@ func ['a%b']
 ```json
 "statements": ["func ['a"],
 "commands": [true],
-"observed": {"calls":["func('[''a')"]}
+"observed": {"calls": ["func('[''a')"]}
 ```
 
 #### quoteAfterNegativeDepth
@@ -566,7 +566,7 @@ func a)'b; func 'c'
 ```json
 "statements": ["func a)'b", "func 'c'"],
 "commands": [true, true],
-"observed": {"calls":["func('a)b')","func('c')"]}
+"observed": {"calls": ["func('a)b')", "func('c')"]}
 ```
 
 #### quoteAfterClosedBracket
@@ -578,7 +578,7 @@ func [a]'b;c', disp(456)
 ```json
 "statements": ["func [a]'b;c'", "disp(456)"],
 "commands": [true, false],
-"observed": {"calls":["func('[a]b;c')"],"output":"   456"}
+"observed": {"calls": ["func('[a]b;c')"], "output": "   456"}
 ```
 
 #### continuationResetsDepth
@@ -593,7 +593,7 @@ func a)...
 ```json
 "statements": ["func a[ 'b;c'", "disp(456)", "func a) 'b;c'", "disp(456)"],
 "commands": [true, false, true, false],
-"observed": {"calls":["func('a[', 'b;c')","func('a)', 'b;c')"],"output":"   456\n\n   456"}
+"observed": {"calls": ["func('a[', 'b;c')", "func('a)', 'b;c')"], "output": "   456\n   456"}
 ```
 
 ### Separators in command arguments
@@ -611,7 +611,7 @@ func a(x; disp(456)
 ```json
 "statements": ["func a(x", "disp(456)"],
 "commands": [true, false],
-"observed": {"calls":["func('a(x')"],"output":"   456"}
+"observed": {"calls": ["func('a(x')"], "output": "   456"}
 ```
 
 #### commaEndsCommandAtDepthZero
@@ -625,7 +625,7 @@ func a(1,2) b, disp(456)
 ```json
 "statements": ["func a(1,2) b", "disp(456)"],
 "commands": [true, false],
-"observed": {"calls":["func('a(1,2)', 'b')"],"output":"   456"}
+"observed": {"calls": ["func('a(1,2)', 'b')"], "output": "   456"}
 ```
 
 #### commaAfterMismatchedBracket
@@ -639,7 +639,7 @@ func a(x], disp(456)
 ```json
 "statements": ["func a(x]", "disp(456)"],
 "commands": [true, false],
-"observed": {"calls":["func('a(x]')"],"output":"   456"}
+"observed": {"calls": ["func('a(x]')"], "output": "   456"}
 ```
 
 #### commaAtNegativeDepth
@@ -653,7 +653,7 @@ func a)func, disp(456)
 ```json
 "statements": "func a)func, disp(456)",
 "commands": true,
-"observed": {"calls":["func('a)func, disp(456)')"]}
+"observed": {"calls": ["func('a)func, disp(456)')"]}
 ```
 
 #### separatorAfterContinuation
@@ -669,7 +669,7 @@ func hello ...
 "statements": ["func hello", "disp(456)"],
 "commands": [true, false],
 "terminated": [true, true],
-"observed": {"calls":["func('hello')"],"output":"   456"}
+"observed": {"calls": ["func('hello')"], "output": "   456"}
 ```
 
 #### semicolonInComment
@@ -684,7 +684,7 @@ x = 1 % a;
 "statements": "x = 1",
 "commands": false,
 "terminated": false,
-"observed": {"output":"\nx =\n\n     1"}
+"observed": {"output": "x = 1", "variables": {"x": "1"}}
 ```
 
 #### continuationJoinsArguments
@@ -699,7 +699,7 @@ b
 ```json
 "statements": "func a b",
 "commands": true,
-"observed": {"calls":["func('a', 'b')"]}
+"observed": {"calls": ["func('a', 'b')"]}
 ```
 
 #### blockOpenInCommandIsComment
@@ -714,7 +714,7 @@ func b
 ```json
 "statements": ["func a", "func b"],
 "commands": [true, true],
-"observed": {"calls":["func('a')","func('b')"]}
+"observed": {"calls": ["func('a')", "func('b')"]}
 ```
 
 ### Control bodies on the header's line
@@ -731,7 +731,7 @@ end
 ```json
 "statements": ["if true", "func a(b", "end"],
 "commands": [false, true, false],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"]}
 ```
 
 #### sameLineBody2
@@ -757,7 +757,7 @@ end
 ```json
 "statements": ["for k = 1:2", "func a(b", "end"],
 "commands": [false, true, false],
-"observed": {"calls":["func('a(b')","func('a(b')"]}
+"observed": {"calls": ["func('a(b')", "func('a(b')"], "variables": {"k": "2"}}
 ```
 
 #### sameLineBody4
@@ -770,7 +770,7 @@ end
 ```json
 "statements": ["for (k = 1)", "func a(b", "end"],
 "commands": [false, true, false],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"], "variables": {"k": "1"}}
 ```
 
 #### sameLineBody5
@@ -785,7 +785,7 @@ end
 "given": "k = 0;",
 "statements": ["while k<1", "func a(b", "k = 1", "end"],
 "commands": [false, true, false, false],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"], "variables": {"k": "1"}}
 ```
 
 #### sameLineBody6
@@ -799,7 +799,7 @@ end
 "given": "s.t = true;",
 "statements": ["if s.t", "func a(b", "end"],
 "commands": [false, true, false],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"]}
 ```
 
 #### elseifAndElseBodies
@@ -815,7 +815,7 @@ end
 
 ```json
 "statements": ["if false", "elseif true", "func a(b", "else", "func c", "end"],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"]}
 ```
 
 #### tryAndCatchBodies
@@ -830,7 +830,7 @@ end
 
 ```json
 "statements": ["try", "func a(b", "catch", "func c(d", "end"],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"]}
 ```
 
 #### otherwiseBody
@@ -845,7 +845,7 @@ end
 
 ```json
 "statements": ["switch 1", "otherwise", "func a(b", "end"],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"]}
 ```
 
 #### catchIdentifier
@@ -862,7 +862,7 @@ end
 ```json
 "probeFunctions": ["ME"],
 "statements": ["try", "error('x')", "catch ME", "end"],
-"observed": {}
+"observed": {"variables": {"ME": "MException"}}
 ```
 
 #### catchIdentifierThenBody
@@ -879,7 +879,7 @@ end
 ```json
 "probeFunctions": ["ME"],
 "statements": ["try", "error('x')", "catch ME", "func a(b", "end"],
-"observed": {"calls":["func('a(b')"]}
+"observed": {"calls": ["func('a(b')"], "variables": {"ME": "MException"}}
 ```
 
 #### catchCommand
@@ -896,7 +896,7 @@ end
 ```json
 "probeFunctions": ["ME"],
 "statements": ["try", "error('x')", "catch", "ME func a(b", "end"],
-"observed": {"calls":["ME('func', 'a(b')"]}
+"observed": {"calls": ["ME('func', 'a(b')"]}
 ```
 
 #### catchCallBody
@@ -909,7 +909,7 @@ try, error('x'), catch func(1), end
 
 ```json
 "statements": ["try", "error('x')", "catch", "func(1)", "end"],
-"observed": {"calls":["func(1)"]}
+"observed": {"calls": ["func(1)"]}
 ```
 
 #### catchSpacedCallBody
@@ -922,7 +922,7 @@ try, error('x'), catch func (1), end
 
 ```json
 "statements": ["try", "error('x')", "catch", "func (1)", "end"],
-"observed": {"calls":["func(1)"]}
+"observed": {"calls": ["func(1)"]}
 ```
 
 #### catchAssignmentBody
@@ -930,12 +930,12 @@ try, error('x'), catch func (1), end
 An assignment after `catch` is the body.
 
 ```matlab
-try, error('x'), catch func=1, end
+try, error('x'), catch func=1; end
 ```
 
 ```json
 "statements": ["try", "error('x')", "catch", "func=1", "end"],
-"observed": {"output":"\nfunc =\n\n     1"}
+"observed": {"variables": {"func": "1"}}
 ```
 
 #### catchIdentifierAcrossContinuation
@@ -950,7 +950,7 @@ try, error('x'), catch ME ...
 ```json
 "probeFunctions": ["ME"],
 "statements": ["try", "error('x')", "catch ME", "func(1)", "end"],
-"observed": {"calls":["func(1)"]}
+"observed": {"calls": ["func(1)"], "variables": {"ME": "MException"}}
 ```
 
 #### catchAssignmentAcrossContinuation
@@ -959,12 +959,12 @@ An equals sign after a continuation makes the name the start of an assignment bo
 
 ```matlab
 try, error('x'), catch ME ...
-= 32, end
+= 32; end
 ```
 
 ```json
 "statements": ["try", "error('x')", "catch", "ME  = 32", "end"],
-"observed": {"output":"\nME =\n\n    32"}
+"observed": {"variables": {"ME": "32"}}
 ```
 
 #### catchCallAcrossContinuation
@@ -978,7 +978,7 @@ try, error('x'), catch func ...
 
 ```json
 "statements": ["try", "error('x')", "catch", "func  (31)", "end"],
-"observed": {"calls":["func(31)"]}
+"observed": {"calls": ["func(31)"]}
 ```
 
 ### Where a condition ends
@@ -992,14 +992,14 @@ A parenthesis or brace after a name and white space indexes the name, so the con
 ```matlab
 if x (1) func a(b
 end
-if c {1} a=1
+if c {1} a=1;
 end
 ```
 
 ```json
 "given": "x = 1; c = {1};",
 "statements": ["if x (1)", "func a(b", "end", "if c {1}", "a=1", "end"],
-"observed": {"calls":["func('a(b')"],"output":"\na =\n\n     1"}
+"observed": {"calls": ["func('a(b')"], "variables": {"a": "1"}}
 ```
 
 #### binaryOperatorContinuesCondition
@@ -1009,20 +1009,20 @@ A binary operator after an operand continues the condition, with or without whit
 ```matlab
 if 1 -1 func a(b
 end
-if 1 :3 a=1
+if 1 :3 a1=1;
 end
-for k = 1 :1 a=1
+for k = 1 :1 a2=1;
 end
-if x ==1 a=1
+if x ==1 a3=1;
 end
-if x ~= 1 a=1
+if x ~= 1 a4=1;
 end
 ```
 
 ```json
 "given": "x = 1;",
-"statements": ["if 1 -1", "func a(b", "end", "if 1 :3", "a=1", "end", "for k = 1 :1", "a=1", "end", "if x ==1", "a=1", "end", "if x ~= 1", "a=1", "end"],
-"observed": {"output":"\na =\n\n     1\n\n\na =\n\n     1\n\n\na =\n\n     1"}
+"statements": ["if 1 -1", "func a(b", "end", "if 1 :3", "a1=1", "end", "for k = 1 :1", "a2=1", "end", "if x ==1", "a3=1", "end", "if x ~= 1", "a4=1", "end"],
+"observed": {"variables": {"a1": "1", "a2": "1", "a3": "1", "k": "1"}}
 ```
 
 #### memberContinuesCondition
@@ -1030,16 +1030,16 @@ end
 A member reference continues the condition, with or without white space around the dot.
 
 ```matlab
-if x .ok, a=1
+if x .ok, a1=1;
 end
-if x . ok a=1
+if x . ok a2=1;
 end
 ```
 
 ```json
 "given": "x.ok = true;",
-"statements": ["if x .ok", "a=1", "end", "if x . ok", "a=1", "end"],
-"observed": {"output":"\na =\n\n     1\n\n\na =\n\n     1"}
+"statements": ["if x .ok", "a1=1", "end", "if x . ok", "a2=1", "end"],
+"observed": {"variables": {"a1": "1", "a2": "1"}}
 ```
 
 #### transposeContinuesCondition
@@ -1047,16 +1047,16 @@ end
 A transpose after an operand continues the condition.
 
 ```matlab
-if x .' a=1
+if x .' a1=1;
 end
-if x' a=1
+if x' a2=1;
 end
 ```
 
 ```json
 "given": "x = true;",
-"statements": ["if x .'", "a=1", "end", "if x'", "a=1", "end"],
-"observed": {"output":"\na =\n\n     1\n\n\na =\n\n     1"}
+"statements": ["if x .'", "a1=1", "end", "if x'", "a2=1", "end"],
+"observed": {"variables": {"a1": "1", "a2": "1"}}
 ```
 
 #### operandStartsBody
@@ -1064,7 +1064,7 @@ end
 After an operand and white space, a bracket, number, or quoted text starts the body.
 
 ```matlab
-if true [a,b] = deal(1,2)
+if true [a,b] = deal(1,2);
 end
 if true .5
 end
@@ -1077,7 +1077,7 @@ end
 ```json
 "given": "x = true;",
 "statements": ["if true", "[a,b] = deal(1,2)", "end", "if true", ".5", "end", "if true", "'hello'", "end", "if x", "\"hello\"", "end"],
-"observed": {"output":"\na =\n\n     1\n\n\nb =\n\n     2\n\n\nans =\n\n    0.5000\n\n\nans =\n\n    'hello'\n\n\nans = \n\n    \"hello\""}
+"observed": {"output": "ans = 0.5000\nans = 'hello'\nans = \"hello\"", "variables": {"a": "1", "ans": "\"hello\"", "b": "2"}}
 ```
 
 #### notStartsBody
@@ -1091,7 +1091,7 @@ end
 
 ```json
 "statements": ["if true", "~isempty([])", "end"],
-"observed": {"output":"\nans =\n\n  logical\n\n   0"}
+"observed": {"output": "ans = logical 0", "variables": {"ans": "false"}}
 ```
 
 #### handleStartsBody
@@ -1112,7 +1112,7 @@ disp(func2str(ans))
 
 ```json
 "statements": ["if (true)", "@sin", "end", "disp(func2str(ans))", "if 1", "@cos", "end", "disp(func2str(ans))", "if 'a'", "@tan", "end", "disp(func2str(ans))"],
-"observed": {"output":"sin\ncos\ntan"}
+"observed": {"output": "sin\ncos\ntan", "variables": {"ans": "function_handle"}}
 ```
 
 #### shellEscapeStartsBody
@@ -1127,7 +1127,7 @@ end
 ```json
 "given": "x = true;",
 "statements": ["if x", "!echo y", "end"],
-"observed": {"output":"y "}
+"observed": {"output": "y "}
 ```
 
 #### superclassCallCondition
@@ -1138,7 +1138,7 @@ if f@SuperProbe(obj), v=7; end
 
 ```json
 "statements": ["if f@SuperProbe(obj)", "v=7", "end"],
-"observed": {"error":"(syntax error)"}
+"observed": {"error": "(syntax error)"}
 ```
 
 ### switch and case
@@ -1150,13 +1150,13 @@ A switch value ends before case or otherwise, and a case value ends at its separ
 A switch value ends before `case` or `otherwise` on its line.
 
 ```matlab
-switch 1 case 1, a=1, end
-switch 1 otherwise a=1, end
+switch 1 case 1, a1=1; end
+switch 1 otherwise a2=1; end
 ```
 
 ```json
-"statements": ["switch 1", "case 1", "a=1", "end", "switch 1", "otherwise", "a=1", "end"],
-"observed": {"output":"\na =\n\n     1\n\n\na =\n\n     1"}
+"statements": ["switch 1", "case 1", "a1=1", "end", "switch 1", "otherwise", "a2=1", "end"],
+"observed": {"variables": {"a1": "1", "a2": "1"}}
 ```
 
 #### caseValueEndsAtSeparator
@@ -1169,7 +1169,7 @@ switch 1; case 1 a=1; end
 
 ```json
 "statements": ["switch 1", "case 1 a=1", "end"],
-"observed": {"error":"(syntax error)"}
+"observed": {"error": "(syntax error)"}
 ```
 
 #### headerBracketComment
@@ -1186,7 +1186,7 @@ while [w % note
 ```json
 "given": "a = 1; b = 1; w = 1;",
 "statements": ["if all([a \nb])", "disp(11)", "end", "switch [a \n]", "case 1", "end", "while [w \n]", "disp(14)", "w = 0", "end"],
-"observed": {"output":"    11\n\n    14"}
+"observed": {"output": "    11\n    14", "variables": {"w": "0"}}
 ```
 
 ### Quotes after keywords
@@ -1205,7 +1205,7 @@ end
 ```json
 "statements": ["if'('", "disp a(b", "end"],
 "commands": [false, true, false],
-"observed": {"output":"a(b"}
+"observed": {"output": "a(b"}
 ```
 
 #### endInIndexIsOperand
@@ -1214,13 +1214,13 @@ end
 
 ```matlab
 marker = 456;
-a = 1; if a(end'), marker = 7, end
+a = 1; if a(end'), marker = 7; end
 ```
 
 ```json
 "statements": ["marker = 456", "a = 1", "if a(end')", "marker = 7", "end"],
 "commands": [false, false, false, false, false],
-"observed": {"output":"\nmarker =\n\n     7"}
+"observed": {"variables": {"a": "1", "marker": "7"}}
 ```
 
 ### Bodies attached to their header
@@ -1234,16 +1234,16 @@ A body may start right after the closing bracket of its condition.
 ```matlab
 if(true)app.Button = 2;
 end
-if x(1)y=4, end
-if c{1}y=4, end
+if x(1)y1=4; end
+if c{1}y2=4; end
 ```
 
 ```json
 "given": "x = 1; c = {1};",
-"statements": ["if(true)", "app.Button = 2", "end", "if x(1)", "y=4", "end", "if c{1}", "y=4", "end"],
+"statements": ["if(true)", "app.Button = 2", "end", "if x(1)", "y1=4", "end", "if c{1}", "y2=4", "end"],
 "commands": [false, false, false, false, false, false, false, false, false],
 "attached": [false, true, false, false, true, false, false, true, false],
-"observed": {"output":"\ny =\n\n     4\n\n\ny =\n\n     4"}
+"observed": {"variables": {"app": "struct", "y1": "4", "y2": "4"}}
 ```
 
 #### bodyAttachedAfterNumber
@@ -1258,7 +1258,7 @@ if 1.2.3, end
 "statements": ["if 1.2", ".3", "end"],
 "commands": [false, false, false],
 "attached": [false, true, false],
-"observed": {"output":"\nans =\n\n    0.3000"}
+"observed": {"output": "ans = 0.3000", "variables": {"ans": "0.3"}}
 ```
 
 #### attachedBodyReadsNoCommand
@@ -1266,8 +1266,8 @@ if 1.2.3, end
 A body attached to its header does not use command syntax.
 
 ```matlab
-if(true)x -1, end
-if(true)if(true)x -1, end; end
+if(true)x -1; end
+if(true)if(true)x -1; end; end
 ```
 
 ```json
@@ -1275,7 +1275,7 @@ if(true)if(true)x -1, end; end
 "statements": ["if(true)", "x -1", "end", "if(true)", "if(true)", "x -1", "end", "end"],
 "commands": [false, false, false, false, false, false, false, false],
 "attached": [false, true, false, false, true, true, false, false],
-"observed": {"output":"\nans =\n\n     0\n\n\nans =\n\n     0"}
+"observed": {"variables": {"ans": "0"}}
 ```
 
 #### attachedBodyReadsKeyword
@@ -1283,14 +1283,14 @@ if(true)if(true)x -1, end; end
 A body attached to its header still starts with a keyword.
 
 ```matlab
-if(true)global z; y=4, end
+if(true)global z; y=4; end
 ```
 
 ```json
 "statements": ["if(true)", "global z", "y=4", "end"],
 "commands": [false, false, false, false],
 "attached": [false, true, false, false],
-"observed": {"output":"\ny =\n\n     4"}
+"observed": {"variables": {"y": "4", "z": "[]"}}
 ```
 
 ### Indexes and groups in conditions
@@ -1302,16 +1302,16 @@ An index into a name, a dynamic field, or an index continues the condition; afte
 An index into a name, a dynamic field, or an index continues the condition, with or without white space.
 
 ```matlab
-if s.(f)(2), m = 7, end
-if c{1}(2), m = 7, end
-if c{1} (2), m = 7, end
+if s.(f)(2), m1 = 7; end
+if c{1}(2), m2 = 7; end
+if c{1} (2), m3 = 7; end
 ```
 
 ```json
 "given": "f = \"g\"; s.g = [0 1]; c = {[0 1]};",
-"statements": ["if s.(f)(2)", "m = 7", "end", "if c{1}(2)", "m = 7", "end", "if c{1} (2)", "m = 7", "end"],
+"statements": ["if s.(f)(2)", "m1 = 7", "end", "if c{1}(2)", "m2 = 7", "end", "if c{1} (2)", "m3 = 7", "end"],
 "commands": [false, false, false, false, false, false, false, false, false],
-"observed": {"output":"\nm =\n\n     7\n\n\nm =\n\n     7\n\n\nm =\n\n     7"}
+"observed": {"variables": {"m1": "7", "m2": "7", "m3": "7"}}
 ```
 
 #### transposeAfterGroup
@@ -1327,7 +1327,7 @@ end
 "given": "x = true;",
 "statements": ["if (x) .'", "disp a(b", "end"],
 "commands": [false, true, false],
-"observed": {"output":"a(b"}
+"observed": {"output": "a(b"}
 ```
 
 ### Declaration context
@@ -1345,7 +1345,7 @@ Value double = [1
 "statements": ["Value double = [1\n2]"],
 "context": ["classdef", "properties"],
 "commands": [false],
-"observed": {"output":"Value = [1;2]"}
+"observed": {"output": "Value = [1;2]"}
 ```
 
 #### executableContext
@@ -1359,7 +1359,7 @@ Value double = [1
 "probeFunctions": ["Value"],
 "statements": ["Value double = [1", "2]"],
 "commands": [true, false],
-"observed": {"error":"(syntax error)"}
+"observed": {"error": "(syntax error)"}
 ```
 
 ### Class blocks
@@ -1392,7 +1392,7 @@ end
 "statements": ["classdef C", "properties", "A", "end", "methods", "function f(app)", "arguments", "app", "end", "arguments (Output)", "end", "disp a(b", "properties x", "arguments", "end", "end", "end"],
 "commands": [false, false, false, false, false, false, false, false, false, false, false, true, true, false, false, false, false],
 "blocks": ["", "classdef", "classdef/properties", "classdef/properties", "classdef", "classdef/methods", "classdef/methods/function", "classdef/methods/function/arguments", "classdef/methods/function/arguments", "classdef/methods/function", "classdef/methods/function/arguments", "classdef/methods/function", "classdef/methods/function-body", "classdef/methods/function-body", "classdef/methods/function-body", "classdef/methods", "classdef"],
-"observed": {"output":"A"}
+"observed": {"output": "A"}
 ```
 
 ## Tokens
@@ -1419,7 +1419,7 @@ y = a';
 ```json
 "given": "a = [1 2 3];",
 "tokens": ["identifier", "=", "identifier", "transpose"],
-"observed": {"value":"[1;2;3]"}
+"observed": {"variables": {"y": "[1;2;3]"}}
 ```
 
 #### repeatedTranspose
@@ -1433,7 +1433,7 @@ y = a'';
 ```json
 "given": "a = [1 2 3];",
 "tokens": ["identifier", "=", "identifier", "transpose", "transpose"],
-"observed": {"value":"[1 2 3]"}
+"observed": {"variables": {"y": "[1 2 3]"}}
 ```
 
 #### dotTranspose
@@ -1447,7 +1447,7 @@ y = b.';
 ```json
 "given": "b = [1 2 3];",
 "tokens": ["identifier", "=", "identifier", ".", "transpose"],
-"observed": {"value":"[1;2;3]"}
+"observed": {"variables": {"y": "[1;2;3]"}}
 ```
 
 #### transposeAfterNumber
@@ -1460,7 +1460,7 @@ y = [1.' 2];
 
 ```json
 "tokens": ["identifier", "=", "[", "number", ".", "transpose", "number", "]"],
-"observed": {"value":"[1 2]"}
+"observed": {"variables": {"y": "[1 2]"}}
 ```
 
 #### transposesAroundOperator
@@ -1474,7 +1474,7 @@ y = a'+b';
 ```json
 "given": "a = [1 2]; b = [3 4];",
 "tokens": ["identifier", "=", "identifier", "transpose", "+", "identifier", "transpose"],
-"observed": {"value":"[4;6]"}
+"observed": {"variables": {"y": "[4;6]"}}
 ```
 
 #### textAfterSpaceInBrackets
@@ -1487,7 +1487,7 @@ y = ['a' '('];
 
 ```json
 "tokens": ["identifier", "=", "[", "characters", "characters", "]"],
-"observed": {"value":"'a('"}
+"observed": {"variables": {"y": "'a('"}}
 ```
 
 #### transposeThenTextInBrackets
@@ -1501,7 +1501,7 @@ y = [a' 'b'];
 ```json
 "given": "a = 'x';",
 "tokens": ["identifier", "=", "[", "identifier", "transpose", "characters", "]"],
-"observed": {"value":"'xb'"}
+"observed": {"variables": {"y": "'xb'"}}
 ```
 
 #### textAfterNameInBrackets
@@ -1515,7 +1515,7 @@ y = [a 'b'];
 ```json
 "given": "a = 'x';",
 "tokens": ["identifier", "=", "[", "identifier", "characters", "]"],
-"observed": {"value":"'xb'"}
+"observed": {"variables": {"y": "'xb'"}}
 ```
 
 #### transposesWithoutSpaceInBrackets
@@ -1529,7 +1529,7 @@ y = [a',b'];
 ```json
 "given": "a = [1 2]; b = [3 4];",
 "tokens": ["identifier", "=", "[", "identifier", "transpose", ",", "identifier", "transpose", "]"],
-"observed": {"value":"[1 3;2 4]"}
+"observed": {"variables": {"y": "[1 3;2 4]"}}
 ```
 
 ### Comments and continuations inside brackets
@@ -1547,7 +1547,7 @@ y = [1 ... it's
 
 ```json
 "tokens": ["identifier", "=", "[", "number", "number", "]"],
-"observed": {"value":"[1 2]"}
+"observed": {"variables": {"y": "[1 2]"}}
 ```
 
 #### lineCommentInBrackets
@@ -1561,7 +1561,7 @@ y = [1 % x(1)
 
 ```json
 "tokens": ["identifier", "=", "[", "number", "newline", "number", "]"],
-"observed": {"value":"[1;2]"}
+"observed": {"variables": {"y": "[1;2]"}}
 ```
 
 #### blockCommentInBrackets
@@ -1578,7 +1578,7 @@ fake(2)
 
 ```json
 "tokens": ["identifier", "=", "[", "number", "newline", "number", "]"],
-"observed": {"value":"[1;2]"}
+"observed": {"variables": {"y": "[1;2]"}}
 ```
 
 ### Command arguments
@@ -1595,7 +1595,7 @@ func [1 2]
 
 ```json
 "arguments": ["[1 2]"],
-"observed": {"calls":["func('[1 2]')"]}
+"observed": {"calls": ["func('[1 2]')"]}
 ```
 
 #### parenthesesKeepSpace
@@ -1608,7 +1608,7 @@ func x(a b) c
 
 ```json
 "arguments": ["x(a b)", "c"],
-"observed": {"calls":["func('x(a b)', 'c')"]}
+"observed": {"calls": ["func('x(a b)', 'c')"]}
 ```
 
 #### quoteInsideWord
@@ -1621,7 +1621,7 @@ func a'b c'd
 
 ```json
 "arguments": ["a'b c'd"],
-"observed": {"calls":["func('ab cd')"]}
+"observed": {"calls": ["func('ab cd')"]}
 ```
 
 #### quotedTextJoinsWord
@@ -1634,7 +1634,7 @@ func 'a b'c
 
 ```json
 "arguments": ["'a b'c"],
-"observed": {"calls":["func('a bc')"]}
+"observed": {"calls": ["func('a bc')"]}
 ```
 
 #### doubleQuoteIsCharacter
@@ -1647,7 +1647,7 @@ func "a b"
 
 ```json
 "arguments": ["\"a", "b\""],
-"observed": {"calls":["func('\"a', 'b\"')"]}
+"observed": {"calls": ["func('\"a', 'b\"')"]}
 ```
 
 #### negativeDepthKeepsSpace
@@ -1660,7 +1660,7 @@ func a) b
 
 ```json
 "arguments": ["a) b"],
-"observed": {"calls":["func('a) b')"]}
+"observed": {"calls": ["func('a) b')"]}
 ```
 
 #### continuationEndsArgument
@@ -1674,7 +1674,7 @@ func a ...
 
 ```json
 "arguments": ["a", "b"],
-"observed": {"calls":["func('a', 'b')"]}
+"observed": {"calls": ["func('a', 'b')"]}
 ```
 
 #### continuationResetsArgumentDepth
@@ -1688,7 +1688,7 @@ func [a ...
 
 ```json
 "arguments": ["[a ", "b] c"],
-"observed": {"calls":["func('[a ', 'b] c')"]}
+"observed": {"calls": ["func('[a ', 'b] c')"]}
 ```
 
 #### mixedBracketsReturnToZero
@@ -1701,7 +1701,7 @@ func x(a b] c
 
 ```json
 "arguments": ["x(a b]", "c"],
-"observed": {"calls":["func('x(a b]', 'c')"]}
+"observed": {"calls": ["func('x(a b]', 'c')"]}
 ```
 
 #### depthReturnsToZero
@@ -1714,7 +1714,7 @@ func a( b) c) d
 
 ```json
 "arguments": ["a( b)", "c) d"],
-"observed": {"calls":["func('a( b)', 'c) d')"]}
+"observed": {"calls": ["func('a( b)', 'c) d')"]}
 ```
 
 #### quoteInsideBrackets
@@ -1727,7 +1727,7 @@ func a(' b) c
 
 ```json
 "arguments": ["a(' b)", "c"],
-"observed": {"calls":["func('a('' b)', 'c')"]}
+"observed": {"calls": ["func('a('' b)', 'c')"]}
 ```
 
 #### continuationCommentInBrackets
@@ -1741,7 +1741,7 @@ func a(b ... x
 
 ```json
 "arguments": ["a(b ", "c) d"],
-"observed": {"calls":["func('a(b ', 'c) d')"]}
+"observed": {"calls": ["func('a(b ', 'c) d')"]}
 ```
 
 #### tabSplits
@@ -1754,5 +1754,5 @@ func a	( b
 
 ```json
 "arguments": ["a", "( b"],
-"observed": {"calls":["func('a', '( b')"]}
+"observed": {"calls": ["func('a', '( b')"]}
 ```
