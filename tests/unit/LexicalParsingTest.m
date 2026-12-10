@@ -6,6 +6,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
     properties (TestParameter)
         % statementCase - Sources from LEXICAL_CASES.md, whose statement boundaries were observed in MATLAB R2023a and R2026b.
         statementCase = LexicalParsingTest.statementCases()
+        % tokenCase - Statements from LEXICAL_CASES.md with the token kinds or command arguments expected from each.
+        tokenCase = LexicalParsingTest.readCases("Tokens")
     end
 
     methods (Test)
@@ -129,31 +131,29 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
         end
 
-        % Guarantee: each argument of a statement in command syntax is one token, split where MATLAB splits the arguments it passes.
-        % Failure mode: a reader takes a word inside a command argument for code, so a rename or an effect check acts on text that MATLAB passes as characters.
-        function commandArgumentsAreSplitAsMatlab(testCase)
-            % commandArgumentsAreSplitAsMatlab Compare argument tokens with the arguments MATLAB passes.
-            n = newline;
-            cases = {"show [1 2]", "[1 2]"; "show x(a b) c", ["x(a b)", "c"]; ...
-                "show a'b c'd", "a'b c'd"; "show 'a b'c", "'a b'c"; "show ""a b""", ["""a", "b"""]; ...
-                "show a) b", "a) b"; "show a ..." + n + " b", ["a", "b"]; ...
-                "show [a ..." + n + " b] c", ["[a ", "b] c"]; ...
-                "show a( b) c) d", ["a( b)", "c) d"]; "show a(' b) c", ["a(' b)", "c"]; ...
-                "show a(b ... x" + n + " c) d", ["a(b ", "c) d"]; "show a" + char(9) + "( b", ["a", "( b"]};
-            for index = 1:size(cases, 1)
-                statement = omal.MatlabLexicalScanner.splitStatements(cases{index, 1});
-                testCase.assertNumElements(statement, 1);
-                tokens = statement.tokens();
-                testCase.verifyEqual(tokens.Kind, ["identifier" repmat("command-argument", 1, numel(cases{index, 2}))]);
+        % Guarantee: a statement's tokens tell transposes from text and skip comments as MATLAB does, and each argument of a statement in command syntax is one token, split where MATLAB splits the arguments it passes.
+        % Failure mode: a reader takes a word inside text or a command argument for code, or a transpose for text, so a rename or an effect check acts on the wrong text.
+        function statementTokensMatchMatlab(testCase, tokenCase)
+            % statementTokensMatchMatlab Compare token kinds and command arguments with LEXICAL_CASES.md.
+            statement = omal.MatlabLexicalScanner.splitStatements(tokenCase.Source);
+            testCase.assertNumElements(statement, 1);
+            tokens = statement.tokens();
+            expected = tokenCase.Expected;
+            if isfield(expected, "tokens")
+                testCase.verifyEqual(tokens.Kind, string(reshape(expected.tokens, 1, [])));
+            end
+            if isfield(expected, "arguments")
+                expectedArguments = string(reshape(expected.arguments, 1, []));
+                testCase.verifyEqual(tokens.Kind, ["identifier" repmat("command-argument", 1, numel(expectedArguments))]);
                 passed = arrayfun(@(k) extractBetween(statement.Text, tokens.Start(k), tokens.Stop(k)), 2:numel(tokens.Kind));
-                testCase.verifyEqual(passed, cases{index, 2}, cases{index, 1});
+                testCase.verifyEqual(passed, expectedArguments);
             end
         end
 
-        % Guarantee: statement tokens keep quoted text whole, tell transposes from text, and pair brackets.
+        % Guarantee: tokens keep quoted text whole and pair brackets.
         % Failure mode: a declaration, attribute, or literal reader splits inside quoted text, opens text at a transpose, or reads past an unmatched bracket.
         function tokenizerSeparatesQuotedTextTransposesAndBrackets(testCase)
-            % tokenizerSeparatesQuotedTextTransposesAndBrackets Check representative and edge tokens.
+            % tokenizerSeparatesQuotedTextTransposesAndBrackets Check quoted text, bracket pairs, and unpaired brackets.
             scanner = @omal.MatlabLexicalScanner.tokenizeText;
 
             % Doubled quotes stay inside their text, and brackets inside text never pair.
@@ -173,21 +173,10 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             [~, kind] = ismember(tokens.Kind(opened), openers);
             testCase.verifyEqual(tokens.Kind(tokens.Partner(opened)), closers(kind));
 
-            % A quote after white space opens text; one touching an expression end is a transpose.
-            tokens = scanner("['a' '('] + a''' + b.'");
-            testCase.verifyEqual(nnz(tokens.Kind == "characters"), 2);
-            testCase.verifyEqual(nnz(tokens.Kind == "transpose"), 4);
-            testCase.verifyEqual(tokens.Partner(1), find(tokens.Kind == "]"));
-
-            % A transpose may follow a number; a continuation is white space and a newline is a token.
-            tokens = scanner("[1.'" + newline + "4 ... it's" + newline + " -5]");
-            testCase.verifyEqual(nnz(tokens.Kind == "transpose"), 1);
+            % A newline inside brackets is a token, and a continuation is not one.
+            tokens = scanner("[1" + newline + "4 ... it's" + newline + " -5]");
             testCase.verifyEqual(nnz(tokens.Kind == "newline"), 1);
             testCase.verifyEqual(tokens.Partner(1), numel(tokens.Kind));
-
-            % Comments in an expression taken from source are white space, and a newline stays a row break.
-            tokens = scanner("[x % fake(1)" + newline + "2 %{ line" + newline + "%{" + newline + "fake(2)" + newline + "%}" + newline + "3]");
-            testCase.verifyEqual(tokens.Kind, ["[", "identifier", "newline", "number", "newline", "number", "]"]);
 
             % Unterminated text and mismatched brackets leave brackets unpaired.
             tokens = scanner("(a, 'b)");
@@ -346,16 +335,33 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             arguments (Output)
                 cases (1, 1) struct
             end
+            cases = LexicalParsingTest.readCases("Statements");
+            for name = string(fieldnames(cases))'
+                cases.(name) = LexicalParsingTest.expectedCase(cases.(name).Source, cases.(name).Expected);
+            end
+        end
+
+        function cases = readCases(section)
+            % readCases Read the cases of one section of LEXICAL_CASES.md as sources with their decoded json blocks.
+            arguments (Input)
+                section (1, 1) string
+            end
+            arguments (Output)
+                cases (1, 1) struct
+            end
             root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
             lines = splitlines(string(fileread(fullfile(root, "external", "omal", "resources", "LEXICAL_CASES.md"))));
             cases = struct();
 
             % A case is a level-four heading followed by a matlab block and a json block whose object braces are left out.
+            current = "";
             name = "";
             index = 1;
             while index <= numel(lines)
                 line = lines(index);
-                if startsWith(line, "#### ")
+                if startsWith(line, "## ")
+                    current = extractAfter(line, "## ");
+                elseif startsWith(line, "#### ") && current == section
                     name = extractAfter(line, "#### ");
                 elseif any(line == ["```matlab", "```json"]) && name ~= ""
                     closing = index + find(lines(index + 1:end) == "```", 1);
@@ -364,8 +370,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
                     if line == "```matlab"
                         source = block;
                     else
-                        expected = jsondecode("{" + block + "}");
-                        cases.(name) = LexicalParsingTest.expectedCase(source, expected);
+                        cases.(name) = struct("Source", source, "Expected", jsondecode("{" + block + "}"));
                         name = "";
                     end
                     index = closing;

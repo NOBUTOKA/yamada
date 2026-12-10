@@ -733,3 +733,333 @@ end
 "commands": [false, false, false, false, false, false, false, false, false, false, false, true, true, false, false, false, false],
 "blocks": ["", "classdef", "classdef/properties", "classdef/properties", "classdef", "classdef/methods", "classdef/methods/function", "classdef/methods/function/arguments", "classdef/methods/function/arguments", "classdef/methods/function", "classdef/methods/function/arguments", "classdef/methods/function", "classdef/methods/function-body", "classdef/methods/function-body", "classdef/methods/function-body", "classdef/methods", "classdef"]
 ```
+
+## Tokens
+
+Each case in this section is one statement. Its `json` block gives the kinds of its tokens, as `SourceStatement.tokens` returns them, or the text of each command argument.
+
+| Field | Meaning |
+| --- | --- |
+| `tokens` | The `Kind` of each token, in order |
+| `arguments` | The text of each command argument, as MATLAB passes it to the function |
+
+### Quotes after an operand
+
+A quote that touches the end of an operand is a transpose. A quote after white space or an operator opens text.
+
+#### transposeAfterName
+
+A quote right after a name transposes it rather than opening text.
+
+```matlab
+y = a';
+```
+
+```json
+"tokens": ["identifier", "=", "identifier", "transpose"]
+```
+
+#### repeatedTranspose
+
+A quote after a transpose is another transpose.
+
+```matlab
+y = a'';
+```
+
+```json
+"tokens": ["identifier", "=", "identifier", "transpose", "transpose"]
+```
+
+#### dotTranspose
+
+A dot before the quote makes the nonconjugate transpose.
+
+```matlab
+y = b.';
+```
+
+```json
+"tokens": ["identifier", "=", "identifier", ".", "transpose"]
+```
+
+#### transposeAfterNumber
+
+A number is an operand, so a quote after it transposes it.
+
+```matlab
+y = [1.' 2];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "number", ".", "transpose", "number", "]"]
+```
+
+#### transposesAroundOperator
+
+A quote after a name transposes it on each side of an operator.
+
+```matlab
+y = a'+b';
+```
+
+```json
+"tokens": ["identifier", "=", "identifier", "transpose", "+", "identifier", "transpose"]
+```
+
+#### textAfterSpaceInBrackets
+
+Inside brackets, a quote after white space opens text, so the quotes do not transpose `'a'`.
+
+```matlab
+y = ['a' '('];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "characters", "characters", "]"]
+```
+
+#### transposeThenTextInBrackets
+
+The first quote touches `a` and transposes it; the next one follows white space and opens text.
+
+```matlab
+y = [a' 'b'];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "identifier", "transpose", "characters", "]"]
+```
+
+#### textAfterNameInBrackets
+
+A quote after white space opens text even when a name comes before it.
+
+```matlab
+y = [a 'b'];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "identifier", "characters", "]"]
+```
+
+#### transposesWithoutSpaceInBrackets
+
+Without white space, each quote touches an operand and transposes it, so no text opens.
+
+```matlab
+y = [a'b'];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "identifier", "transpose", "identifier", "transpose", "]"]
+```
+
+### Comments and continuations inside brackets
+
+Inside brackets, a comment is white space, and the line break that ends it still separates rows.
+
+#### continuationInBrackets
+
+Text after a continuation is ignored, quotes included, and the line break is not a row break.
+
+```matlab
+y = [1 ... it's
+ 2];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "number", "number", "]"]
+```
+
+#### lineCommentInBrackets
+
+A line comment hides the text after it, and its line break separates rows.
+
+```matlab
+y = [1 % x(1)
+ 2];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "number", "newline", "number", "]"]
+```
+
+#### blockCommentInBrackets
+
+A block comment inside brackets hides its lines, and the rows around it stay separate.
+
+```matlab
+y = [1 %{ x
+%{
+fake(2)
+%}
+2];
+```
+
+```json
+"tokens": ["identifier", "=", "[", "number", "newline", "number", "]"]
+```
+
+### Command arguments
+
+MATLAB splits command arguments at white space outside brackets, opens quoted text only outside brackets, reads a double quote as an ordinary character, and ends an argument at a continuation.
+
+#### bracketsKeepSpace
+
+White space inside square brackets does not split an argument.
+
+```matlab
+func [1 2]
+```
+
+```json
+"arguments": ["[1 2]"]
+```
+
+#### parenthesesKeepSpace
+
+White space inside parentheses does not split an argument; after them it does.
+
+```matlab
+func x(a b) c
+```
+
+```json
+"arguments": ["x(a b)", "c"]
+```
+
+#### quoteInsideWord
+
+A quote inside a word opens text, which keeps the white space up to the next quote.
+
+```matlab
+func a'b c'd
+```
+
+```json
+"arguments": ["a'b c'd"]
+```
+
+#### quotedTextJoinsWord
+
+Quoted text and the characters touching it form one argument.
+
+```matlab
+func 'a b'c
+```
+
+```json
+"arguments": ["'a b'c"]
+```
+
+#### doubleQuoteIsCharacter
+
+A double quote is an ordinary character, so white space between double quotes splits.
+
+```matlab
+func "a b"
+```
+
+```json
+"arguments": ["\"a", "b\""]
+```
+
+#### negativeDepthKeepsSpace
+
+A closing bracket with no opener leaves the depth below zero, where white space does not split.
+
+```matlab
+func a) b
+```
+
+```json
+"arguments": ["a) b"]
+```
+
+#### continuationEndsArgument
+
+A continuation ends the argument before it.
+
+```matlab
+func a ...
+ b
+```
+
+```json
+"arguments": ["a", "b"]
+```
+
+#### continuationResetsDepth
+
+A continuation ends the argument even inside brackets, and the depth starts again from zero.
+
+```matlab
+func [a ...
+ b] c
+```
+
+```json
+"arguments": ["[a ", "b] c"]
+```
+
+#### mixedBracketsReturnToZero
+
+Any closing bracket lowers the depth, whatever kind opened it, so white space after `]` splits.
+
+```matlab
+func x(a b] c
+```
+
+```json
+"arguments": ["x(a b]", "c"]
+```
+
+#### depthReturnsToZero
+
+White space splits again once the brackets close, and an extra closing bracket keeps the rest together.
+
+```matlab
+func a( b) c) d
+```
+
+```json
+"arguments": ["a( b)", "c) d"]
+```
+
+#### quoteInsideBrackets
+
+A quote inside brackets is an ordinary character and does not open text.
+
+```matlab
+func a(' b) c
+```
+
+```json
+"arguments": ["a(' b)", "c"]
+```
+
+#### continuationCommentInBrackets
+
+Text after a continuation is ignored, and the next line starts at depth zero.
+
+```matlab
+func a(b ... x
+ c) d
+```
+
+```json
+"arguments": ["a(b ", "c) d"]
+```
+
+#### tabSplits
+
+A tab splits arguments as a space does.
+
+```matlab
+func a	( b
+```
+
+```json
+"arguments": ["a", "( b"]
+```
