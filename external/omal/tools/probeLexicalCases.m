@@ -5,7 +5,8 @@ function report = probeLexicalCases(options)
 %   "probeFunctions" field of the case, defined as functions that record
 %   their arguments. It observes the calls to func, the
 %   command window output, the identifier of the error that stops the
-%   method, and for a token case the value of y. REPORT has one row per
+%   method, and for a token case the value of y. A source with a syntax
+%   error, as codeIssues reports it, is not run. REPORT has one row per
 %   case, and a case whose observation differs from its "observed" field
 %   is listed with both.
 %
@@ -145,6 +146,13 @@ end
 removeRecorders = onCleanup(@() arrayfun(@(recorder) delete(fullfile(folder, recorder + ".m")), recorders));
 rehash path;
 
+% A source MATLAB cannot parse is not run; the observation says so.
+issues = codeIssues(fullfile(folder, className + ".m"), CodeAnalyzerConfiguration = "factory").Issues;
+if any(issues.Severity == "error")
+    observation = struct("error", "(syntax error)");
+    return
+end
+
 % Run the case with the calls to func and the output captured.
 setappdata(groot, "omalProbeCalls", strings(1, 0));
 value = [];
@@ -158,7 +166,9 @@ rehash path;
 
 observation = struct();
 if ~isempty(calls), observation.calls = cellstr(calls); end
-output = strip(string(output), "right", newline);
+% Hyperlinks in the output depend on the desktop, so only their text is kept.
+output = regexprep(string(output), "<a [^>]*>|</a>", "");
+output = strip(output, "right", newline);
 if output ~= "", observation.output = output; end
 if failure ~= "", observation.error = failure; end
 if valued && failure == "", observation.value = string(mat2str(value)); end
