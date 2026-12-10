@@ -135,11 +135,11 @@ classdef SourceStatement
         function obj = withSpans(obj, spans)
             % withSpans Adopt vector-prepared positions without per-statement reconstruction.
             arguments (Input)
-                obj yamada.omal.SourceStatement
-                spans cell
+                obj (1, :) yamada.omal.SourceStatement
+                spans (1, :) cell
             end
             arguments (Output)
-                obj yamada.omal.SourceStatement
+                obj (1, :) yamada.omal.SourceStatement
             end
             assert(numel(obj) == numel(spans));
             for index = 1:numel(obj)

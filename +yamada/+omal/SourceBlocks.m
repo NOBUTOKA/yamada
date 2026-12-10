@@ -54,7 +54,7 @@ classdef SourceBlocks
             %   The blocks open where the first statement starts are those of its
             %   Blocks; later blocks follow from the statement texts.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements (1, :) yamada.omal.SourceStatement
             end
             arguments (Output)
                 obj (1, 1) yamada.omal.SourceBlocks
@@ -171,7 +171,7 @@ classdef SourceBlocks
                 prefix (1, 1) logical
             end
             arguments (Output)
-                attributes struct
+                attributes (1, :) struct
                 read (1, 1) logical
                 last (1, 1) double
             end

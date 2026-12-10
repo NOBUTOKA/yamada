@@ -52,7 +52,7 @@ classdef MatlabLexicalScanner
                 blocks (1, :) string = strings(1, 0)
             end
             arguments (Output)
-                statements yamada.omal.SourceStatement
+                statements (1, :) yamada.omal.SourceStatement
             end
 
             % Work with code units so every reported offset maps to the source.
