@@ -91,6 +91,29 @@ classdef SourceStatement
             blocks = yamada.omal.MatlabLexicalScanner.nextBlocks(obj.Blocks, obj.Text);
         end
 
+        function tokens = tokens(obj)
+            % tokens Split the statement into lexical tokens without evaluating it.
+            %   TOKENS has the form MatlabLexicalScanner.tokenizeText describes, with
+            %   Start and Stop as positions in Text; obj.CodeOffsets(tokens.Start)
+            %   gives a position in the source. When the statement uses command
+            %   syntax, each of its arguments is one command-argument token, split
+            %   as MATLAB passes the arguments. Use tokenizeText instead for text
+            %   that is not a statement.
+            arguments (Input)
+                obj (1, 1) yamada.omal.SourceStatement
+            end
+            arguments (Output)
+                tokens (1, 1) struct
+            end
+            % A continuation is one space in Text, after which the source jumps to the next line.
+            continuations = false(1, strlength(obj.Text));
+            if obj.CommandStart > 0 && numel(obj.RelativeCodeOffsets) == numel(continuations)
+                code = char(obj.Text);
+                continuations(1:end - 1) = diff(obj.RelativeCodeOffsets) > 1 & code(1:end - 1) == ' ';
+            end
+            tokens = yamada.omal.MatlabLexicalScanner.scanTokens(obj.Text, obj.CommandStart, continuations);
+        end
+
         function obj = withText(obj, text, span, codeOffsets)
             % withText Replace the text and its positions while keeping how the statement is read.
             %   The blocks, the command arguments, the terminator, and whether the

@@ -25,7 +25,7 @@ classdef PropertyDeclarationSyntax
             declaration = struct("Valid", false, "Name", "", "NameStart", 0, "NameEnd", 0, ...
                 "Size", "", "Type", "", "Validators", "", "HasDefault", false);
             code = char(text);
-            tokens = yamada.omal.MatlabLexicalScanner.tokenize(text);
+            tokens = yamada.omal.MatlabLexicalScanner.tokenizeText(text);
             count = numel(tokens.Kind);
 
             % Read the property name, which must be an identifier other than a keyword.

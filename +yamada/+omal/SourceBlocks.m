@@ -67,7 +67,7 @@ classdef SourceBlocks
             kinds = statements(1).Blocks;
             open = zeros(1, 0);
             for kind = kinds
-                obj = obj.addBlock(kind, open, 0, "");
+                obj = obj.addBlock(kind, open, 0, yamada.omal.SourceStatement.empty);
                 open(end + 1) = numel(obj.Blocks); %#ok<AGROW>
             end
 
@@ -78,7 +78,7 @@ classdef SourceBlocks
                 before = numel(kinds);
                 kinds = yamada.omal.MatlabLexicalScanner.nextBlocks(kinds, text);
                 if numel(kinds) > before
-                    obj = obj.addBlock(kinds(end), open, index, text);
+                    obj = obj.addBlock(kinds(end), open, index, statements(index));
                     open(end + 1) = numel(obj.Blocks); %#ok<AGROW>
                 elseif numel(kinds) < before
                     obj.Blocks(open(end)).Close = index;
@@ -118,14 +118,14 @@ classdef SourceBlocks
     end
 
     methods (Access = private)
-        function obj = addBlock(obj, kind, open, index, text)
-            % addBlock Append a block of KIND opened by statement INDEX with TEXT inside the OPEN blocks.
+        function obj = addBlock(obj, kind, open, index, statement)
+            % addBlock Append a block of KIND opened by STATEMENT, at INDEX, inside the OPEN blocks.
             arguments (Input)
                 obj (1, 1) yamada.omal.SourceBlocks
                 kind (1, 1) string
                 open (1, :) double
                 index (1, 1) double
-                text (1, 1) string
+                statement yamada.omal.SourceStatement
             end
             arguments (Output)
                 obj (1, 1) yamada.omal.SourceBlocks
@@ -139,7 +139,8 @@ classdef SourceBlocks
             attributes = struct("Name", {}, "Negated", {}, "Value", {});
             read = true;
             if index > 0
-                tokens = yamada.omal.MatlabLexicalScanner.tokenize(text);
+                text = statement.Text;
+                tokens = statement.tokens();
                 if kind == "function"
                     [name, nameToken] = yamada.omal.SourceBlocks.functionName(text, tokens);
                 elseif any(kind == ["classdef", "methods", "properties", "events"])

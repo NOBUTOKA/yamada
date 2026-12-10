@@ -2,12 +2,25 @@ classdef MatlabLexicalScanner
     % MatlabLexicalScanner Split MATLAB source without evaluating it.
     %   This static utility recognizes quoted text, line comments, block comments,
     %   balanced delimiters, and continuations while locating complete statements,
-    %   and splits the text of one statement into tokens with paired brackets. It
-    %   is lexical only and does not claim to parse arbitrary MATLAB grammar.
+    %   and splits text into tokens with paired brackets. It is lexical only and
+    %   does not claim to parse arbitrary MATLAB grammar.
+    %
+    %   Tokens come from two entry points that share one set of rules:
+    %     SourceStatement.tokens  for a statement that splitStatements returned.
+    %                             The arguments of a statement in command
+    %                             syntax become command-argument tokens.
+    %     tokenizeText            for text that is not a statement, such as an
+    %                             expression, an argument list, or a literal.
+    %                             The text is read in function syntax and may
+    %                             hold comments and continuations.
+    %   Both report positions in the text that was read: the statement's Text,
+    %   or TEXT. SourceStatement.CodeOffsets maps a position in Text to the
+    %   source.
     %
     %   Example:
     %       statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
-    %       tokens = yamada.omal.MatlabLexicalScanner.tokenize(statements(1).Text);
+    %       tokens = statements(1).tokens();
+    %       tokens = yamada.omal.MatlabLexicalScanner.tokenizeText("a(1) + 2");
 
     properties (Constant, Access = private)
         % Keywords - Reserved words, as iskeyword lists them in R2023a through R2026b; none starts a command.
@@ -153,13 +166,18 @@ classdef MatlabLexicalScanner
             if opened ~= "", blocks(end + 1) = opened; end
         end
 
-        function tokens = tokenize(text)
-            % tokenize Split statement or expression text into lexical tokens without evaluating it.
+        function tokens = tokenizeText(text)
+            % tokenizeText Split text that is not a statement into lexical tokens without evaluating it.
+            %   Use it for an expression, an argument list, a literal, or other text
+            %   taken apart from a statement; for a statement that splitStatements
+            %   returned, use SourceStatement.tokens, which also reads command syntax.
+            %
             %   TOKENS holds one entry per token in four row vectors of equal length:
             %   Kind, Start, Stop, and Partner. Start and Stop are code-unit offsets in
-            %   TEXT; use SourceStatement.CodeOffsets to map them to the source.
+            %   TEXT.
             %   Kind is "identifier", "number", "characters", "string", "transpose",
-            %   "newline", or "unterminated" for quoted text without its closing quote.
+            %   "newline", "unterminated" for quoted text without its closing quote,
+            %   or "command-argument", which only SourceStatement.tokens reports.
             %   Every other token is punctuation whose Kind is its own text, such as
             %   "(", ",", "=", "==", "~", or "-". An opening bracket and its closing
             %   bracket name each other in Partner; Partner is 0 for every other token
@@ -183,7 +201,7 @@ classdef MatlabLexicalScanner
             %   elements; readers of the few statement forms yamada owns decide that.
             %
             %   Example:
-            %       tokens = yamada.omal.MatlabLexicalScanner.tokenize("x = a(1)'");
+            %       tokens = yamada.omal.MatlabLexicalScanner.tokenizeText("x = a(1)'");
             %       tokens.Kind   % ["identifier" "=" "identifier" "(" "number" ")" "transpose"]
             arguments (Input)
                 text (1, 1) string
@@ -191,60 +209,7 @@ classdef MatlabLexicalScanner
             arguments (Output)
                 tokens (1, 1) struct
             end
-
-            code = char(text);
-            count = numel(code);
-            kinds = strings(1, count);
-            starts = zeros(1, count);
-            stops = zeros(1, count);
-            total = 0;
-            position = 1;
-            classes = yamada.omal.MatlabLexicalScanner.characterClasses(code);
-            [opens, closes] = yamada.omal.MatlabLexicalScanner.blockCommentLines(code);
-
-            % Read one token per pass; white space, comments, and continuations produce none.
-            % A keyword that starts the text is not an operand, so a quote right after it opens text.
-            previous = "";
-            previousStop = 0;
-            keywordQuote = yamada.omal.MatlabLexicalScanner.afterKeyword(code, 1);
-            while true
-                [kind, first, last] = yamada.omal.MatlabLexicalScanner.nextToken( ...
-                    code, position, opens, closes, classes, previous, previousStop);
-                if kind == "", break, end
-                total = total + 1;
-                kinds(total) = kind;
-                starts(total) = first;
-                stops(total) = last;
-                previous = kind;
-                previousStop = last;
-                if last + 1 == keywordQuote, previous = ""; end
-                position = last + 1;
-            end
-            kinds = kinds(1:total);
-            starts = starts(1:total);
-            stops = stops(1:total);
-
-            % Pair brackets. A closing bracket that does not match the innermost opening one
-            % stays unpaired and leaves every bracket still open unpaired, so no later closing
-            % bracket can pair across it.
-            partners = zeros(1, total);
-            open = zeros(1, 0);
-            for index = 1:total
-                switch kinds(index)
-                    case {"(", "[", "{"}
-                        open(end + 1) = index; %#ok<AGROW>
-                    case {")", "]", "}"}
-                        if ~isempty(open) && kinds(open(end)) == ...
-                                replace(kinds(index), [")", "]", "}"], ["(", "[", "{"])
-                            partners(open(end)) = index;
-                            partners(index) = open(end);
-                            open(end) = [];
-                        else
-                            open = zeros(1, 0);
-                        end
-                end
-            end
-            tokens = struct("Kind", kinds, "Start", starts, "Stop", stops, "Partner", partners);
+            tokens = yamada.omal.MatlabLexicalScanner.scanTokens(text, 0, false(1, 0));
         end
 
         function indices = topLevelTokens(tokens, first, last, kind)
@@ -270,6 +235,149 @@ classdef MatlabLexicalScanner
                     indices(end + 1) = index; %#ok<AGROW>
                 end
                 index = index + 1;
+            end
+        end
+    end
+
+    methods (Static, Access = {?yamada.omal.MatlabLexicalScanner, ?yamada.omal.SourceStatement})
+        function tokens = scanTokens(text, commandStart, continuations)
+            % scanTokens Split text into tokens, reading command arguments from COMMANDSTART.
+            %   The text before COMMANDSTART, or all of TEXT when it is 0, is read
+            %   as tokenizeText describes. From COMMANDSTART on, each command
+            %   argument is one command-argument token, split as MATLAB splits
+            %   them: white space outside brackets and quoted text separates
+            %   arguments, and quoted text opens at a single quote outside
+            %   brackets, as splitStatements reads it. CONTINUATIONS marks the
+            %   positions of TEXT that stand for a continuation; there bracket depth
+            %   returns to zero and the argument ends, as MATLAB reads it.
+            arguments (Input)
+                text (1, 1) string
+                commandStart (1, 1) double
+                continuations (1, :) logical
+            end
+            arguments (Output)
+                tokens (1, 1) struct
+            end
+
+            code = char(text);
+            count = numel(code);
+            if commandStart > 0, count = commandStart - 1; end
+            % Tokens are read only from the text before the command arguments.
+            prefix = code(1:count);
+            kinds = strings(1, count);
+            starts = zeros(1, count);
+            stops = zeros(1, count);
+            total = 0;
+            position = 1;
+            classes = yamada.omal.MatlabLexicalScanner.characterClasses(prefix);
+            [opens, closes] = yamada.omal.MatlabLexicalScanner.blockCommentLines(prefix);
+
+            % Read one token per pass; white space, comments, and continuations produce none.
+            % A keyword that starts the text is not an operand, so a quote right after it opens text.
+            previous = "";
+            previousStop = 0;
+            keywordQuote = yamada.omal.MatlabLexicalScanner.afterKeyword(prefix, 1);
+            while true
+                [kind, first, last] = yamada.omal.MatlabLexicalScanner.nextToken( ...
+                    prefix, position, opens, closes, classes, previous, previousStop);
+                if kind == "", break, end
+                total = total + 1;
+                kinds(total) = kind;
+                starts(total) = first;
+                stops(total) = last;
+                previous = kind;
+                previousStop = last;
+                if last + 1 == keywordQuote, previous = ""; end
+                position = last + 1;
+            end
+            kinds = kinds(1:total);
+            starts = starts(1:total);
+            stops = stops(1:total);
+            if commandStart > 0
+                [first, last] = yamada.omal.MatlabLexicalScanner.commandArgumentRanges( ...
+                    code, commandStart, continuations);
+                kinds = [kinds repmat("command-argument", size(first))];
+                starts = [starts first];
+                stops = [stops last];
+                total = numel(kinds);
+            end
+
+            % Pair brackets. A closing bracket that does not match the innermost opening one
+            % stays unpaired and leaves every bracket still open unpaired, so no later closing
+            % bracket can pair across it.
+            partners = zeros(1, total);
+            open = zeros(1, 0);
+            for index = 1:total
+                switch kinds(index)
+                    case {"(", "[", "{"}
+                        open(end + 1) = index; %#ok<AGROW>
+                    case {")", "]", "}"}
+                        if ~isempty(open) && kinds(open(end)) == ...
+                                replace(kinds(index), [")", "]", "}"], ["(", "[", "{"])
+                            partners(open(end)) = index;
+                            partners(index) = open(end);
+                            open(end) = [];
+                        else
+                            open = zeros(1, 0);
+                        end
+                end
+            end
+            tokens = struct("Kind", kinds, "Start", starts, "Stop", stops, "Partner", partners);
+        end
+
+        function [first, last] = commandArgumentRanges(code, commandStart, continuations)
+            % commandArgumentRanges Locate the command arguments of CODE from COMMANDSTART.
+            arguments (Input)
+                code char
+                commandStart (1, 1) double
+                continuations (1, :) logical
+            end
+            arguments (Output)
+                first (1, :) double
+                last (1, :) double
+            end
+            first = zeros(1, 0);
+            last = zeros(1, 0);
+            count = numel(code);
+            start = 0;
+            depth = 0;
+            quoted = false;
+            position = commandStart;
+            while position <= count
+                character = code(position);
+                if quoted
+                    % A doubled quote stays inside quoted text; a single one closes it.
+                    if character == ''''
+                        if position < count && code(position + 1) == ''''
+                            position = position + 1;
+                        else
+                            quoted = false;
+                        end
+                    end
+                elseif (position <= numel(continuations) && continuations(position)) || ...
+                        (isspace(character) && depth == 0)
+                    % A separator ends the argument; a continuation also resets the depth.
+                    if position <= numel(continuations) && continuations(position), depth = 0; end
+                    if start > 0
+                        first(end + 1) = start; %#ok<AGROW>
+                        last(end + 1) = position - 1; %#ok<AGROW>
+                        start = 0;
+                    end
+                    position = position + 1;
+                    continue
+                elseif character == '''' && depth == 0
+                    quoted = true;
+                elseif any(character == '([{')
+                    depth = depth + 1;
+                elseif any(character == ')]}')
+                    depth = depth - 1;
+                end
+                if start == 0, start = position; end
+                position = position + 1;
+            end
+            if start > 0
+                first(end + 1) = start;
+                last(end + 1) = count;
             end
         end
     end
@@ -589,7 +697,7 @@ classdef MatlabLexicalScanner
             %   is not a control statement or has no such body. Source that MATLAB
             %   rejects is refused when it is loaded, so only accepted syntax is
             %   read here. The header is read
-            %   and continuations as tokenize does, and the body is not read:
+            %   and continuations as tokenizeText does, and the body is not read:
             %     else, otherwise, try   the header is the keyword alone.
             %     catch                  one identifier alone before the end of
             %                            the statement names the exception; any
@@ -899,13 +1007,13 @@ classdef MatlabLexicalScanner
             % nextToken Read the token that starts at or after POSITION.
             %   White space, line comments, block comments, and continuations
             %   before the token are skipped; this is the one place where they
-            %   are recognized between tokens, shared by tokenize and the reading
+            %   are recognized between tokens, shared by tokenizeText and the reading
             %   of control headers. KIND is "" at the end of CODE. A line comment
             %   ends before its line break, which is a "newline" token, and a
             %   continuation consumes the rest of its line with its line break.
             %   PREVIOUS and PREVIOUSSTOP describe the token before, which decides
             %   whether a single quote is a transpose. CLASSES comes from
-            %   characterClasses(CODE). The kinds are those of tokenize.
+            %   characterClasses(CODE). The kinds are those of tokenizeText.
             arguments (Input)
                 code char
                 position (1, 1) double
@@ -1017,7 +1125,7 @@ classdef MatlabLexicalScanner
             %   transpose, because splitStatements consumes doubled quotes inside text
             %   first, so a'', a.'' and a''' are repeated transposes. A quote right
             %   after a keyword that starts the statement opens text; the callers
-            %   check that case with afterKeyword. tokenize applies the same rule to
+            %   check that case with afterKeyword. tokenizeText applies the same rule to
             %   its tokens.
             arguments (Input)
                 text char

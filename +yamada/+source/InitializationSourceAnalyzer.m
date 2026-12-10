@@ -26,7 +26,7 @@ classdef InitializationSourceAnalyzer
             % Judge each argument alone, so white space inside one, as in double(3 -2),
             % stays part of that argument instead of separating cell elements.
             argumentText = string(call.arguments);
-            tokens = yamada.omal.MatlabLexicalScanner.tokenize(argumentText);
+            tokens = yamada.omal.MatlabLexicalScanner.tokenizeText(argumentText);
             count = numel(tokens.Kind);
             if count == 0
                 result = true;

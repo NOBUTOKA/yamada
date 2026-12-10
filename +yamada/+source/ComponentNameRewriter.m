@@ -303,11 +303,7 @@ classdef ComponentNameRewriter
             arguments (Output)
                 code char
             end
-            code = yamada.source.ComponentNameRewriter.expressionMask(statement.Text);
-            if statement.CommandStart > 0
-                range = statement.CommandStart:numel(code);
-                code(range(code(range) ~= newline)) = ' ';
-            end
+            code = yamada.source.ComponentNameRewriter.tokenMask(statement.Text, statement.tokens());
         end
     end
 
@@ -343,12 +339,25 @@ classdef ComponentNameRewriter
             arguments (Output)
                 code char
             end
+            code = yamada.source.ComponentNameRewriter.tokenMask(text, ...
+                yamada.omal.MatlabLexicalScanner.tokenizeText(text));
+        end
+
+        function code = tokenMask(text, tokens)
+            % tokenMask Keep the code TOKENS of TEXT and blank everything else except line breaks.
+            %   Quoted text and command arguments are text, not code, so they are blank.
+            arguments (Input)
+                text (1, 1) string
+                tokens (1, 1) struct
+            end
+            arguments (Output)
+                code char
+            end
             source = char(text);
             breaks = source == newline | source == char(13);
             code = repmat(' ', 1, numel(source));
             code(breaks) = source(breaks);
-            tokens = yamada.omal.MatlabLexicalScanner.tokenize(text);
-            for index = find(~ismember(tokens.Kind, ["characters", "string", "unterminated"]))
+            for index = find(~ismember(tokens.Kind, ["characters", "string", "unterminated", "command-argument"]))
                 code(tokens.Start(index):tokens.Stop(index)) = source(tokens.Start(index):tokens.Stop(index));
             end
         end
@@ -530,7 +539,7 @@ classdef ComponentNameRewriter
 
             claimed = false(1, numel(starts));
             for statement = statements
-                tokens = yamada.omal.MatlabLexicalScanner.tokenize(statement.Text);
+                tokens = statement.tokens();
                 if isempty(tokens.Kind), continue, end
                 head = extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1));
                 if ismember(head, ["classdef", "function"]) && tokens.Kind(1) == "identifier" ...

@@ -37,7 +37,7 @@ classdef MatlabLiteralParser
             end
 
             % Unterminated text is never a literal.
-            tokens = yamada.omal.MatlabLexicalScanner.tokenize(string(source));
+            tokens = yamada.omal.MatlabLexicalScanner.tokenizeText(string(source));
             count = numel(tokens.Kind);
             if count == 0 || any(tokens.Kind == "unterminated")
                 return

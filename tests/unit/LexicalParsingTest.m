@@ -129,11 +129,32 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             testCase.verifyEqual(statements.Text, "app.Value = 1 +      2");
         end
 
+        % Guarantee: each argument of a statement in command syntax is one token, split where MATLAB splits the arguments it passes.
+        % Failure mode: a reader takes a word inside a command argument for code, so a rename or an effect check acts on text that MATLAB passes as characters.
+        function commandArgumentsAreSplitAsMatlab(testCase)
+            % commandArgumentsAreSplitAsMatlab Compare argument tokens with the arguments MATLAB passes.
+            n = newline;
+            cases = {"show [1 2]", "[1 2]"; "show x(a b) c", ["x(a b)", "c"]; ...
+                "show a'b c'd", "a'b c'd"; "show 'a b'c", "'a b'c"; "show ""a b""", ["""a", "b"""]; ...
+                "show a) b", "a) b"; "show a ..." + n + " b", ["a", "b"]; ...
+                "show [a ..." + n + " b] c", ["[a ", "b] c"]; ...
+                "show a( b) c) d", ["a( b)", "c) d"]; "show a(' b) c", ["a(' b)", "c"]; ...
+                "show a(b ... x" + n + " c) d", ["a(b ", "c) d"]; "show a" + char(9) + "( b", ["a", "( b"]};
+            for index = 1:size(cases, 1)
+                statement = yamada.omal.MatlabLexicalScanner.splitStatements(cases{index, 1});
+                testCase.assertNumElements(statement, 1);
+                tokens = statement.tokens();
+                testCase.verifyEqual(tokens.Kind, ["identifier" repmat("command-argument", 1, numel(cases{index, 2}))]);
+                passed = arrayfun(@(k) extractBetween(statement.Text, tokens.Start(k), tokens.Stop(k)), 2:numel(tokens.Kind));
+                testCase.verifyEqual(passed, cases{index, 2}, cases{index, 1});
+            end
+        end
+
         % Guarantee: statement tokens keep quoted text whole, tell transposes from text, and pair brackets.
         % Failure mode: a declaration, attribute, or literal reader splits inside quoted text, opens text at a transpose, or reads past an unmatched bracket.
         function tokenizerSeparatesQuotedTextTransposesAndBrackets(testCase)
             % tokenizerSeparatesQuotedTextTransposesAndBrackets Check representative and edge tokens.
-            scanner = @yamada.omal.MatlabLexicalScanner.tokenize;
+            scanner = @yamada.omal.MatlabLexicalScanner.tokenizeText;
 
             % Doubled quotes stay inside their text, and brackets inside text never pair.
             tokens = scanner("f('it''s', ""say """"hi"""""", {x(1), [2; 3]}, '(')");
