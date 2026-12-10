@@ -57,9 +57,9 @@ classdef ClassSourceLayout
                 elseif kinds(block) == "classdef" && parent == 0 && layout.ClassName == ""
                     layout.ClassName = names(block);
                 elseif kinds(block) == "methods"
-                    % Only an attribute named outright marks the block; its value is not read.
-                    instance(block) = isempty(regexp(statements(blocks(block).Open).Text, ...
-                        '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'));
+                    % Static, abstract, and external methods have no body that runs on the app.
+                    instance(block) = yamada.source.ClassSourceLayout.lacksAttributes(blocks(block), ...
+                        ["Static", "Abstract", "External"]);
                 elseif kinds(block) == "function"
                     instance(block) = parent > 0 && kinds(parent) == "methods" && instance(parent) && ...
                         parents(parent) > 0 && parents(parents(parent)) == 0;
@@ -98,8 +98,9 @@ classdef ClassSourceLayout
                             "Signature", yamada.source.CallbackMethodSignature(statements(open:index)), ...
                             "NameToken", blocks(block).NameToken);
                     elseif kinds(block) == "properties" && numel(stack) == 2
+                        % Constant and Dependent properties cannot hold created components.
                         propertyBlocks(end + 1) = struct("Start", open, "End", index, ...
-                            "Assignable", yamada.source.ClassSourceLayout.assignableBlock(blocks(block))); %#ok<AGROW>
+                            "Assignable", yamada.source.ClassSourceLayout.lacksAttributes(blocks(block), ["Constant", "Dependent"])); %#ok<AGROW>
                     elseif kinds(block) == "methods" && instance(block) && layout.MethodAnchor == 0
                         layout.MethodAnchor = statements(index).Span.StartOffset - 1;
                     elseif kinds(block) == "try"
@@ -143,13 +144,16 @@ classdef ClassSourceLayout
     end
 
     methods (Static, Access = private)
-        function result = assignableBlock(block)
-            % assignableBlock Decide from literal attributes whether a properties block accepts assignment.
-            %   Constant and Dependent properties cannot hold created components. Only
-            %   an omitted value, a leading ~, true, and false are read; any other
-            %   value would need evaluation, so the block is not treated as assignable.
+        function result = lacksAttributes(block, names)
+            % lacksAttributes Tell whether the logical attributes NAMES are all certainly disabled in a block.
+            %   An attribute is disabled when it is absent, written as ~Name, or
+            %   given the value false. It is enabled when its value is omitted or
+            %   true, and any other value would need evaluation, so it is not known
+            %   to be disabled; neither is any attribute of a list that is not read.
+            %   Names match without case, as MATLAB matches attribute names.
             arguments (Input)
                 block (1, 1) struct
+                names (1, :) string
             end
             arguments (Output)
                 result (1, 1) logical
@@ -157,7 +161,7 @@ classdef ClassSourceLayout
             result = false;
             if ~block.AttributesRead, return, end
             for attribute = block.Attributes
-                if ~any(strcmpi(attribute.Name, ["Constant", "Dependent"])), continue, end
+                if ~any(strcmpi(attribute.Name, names)), continue, end
                 if ~attribute.Negated && attribute.Value ~= "false", return, end
             end
             result = true;

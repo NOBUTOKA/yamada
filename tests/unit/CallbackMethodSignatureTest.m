@@ -20,14 +20,16 @@ classdef (TestTags = {'fast', 'parser'}) CallbackMethodSignatureTest < matlab.un
         end
 
         function continuedDeclarationsAndStaticMethodsRespectScopes(testCase)
-            % continuedDeclarationsAndStaticMethodsRespectScopes Read continued signatures and exclude noninstance methods.
+            % continuedDeclarationsAndStaticMethodsRespectScopes Read continued signatures and exclude noninstance methods, reading a literal Static value and excluding a value that needs evaluation.
             source = strjoin(["classdef Example < handle"; "methods (Static)"; ...
-                "function ignored(app, event)"; "end"; "end"; "methods (Access = private)"; ...
+                "function ignored(app, event)"; "end"; "end"; "methods (Static = false)"; ...
+                "function kept(app, event)"; "end"; "end"; "methods (Static = ~false)"; ...
+                "function unread(app, event)"; "end"; "end"; "methods (Access = private)"; ...
                 "function [first, second] = run(app, ..."; "source, event)"; "end"; "end"; "end"], newline);
             analysis = yamada.source.SourceAnalysis(source);
             testCase.verifyTrue(analysis.Layout.Valid);
-            testCase.verifyEqual(string({analysis.Layout.Methods.Name}), "run");
-            testCase.verifyEqual(analysis.Layout.Methods.Signature.Inputs, ["app", "source", "event"]);
+            testCase.verifyEqual(string({analysis.Layout.Methods.Name}), ["kept", "run"]);
+            testCase.verifyEqual(analysis.Layout.Methods(2).Signature.Inputs, ["app", "source", "event"]);
         end
 
         function ignoredArgumentsInValidationBlocksRetainTheirPositions(testCase)
