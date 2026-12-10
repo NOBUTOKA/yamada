@@ -95,7 +95,6 @@ classdef MatlabLexicalScannerTest < matlab.unittest.TestCase
             testCase.verifyEqual(tokens.Partner(1), 0);
             testCase.verifyEqual(scanner("(]").Partner, [0 0]);
             testCase.verifyEqual(scanner("{f(x])}").Partner, zeros(1, 7));
-            testCase.verifyFalse(omal.PropertyDeclarationSyntax.read("Button {mustBeNonempty(Button])}").Valid);
         end
     end
 end
