@@ -97,8 +97,8 @@ classdef SourceStatement
             %   Start and Stop as positions in Text; obj.CodeOffsets(tokens.Start)
             %   gives a position in the source. When the statement uses command
             %   syntax, each of its arguments is one command-argument token, split
-            %   as MATLAB passes the arguments. Use tokenizeText instead for text
-            %   that is not a statement.
+            %   as MATLAB passes the arguments. For text that is not held in a
+            %   SourceStatement, use tokenizeText, which reads only function syntax.
             arguments (Input)
                 obj (1, 1) yamada.omal.SourceStatement
             end

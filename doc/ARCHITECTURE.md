@@ -438,7 +438,7 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 
 **Details**
 
-`splitStatements` finds statements, and `SourceStatement.tokens` splits one statement's comment-free text into tokens with offsets in that text and bracket pairs; each argument of a command is one `command-argument` token. `tokenizeText` splits text that is not a statement, such as an expression taken from source, in function syntax. Tokens carry no white-space flag; each reader decides adjacency from offsets where its form needs it.
+`splitStatements` finds statements, and `SourceStatement.tokens` splits one statement's comment-free text into tokens with offsets in that text and bracket pairs; each argument of a command is one `command-argument` token. `tokenizeText` splits text in function syntax, such as an expression taken from source; that text must not contain a statement in command syntax. Tokens carry no white-space flag; each reader decides adjacency from offsets where its form needs it.
 
 **Tokens**
 

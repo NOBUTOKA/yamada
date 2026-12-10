@@ -9,10 +9,11 @@ classdef MatlabLexicalScanner
     %     SourceStatement.tokens  for a statement that splitStatements returned.
     %                             The arguments of a statement in command
     %                             syntax become command-argument tokens.
-    %     tokenizeText            for text that is not a statement, such as an
-    %                             expression, an argument list, or a literal.
-    %                             The text is read in function syntax and may
-    %                             hold comments and continuations.
+    %     tokenizeText            for text read in function syntax, such as an
+    %                             expression or an argument list. The text may
+    %                             contain comments and continuations, but it
+    %                             must not contain a statement in command
+    %                             syntax, whose arguments would be split as code.
     %   Both report positions in the text that was read: the statement's Text,
     %   or TEXT. SourceStatement.CodeOffsets maps a position in Text to the
     %   source.
@@ -167,10 +168,11 @@ classdef MatlabLexicalScanner
         end
 
         function tokens = tokenizeText(text)
-            % tokenizeText Split text that is not a statement into lexical tokens without evaluating it.
-            %   Use it for an expression, an argument list, a literal, or other text
-            %   taken apart from a statement; for a statement that splitStatements
-            %   returned, use SourceStatement.tokens, which also reads command syntax.
+            % tokenizeText Split text read in function syntax into lexical tokens without evaluating it.
+            %   TEXT must not contain a statement in command syntax: its arguments
+            %   would be split as code, not as the text MATLAB passes. For a statement
+            %   that splitStatements returned, use SourceStatement.tokens, which reads
+            %   command syntax.
             %
             %   TOKENS holds one entry per token in four row vectors of equal length:
             %   Kind, Start, Stop, and Partner. Start and Stop are code-unit offsets in
