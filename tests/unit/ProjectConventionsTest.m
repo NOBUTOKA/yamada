@@ -113,12 +113,12 @@ classdef (TestTags = {'fast', 'testInfrastructure'}) ProjectConventionsTest < ma
             relative = extractAfter(string({files.folder}) + filesep, strlength(projectRoot));
             isDotted = contains(relative, filesep + ".");
 
-            % Preserve fixtures and the upstream subtree by their directory boundaries.
+            % Preserve fixtures and the upstream subtrees by their directory boundaries.
             folders = string({files.folder}) + filesep;
-            fixtureRoot = fullfile(projectRoot, "tests", "fixtures") + filesep;
-            subtreeRoot = fullfile(projectRoot, "+yamada", "+ui", "+layoutwait") + filesep;
-            isPreserved = startsWith(folders, fixtureRoot, "IgnoreCase", ispc) | ...
-                startsWith(folders, subtreeRoot, "IgnoreCase", ispc);
+            preservedRoots = [fullfile(projectRoot, "tests", "fixtures"), ...
+                fullfile(projectRoot, "+yamada", "+ui", "+layoutwait"), ...
+                fullfile(projectRoot, "external", "omal")] + filesep;
+            isPreserved = startsWith(folders, preservedRoots, "IgnoreCase", ispc);
             files = files(~isPreserved & ~isDotted & ~[files.isdir]);
         end
 
