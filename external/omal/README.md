@@ -8,6 +8,17 @@ omal reads MATLAB source text without running it. It splits source into the stat
 
 - MATLAB R2023a through R2026b, with no additional toolboxes. omal reads source as these releases do.
 
+## Limitations
+
+omal reads only source that MATLAB accepts. For source with a syntax error, its statements, tokens, and blocks are unspecified and may differ from anything MATLAB reports.
+
+To check source before reading it, run [`codeIssues`](https://www.mathworks.com/help/matlab/ref/codeissues.html) on its file and reject it when any issue has the severity `error`:
+
+```matlab
+issues = codeIssues("addAll.m");
+hasSyntaxError = any(issues.Issues.Severity == "error");
+```
+
 ## Installation
 
 Add the folder that contains `+omal` to the MATLAB path:
