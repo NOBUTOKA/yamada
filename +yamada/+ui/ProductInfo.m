@@ -21,6 +21,8 @@ classdef ProductInfo
         ProjectUrl string = ""
         % FileExchangeUrl Web address of the File Exchange listing.
         FileExchangeUrl string = ""
+        % TrademarkNotice Trademark and non-affiliation notice shown in the About dialog.
+        TrademarkNotice string = ""
         % Root Folder that contains yamada.m and the packaged resources.
         Root string = ""
         % IsDevelopment Whether yamada runs from a Git checkout instead of an installed Toolbox.
@@ -52,6 +54,7 @@ classdef ProductInfo
             info.Copyright = string(metadata.copyright);
             info.License = string(metadata.license);
             info.FileExchangeUrl = string(metadata.fileExchangeUrl);
+            info.TrademarkNotice = string(metadata.trademarkNotice);
             info.ProjectUrl = string(metadata.projectUrl);
             info.Root = root;
 

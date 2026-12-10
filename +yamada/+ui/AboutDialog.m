@@ -29,9 +29,10 @@ classdef AboutDialog < handle
             grid = uigridlayout(obj.Figure, [2 1], "RowHeight", {"1x", 30});
             tabs = uitabgroup(grid, "Tag", "yamada-about-tabs");
 
-            % Summary tab: identity, copyright, and the no-warranty statement.
-            summary = uigridlayout(uitab(tabs, "Title", "About"), [5 1], ...
-                "RowHeight", {"fit", "fit", "fit", "fit", "1x"}, "Scrollable", "on");
+            % Summary tab: identity, copyright, no-warranty statement, and trademark notice.
+            % The blank last label absorbs spare height, keeping the text together when resized.
+            summary = uigridlayout(uitab(tabs, "Title", "About"), [7 1], ...
+                "RowHeight", {"fit", "fit", "fit", "fit", "fit", "fit", "1x"}, "Scrollable", "on");
             uilabel(summary, "Text", info.Name, "FontWeight", "bold", "WordWrap", "on");
             uilabel(summary, "Text", "Version " + info.DisplayVersion, "Tag", "yamada-about-version");
             uilabel(summary, "Text", info.Copyright, "Tag", "yamada-about-copyright");
@@ -42,6 +43,9 @@ classdef AboutDialog < handle
             uilabel(summary, "Interpreter", "html", "VerticalAlignment", "top", "Text", ...
                 "File Exchange: <a href=""" + info.FileExchangeUrl + """>" + info.FileExchangeUrl + "</a><br>" + ...
                 "GitHub: <a href=""" + info.ProjectUrl + """>" + info.ProjectUrl + "</a>");
+            uilabel(summary, "Text", info.TrademarkNotice, "WordWrap", "on", ...
+                "Tag", "yamada-about-trademark");
+            uilabel(summary, "Text", "");
 
             % License tab: the full license text shipped with the distribution.
             license = uigridlayout(uitab(tabs, "Title", "License"), [1 1]);
