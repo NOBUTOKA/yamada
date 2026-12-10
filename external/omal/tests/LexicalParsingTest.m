@@ -1,4 +1,4 @@
-classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.TestCase
+classdef LexicalParsingTest < matlab.unittest.TestCase
     % LexicalParsingTest Verify non-evaluating source scanning and literals.
     %   This test class covers statement boundaries around quoted text, comments,
     %   continuations, and the conservative literal subset used by source parsing.
@@ -238,7 +238,7 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
         end
 
         % Guarantee: a bracket of constants is split into the elements MATLAB builds, and a bracket holding any operation stays source text.
-        % Failure mode: [1-2] is read as [1 -2], ['a' 'b'] as a quoted fragment, [1,2,] as an expression, [datetime.empty(1,1)] aborts loading, or double(3 -2) as a call with two literal arguments, so an edit rewrites a value the app never had.
+        % Failure mode: [1-2] is read as [1 -2], ['a' 'b'] as a quoted fragment, [1,2,] as an expression, or [datetime.empty(1,1)] aborts loading, so an edit rewrites a value the app never had.
         function literalParserSplitsOnlyConstantElements(testCase)
             % literalParserSplitsOnlyConstantElements Check element splitting against MATLAB's values.
             parse = @omal.MatlabLiteralParser.parse;
@@ -264,10 +264,6 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
                 [~, isLiteral] = parse(source);
                 testCase.verifyFalse(isLiteral, source);
             end
-
-            % A data call reads each argument alone, so a subtraction inside one is not two arguments.
-            testCase.verifyFalse(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("double(3 -2)"));
-            testCase.verifyTrue(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("zeros(2, [1 -2])"));
         end
 
         function literalParserRejectsExpressions(testCase)
@@ -349,8 +345,8 @@ classdef (TestTags = {'fast', 'parser'}) LexicalParsingTest < matlab.unittest.Te
             arguments (Output)
                 cases (1, 1) struct
             end
-            root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
-            lines = splitlines(string(fileread(fullfile(root, "external", "omal", "resources", "LEXICAL_CASES.md"))));
+            root = fileparts(fileparts(mfilename("fullpath")));
+            lines = splitlines(string(fileread(fullfile(root, "resources", "LEXICAL_CASES.md"))));
             cases = struct();
 
             % A case is a level-four heading followed by a matlab block and a json block whose object braces are left out.

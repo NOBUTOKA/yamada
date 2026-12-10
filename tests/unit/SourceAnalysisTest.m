@@ -3,6 +3,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
     %   Cached lexical and initialization data must retain the independent
     %   compiler's results, including unsafe input and source-version changes.
     methods (Test)
+        % Guarantee: a data call reads each argument alone, so a subtraction inside one is not two arguments.
+        % Failure mode: double(3 -2) is read as a call with two literal arguments, so an edit rewrites a value the app never had.
+        function literalDataCallReadsArgumentsAlone(testCase)
+            % literalDataCallReadsArgumentsAlone Tell a subtraction inside an argument from two arguments.
+            testCase.verifyFalse(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("double(3 -2)"));
+            testCase.verifyTrue(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("zeros(2, [1 -2])"));
+        end
+
         % Guarantee: incremental analysis gives the same statements, lookups, traces, and anchors as a full independent scan.
         % Failure mode: a bounded rescan misses a lexical change, such as an opened string or comment, and later edits use wrong offsets.
         function localPatchesMatchIndependentLexing(testCase)
