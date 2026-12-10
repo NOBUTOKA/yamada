@@ -119,9 +119,9 @@ classdef MatlabLexicalScanner
             %   "enumeration" open blocks. A function opens "function" at the top
             %   of a file, inside a methods block, or in a function body; it stays
             %   "function" while arguments blocks may still open and becomes
-            %   "function-body" at its first other statement. Inside a function
-            %   body, if, for, parfor, while, switch, try, and spmd open blocks of
-            %   their own kind. A statement that is exactly "end" closes the
+            %   "function-body" at its first other statement. At the top of a file
+            %   and inside a function body, if, for, parfor, while, switch, try, and
+            %   spmd open blocks of their own kind. A statement that is exactly "end" closes the
             %   innermost block. Every other statement leaves the blocks as they
             %   are; in particular "properties" or "methods" inside a function body
             %   is a function call, not a block.
@@ -154,7 +154,10 @@ classdef MatlabLexicalScanner
             % Open the block that the innermost context allows for this keyword.
             opened = "";
             if top == ""
-                if any(keyword == ["classdef", "function"]), opened = keyword; end
+                % The top of a script runs statements, so control blocks open there as in a function body.
+                if any(keyword == ["classdef", "function", "if", "for", "parfor", "while", "switch", "try", "spmd"])
+                    opened = keyword;
+                end
             elseif top == "classdef"
                 if any(keyword == ["methods", "properties", "events", "enumeration"]), opened = keyword; end
             elseif top == "methods"

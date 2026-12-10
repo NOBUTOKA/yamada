@@ -34,6 +34,18 @@ classdef SourceBlocksTest < matlab.unittest.TestCase
             testCase.verifyTrue(structure.Valid);
         end
 
+        % Guarantee: control blocks open at the top of a script as they do in a function body.
+        % Failure mode: the end of an if in a script is taken for an end too many, so the whole script is reported invalid.
+        function controlBlocksOpenAtTheTopOfAScript(testCase)
+            % controlBlocksOpenAtTheTopOfAScript Check blocks of a script without functions.
+            source = join(["if true", "switch x", "case 1", "y = 1;", "otherwise", "end", "end", "for k = 1:2", "end", "x = 2;"], newline);
+            structure = SourceBlocksTest.analyze(source);
+            testCase.verifyTrue(structure.Valid);
+            testCase.verifyEqual([structure.Blocks.Kind], ["if", "switch", "for"]);
+            testCase.verifyEqual([structure.Blocks.Close], [7 6 9]);
+            testCase.verifyEqual(structure.Innermost, [0 1 2 2 2 2 1 0 3 0]);
+        end
+
         % Guarantee: an end without a block and a block left open make the structure invalid and name the statement at fault.
         % Failure mode: a reader trusts the blocks of source whose ends do not match, so it edits the wrong member.
         function unmatchedEndsAndOpenBlocksAreReported(testCase)

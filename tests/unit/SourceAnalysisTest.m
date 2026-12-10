@@ -128,8 +128,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
             % callbackInsertionMatchesIndependentStatementSearch Preserve direct and uniquely owned anchors.
             source = analysisSource();
             sources = [source, replace(source, "app.Label = uilabel(app.UIFigure);", ...
-                "if true" + newline + "app.Label = uilabel(app.UIFigure);" + newline + "end"), ...
-                source + newline + "if true"];
+                "if true" + newline + "app.Label = uilabel(app.UIFigure);" + newline + "end")];
             for current = sources
                 analysis = yamada.source.SourceAnalysis(current);
                 statements = analysis.Statements;
@@ -145,6 +144,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
                     testCase.verifyEqual(analysis.canInsertGenerated(input{1}), expected);
                 end
             end
+
+            % A block left open after the class leaves no known structure to insert into.
+            analysis = yamada.source.SourceAnalysis(source + newline + "if true");
+            testCase.verifyFalse(analysis.Layout.Valid);
+            testCase.verifyError(@() analysis.canInsertGenerated([]), "yamada:ClassSourceLayout:Unresolved");
         end
 
         % Guarantee: a local rescan whose window starts at an attached body rereads it from its outermost header without a full scan.
