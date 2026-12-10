@@ -12,7 +12,7 @@ classdef UnknownSourceRegion
         % Text - Original statement text that remains outside supported parsing.
         Text string = ""
         % Span - Inclusive range of the original statement text.
-        Span yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+        Span omal.SourceSpan = omal.SourceSpan.empty
         % Reason - Stable identifier explaining why the region is unknown.
         Reason string = ""
     end
@@ -22,7 +22,7 @@ classdef UnknownSourceRegion
             % UnknownSourceRegion Create an immutable unsupported-source record.
             arguments (Input)
                 text string = ""
-                span yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+                span omal.SourceSpan = omal.SourceSpan.empty
                 reason string = ""
             end
             arguments (Output)

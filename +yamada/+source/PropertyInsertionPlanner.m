@@ -604,7 +604,7 @@ classdef PropertyInsertionPlanner
                 end
                 value = state.EffectiveValue;
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
-                    "Text", yamada.omal.LiteralEncoder.encode(value)); %#ok<AGROW>
+                    "Text", omal.LiteralEncoder.encode(value)); %#ok<AGROW>
                 restated(end + 1) = struct("Path", path, "Value", {value}, "SettingId", setting.Id); %#ok<AGROW>
             end
         end
@@ -651,7 +651,7 @@ classdef PropertyInsertionPlanner
         function [anchors, boundary] = anchors(statements, order, certain, returns, layout, created, settings, selectionCreations, facts)
             % anchors Retain opaque boundaries while collecting certain component-owned insertion slots.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
                 order double
                 certain logical
                 returns double
@@ -732,7 +732,7 @@ classdef PropertyInsertionPlanner
             ending = string(newline);
             if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
             [prefix, suffix] = yamada.source.AxesSettingPlacement.callText(form, "app." + name);
-            text = ending + anchor.Indent + prefix + yamada.omal.LiteralEncoder.encode(entry.LiteralValue) + suffix + ";";
+            text = ending + anchor.Indent + prefix + omal.LiteralEncoder.encode(entry.LiteralValue) + suffix + ";";
         end
 
         function text = assignment(~, document, name, entry, anchor)
@@ -750,7 +750,7 @@ classdef PropertyInsertionPlanner
             ending = string(newline);
             if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
             text = ending + anchor.Indent + "app." + name + "." + entry.Path + " = " + ...
-                yamada.omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
+                omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
         end
 
         function edits = replacements(document)
@@ -771,7 +771,7 @@ classdef PropertyInsertionPlanner
                     span = original(end).ValueSpan;
                     if ~isempty(span)
                         edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
-                            "Text", yamada.omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
+                            "Text", omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
                     end
                 end
             end

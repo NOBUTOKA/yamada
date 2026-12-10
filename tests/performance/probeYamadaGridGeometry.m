@@ -10,7 +10,7 @@ arguments (Output)
     snapshots (1, :) struct
 end
 root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
-addpath(root);
+addpath(root, fullfile(root, "external", "omal"));
 if ~isfolder(options.OutputFolder), mkdir(options.OutputFolder); end
 document = yamada.source.AppSourceParser.parseFile(options.FixturePath);
 grid = document.getComponentByName(options.GridName);

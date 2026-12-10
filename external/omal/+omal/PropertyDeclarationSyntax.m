@@ -8,7 +8,7 @@ classdef PropertyDeclarationSyntax
     %   evaluates the size, validators, or default value.
     %
     %   Example:
-    %       declaration = yamada.omal.PropertyDeclarationSyntax.read( ...
+    %       declaration = omal.PropertyDeclarationSyntax.read( ...
     %           "Button (1,1) matlab.ui.control.Button");
     %       declaration.Name   % "Button"
 
@@ -25,7 +25,7 @@ classdef PropertyDeclarationSyntax
             declaration = struct("Valid", false, "Name", "", "NameStart", 0, "NameEnd", 0, ...
                 "Size", "", "Type", "", "Validators", "", "HasDefault", false);
             code = char(text);
-            tokens = yamada.omal.MatlabLexicalScanner.tokenizeText(text);
+            tokens = omal.MatlabLexicalScanner.tokenizeText(text);
             count = numel(tokens.Kind);
 
             % Read the property name, which must be an identifier other than a keyword.

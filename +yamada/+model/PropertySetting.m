@@ -22,13 +22,13 @@ classdef PropertySetting
         % Syntax - quotedPair, nameEquals, dot, call, implicitCall, or generated spelling.
         Syntax string = "generated"
         % SourceSpan - Complete owning statement in the original source.
-        SourceSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+        SourceSpan omal.SourceSpan = omal.SourceSpan.empty
         % ValueSpan - Original token range that may be replaced by a literal.
-        ValueSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+        ValueSpan omal.SourceSpan = omal.SourceSpan.empty
         % NameSpan - Property name token range in the original source.
-        NameSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+        NameSpan omal.SourceSpan = omal.SourceSpan.empty
         % PairSpan - Complete constructor pair or property assignment range.
-        PairSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+        PairSpan omal.SourceSpan = omal.SourceSpan.empty
         % SourceSnapshotId - Provenance epoch used when allocating this occurrence identity.
         % Current positions belong to the document CurrentText and are guarded by its revision.
         SourceSnapshotId string = ""
@@ -39,7 +39,7 @@ classdef PropertySetting
         % OwnerMethod - Instance initializer method that contains this source occurrence.
         OwnerMethod string = ""
         % ScopeSpan - Original complete initializer method span, when proven.
-        ScopeSpan yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+        ScopeSpan omal.SourceSpan = omal.SourceSpan.empty
         % InitializationScopeId - Source-version-bound identity of the owning method.
         InitializationScopeId string = ""
         % FactoryArgumentIndex - Literal value index in the legacy factory-argument projection.
@@ -152,7 +152,7 @@ classdef PropertySetting
             arguments (Input)
                 obj (1, 1) yamada.model.PropertySetting
                 owner (1, 1) string
-                span yamada.omal.SourceSpan
+                span omal.SourceSpan
             end
             arguments (Output)
                 obj (1, 1) yamada.model.PropertySetting

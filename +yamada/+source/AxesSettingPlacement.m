@@ -21,14 +21,14 @@ classdef AxesSettingPlacement
             %   syntax and for a call without an explicit axes argument; the caller
             %   resolves such an implicit target from its own execution context.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
                 blockedNames (1, :) string
             end
             arguments (Output)
                 call (1, 1) struct
             end
             call = struct("Name", "", "Target", "", "Command", "", "Tokens", strings(1, 0), ...
-                "ValueSpans", yamada.omal.SourceSpan.empty, "Forms", {{}}, "IsSelection", false, "IsBlocked", false);
+                "ValueSpans", omal.SourceSpan.empty, "Forms", {{}}, "IsSelection", false, "IsBlocked", false);
             % Command syntax such as "axis tight" always targets the current axes implicitly.
             command = yamada.source.PropertySettingSyntax.axesCommand(statement);
             if any(blockedNames == command), command = ""; end
@@ -83,8 +83,8 @@ classdef AxesSettingPlacement
                 text (1, 1) string
                 valid (1, 1) logical
             end
-            text = yamada.omal.LiteralEncoder.encode(value); valid = true;
-            [current, safe] = yamada.omal.MatlabLiteralParser.parse(whole);
+            text = omal.LiteralEncoder.encode(value); valid = true;
+            [current, safe] = omal.MatlabLiteralParser.parse(whole);
             if ~safe, return, end
             slice = yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current);
             if isempty(slice), return, end
@@ -93,7 +93,7 @@ classdef AxesSettingPlacement
             if ~valid, return, end
             current(slice) = value;
             valid = ~isempty(yamada.catalog.AxesSettingFunctionCatalog.elementSlice(factory, path, current));
-            if valid, text = yamada.omal.LiteralEncoder.encode(current); end
+            if valid, text = omal.LiteralEncoder.encode(current); end
         end
 
         function [valueSpans, editable] = ownership(factory, paths, owned, argumentsUsed, tokens, spans, elements)
@@ -108,7 +108,7 @@ classdef AxesSettingPlacement
                 owned (1, :) logical
                 argumentsUsed (1, :) double
                 tokens (1, :) string
-                spans yamada.omal.SourceSpan
+                spans omal.SourceSpan
                 elements cell = {}
             end
             arguments (Output)
@@ -122,7 +122,7 @@ classdef AxesSettingPlacement
             specialized = [yamada.model.AxesInspectorProperties.paths(factory), ...
                 "RequestedLatitudeLimits", "RequestedLongitudeLimits", "AxisStyle"];
             for effect = 1:count
-                if ~owned(effect), valueSpans{effect} = yamada.omal.SourceSpan.empty; continue, end
+                if ~owned(effect), valueSpans{effect} = omal.SourceSpan.empty; continue, end
                 argument = argumentsUsed(effect);
                 valueSpans{effect} = spans(argument);
                 sharing = find(owned & argumentsUsed == argument);
@@ -138,7 +138,7 @@ classdef AxesSettingPlacement
                 % A token that sets several paths, such as "tight" of axis, cannot change for one
                 % of them; like an implied effect, it owns no span and is superseded after the call.
                 if shared && ~isSpecialized
-                    valueSpans{effect} = yamada.omal.SourceSpan.empty;
+                    valueSpans{effect} = omal.SourceSpan.empty;
                 end
                 editable(effect) = ~shared && ~multiline && ~isSpecialized;
             end
@@ -185,8 +185,8 @@ classdef AxesSettingPlacement
                 form (1, 1) struct
                 value
                 path (1, 1) string
-                sourceSpan (1, 1) yamada.omal.SourceSpan
-                valueSpan (1, 1) yamada.omal.SourceSpan
+                sourceSpan (1, 1) omal.SourceSpan
+                valueSpan (1, 1) omal.SourceSpan
                 snapshot (1, 1) string
             end
             arguments (Output)
@@ -253,13 +253,13 @@ classdef AxesSettingPlacement
                 if any(string({same.Path}) == path), continue, end
 
                 % Follow the call's existing option syntax and keep its trailing trivia.
-                encoded = yamada.omal.LiteralEncoder.encode(value);
+                encoded = omal.LiteralEncoder.encode(value);
                 if any(~cellfun(@isempty, regexp(cellstr(tokens), '^[A-Za-z]\w*\s*=', 'once')))
                     pair = option + "=" + encoded;
                     valueOffset = strlength(option + "=");
                 else
-                    pair = yamada.omal.LiteralEncoder.encode(option) + ", " + encoded;
-                    valueOffset = strlength(yamada.omal.LiteralEncoder.encode(option) + ", ");
+                    pair = omal.LiteralEncoder.encode(option) + ", " + encoded;
+                    valueOffset = strlength(omal.LiteralEncoder.encode(option) + ", ");
                 end
                 offset = spans(end).EndOffset;
                 inserted = ", " + pair;
@@ -269,7 +269,7 @@ classdef AxesSettingPlacement
                 assert(valid, "yamada:AxesSettingPlacement:Ownership", "The call range cannot hold a new option.");
                 valueFirst = offset + strlength(", ") + valueOffset + 1;
                 location = struct("Method", "functionCall", "Syntax", "call", "SourceSpan", span, ...
-                    "ValueSpan", yamada.omal.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1), ...
+                    "ValueSpan", omal.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1), ...
                     "SourceSnapshotId", call.SourceSnapshotId, "IsEditable", false);
                 setting = yamada.model.PropertySetting(path, value, location);
                 [scope, valid] = batch.mapSpan(call.ScopeSpan);

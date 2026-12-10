@@ -35,7 +35,7 @@ classdef SourceOwnership
                 result (1, 1) logical
             end
             result = record.Origin == "parsed" || (~isempty(record.SourceSpans.Creation) && ...
-                isa(record.SourceSpans.Creation, "yamada.omal.SourceSpan"));
+                isa(record.SourceSpans.Creation, "omal.SourceSpan"));
         end
     end
 end

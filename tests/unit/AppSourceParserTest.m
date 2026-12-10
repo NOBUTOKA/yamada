@@ -64,7 +64,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 % The adjacent supported edit only changes its own source token.
                 document.setProperty(figure.Id, "Name", "After");
                 testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), ...
-                    replace(source, "'Before'", yamada.omal.LiteralEncoder.encode("After")));
+                    replace(source, "'Before'", omal.LiteralEncoder.encode("After")));
             end
         end
 
@@ -92,7 +92,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 document.setProperty(table.Id, "RowStriping", "off");
                 actual = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifyEqual(actual, replace(source, "'on'", ...
-                    yamada.omal.LiteralEncoder.encode("off")));
+                    omal.LiteralEncoder.encode("off")));
                 document.undo();
                 testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
             end
@@ -687,7 +687,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             source = strjoin(["classdef AccessorApp < handle", "properties", "Value", "end", "methods", ...
                 "function v = get . Value(obj)", "v = obj.Value;", "end", ...
                 "function set ...", ".Value(obj, v)", "obj.Value = v;", "end", "end", "end"], newline) + newline;
-            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
+            statements = omal.MatlabLexicalScanner.splitStatements(source);
             layout = yamada.source.ClassSourceLayout.analyze(statements);
             testCase.verifyTrue(layout.Valid);
             testCase.verifyEqual(sort([layout.Methods.Name]), ["get.Value", "set.Value"]);

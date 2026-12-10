@@ -236,7 +236,7 @@ classdef SubtreeSnapshot
                 end
             elseif ~(isnumeric(value) || islogical(value) || ischar(value) || isstring(value) || ...
                     isa(value, "datetime") || isa(value, "duration") || isa(value, "calendarDuration") || ...
-                    isa(value, "categorical") || isa(value, "yamada.omal.SourceSpan") || isa(value, "yamada.model.Diagnostic"))
+                    isa(value, "categorical") || isa(value, "omal.SourceSpan") || isa(value, "yamada.model.Diagnostic"))
                 error("yamada:SubtreeSnapshot:UnsupportedValue", "Snapshot data contains an unsupported value class.");
             end
         end

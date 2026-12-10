@@ -8,14 +8,14 @@ classdef SourceStatement
     %   MATLAB syntax further or evaluate source code.
     %
     %   Example:
-    %       statement = yamada.omal.SourceStatement( ...
-    %           "app.Label.Text = 'Ready'", yamada.omal.SourceSpan(1, 25));
+    %       statement = omal.SourceStatement( ...
+    %           "app.Label.Text = 'Ready'", omal.SourceSpan(1, 25));
 
     properties (SetAccess = private)
         % Text - Comment-free source text for the complete statement.
         Text string = ""
         % Span - Inclusive offset range of the original statement.
-        Span yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+        Span omal.SourceSpan = omal.SourceSpan.empty
         % Blocks - Kinds of the blocks open before the statement, outermost first, as MatlabLexicalScanner.nextBlocks names them.
         Blocks string = strings(1, 0)
         % CommandStart - Position in Text where command arguments start, or 0 for a statement in function syntax.
@@ -40,7 +40,7 @@ classdef SourceStatement
             % SourceStatement Create an immutable statement and source range.
             arguments (Input)
                 text string = ""
-                span yamada.omal.SourceSpan = yamada.omal.SourceSpan.empty
+                span omal.SourceSpan = omal.SourceSpan.empty
                 codeOffsets (1, :) double = zeros(1, 0)
                 blocks (1, :) string = strings(1, 0)
                 commandStart (1, 1) double = 0
@@ -48,7 +48,7 @@ classdef SourceStatement
                 attached (1, 1) logical = false
             end
             arguments (Output)
-                obj (1, 1) yamada.omal.SourceStatement
+                obj (1, 1) omal.SourceStatement
             end
 
             % Store lexical output without making semantic assumptions.
@@ -70,7 +70,7 @@ classdef SourceStatement
         function offsets = get.CodeOffsets(obj)
             % get.CodeOffsets Project current absolute positions without mutating stored local offsets.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceStatement
+                obj (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 offsets (1, :) double
@@ -83,12 +83,12 @@ classdef SourceStatement
         function blocks = blocksAfter(obj)
             % blocksAfter Return the blocks open after the statement, where reading may resume.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceStatement
+                obj (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 blocks (1, :) string
             end
-            blocks = yamada.omal.MatlabLexicalScanner.nextBlocks(obj.Blocks, obj.Text);
+            blocks = omal.MatlabLexicalScanner.nextBlocks(obj.Blocks, obj.Text);
         end
 
         function tokens = tokens(obj)
@@ -100,7 +100,7 @@ classdef SourceStatement
             %   as MATLAB passes the arguments. For text that is not held in a
             %   SourceStatement, use tokenizeText, which reads only function syntax.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceStatement
+                obj (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 tokens (1, 1) struct
@@ -111,7 +111,7 @@ classdef SourceStatement
                 code = char(obj.Text);
                 continuations(1:end - 1) = diff(obj.RelativeCodeOffsets) > 1 & code(1:end - 1) == ' ';
             end
-            tokens = yamada.omal.MatlabLexicalScanner.scanTokens(obj.Text, obj.CommandStart, continuations);
+            tokens = omal.MatlabLexicalScanner.scanTokens(obj.Text, obj.CommandStart, continuations);
         end
 
         function obj = withText(obj, text, span, codeOffsets)
@@ -120,26 +120,26 @@ classdef SourceStatement
             %   statement is an attached body stay those of OBJ, so a
             %   literal edit that keeps the statement's syntax keeps its reading.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceStatement
+                obj (1, 1) omal.SourceStatement
                 text (1, 1) string
-                span (1, 1) yamada.omal.SourceSpan
+                span (1, 1) omal.SourceSpan
                 codeOffsets (1, :) double
             end
             arguments (Output)
-                obj (1, 1) yamada.omal.SourceStatement
+                obj (1, 1) omal.SourceStatement
             end
-            obj = yamada.omal.SourceStatement(text, span, codeOffsets, obj.Blocks, obj.CommandStart, ...
+            obj = omal.SourceStatement(text, span, codeOffsets, obj.Blocks, obj.CommandStart, ...
                 obj.Terminated, obj.Attached);
         end
 
         function obj = withSpans(obj, spans)
             % withSpans Adopt vector-prepared positions without per-statement reconstruction.
             arguments (Input)
-                obj (1, :) yamada.omal.SourceStatement
+                obj (1, :) omal.SourceStatement
                 spans (1, :) cell
             end
             arguments (Output)
-                obj (1, :) yamada.omal.SourceStatement
+                obj (1, :) omal.SourceStatement
             end
             assert(numel(obj) == numel(spans));
             for index = 1:numel(obj)
@@ -150,11 +150,11 @@ classdef SourceStatement
         function obj = withSpan(obj, span)
             % withSpan Relocate unchanged syntax while retaining shared statement-local positions.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceStatement
-                span (1, 1) yamada.omal.SourceSpan
+                obj (1, 1) omal.SourceStatement
+                span (1, 1) omal.SourceSpan
             end
             arguments (Output)
-                obj (1, 1) yamada.omal.SourceStatement
+                obj (1, 1) omal.SourceStatement
             end
             assert(~isempty(obj.Span) && ...
                 span.EndOffset - span.StartOffset == obj.Span.EndOffset - obj.Span.StartOffset, ...

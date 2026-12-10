@@ -12,8 +12,8 @@ classdef SourceBlocks
     %   evaluated.
     %
     %   Example:
-    %       statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
-    %       blocks = yamada.omal.SourceBlocks.analyze(statements);
+    %       statements = omal.MatlabLexicalScanner.splitStatements(source);
+    %       blocks = omal.SourceBlocks.analyze(statements);
 
     properties (SetAccess = private)
         % Blocks - One entry per block in opening order, with fields Kind, Name, NameToken, Open, Close, Parent, Attributes, and AttributesRead.
@@ -54,12 +54,12 @@ classdef SourceBlocks
             %   The blocks open where the first statement starts are those of its
             %   Blocks; later blocks follow from the statement texts.
             arguments (Input)
-                statements (1, :) yamada.omal.SourceStatement
+                statements (1, :) omal.SourceStatement
             end
             arguments (Output)
-                obj (1, 1) yamada.omal.SourceBlocks
+                obj (1, 1) omal.SourceBlocks
             end
-            obj = yamada.omal.SourceBlocks();
+            obj = omal.SourceBlocks();
             obj.Innermost = zeros(1, numel(statements));
             if isempty(statements), return, end
 
@@ -67,7 +67,7 @@ classdef SourceBlocks
             kinds = statements(1).Blocks;
             open = zeros(1, 0);
             for kind = kinds
-                obj = obj.addBlock(kind, open, 0, yamada.omal.SourceStatement.empty);
+                obj = obj.addBlock(kind, open, 0, omal.SourceStatement.empty);
                 open(end + 1) = numel(obj.Blocks); %#ok<AGROW>
             end
 
@@ -76,7 +76,7 @@ classdef SourceBlocks
                 text = statements(index).Text;
                 if ~isempty(open), obj.Innermost(index) = open(end); end
                 before = numel(kinds);
-                kinds = yamada.omal.MatlabLexicalScanner.nextBlocks(kinds, text);
+                kinds = omal.MatlabLexicalScanner.nextBlocks(kinds, text);
                 if numel(kinds) > before
                     obj = obj.addBlock(kinds(end), open, index, statements(index));
                     open(end + 1) = numel(obj.Blocks); %#ok<AGROW>
@@ -94,7 +94,7 @@ classdef SourceBlocks
         function result = get.Valid(obj)
             % get.Valid Tell whether the block structure is complete.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceBlocks
+                obj (1, 1) omal.SourceBlocks
             end
             arguments (Output)
                 result (1, 1) logical
@@ -105,7 +105,7 @@ classdef SourceBlocks
         function result = get.Unresolved(obj)
             % get.Unresolved Locate the statement that makes the structure invalid.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceBlocks
+                obj (1, 1) omal.SourceBlocks
             end
             arguments (Output)
                 result (1, 1) double
@@ -121,14 +121,14 @@ classdef SourceBlocks
         function obj = addBlock(obj, kind, open, index, statement)
             % addBlock Append a block of KIND opened by STATEMENT, at INDEX, inside the OPEN blocks.
             arguments (Input)
-                obj (1, 1) yamada.omal.SourceBlocks
+                obj (1, 1) omal.SourceBlocks
                 kind (1, 1) string
                 open (1, :) double
                 index (1, 1) double
-                statement yamada.omal.SourceStatement
+                statement omal.SourceStatement
             end
             arguments (Output)
-                obj (1, 1) yamada.omal.SourceBlocks
+                obj (1, 1) omal.SourceBlocks
             end
             % A function stays one block while the scanner tracks which part of it is read.
             if kind == "function-body", kind = "function"; end
@@ -142,9 +142,9 @@ classdef SourceBlocks
                 text = statement.Text;
                 tokens = statement.tokens();
                 if kind == "function"
-                    [name, nameToken] = yamada.omal.SourceBlocks.functionName(text, tokens);
+                    [name, nameToken] = omal.SourceBlocks.functionName(text, tokens);
                 elseif any(kind == ["classdef", "methods", "properties", "events"])
-                    [attributes, read, last] = yamada.omal.SourceBlocks.attributeList(text, tokens, kind == "classdef");
+                    [attributes, read, last] = omal.SourceBlocks.attributeList(text, tokens, kind == "classdef");
                     if kind == "classdef" && read && last < numel(tokens.Kind) && tokens.Kind(last + 1) == "identifier"
                         nameToken = last + 1;
                         name = extractBetween(text, tokens.Start(nameToken), tokens.Stop(nameToken));
@@ -189,7 +189,7 @@ classdef SourceBlocks
                 read = false;
                 return
             end
-            separators = [2, yamada.omal.MatlabLexicalScanner.topLevelTokens(tokens, 3, last - 1, ","), last];
+            separators = [2, omal.MatlabLexicalScanner.topLevelTokens(tokens, 3, last - 1, ","), last];
 
             % Read each entry without evaluating its value.
             for index = 1:numel(separators) - 1

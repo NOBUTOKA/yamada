@@ -425,7 +425,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PropertyStateRes
             syntax = "dot";
             statementId = "owned-statement-" + sequence;
             if method == "nameValue", syntax = "quotedPair"; statementId = "owned-constructor"; end
-            span = yamada.omal.SourceSpan(10 * sequence, 10 * sequence + 1);
+            span = omal.SourceSpan(10 * sequence, 10 * sequence + 1);
             setting = yamada.model.PropertySetting(path, value, struct("Method", method, "Syntax", syntax, ...
                 "SourceSnapshotId", "owned-state", "SourceSpan", span, "ValueSpan", span, ...
                 "Sequence", sequence, "StatementId", statementId));

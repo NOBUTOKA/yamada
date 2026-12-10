@@ -318,7 +318,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
                     value = writes{index, 2};
                     target.(name) = value;
                     location = struct("Method", "assignment", "Syntax", "dot", "SourceSnapshotId", "native-widths", ...
-                        "Sequence", index, "SourceSpan", yamada.omal.SourceSpan(index, index));
+                        "Sequence", index, "SourceSpan", omal.SourceSpan(index, index));
                     component.recordSetting(yamada.model.PropertySetting(name, value, location));
                     states = yamada.model.PropertyStateResolver.resolve(component, definition.Properties);
                     for path = paths
@@ -381,7 +381,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             for index = 1:size(writes, 1)
                 location = struct("Method", "assignment", "Syntax", "dot", ...
                     "SourceSnapshotId", "owned-preview", "Sequence", index, ...
-                    "SourceSpan", yamada.omal.SourceSpan(index, index));
+                    "SourceSpan", omal.SourceSpan(index, index));
                 component.recordSetting(yamada.model.PropertySetting(writes{index, 1}, writes{index, 2}, location));
             end
             document = yamada.model.NewAppFactory.createEmpty("OwnedReplayApp");
@@ -430,7 +430,7 @@ classdef (TestTags = {'catalog', 'model', 'generation', 'preview', 'ui'}) Proper
             component = yamada.model.ComponentRecord("owned-position", "OwnedPosition", definition.Factory, definition.DeclaredType, "parsed");
             component.CreationArguments = definition.CreationArguments;
             for index = 1:size(writes, 1)
-                span = yamada.omal.SourceSpan(index * 10, index * 10 + 1);
+                span = omal.SourceSpan(index * 10, index * 10 + 1);
                 location = struct("Method", method, "Syntax", "dot", "Sequence", index, ...
                     "SourceSnapshotId", "owned-position", "StatementId", "owned-constructor", "SourceSpan", span, "ValueSpan", span);
                 if method == "nameValue", location.Syntax = "quotedPair"; end

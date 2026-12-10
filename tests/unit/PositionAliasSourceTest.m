@@ -224,7 +224,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             figure = uifigure("Visible", "off");
             figureCleanup = onCleanup(@() delete(figure));
             [document, registry, control] = testCase.fixture( ...
-                "app.Control = uiimage(app.Left, ImageSource=" + yamada.omal.LiteralEncoder.encode(imagePath) + ", Position=[10 20 130 35]);", "uiimage");
+                "app.Control = uiimage(app.Left, ImageSource=" + omal.LiteralEncoder.encode(imagePath) + ", Position=[10 20 130 35]);", "uiimage");
             [handles, diagnostics] = yamada.ui.PreviewRenderer().render(document, figure);
             testCase.assertTrue(isKey(handles, control.Id));
             testCase.verifyEqual(string(handles(control.Id).ImageSource), imagePath);

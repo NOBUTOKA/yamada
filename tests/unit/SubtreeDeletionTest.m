@@ -72,7 +72,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             expected = yamada.source.SubtreeSourceEdits.deletion(ownership);
             for record = records
                 record.Name = record.Name + "Changed";
-                record.SourceSpans = struct("Declaration", yamada.omal.SourceSpan.empty, "Creation", yamada.omal.SourceSpan.empty);
+                record.SourceSpans = struct("Declaration", omal.SourceSpan.empty, "Creation", omal.SourceSpan.empty);
             end
             actual = yamada.source.SubtreeSourceEdits.deletion(ownership);
             testCase.verifyEqual(actual, expected);

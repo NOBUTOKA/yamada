@@ -131,7 +131,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
                     end
                     height = 22;
                     if type == "Slider", height = 3; end
-                    position = yamada.omal.LiteralEncoder.encode([10 20 100 height]);
+                    position = omal.LiteralEncoder.encode([10 20 100 height]);
                     body = ["app.Left = uipanel(app.UIFigure);", control, "app.Control.Position = " + position + ";", ...
                         "app.Right = uipanel(app.UIFigure);"];
                     source = testCase.source(className, body);

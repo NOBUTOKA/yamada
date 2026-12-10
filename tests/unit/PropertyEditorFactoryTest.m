@@ -40,7 +40,7 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditorFactoryTest < 
             committed = getappdata(figure, "committed");
             testCase.verifyTrue(isrow(committed));
             testCase.verifyEqual(committed, {'Line one', 'Line two', 'Line three'});
-            testCase.verifyEqual(yamada.omal.LiteralEncoder.encode(committed), ...
+            testCase.verifyEqual(omal.LiteralEncoder.encode(committed), ...
                 "{'Line one', 'Line two', 'Line three'}");
             clear cleanup
         end

@@ -42,7 +42,7 @@ classdef AppSourceParser
                 diagnostics = yamada.source.AppSourceParser.diagnostic( ...
                     "invalid-utf8", "error", ...
                     "Input source is not valid UTF-8 and cannot be edited safely.", ...
-                    "", yamada.omal.SourceSpan.empty);
+                    "", omal.SourceSpan.empty);
                 document.Diagnostics = diagnostics;
                 return
             end
@@ -73,7 +73,7 @@ classdef AppSourceParser
                 diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
                     "utf8-bom", "warning", ...
                     "Input source has a UTF-8 BOM; it is retained only in diagnostics.", ...
-                    "", yamada.omal.SourceSpan.empty);
+                    "", omal.SourceSpan.empty);
             end
             document.Diagnostics = diagnostics;
         end
@@ -100,7 +100,7 @@ classdef AppSourceParser
 
             % Split source lexically before applying limited structural recognition.
             source = join(reshape(source, 1, []), "");
-            statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
+            statements = omal.MatlabLexicalScanner.splitStatements(source);
             [className, isHandle] = yamada.source.AppSourceParser.findHandleClass( ...
                 statements);
             if strlength(className) == 0
@@ -118,7 +118,7 @@ classdef AppSourceParser
                 diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
                     "not-handle-class", "error", ...
                     "Source does not declare a class derived from handle.", ...
-                    "", yamada.omal.SourceSpan.empty);
+                    "", omal.SourceSpan.empty);
                 document.Diagnostics = diagnostics;
                 return
             end
@@ -238,7 +238,7 @@ classdef AppSourceParser
 
                 % Resolve declaration metadata and parent identity before mutation.
                 declaredType = definition.DeclaredType;
-                declarationSpan = yamada.omal.SourceSpan.empty;
+                declarationSpan = omal.SourceSpan.empty;
                 if isKey(declarations, creation.Name)
                     % An untyped declaration keeps the catalog type in the model only.
                     declaration = declarations(creation.Name);
@@ -569,7 +569,7 @@ classdef AppSourceParser
         function diagnostic = releaseDiagnostic(statements, order, sourceRegistry, availability, runningRelease)
             % releaseDiagnostic Intersect catalog availability of recognizable initialization syntax.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
                 order double
                 sourceRegistry (1, 1) yamada.model.ComponentRegistry
                 availability (1, 1) struct
@@ -645,7 +645,7 @@ classdef AppSourceParser
                 return
             end
             diagnostic = yamada.source.AppSourceParser.diagnostic("source-release-range", "warning", ...
-                message, "", yamada.omal.SourceSpan.empty);
+                message, "", omal.SourceSpan.empty);
         end
 
         function [minimum, before] = intersectReleases(minimum, before, bounds)
@@ -679,7 +679,7 @@ classdef AppSourceParser
                 setting (1, 1) yamada.model.PropertySetting
             end
             owner = layout.Owner(index);
-            span = yamada.omal.SourceSpan.empty;
+            span = omal.SourceSpan.empty;
             match = find(string({layout.Methods.Name}) == owner);
             if isscalar(match), span = layout.Methods(match).Span; end
             setting = setting.withScope(owner, span);
@@ -728,7 +728,7 @@ classdef AppSourceParser
                 % Close a copy left open by a failed write, so the folder can be removed.
                 if fileId >= 0, fclose(fileId); end
                 diagnostics = yamada.source.AppSourceParser.diagnostic("syntax-check-failed", "error", ...
-                    "The source could not be checked for syntax errors: " + string(exception.message), "", yamada.omal.SourceSpan.empty);
+                    "The source could not be checked for syntax errors: " + string(exception.message), "", omal.SourceSpan.empty);
                 return
             end
 
@@ -743,7 +743,7 @@ classdef AppSourceParser
                 endOffset = min(max(lineStarts(last) + issues.ColumnEnd(index) - 1, startOffset), max(numel(code), 1));
                 diagnostics(end + 1) = yamada.source.AppSourceParser.diagnostic("matlab-syntax-error", "error", ...
                     "Line " + issues.LineStart(index) + ": " + string(issues.Description(index)), "", ...
-                    yamada.omal.SourceSpan(startOffset, endOffset)); %#ok<AGROW>
+                    omal.SourceSpan(startOffset, endOffset)); %#ok<AGROW>
             end
             clear cleanup
         end
@@ -752,7 +752,7 @@ classdef AppSourceParser
             % unresolvedLayoutMessage Name the line and text of the statement that left the block structure unknown.
             arguments (Input)
                 source (1, 1) string
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 message (1, 1) string
@@ -791,7 +791,7 @@ classdef AppSourceParser
             if fileId < 0
                 diagnostic = yamada.source.AppSourceParser.diagnostic( ...
                     "read-failed", "error", string(message), "", ...
-                    yamada.omal.SourceSpan.empty);
+                    omal.SourceSpan.empty);
                 return
             end
             cleanup = onCleanup(@() fclose(fileId));
@@ -817,7 +817,7 @@ classdef AppSourceParser
         function [className, isHandle] = findHandleClass(statements)
             % findHandleClass Locate a supported handle-based class declaration.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
             end
             arguments (Output)
                 className string
@@ -847,7 +847,7 @@ classdef AppSourceParser
             %   including in other blocks or with a default, is omitted because no
             %   single declaration can be bound to it.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
             end
             arguments (Output)
                 declarations dictionary
@@ -860,7 +860,7 @@ classdef AppSourceParser
             for block = blocks
                 for index = block.Start + 1:block.End - 1
                     statement = statements(index);
-                    declaration = yamada.omal.PropertyDeclarationSyntax.read(statement.Text);
+                    declaration = omal.PropertyDeclarationSyntax.read(statement.Text);
                     if ~declaration.Valid, continue, end
                     declared(end + 1) = declaration.Name; %#ok<AGROW>
                     if block.Assignable && ~declaration.HasDefault
@@ -948,7 +948,7 @@ classdef AppSourceParser
                 severity string
                 message string
                 componentId string
-                span yamada.omal.SourceSpan
+                span omal.SourceSpan
             end
             arguments (Output)
                 result (1, 1) yamada.model.Diagnostic

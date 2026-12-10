@@ -160,7 +160,7 @@ classdef SourcePatchBatch
             present = find(~cellfun(@isempty, spans));
             if isempty(present), return, end
             ranges = [spans{present}];
-            assert(isa(ranges, "yamada.omal.SourceSpan") && numel(ranges) == numel(present));
+            assert(isa(ranges, "omal.SourceSpan") && numel(ranges) == numel(present));
             first = [ranges.StartOffset] - 1;
             last = [ranges.EndOffset];
             assert(all(first >= 0 & last <= strlength(obj.BeforeText)), ...
@@ -187,9 +187,9 @@ classdef SourcePatchBatch
             moved = starts ~= first | ends ~= last;
             for index = 1:numel(present)
                 if ~surviving(index)
-                    spans{present(index)} = yamada.omal.SourceSpan.empty;
+                    spans{present(index)} = omal.SourceSpan.empty;
                 elseif moved(index)
-                    spans{present(index)} = yamada.omal.SourceSpan(starts(index) + 1, ends(index));
+                    spans{present(index)} = omal.SourceSpan(starts(index) + 1, ends(index));
                 else
                     spans{present(index)} = ranges(index);
                 end
@@ -201,10 +201,10 @@ classdef SourcePatchBatch
             % mapSpan Shift a surviving range or invalidate removed/partially changed tokens.
             arguments (Input)
                 obj (1, 1) yamada.source.SourcePatchBatch
-                span yamada.omal.SourceSpan
+                span omal.SourceSpan
             end
             arguments (Output)
-                span yamada.omal.SourceSpan
+                span omal.SourceSpan
                 valid (1, 1) logical
             end
             valid = true;
@@ -214,9 +214,9 @@ classdef SourcePatchBatch
             [last, endValid] = obj.mapBoundary(span.EndOffset, "left");
             valid = startValid && endValid && last > first;
             if valid
-                span = yamada.omal.SourceSpan(first + 1, last);
+                span = omal.SourceSpan(first + 1, last);
             else
-                span = yamada.omal.SourceSpan.empty;
+                span = omal.SourceSpan.empty;
             end
         end
     end

@@ -7,7 +7,7 @@ arguments (Input)
     dataRoot (1,1) string
     profiled (1,1) logical = false
 end
-cd(projectRoot); addpath(projectRoot);
+cd(projectRoot); addpath(projectRoot, fullfile(projectRoot, "external", "omal"));
 base=dataRoot;
 paths=jsondecode(fileread(fullfile(base,"fixtures.json")));
 fixture=string(paths.(matlab.lang.makeValidName(fixtureName)));

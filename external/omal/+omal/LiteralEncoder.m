@@ -29,7 +29,7 @@ classdef LiteralEncoder
                 for row = 1:size(value, 1)
                     encoded = strings(1, size(value, 2));
                     for column = 1:size(value, 2)
-                        encoded(column) = yamada.omal.LiteralEncoder.encode(value(row, column));
+                        encoded(column) = omal.LiteralEncoder.encode(value(row, column));
                     end
                     rows(row) = strjoin(encoded, " ");
                 end
@@ -44,7 +44,7 @@ classdef LiteralEncoder
                 % An enumeration member is checked before the logical family it extends.
                 text = "matlab.lang.OnOffSwitchState." + string(value);
             elseif isdatetime(value) && ismatrix(value)
-                text = yamada.omal.LiteralEncoder.encodeDateTime(value);
+                text = omal.LiteralEncoder.encodeDateTime(value);
             elseif isnumeric(value) && isreal(value) && ismatrix(value)
                 text = string(mat2str(value, 17));
             elseif islogical(value) && ismatrix(value)
@@ -55,7 +55,7 @@ classdef LiteralEncoder
                 % Recursively encode row-cell elements used by UI properties.
                 encoded = strings(1, numel(value));
                 for index = 1:numel(value)
-                    encoded(index) = yamada.omal.LiteralEncoder.encode(value{index});
+                    encoded(index) = omal.LiteralEncoder.encode(value{index});
                 end
                 text = "{" + strjoin(encoded, ", ") + "}";
             else

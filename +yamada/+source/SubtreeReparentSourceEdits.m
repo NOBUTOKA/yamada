@@ -53,7 +53,7 @@ classdef SubtreeReparentSourceEdits
             initialization = analysis.initialization(offsets);
             order = initialization.Order;
             certain = initialization.Certain;
-            spans = yamada.omal.SourceSpan.empty;
+            spans = omal.SourceSpan.empty;
             names = strings(1, 0);
             for record = originals
                 own = record.SourceSpans.Creation;
@@ -106,7 +106,7 @@ classdef SubtreeReparentSourceEdits
             end
             if ~isempty(ownedIndices), anchor = max(arrayfun(@(item) item.Span.EndOffset, statements(ownedIndices))); end
             if anchor == 0, error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization insertion anchor is unavailable."); end
-            anchor = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, yamada.omal.SourceSpan(anchor, anchor)).EndOffset;
+            anchor = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, omal.SourceSpan(anchor, anchor)).EndOffset;
             % Only known static references constrain the order; dynamic spellings stay as written.
             code = yamada.source.ComponentNameRewriter.codeMask(source, statements);
             found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, names);
@@ -217,7 +217,7 @@ classdef SubtreeReparentSourceEdits
             end
             argumentsText = "app." + parent.Name;
             for index = 1:numel(component.CreationArguments)
-                argumentsText = argumentsText + ", " + yamada.omal.LiteralEncoder.encode(component.CreationArguments{index});
+                argumentsText = argumentsText + ", " + omal.LiteralEncoder.encode(component.CreationArguments{index});
             end
             text = ending + "            app." + component.Name + " = " + component.Factory + "(" + argumentsText + ");";
             entries = yamada.model.PropertyApplicationPlanner.forComponent(component, document);
@@ -228,21 +228,21 @@ classdef SubtreeReparentSourceEdits
                     error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Generated properties require a literal representation.");
                 end
                 text = text + ending + "            app." + component.Name + "." + entry.Path + ...
-                    " = " + yamada.omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
+                    " = " + omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
             end
         end
 
         function [direct, methodSpan] = directScope(statements)
             % directScope Recognize direct initialization scope with explicit block nesting.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
             end
             arguments (Output)
                 direct logical
-                methodSpan yamada.omal.SourceSpan
+                methodSpan omal.SourceSpan
             end
             direct = false(1, numel(statements));
-            methodSpan = yamada.omal.SourceSpan.empty;
+            methodSpan = omal.SourceSpan.empty;
             stack = strings(1, 0);
             createDepth = 0;
             start = 0;
@@ -252,7 +252,7 @@ classdef SubtreeReparentSourceEdits
             for index = 1:numel(statements)
                 text = char(strtrim(statements(index).Text));
                 opened = numel(kinds);
-                kinds = yamada.omal.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
+                kinds = omal.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
                 opened = numel(kinds) > opened;
                 token = regexp(text, '^([A-Za-z]\w*)(?!\w)', 'tokens', 'once');
                 if isempty(token), continue, end
@@ -260,7 +260,7 @@ classdef SubtreeReparentSourceEdits
                 if strcmp(text, 'end')
                     if isempty(stack), error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Source block nesting is ambiguous."); end
                     if createDepth > 0 && numel(stack) == createDepth
-                        methodSpan = yamada.omal.SourceSpan(start, statements(index).Span.EndOffset);
+                        methodSpan = omal.SourceSpan(start, statements(index).Span.EndOffset);
                         createDepth = 0;
                     end
                     stack(end) = [];
@@ -296,7 +296,7 @@ classdef SubtreeReparentSourceEdits
             %   so orderEvents can place it after that target's creation.
             arguments (Input)
                 source (1, 1) string
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
                 record (1, 1) struct
                 component (1, 1) yamada.model.ComponentRecord
                 names string
@@ -337,7 +337,7 @@ classdef SubtreeReparentSourceEdits
                         error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "A replacement has no proven value token.");
                     end
                     patches(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
-                        "Text", yamada.omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
+                        "Text", omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
                 end
                 if any(placementPaths == setting.Path) && setting.Method == "assignment" && ...
                         isfield(entry.Metadata, "SourceSettingId") && entry.Metadata.SourceSettingId == setting.Id
@@ -381,7 +381,7 @@ classdef SubtreeReparentSourceEdits
             for path = placementPaths
                 entry = component.getProperty(path); if isempty(entry), continue, end
                 existing = find(string({terminal.Path}) == path, 1);
-                text = "app." + component.Name + "." + path + " = " + yamada.omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
+                text = "app." + component.Name + "." + path + " = " + omal.LiteralEncoder.encode(entry.LiteralValue) + ";";
                 if ~isempty(existing), text = terminal(existing).Text; end
                 occurrences(end + 1) = struct("Text", text, "Position", last + 1, ...
                     "Placement", true, "Path", path, "Reference", false, "TargetId", ""); %#ok<AGROW>
@@ -397,17 +397,17 @@ classdef SubtreeReparentSourceEdits
             % withTrailingComment Keep a same-line comment attached to its relocated statement.
             arguments (Input)
                 source (1, 1) string
-                span (1, 1) yamada.omal.SourceSpan
+                span (1, 1) omal.SourceSpan
             end
             arguments (Output)
-                span (1, 1) yamada.omal.SourceSpan
+                span (1, 1) omal.SourceSpan
             end
             tail = extractAfter(source, span.EndOffset);
             stop = regexp(char(tail), '\r?\n', 'start', 'once');
             if isempty(stop), stop = strlength(tail) + 1; end
             suffix = extractBefore(tail, stop);
             if ~isempty(regexp(suffix, '^[ \t]*%[^\r\n]*$', 'once'))
-                span = yamada.omal.SourceSpan(span.StartOffset, span.EndOffset + strlength(suffix));
+                span = omal.SourceSpan(span.StartOffset, span.EndOffset + strlength(suffix));
             end
         end
 
@@ -477,7 +477,7 @@ classdef SubtreeReparentSourceEdits
                 candidate (1, 1) yamada.model.DocumentModel
             end
             prefix = yamada.source.SubtreeReparentSourceEdits.applyRange( ...
-                document.CurrentText, yamada.omal.SourceSpan(1, anchor), removals);
+                document.CurrentText, omal.SourceSpan(1, anchor), removals);
             suffix = extractAfter(document.CurrentText, anchor);
             source = prefix + block + suffix;
             patches = [removals struct("Start", anchor + 1, "End", anchor, "Text", block)];
@@ -542,7 +542,7 @@ classdef SubtreeReparentSourceEdits
             % applyRange Apply token edits contained in an original source interval.
             arguments (Input)
                 source (1, 1) string
-                span (1, 1) yamada.omal.SourceSpan
+                span (1, 1) omal.SourceSpan
                 edits struct
             end
             arguments (Output)

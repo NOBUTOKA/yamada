@@ -191,8 +191,8 @@ for value = {seed, replacement}
     transaction = transaction.stage(property.Path, value{1});
     if strlength(yamada.validation.PropertyBatchValidator.validate(property, transaction)) > 0, return, end
     try
-        encoded = yamada.omal.LiteralEncoder.encode(value{1});
-        [decoded, literal] = yamada.omal.MatlabLiteralParser.parse(encoded);
+        encoded = omal.LiteralEncoder.encode(value{1});
+        [decoded, literal] = omal.MatlabLiteralParser.parse(encoded);
         if ~literal || ~isequaln(decoded, value{1}) || contains(encoded, string(newline)), return, end
     catch
         return

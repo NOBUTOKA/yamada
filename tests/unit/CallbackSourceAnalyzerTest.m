@@ -60,7 +60,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             button = copy.getComponentByName("Button");
             states = yamada.source.CallbackSourceAnalyzer.analyze(copy, button.Id);
             testCase.verifyEqual(states(string({states.Name}) == "ButtonPushedFcn").State, "absent");
-            button.SourceSpans.Creation = yamada.omal.SourceSpan(1, 1);
+            button.SourceSpans.Creation = omal.SourceSpan(1, 1);
             states = yamada.source.CallbackSourceAnalyzer.analyze(copy, button.Id);
             testCase.verifyTrue(all(string({states.State}) == "unsupported"));
         end
@@ -261,7 +261,7 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             candidate = document.structuralCandidate();
             button = candidate.getComponentByName("Button");
             original = button.SourceSpans;
-            for creation = {[], yamada.omal.SourceSpan(1, 1)}
+            for creation = {[], omal.SourceSpan(1, 1)}
                 changed = original;
                 changed.Creation = creation{1};
                 button.SourceSpans = changed;

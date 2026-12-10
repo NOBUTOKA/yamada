@@ -113,7 +113,7 @@ Open App ─> AppSourceParser ───────> DocumentModel
 | [`yamada.m`](../yamada.m) | Application shell, commands, selection, view synchronization, and save coordination |
 | [`+yamada/+model`](../+yamada/+model) | Document state, catalog value objects, property transactions, and Undo/Redo history |
 | [`+yamada/+catalog`](../+yamada/+catalog) | Strict JSON loading and allowlisted behavior identifiers |
-| [`+yamada/+omal`](../+yamada/+omal) | Source ranges, lexical scanning, statement splitting, block structure, and the conservative literal subset, kept free of yamada concepts so it can become a separate library |
+| [`external/omal/+omal`](../external/omal/+omal) | Source ranges, lexical scanning, statement splitting, block structure, and the conservative literal subset, in the `omal` namespace and free of yamada concepts so it can become a separate library. |
 | [`+yamada/+source`](../+yamada/+source) | App-class parsing, new-source generation, and localized edits |
 | [`+yamada/+validation`](../+yamada/+validation) | Document invariants and candidate property validation |
 | [`+yamada/+ui`](../+yamada/+ui) | Safe Preview and Inspector presentation |
@@ -393,9 +393,9 @@ Palette insertion asks the registry for the selected variant and allowed parent,
 - Callback values, expressions, unsupported statements, and uncertain regions are kept as source-backed data or `UnknownSourceRegion` records.
 - Constructor tracing follows ordinary same-class calls only. Parsing never uses `eval` and never constructs the application.
 - Each kind of source reading belongs to one class:
-  - [`MatlabLexicalScanner`](../+yamada/+omal/MatlabLexicalScanner.m) alone decides quoted text, transposes, escaped quotes, and bracket pairs.
-  - [`SourceBlocks`](../+yamada/+omal/SourceBlocks.m) alone reads block nesting, names, and attribute lists; [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone interprets them as class members.
-  - [`PropertyDeclarationSyntax`](../+yamada/+omal/PropertyDeclarationSyntax.m) alone reads one property declaration.
+  - [`MatlabLexicalScanner`](../external/omal/+omal/MatlabLexicalScanner.m) alone decides quoted text, transposes, escaped quotes, and bracket pairs.
+  - [`SourceBlocks`](../external/omal/+omal/SourceBlocks.m) alone reads block nesting, names, and attribute lists; [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone interprets them as class members.
+  - [`PropertyDeclarationSyntax`](../external/omal/+omal/PropertyDeclarationSyntax.m) alone reads one property declaration.
 - A class whose layout is not valid is refused with a `method-layout-unresolved` diagnostic, so readers of a maintained layout can assert `Layout.Valid`.
 
 **Details**

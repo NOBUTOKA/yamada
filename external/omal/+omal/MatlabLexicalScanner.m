@@ -19,9 +19,9 @@ classdef MatlabLexicalScanner
     %   source.
     %
     %   Example:
-    %       statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
+    %       statements = omal.MatlabLexicalScanner.splitStatements(source);
     %       tokens = statements(1).tokens();
-    %       tokens = yamada.omal.MatlabLexicalScanner.tokenizeText("a(1) + 2");
+    %       tokens = omal.MatlabLexicalScanner.tokenizeText("a(1) + 2");
 
     properties (Constant, Access = private)
         % Keywords - Reserved words, as iskeyword lists them in R2023a through R2026b; none starts a command.
@@ -53,28 +53,28 @@ classdef MatlabLexicalScanner
                 blocks (1, :) string = strings(1, 0)
             end
             arguments (Output)
-                statements (1, :) yamada.omal.SourceStatement
+                statements (1, :) omal.SourceStatement
             end
 
             % Work with code units so every reported offset maps to the source.
             text = char(source);
-            statements = yamada.omal.SourceStatement.empty;
-            [opens, closes] = yamada.omal.MatlabLexicalScanner.blockCommentLines(text);
-            classes = yamada.omal.MatlabLexicalScanner.characterClasses(text);
+            statements = omal.SourceStatement.empty;
+            [opens, closes] = omal.MatlabLexicalScanner.blockCommentLines(text);
+            classes = omal.MatlabLexicalScanner.characterClasses(text);
             index = 1;
             attached = false;
 
             % Read one statement per pass in the syntax its first characters select.
             while true
-                index = yamada.omal.MatlabLexicalScanner.statementStart(text, index, opens, closes);
+                index = omal.MatlabLexicalScanner.statementStart(text, index, opens, closes);
                 if index > numel(text), break, end
-                commands = yamada.omal.MatlabLexicalScanner.readsCommands(blocks);
+                commands = omal.MatlabLexicalScanner.readsCommands(blocks);
                 argumentStart = 0;
                 bodyStart = 0;
                 if commands
-                    bodyStart = yamada.omal.MatlabLexicalScanner.headerBody(text, index, opens, closes, classes);
+                    bodyStart = omal.MatlabLexicalScanner.headerBody(text, index, opens, closes, classes);
                     if bodyStart == 0
-                        argumentStart = yamada.omal.MatlabLexicalScanner.commandArguments(text, index);
+                        argumentStart = omal.MatlabLexicalScanner.commandArguments(text, index);
                     end
                 end
                 if attached
@@ -83,16 +83,16 @@ classdef MatlabLexicalScanner
                 end
                 if bodyStart > 0
                     % Read only the header of a control statement; its body is the next statement.
-                    [buffer, offsets] = yamada.omal.MatlabLexicalScanner.expressionEnd( ...
+                    [buffer, offsets] = omal.MatlabLexicalScanner.expressionEnd( ...
                         text(1:bodyStart - 1), index, opens(1:bodyStart - 1), closes(1:bodyStart - 1));
                     stop = offsets(find(~isspace(buffer), 1, "last"));
                     next = bodyStart;
                     terminated = false;
                 elseif argumentStart > 0
-                    [buffer, offsets, stop, next, terminated] = yamada.omal.MatlabLexicalScanner.commandEnd( ...
+                    [buffer, offsets, stop, next, terminated] = omal.MatlabLexicalScanner.commandEnd( ...
                         text, index, argumentStart, opens, closes);
                 else
-                    [buffer, offsets, stop, next, terminated] = yamada.omal.MatlabLexicalScanner.expressionEnd( ...
+                    [buffer, offsets, stop, next, terminated] = omal.MatlabLexicalScanner.expressionEnd( ...
                         text, index, opens, closes);
                 end
 
@@ -100,12 +100,12 @@ classdef MatlabLexicalScanner
                 last = find(~isspace(buffer), 1, "last");
                 commandStart = 0;
                 if argumentStart > 0, commandStart = argumentStart - index + 1; end
-                statement = yamada.omal.SourceStatement(string(buffer(1:last)), ...
-                    yamada.omal.SourceSpan(index, stop), offsets(1:last), blocks, commandStart, terminated, ...
+                statement = omal.SourceStatement(string(buffer(1:last)), ...
+                    omal.SourceSpan(index, stop), offsets(1:last), blocks, commandStart, terminated, ...
                     attached);
 
                 statements(end + 1) = statement; %#ok<AGROW>
-                blocks = yamada.omal.MatlabLexicalScanner.nextBlocks(blocks, statement.Text);
+                blocks = omal.MatlabLexicalScanner.nextBlocks(blocks, statement.Text);
                 % The next statement is attached when the body follows the header directly.
                 attached = bodyStart > 0 && bodyStart == stop + 1;
                 index = next;
@@ -159,7 +159,7 @@ classdef MatlabLexicalScanner
                 if any(keyword == ["methods", "properties", "events", "enumeration"]), opened = keyword; end
             elseif top == "methods"
                 if keyword == "function", opened = keyword; end
-            elseif yamada.omal.MatlabLexicalScanner.readsCommands(blocks)
+            elseif omal.MatlabLexicalScanner.readsCommands(blocks)
                 if any(keyword == ["function", "if", "for", "parfor", "while", "switch", "try", "spmd"])
                     opened = keyword;
                 end
@@ -203,7 +203,7 @@ classdef MatlabLexicalScanner
             %   elements; readers of the few statement forms yamada owns decide that.
             %
             %   Example:
-            %       tokens = yamada.omal.MatlabLexicalScanner.tokenizeText("x = a(1)'");
+            %       tokens = omal.MatlabLexicalScanner.tokenizeText("x = a(1)'");
             %       tokens.Kind   % ["identifier" "=" "identifier" "(" "number" ")" "transpose"]
             arguments (Input)
                 text (1, 1) string
@@ -211,7 +211,7 @@ classdef MatlabLexicalScanner
             arguments (Output)
                 tokens (1, 1) struct
             end
-            tokens = yamada.omal.MatlabLexicalScanner.scanTokens(text, 0, false(1, 0));
+            tokens = omal.MatlabLexicalScanner.scanTokens(text, 0, false(1, 0));
         end
 
         function indices = topLevelTokens(tokens, first, last, kind)
@@ -241,7 +241,7 @@ classdef MatlabLexicalScanner
         end
     end
 
-    methods (Static, Access = {?yamada.omal.MatlabLexicalScanner, ?yamada.omal.SourceStatement})
+    methods (Static, Access = {?omal.MatlabLexicalScanner, ?omal.SourceStatement})
         function tokens = scanTokens(text, commandStart, continuations)
             % scanTokens Split text into tokens, reading command arguments from COMMANDSTART.
             %   The text before COMMANDSTART, or all of TEXT when it is 0, is read
@@ -271,16 +271,16 @@ classdef MatlabLexicalScanner
             stops = zeros(1, count);
             total = 0;
             position = 1;
-            classes = yamada.omal.MatlabLexicalScanner.characterClasses(prefix);
-            [opens, closes] = yamada.omal.MatlabLexicalScanner.blockCommentLines(prefix);
+            classes = omal.MatlabLexicalScanner.characterClasses(prefix);
+            [opens, closes] = omal.MatlabLexicalScanner.blockCommentLines(prefix);
 
             % Read one token per pass; white space, comments, and continuations produce none.
             % A keyword that starts the text is not an operand, so a quote right after it opens text.
             previous = "";
             previousStop = 0;
-            keywordQuote = yamada.omal.MatlabLexicalScanner.afterKeyword(prefix, 1);
+            keywordQuote = omal.MatlabLexicalScanner.afterKeyword(prefix, 1);
             while true
-                [kind, first, last] = yamada.omal.MatlabLexicalScanner.nextToken( ...
+                [kind, first, last] = omal.MatlabLexicalScanner.nextToken( ...
                     prefix, position, opens, closes, classes, previous, previousStop);
                 if kind == "", break, end
                 total = total + 1;
@@ -296,7 +296,7 @@ classdef MatlabLexicalScanner
             starts = starts(1:total);
             stops = stops(1:total);
             if commandStart > 0
-                [first, last] = yamada.omal.MatlabLexicalScanner.commandArgumentRanges( ...
+                [first, last] = omal.MatlabLexicalScanner.commandArgumentRanges( ...
                     code, commandStart, continuations);
                 kinds = [kinds repmat("command-argument", size(first))];
                 starts = [starts first];
@@ -467,7 +467,7 @@ classdef MatlabLexicalScanner
             while index <= count
                 character = text(index);
                 if opens(index)
-                    index = yamada.omal.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
+                    index = omal.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
                 elseif isspace(character) || character == ';' || character == ','
                     index = index + 1;
                 elseif character == '%' || (character == '.' && index + 2 <= count && all(text(index + 1:index + 2) == '.'))
@@ -511,7 +511,7 @@ classdef MatlabLexicalScanner
                     (text(last + 1) >= '0' && text(last + 1) <= '9'))
                 last = last + 1;
             end
-            if any(strcmp(text(index:last), yamada.omal.MatlabLexicalScanner.Keywords)), return, end
+            if any(strcmp(text(index:last), omal.MatlabLexicalScanner.Keywords)), return, end
             position = last + 1;
             if position > count || ~any(text(position) == [' ', char(9)]), return, end
             while position <= count && any(text(position) == [' ', char(9)])
@@ -529,7 +529,7 @@ classdef MatlabLexicalScanner
                 return
             end
             if character == '{' || (character == '.' && (letter(following) || any(following == [' ', char(9)])))
-                if yamada.omal.MatlabLexicalScanner.equalsAhead(text, position), return, end
+                if omal.MatlabLexicalScanner.equalsAhead(text, position), return, end
                 argumentStart = position;
                 return
             end
@@ -635,7 +635,7 @@ classdef MatlabLexicalScanner
             quoted = false;
             while position <= count
                 if opens(position) && ~quoted
-                    position = yamada.omal.MatlabLexicalScanner.blockCommentEnd(text, position, opens, closes);
+                    position = omal.MatlabLexicalScanner.blockCommentEnd(text, position, opens, closes);
                     continue
                 end
                 character = text(position);
@@ -732,31 +732,31 @@ classdef MatlabLexicalScanner
             stop = position - 1;
             switch keyword
                 case {'else', 'otherwise', 'try'}
-                    [kind, first] = yamada.omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
-                    if ~yamada.omal.MatlabLexicalScanner.endsHeader(kind), bodyStart = first; end
+                    [kind, first] = omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
+                    if ~omal.MatlabLexicalScanner.endsHeader(kind), bodyStart = first; end
                 case 'catch'
-                    [kind, first, last] = yamada.omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
-                    if yamada.omal.MatlabLexicalScanner.endsHeader(kind), return, end
+                    [kind, first, last] = omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
+                    if omal.MatlabLexicalScanner.endsHeader(kind), return, end
                     if kind ~= "identifier"
                         bodyStart = first;
                         return
                     end
-                    after = yamada.omal.MatlabLexicalScanner.nextToken(text, last + 1, opens, closes, classes, kind, last);
-                    if ~yamada.omal.MatlabLexicalScanner.endsHeader(after), bodyStart = first; end
+                    after = omal.MatlabLexicalScanner.nextToken(text, last + 1, opens, closes, classes, kind, last);
+                    if ~omal.MatlabLexicalScanner.endsHeader(after), bodyStart = first; end
                 case 'spmd'
-                    [kind, first] = yamada.omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
-                    if yamada.omal.MatlabLexicalScanner.endsHeader(kind), return, end
+                    [kind, first] = omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, "", stop);
+                    if omal.MatlabLexicalScanner.endsHeader(kind), return, end
                     if kind == "("
-                        position = yamada.omal.MatlabLexicalScanner.headerEnd(text, first, opens, closes, classes, true);
+                        position = omal.MatlabLexicalScanner.headerEnd(text, first, opens, closes, classes, true);
                         if position == 0, return, end
-                        [kind, first] = yamada.omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, ")", position - 1);
-                        if yamada.omal.MatlabLexicalScanner.endsHeader(kind), return, end
+                        [kind, first] = omal.MatlabLexicalScanner.nextToken(text, position, opens, closes, classes, ")", position - 1);
+                        if omal.MatlabLexicalScanner.endsHeader(kind), return, end
                     end
                     bodyStart = first;
                 case 'switch'
-                    bodyStart = yamada.omal.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
+                    bodyStart = omal.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
                 otherwise
-                    bodyStart = yamada.omal.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
+                    bodyStart = omal.MatlabLexicalScanner.headerEnd(text, position, opens, closes, classes, false);
             end
         end
 
@@ -809,10 +809,10 @@ classdef MatlabLexicalScanner
             previousStop = position - 1;
             bodyStart = 0;
             while true
-                [kind, first, stop] = yamada.omal.MatlabLexicalScanner.nextToken( ...
+                [kind, first, stop] = omal.MatlabLexicalScanner.nextToken( ...
                     text, position, opens, closes, classes, previous, previousStop);
                 if kind == "" || kind == "unterminated" || ...
-                        (depth == 0 && yamada.omal.MatlabLexicalScanner.endsHeader(kind))
+                        (depth == 0 && omal.MatlabLexicalScanner.endsHeader(kind))
                     return
                 end
 
@@ -887,11 +887,11 @@ classdef MatlabLexicalScanner
             inCharacterVector = false;
             inString = false;
             % A keyword that starts the statement is not an operand, so a quote right after it opens text.
-            keywordQuote = yamada.omal.MatlabLexicalScanner.afterKeyword(text, index);
+            keywordQuote = omal.MatlabLexicalScanner.afterKeyword(text, index);
             while index <= count
                 % Skip a block comment, which only a line holding nothing but its opening starts.
                 if opens(index) && ~inCharacterVector && ~inString
-                    index = yamada.omal.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
+                    index = omal.MatlabLexicalScanner.blockCommentEnd(text, index, opens, closes);
                     continue
                 end
                 character = text(index);
@@ -932,7 +932,7 @@ classdef MatlabLexicalScanner
                     end
                     % Adjacent expression-ending characters distinguish transpose from text.
                     isTranspose = ~inCharacterVector && index ~= keywordQuote && ...
-                        ~yamada.omal.MatlabLexicalScanner.opensQuotedText(text, index);
+                        ~omal.MatlabLexicalScanner.opensQuotedText(text, index);
                     if ~isTranspose, inCharacterVector = ~inCharacterVector; end
                 elseif character == '"' && ~inCharacterVector
                     if inString && nextCharacter == '"'
@@ -1036,7 +1036,7 @@ classdef MatlabLexicalScanner
             while position <= count
                 character = code(position);
                 if opens(position)
-                    position = yamada.omal.MatlabLexicalScanner.blockCommentEnd(code, position, opens, closes);
+                    position = omal.MatlabLexicalScanner.blockCommentEnd(code, position, opens, closes);
                 elseif character == newline
                     break
                 elseif character == ' ' || character == char(9) || character == char(13) || isspace(character)
@@ -1088,7 +1088,7 @@ classdef MatlabLexicalScanner
                 kind = "transpose";
             elseif classes.Digits(position) || (character == '.' && position < count && classes.Digits(position + 1))
                 kind = "number";
-                last = yamada.omal.MatlabLexicalScanner.numberEnd(code, classes.Digits, position);
+                last = omal.MatlabLexicalScanner.numberEnd(code, classes.Digits, position);
             elseif classes.Letters(position)
                 kind = "identifier";
                 while last < count && classes.WordUnits(last + 1)
@@ -1114,7 +1114,7 @@ classdef MatlabLexicalScanner
             end
             position = 0;
             word = regexp(text(index:min(numel(text), index + 15)), '^[A-Za-z]\w*', 'match', 'once');
-            if any(strcmp(word, yamada.omal.MatlabLexicalScanner.Keywords))
+            if any(strcmp(word, omal.MatlabLexicalScanner.Keywords))
                 position = index + numel(word);
             end
         end

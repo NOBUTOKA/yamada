@@ -7,7 +7,7 @@ classdef FactoryCallEditor
         function edits = remove(statement, settings)
             % remove Delete owned argument code while preserving comments and continuations.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
                 settings yamada.model.PropertySetting
             end
             arguments (Output)
@@ -47,7 +47,7 @@ classdef FactoryCallEditor
             % insert Add one pair before an existing named argument or the closing parenthesis.
             arguments (Input)
                 source (1, 1) string
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
                 entry (1, 1) yamada.model.PropertyEntry
                 style (1, 1) yamada.model.PropertySetting
                 before yamada.model.PropertySetting = yamada.model.PropertySetting.empty
@@ -61,15 +61,15 @@ classdef FactoryCallEditor
                     entry.ValueKind ~= "literal" || isempty(statement.CodeOffsets)
                 error("yamada:FactoryCallEditor:UnsafeSource", "The new argument has no proven literal token representation.");
             end
-            value = yamada.omal.LiteralEncoder.encode(entry.LiteralValue);
+            value = omal.LiteralEncoder.encode(entry.LiteralValue);
             if style.Syntax == "nameEquals"
                 pair = entry.Path + "=" + value;
             elseif style.Syntax == "quotedPair" && ~isempty(style.NameSpan)
                 quote = extractBetween(source, style.NameSpan.StartOffset, style.NameSpan.StartOffset);
                 if quote == "'"
-                    name = yamada.omal.LiteralEncoder.encode(char(entry.Path));
+                    name = omal.LiteralEncoder.encode(char(entry.Path));
                 else
-                    name = yamada.omal.LiteralEncoder.encode(entry.Path);
+                    name = omal.LiteralEncoder.encode(entry.Path);
                 end
                 pair = name + ", " + value;
             else

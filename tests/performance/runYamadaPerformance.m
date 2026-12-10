@@ -29,7 +29,7 @@ normalSamples = options.Samples;
 if options.EnduranceOnly, normalSamples = 0; end
 % Keep tests and factories on the path when MATLAB changes the current folder.
 projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
-addpath(projectRoot);
+addpath(projectRoot, fullfile(projectRoot, "external", "omal"));
 if ~isfolder(options.OutputFolder), mkdir(options.OutputFolder); end
 progress = fullfile(options.OutputFolder, "progress.jsonl");
 publishProgress(progress, "start", "fixture");

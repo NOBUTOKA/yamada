@@ -23,7 +23,7 @@ relativeFiles = ["yamada.m"; "README.md"; "LICENSE"; "SPECIFICATION.md"; ...
 layoutWaitFolder = fullfile("+yamada", "+ui", "+layoutwait");
 relativeFiles = [relativeFiles; fullfile(layoutWaitFolder, ...
     ["waitForFigureLayout.m"; "FigureLayoutWaitReply.m"; "waitForFigureLayout.js"; "LICENSE"])];
-for folder = ["+yamada", "resources", "doc/images"]
+for folder = ["+yamada", "external/omal/+omal", "resources", "doc/images"]
     entries = dir(fullfile(projectRoot, folder, "**", "*"));
     entries = entries(~[entries.isdir]);
     for entry = entries'
@@ -31,7 +31,7 @@ for folder = ["+yamada", "resources", "doc/images"]
         relativePath = extractAfter(path, strlength(projectRoot) + 1);
         if startsWith(relativePath, layoutWaitFolder + string(filesep)), continue, end
         [~, ~, extension] = fileparts(path);
-        if (folder == "+yamada" && extension == ".m") || ...
+        if (any(folder == ["+yamada", "external/omal/+omal"]) && extension == ".m") || ...
                 (folder == "resources" && ismember(extension, [".json", ".html", ".js", ".txt"])) || ...
                 (folder == "doc/images" && extension == ".png")
             relativeFiles(end + 1, 1) = relativePath;

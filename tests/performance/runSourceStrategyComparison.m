@@ -8,7 +8,7 @@ arguments (Input)
     profiled (1, 1) logical = false
 end
 root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
-addpath(root, fullfile(root, "tests", "performance"));
+addpath(root, fullfile(root, "external", "omal"), fullfile(root, "tests", "performance"));
 base = fullfile(root, "testResults", "performance", "source-strategy-20261031");
 fixtures = jsondecode(fileread(fullfile(base, "fixtures.json")));
 operations = jsondecode(fileread(fullfile(base, "operations.json")));

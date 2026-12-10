@@ -115,8 +115,8 @@ classdef SourceStrategyExperiment < handle
             assert(isempty(component.Children) || ...
                 ~(definition.AbsoluteGeometryImpact || definition.GridGeometryImpact == "required"), ...
                 "Descendant geometry requires an additional proof outside this prototype.");
-            encoded = yamada.omal.LiteralEncoder.encode(value);
-            [decoded, literal] = yamada.omal.MatlabLiteralParser.parse(encoded);
+            encoded = omal.LiteralEncoder.encode(value);
+            [decoded, literal] = omal.MatlabLiteralParser.parse(encoded);
             assert(literal && isequaln(decoded, value));
             assert(~contains(encoded, string(newline)) && ~contains(encoded, string(char(13))));
             states = yamada.model.PropertyStateResolver.resolve(component, definitions);
@@ -267,7 +267,7 @@ classdef SourceStrategyExperiment < handle
                 value
                 key (1, 1) string
             end
-            if isa(value, "yamada.omal.SourceSpan")
+            if isa(value, "omal.SourceSpan")
                 for index = 1:numel(value)
                     obj.add(key + ":" + index, value(index).StartOffset, value(index).EndOffset);
                 end

@@ -7,7 +7,7 @@ classdef PropertySettingSyntax
         function [parent, factoryArguments, settings, skipped, supported] = factory(statement, definition, snapshotId)
             % factory Parse positional arguments and both name-value argument spellings.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
                 definition (1, 1) yamada.model.ComponentDefinition
                 snapshotId (1, 1) string
             end
@@ -51,7 +51,7 @@ classdef PropertySettingSyntax
                     syntax = "nameEquals";
                     consumed = 1;
                 else
-                    [literal, safe] = yamada.omal.MatlabLiteralParser.parse(token);
+                    [literal, safe] = omal.MatlabLiteralParser.parse(token);
                     if ~safe
                         supported = false;
                         return
@@ -75,7 +75,7 @@ classdef PropertySettingSyntax
 
                 % Unsupported values retain their precise source ownership as expressions.
                 valueText = string(text(valueFirst:last));
-                [value, safe] = yamada.omal.MatlabLiteralParser.parse(valueText);
+                [value, safe] = omal.MatlabLiteralParser.parse(valueText);
                 property = definition.getProperty(path);
                 location = struct("Method", "nameValue", "Syntax", syntax, ...
                     "SourceSpan", statement.Span, "NameSpan", nameSpan, ...
@@ -112,18 +112,18 @@ classdef PropertySettingSyntax
         function [name, target, tokens, spans, forms] = axesCall(statement)
             % axesCall Tokenize an exact catalogued axes call or an axes selection.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
                 target (1, 1) string
                 tokens (1, :) string
-                spans yamada.omal.SourceSpan
+                spans omal.SourceSpan
                 forms cell
             end
 
             name = ""; target = ""; tokens = strings(1,0);
-            spans = yamada.omal.SourceSpan.empty; forms = {};
+            spans = omal.SourceSpan.empty; forms = {};
             text = char(statement.Text);
             [prefix, match] = regexp(text,'^(?<name>[A-Za-z]\w*)\s*\(','end','names','once');
             if isempty(prefix) || text(end) ~= ')', return, end
@@ -155,7 +155,7 @@ classdef PropertySettingSyntax
             % axesCommand Return the name of a catalogued axes function used without parentheses.
             %   Command syntax such as "axis tight" or a bare "box" has no target argument.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
@@ -176,16 +176,16 @@ classdef PropertySettingSyntax
             %   as MATLAB passes it. Words with quotes, brackets, or other punctuation
             %   yield no tokens, so their effects stay unmodeled.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
                 tokens (1, :) string
-                spans yamada.omal.SourceSpan
+                spans omal.SourceSpan
                 forms cell
             end
 
-            tokens = strings(1,0); spans = yamada.omal.SourceSpan.empty; forms = {};
+            tokens = strings(1,0); spans = omal.SourceSpan.empty; forms = {};
             name = yamada.source.PropertySettingSyntax.axesCommand(statement);
             if strlength(name) == 0, return, end
             forms = yamada.catalog.AxesSettingFunctionCatalog.forName(name);
@@ -196,7 +196,7 @@ classdef PropertySettingSyntax
             if numel(firsts) < 2, return, end
             for index = 2:numel(firsts)
                 if isempty(regexp(text(firsts(index):lasts(index)), '^[A-Za-z]\w*$', 'once'))
-                    tokens = strings(1,0); spans = yamada.omal.SourceSpan.empty;
+                    tokens = strings(1,0); spans = omal.SourceSpan.empty;
                     return
                 end
                 tokens(end+1) = "'" + string(text(firsts(index):lasts(index))) + "'"; %#ok<AGROW>
@@ -207,7 +207,7 @@ classdef PropertySettingSyntax
         function setting = assignment(statement, snapshotId, sequence, certain)
             % assignment Capture one direct component-property assignment and its value range.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
                 snapshotId (1, 1) string
                 sequence (1, 1) double
                 certain (1, 1) logical = true
@@ -226,7 +226,7 @@ classdef PropertySettingSyntax
             valueFirst = separator + 1;
             while valueFirst <= numel(text) && isspace(text(valueFirst)), valueFirst = valueFirst + 1; end
             valueText = string(text(valueFirst:end));
-            [value, safe] = yamada.omal.MatlabLiteralParser.parse(valueText);
+            [value, safe] = omal.MatlabLiteralParser.parse(valueText);
             location = struct("Method", "assignment", "Syntax", "dot", ...
                 "SourceSpan", statement.Span, "PairSpan", statement.Span, ...
                 "ValueSpan", yamada.source.PropertySettingSyntax.span(statement, valueFirst, numel(text)), ...
@@ -245,15 +245,15 @@ classdef PropertySettingSyntax
             %   locate exactly the name the parser recognized. A reference inside
             %   another argument, such as label text, is never returned.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 name (1, 1) string
-                span yamada.omal.SourceSpan
+                span omal.SourceSpan
             end
 
             name = "";
-            span = yamada.omal.SourceSpan.empty;
+            span = omal.SourceSpan.empty;
             text = char(statement.Text);
             opening = find(text == '(', 1);
             if isempty(opening) || text(end) ~= ')', return, end
@@ -267,18 +267,18 @@ classdef PropertySettingSyntax
         function result = span(statement, first, last)
             % span Translate normalized token offsets into the original source snapshot.
             arguments (Input)
-                statement (1, 1) yamada.omal.SourceStatement
+                statement (1, 1) omal.SourceStatement
                 first (1, 1) double
                 last (1, 1) double
             end
             arguments (Output)
-                result (1, 1) yamada.omal.SourceSpan
+                result (1, 1) omal.SourceSpan
             end
 
             if isempty(statement.CodeOffsets) || first > last
                 error("yamada:PropertySettingSyntax:MissingOffsets", "Token ownership requires scanner-provided offsets.");
             end
-            result = yamada.omal.SourceSpan(statement.CodeOffsets(first), statement.CodeOffsets(last));
+            result = omal.SourceSpan(statement.CodeOffsets(first), statement.CodeOffsets(last));
         end
 
         function ranges = argumentRanges(text, first, last)

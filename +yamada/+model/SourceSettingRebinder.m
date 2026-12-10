@@ -226,7 +226,7 @@ classdef SourceSettingRebinder
                 setting (1, 1) yamada.model.PropertySetting
             end
             owner = layout.Owner(index);
-            span = yamada.omal.SourceSpan.empty;
+            span = omal.SourceSpan.empty;
             match = find(string({layout.Methods.Name}) == owner);
             if isscalar(match), span = layout.Methods(match).Span; end
             setting = setting.withScope(owner, span);

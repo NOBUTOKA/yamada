@@ -9,7 +9,7 @@ classdef SourceAnalysis < handle
     %       statements = analysis.Statements;
     properties (SetAccess = private)
         % Statements - Immutable lexical statements with original source offsets.
-        Statements yamada.omal.SourceStatement = yamada.omal.SourceStatement.empty
+        Statements omal.SourceStatement = omal.SourceStatement.empty
         % Layout - Value-only method and scope layout for the exact input source.
         Layout struct = struct()
         % Facts - Load-time statement classification and insertion trivia, projected by known edits.
@@ -45,7 +45,7 @@ classdef SourceAnalysis < handle
                 obj (1, 1) yamada.source.SourceAnalysis
             end
             obj.Source = source;
-            obj.Statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
+            obj.Statements = omal.MatlabLexicalScanner.splitStatements(source);
             obj.indexStatements();
             obj.Layout = yamada.source.ClassSourceLayout.analyze(obj.Statements);
             obj.compileStatementFacts();
@@ -117,7 +117,7 @@ classdef SourceAnalysis < handle
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 batch (1, 1) yamada.source.SourcePatchBatch
-                additions yamada.omal.SourceStatement
+                additions omal.SourceStatement
                 anchors double
                 removed double
                 constructorDelta double
@@ -266,7 +266,7 @@ classdef SourceAnalysis < handle
             for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
                 facts.(field) = facts.(field)(parents);
             end
-            [anchorSpans, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, obj.Facts.AnchorOffset));
+            [anchorSpans, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.Facts.AnchorOffset));
             offsets = NaN(size(obj.Facts.AnchorOffset));
             for index = find(valid), offsets(index) = anchorSpans{index}.StartOffset; end
             % A rename can replace the last token of a statement, such as a name-only
@@ -303,7 +303,7 @@ classdef SourceAnalysis < handle
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
             analysis.Facts = facts;
             analysis.indexStatements(); analysis.Trace = trace; analysis.HasTrace = true;
-            [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
+            [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
                 arrayfun(@(item) item.Span.StartOffset, additions(addedKinds == "creation"))]);
             analysis.Execution = execution;
@@ -321,10 +321,10 @@ classdef SourceAnalysis < handle
             end
             arguments (Output)
                 analysis yamada.source.SourceAnalysis
-                additions yamada.omal.SourceStatement
+                additions omal.SourceStatement
             end
             registry = yamada.model.ComponentRegistry.current();
-            additions = yamada.omal.SourceStatement.empty;
+            additions = omal.SourceStatement.empty;
             anchors = []; owners = strings(1, 0); kinds = strings(1, 0); counts = [];
             removed = [];
             % Inspect only statements intersecting each actual removal.
@@ -350,11 +350,11 @@ classdef SourceAnalysis < handle
                 terminator = regexp(char(tail), '^[ \t\r]*\n', 'match', 'once');
                 if ~isempty(terminator), fragmentText = fragmentText + string(terminator); end
                 % Emitted statements continue the blocks open after their anchor.
-                fragment = yamada.omal.MatlabLexicalScanner.splitStatements(fragmentText, ...
+                fragment = omal.MatlabLexicalScanner.splitStatements(fragmentText, ...
                     obj.Statements(anchor).blocksAfter());
                 for emitted = fragment
                     span = emitted.Span;
-                    statement = emitted.withSpan(yamada.omal.SourceSpan( ...
+                    statement = emitted.withSpan(omal.SourceSpan( ...
                         edit.Start + shift + span.StartOffset - 1, edit.Start + shift + span.EndOffset - 1));
                     code = statement.Text;
                     % Pasted statements keep their original spacing, so use the shared reader.
@@ -372,7 +372,7 @@ classdef SourceAnalysis < handle
                     else
                         % A call such as axis(app.Axes, 'tight') also reads as a name-only
                         % declaration, so only an inserted component's name declares a slot.
-                        declared = yamada.omal.PropertyDeclarationSyntax.read(code);
+                        declared = omal.PropertyDeclarationSyntax.read(code);
                         if ~declared.Valid || declared.HasDefault || ~any(names == declared.Name)
                             [~, owner, tokens, ~, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
                             component = document.getComponentByName(owner);
@@ -489,7 +489,7 @@ classdef SourceAnalysis < handle
                     merged(end + 1, :) = windows(index, :); %#ok<AGROW>
                 end
             end
-            statements = yamada.omal.SourceStatement.empty;
+            statements = omal.SourceStatement.empty;
             removed = false(size(obj.Statements));
             for index = 1:size(merged, 1)
                 first = merged(index, 1);
@@ -502,7 +502,7 @@ classdef SourceAnalysis < handle
                 fragment = extractBetween(batch.AfterText, startBoundary + 1, endBoundary);
                 % Read the window in the blocks open where it starts, as the whole source would.
                 context = obj.blocksAt(first);
-                scanned = yamada.omal.MatlabLexicalScanner.splitStatements(fragment, context);
+                scanned = omal.MatlabLexicalScanner.splitStatements(fragment, context);
                 % Owned edits add or remove whole blocks, so the blocks open after the
                 % window are those the retained statement after it recorded.
                 following = find(obj.StatementStarts > last, 1);
@@ -515,7 +515,7 @@ classdef SourceAnalysis < handle
                 statistics.ScannedCharacters = statistics.ScannedCharacters + strlength(fragment);
                 for statement = scanned
                     span = statement.Span;
-                    statements(end + 1) = statement.withSpan(yamada.omal.SourceSpan( ...
+                    statements(end + 1) = statement.withSpan(omal.SourceSpan( ...
                         span.StartOffset + startBoundary, span.EndOffset + startBoundary)); %#ok<AGROW>
                 end
             end
@@ -538,7 +538,7 @@ classdef SourceAnalysis < handle
                     matches = find([spans.StartOffset] == span.StartOffset & [spans.EndOffset] == span.EndOffset);
                 end
                 if numel(matches) ~= 1 && editorOwned && ~isempty(old.CodeOffsets)
-                    [code, survived] = batch.mapSpan(yamada.omal.SourceSpan(old.CodeOffsets(1), old.CodeOffsets(end)));
+                    [code, survived] = batch.mapSpan(omal.SourceSpan(old.CodeOffsets(1), old.CodeOffsets(end)));
                     if survived
                         matches = find(arrayfun(@(item) ~isempty(item.CodeOffsets) && ...
                             item.CodeOffsets(1) == code.StartOffset && item.CodeOffsets(end) == code.EndOffset, statements));
@@ -629,7 +629,7 @@ classdef SourceAnalysis < handle
             % statementIndices Find exact source ranges without repeated statement-object traversal.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
-                span (1, 1) yamada.omal.SourceSpan
+                span (1, 1) omal.SourceSpan
                 matchEnd (1, 1) logical = true
             end
             arguments (Output)
@@ -681,7 +681,7 @@ classdef SourceAnalysis < handle
             end
             arguments (Output)
                 direct logical
-                span (1, 1) yamada.omal.SourceSpan
+                span (1, 1) omal.SourceSpan
             end
             methods = obj.Layout.Methods; matches = find(string({methods.Name}) == "createComponents");
             assert(obj.Layout.Valid && isscalar(matches), "yamada:SubtreeReparentSourceEdits:UnsafeSource", ...
@@ -790,7 +790,7 @@ classdef SourceAnalysis < handle
             offsets = sort(offsets);
             projected = false;
             if obj.HasTrace || ~previous.HasTrace || ~previous.matches(batch.BeforeText) || ~obj.matches(batch.AfterText), return, end
-            [mapped, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, previous.TraceOffsets));
+            [mapped, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, previous.TraceOffsets));
             if ~all(valid), return, end
             starts = cellfun(@(span) span.StartOffset, mapped);
             if ~isequal(starts, offsets), return, end
@@ -816,7 +816,7 @@ classdef SourceAnalysis < handle
             refresh = true(1, count); inferred = strings(1, count);
             if ~isempty(previous)
                 mapping = yamada.source.EditorSourceProjection.statementMap(previous, obj, batch);
-                [anchors, valid] = batch.mapSpanCells(arrayfun(@(offset) {yamada.omal.SourceSpan(offset, offset)}, previous.Facts.AnchorOffset));
+                [anchors, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, previous.Facts.AnchorOffset));
                 for old = find(mapping > 0 & valid)
                     current = mapping(old);
                     % A rewritten value token keeps a target the parser inferred for its call.
@@ -834,7 +834,7 @@ classdef SourceAnalysis < handle
                 facts.Structural(index) = ~isempty(regexp(code, '^(end|arguments|function|return)(?!\w)', 'once'));
                 facts.ComponentName(index) = yamada.source.SourceFormatting.statementOwner(code, inferred(index));
                 local = regexp(code, '^[A-Za-z]\w*\s*=\s*(.*)$', 'tokens', 'once');
-                if ~isempty(local), [~, facts.SafeLocal(index)] = yamada.omal.MatlabLiteralParser.parse(string(local{1})); end
+                if ~isempty(local), [~, facts.SafeLocal(index)] = omal.MatlabLiteralParser.parse(string(local{1})); end
                 ending = statement.Span.EndOffset;
                 % A statement without a terminator ends at its line, so its span can include the CR.
                 if source(ending) == char(13), ending = ending - 1; end
@@ -939,7 +939,7 @@ classdef SourceAnalysis < handle
         function indices = mentioning(statements, name)
             % mentioning Return the positions in STATEMENTS whose text holds NAME as a whole identifier.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
                 name (1, 1) string
             end
             arguments (Output)
@@ -958,7 +958,7 @@ classdef SourceAnalysis < handle
             % fromParsed Retain the parser's completed analysis without compiling it again.
             arguments (Input)
                 source string
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
                 layout (1, 1) struct
                 offsets double
                 trace (1, 1) struct

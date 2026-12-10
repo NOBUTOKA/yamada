@@ -69,7 +69,7 @@ classdef NewAppGenerator
                     factoryArguments(end + 1) = "app." + parent.Name; %#ok<AGROW>
                 end
                 for argumentIndex = 1:numel(component.CreationArguments)
-                    factoryArguments(end + 1) = yamada.omal.LiteralEncoder.encode( ...
+                    factoryArguments(end + 1) = omal.LiteralEncoder.encode( ...
                         component.CreationArguments{argumentIndex}); %#ok<AGROW>
                 end
                 if isempty(parent) && component.Factory == "uifigure"
@@ -115,7 +115,7 @@ classdef NewAppGenerator
                         return
                     end
                     try
-                        valueText = yamada.omal.LiteralEncoder.encode(entry.LiteralValue);
+                        valueText = omal.LiteralEncoder.encode(entry.LiteralValue);
                     catch exception
                         diagnostics(end + 1) = yamada.model.Diagnostic( ...
                             "unsupported-literal", "error", exception.message, ...
@@ -157,7 +157,7 @@ classdef NewAppGenerator
             root = document.getComponent(document.RootComponentId);
             visible = root.getProperty("Visible");
             visibleText = """on""";
-            if ~isempty(visible), visibleText = yamada.omal.LiteralEncoder.encode(visible.LiteralValue); end
+            if ~isempty(visible), visibleText = omal.LiteralEncoder.encode(visible.LiteralValue); end
 
             % Add callback methods in a separate private block before constructor generation.
             pending = document.CallbackEdits;

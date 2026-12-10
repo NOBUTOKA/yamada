@@ -5,7 +5,7 @@ classdef SourceSpan
     %   text.
     %
     %   Example:
-    %       span = yamada.omal.SourceSpan(1, 25);
+    %       span = omal.SourceSpan(1, 25);
 
     properties (SetAccess = private)
         % StartOffset - One-based offset of the first code unit in the range.
@@ -22,7 +22,7 @@ classdef SourceSpan
                 endOffset = 0
             end
             arguments (Output)
-                obj (1, 1) yamada.omal.SourceSpan
+                obj (1, 1) omal.SourceSpan
             end
 
             % Reject invalid ranges before storing normalized double values.

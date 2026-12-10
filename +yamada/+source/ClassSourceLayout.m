@@ -6,7 +6,7 @@ classdef ClassSourceLayout
     %   anchor for generated methods. It never evaluates source code.
     %
     %   Example:
-    %       statements = yamada.omal.MatlabLexicalScanner.splitStatements(source);
+    %       statements = omal.MatlabLexicalScanner.splitStatements(source);
     %       layout = yamada.source.ClassSourceLayout.analyze(statements);
 
     methods (Static)
@@ -23,7 +23,7 @@ classdef ClassSourceLayout
             %   decided it: an end without a block, a function header whose name
             %   is not read, or the opening of a block left open.
             arguments (Input)
-                statements yamada.omal.SourceStatement
+                statements omal.SourceStatement
             end
             arguments (Output)
                 layout (1, 1) struct
@@ -37,7 +37,7 @@ classdef ClassSourceLayout
                 "InstanceNames", strings(1, 0), ...
                 "Methods", struct("Name", {}, "Span", {}, "Signature", {}, "NameToken", {}), "MethodAnchor", 0, "Unresolved", 0);
             propertyBlocks = struct("Start", {}, "End", {}, "Assignable", {});
-            structure = yamada.omal.SourceBlocks.analyze(statements);
+            structure = omal.SourceBlocks.analyze(statements);
             blocks = structure.Blocks;
             % Statements after an end without a block are not read as class members.
             limit = numel(statements);
@@ -94,7 +94,7 @@ classdef ClassSourceLayout
                     open = blocks(block).Open;
                     if kinds(block) == "function" && instance(block)
                         layout.Methods(end + 1) = struct("Name", names(block), ...
-                            "Span", yamada.omal.SourceSpan(statements(open).Span.StartOffset, statements(index).Span.EndOffset), ...
+                            "Span", omal.SourceSpan(statements(open).Span.StartOffset, statements(index).Span.EndOffset), ...
                             "Signature", yamada.source.CallbackMethodSignature(statements(open:index)), ...
                             "NameToken", blocks(block).NameToken);
                     elseif kinds(block) == "properties" && numel(stack) == 2
