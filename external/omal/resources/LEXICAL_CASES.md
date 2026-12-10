@@ -1112,7 +1112,7 @@ disp(func2str(ans))
 
 ```json
 "statements": ["if (true)", "@sin", "end", "disp(func2str(ans))", "if 1", "@cos", "end", "disp(func2str(ans))", "if 'a'", "@tan", "end", "disp(func2str(ans))"],
-"observed": {"output": "sin\ncos\ntan", "variables": {"ans": "function_handle"}}
+"observed": {"output": "sin\ncos\ntan", "variables": {"ans": "tan"}}
 ```
 
 #### shellEscapeStartsBody
@@ -1293,6 +1293,24 @@ if(true)global z; y=4; end
 "observed": {"variables": {"y": "4", "z": "[]"}}
 ```
 
+#### continuationAfterAttachedHeader
+
+A continuation right after the header is white space, so the body on the next line is not attached and may use command syntax.
+
+```matlab
+if(true)...
+func a(b
+end
+```
+
+```json
+"statements": ["if(true)", "func a(b", "end"],
+"commands": [false, true, false],
+"attached": [false, false, false],
+"terminated": [false, false, false],
+"observed": {"calls": ["func('a(b')"]}
+```
+
 ### Indexes and groups in conditions
 
 An index into a name, a dynamic field, or an index continues the condition; after a group, only operators and transposes do.
@@ -1395,6 +1413,27 @@ end
 "observed": {"output": "A"}
 ```
 
+### Continuations after numbers
+
+After the digits of a number, the first dot is its decimal point even when a continuation follows, so a continuation there takes four dots.
+
+#### continuationAfterNumberDot
+
+Wrapped in anonymous functions, the source MATLAB keeps after removing the continuation shows the difference: `1.` keeps one dot after four dots, and `1` keeps none after a space and three dots. With three dots right after the digits, the first is the decimal point and the two left are a syntax error.
+
+```matlab
+f = @()[1....
+2];
+g = @()[1 ...
+2];
+```
+
+```json
+"statements": ["f = @()[1. 2]", "g = @()[1  2]"],
+"terminated": [true, true],
+"observed": {"variables": {"f": "@()[1. ,2]", "g": "@()[1,2]"}}
+```
+
 ## Tokens
 
 Each case in this section is one statement. Its `json` block gives the kinds of its tokens, as `SourceStatement.tokens` returns them, or the text of each command argument.
@@ -1402,7 +1441,7 @@ Each case in this section is one statement. Its `json` block gives the kinds of 
 | Field | Meaning |
 | --- | --- |
 | `tokens` | The `Kind` of each token, in order |
-| `arguments` | The text of each command argument, as MATLAB passes it to the function |
+| `arguments` | The source text of each command argument, as its token spans it; the values MATLAB passes are in `observed` |
 
 ### Quotes after an operand
 
@@ -1530,6 +1569,49 @@ y = [a',b'];
 "given": "a = [1 2]; b = [3 4];",
 "tokens": ["identifier", "=", "[", "identifier", "transpose", ",", "identifier", "transpose", "]"],
 "observed": {"variables": {"y": "[1 3;2 4]"}}
+```
+
+### Dots in numbers
+
+A dot after the digits of a number is its decimal point, even when another dot follows; a dot that starts an element-wise operator or a transpose is not part of the number.
+
+#### dotBeforeExponent
+
+The dot of `1.e2` and the sign and suffix of `.5e-1i` stay in their numbers.
+
+```matlab
+y = 1.e2 + .5e-1i;
+```
+
+```json
+"tokens": ["identifier", "=", "number", "+", "number"],
+"observed": {"variables": {"y": "100+0.05i"}}
+```
+
+#### decimalPointBeforeDot
+
+The first dot after `2` is its decimal point, so the second starts `.^` and the power is element-wise. Reading the first dot as part of an operator would leave `..^`, which MATLAB does not accept.
+
+```matlab
+y = 2..^[1 2];
+```
+
+```json
+"tokens": ["identifier", "=", "number", ".^", "[", "number", "number", "]"],
+"observed": {"variables": {"y": "[2 4]"}}
+```
+
+#### dotBeforeElementwiseDivision
+
+The dot after `2` starts `./`, so the division is element-wise.
+
+```matlab
+y = 2./[1 4];
+```
+
+```json
+"tokens": ["identifier", "=", "number", "./", "[", "number", "number", "]"],
+"observed": {"variables": {"y": "[2 0.5]"}}
 ```
 
 ### Comments and continuations inside brackets
@@ -1755,4 +1837,17 @@ func a	( b
 ```json
 "arguments": ["a", "( b"],
 "observed": {"calls": ["func('a', '( b')"]}
+```
+
+#### emptyAndQuotedArguments
+
+An empty quoted argument is still an argument, and an argument wholly in quotes is passed without them. The tokens span the source text; `observed` shows the values MATLAB passes.
+
+```matlab
+func '' 'a''b' z
+```
+
+```json
+"arguments": ["''", "'a''b'", "z"],
+"observed": {"calls": ["func('', 'a''b', 'z')"]}
 ```

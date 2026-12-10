@@ -905,8 +905,10 @@ classdef MatlabLexicalScanner
 
                 % An ellipsis continues the statement: MATLAB ignores the rest of its line,
                 % including any text after it, and reads the ellipsis as one space.
+                % After an integer's digits, the first dot is its decimal point instead.
                 if ~inCharacterVector && ~inString && character == '.' && ...
-                        index + 2 <= count && all(text(index + 1:index + 2) == '.')
+                        index + 2 <= count && all(text(index + 1:index + 2) == '.') && ...
+                        ~omal.MatlabLexicalScanner.dotEndsNumber(text, index)
                     buffer = [buffer ' ']; %#ok<AGROW>
                     offsets(end + 1) = index; %#ok<AGROW>
                     while index <= count && text(index) ~= newline
@@ -1106,6 +1108,29 @@ classdef MatlabLexicalScanner
             end
         end
 
+        function result = dotEndsNumber(text, index)
+            % dotEndsNumber Tell whether the dot at INDEX is the decimal point of the integer before it, with another dot after it.
+            %   MATLAB reads a dot right after an integer as its decimal point even
+            %   when another dot follows, so 2..^x is 2. .^ x, 1.... is 1. and a
+            %   continuation, and 1... is an error.
+            arguments (Input)
+                text char
+                index (1, 1) double
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = false;
+            if index < 2 || index + 1 > numel(text) || ~all(text(index:index + 1) == '.'), return, end
+            % The digits before the dot must start a number, not end a name such as x1.
+            first = index - 1;
+            while first >= 1 && text(first) >= '0' && text(first) <= '9'
+                first = first - 1;
+            end
+            if first == index - 1, return, end
+            result = first < 1 || ~(isletter(text(first)) || text(first) == '_' || text(first) == '.');
+        end
+
         function position = afterKeyword(text, index)
             % afterKeyword Return the position right after a keyword that starts at INDEX, or 0.
             arguments (Input)
@@ -1148,7 +1173,8 @@ classdef MatlabLexicalScanner
             %   The number is read in MATLAB's units: an exponent keeps its sign, and
             %   an imaginary suffix or a hexadecimal or binary literal with its type
             %   suffix stays one token. A dot before an element-wise operator, a
-            %   transpose, or another dot is not part of the number.
+            %   or transpose is not part of the number, but a dot before another dot
+            %   is its decimal point, as in 2..^x and 1.... before a continuation.
             %   DIGITS marks the decimal digits of CODE.
             arguments (Input)
                 code char
@@ -1182,7 +1208,7 @@ classdef MatlabLexicalScanner
                     last = last + 1;
                 end
                 if last < count && code(last + 1) == '.' && ...
-                        ~(last + 2 <= count && any(code(last + 2) == '*/\^''.'))
+                        ~(last + 2 <= count && any(code(last + 2) == '*/\^'''))
                     last = last + 1;
                 end
             end

@@ -237,7 +237,11 @@ bound = struct();
 for name = sort(string(fieldnames(variables)))'
     value = variables.(name);
     if isfield(given, name) && isequaln(given.(name), value), continue; end
-    % Values mat2str cannot write are described by their class.
+    % A function handle is written as func2str shows it; other values mat2str cannot write are described by their class.
+    if isa(value, "function_handle")
+        bound.(name) = string(func2str(value));
+        continue
+    end
     try
         bound.(name) = string(mat2str(value));
     catch
