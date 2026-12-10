@@ -432,59 +432,16 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 
 **Conditions to preserve**
 
-- Readers of yamada's statement forms are small grammars over tokens and never rescan characters. No reader builds a syntax tree or interprets arbitrary MATLAB.
-- An unmatched closing bracket leaves itself and every bracket still open before it unpaired, so readers reject the statement and keep it as source text. Valid MATLAB can contain one, such as `disp a(b`, so it is not a reason to refuse the file.
-- Statement boundaries, command syntax, and control headers follow what R2023a and R2026b were observed to do.
+- Source is read with the bundled [omal](../external/omal/README.md) library, which owns statement boundaries, command syntax, control headers, tokens, block tracking, and the literal subset. Its [architecture](../external/omal/doc/ARCHITECTURE.md) states those rules.
+- Readers of yamada's statement forms are small grammars over omal tokens and never rescan characters. No reader builds a syntax tree or interprets arbitrary MATLAB.
+- A statement with an unmatched bracket is rejected by its reader and kept as source text. Valid MATLAB can contain one, such as `disp a(b`, so it is not a reason to refuse the file.
 
 **Details**
 
-`splitStatements` finds statements, and `SourceStatement.tokens` splits one statement's comment-free text into tokens with offsets in that text and bracket pairs; each argument of a command is one `command-argument` token. `tokenizeText` splits text in function syntax, such as an expression taken from source; that text must not contain a statement in command syntax. Tokens carry no white-space flag; each reader decides adjacency from offsets where its form needs it.
-
-**Tokens**
-
-- A single quote is a transpose when it touches an identifier, number, closing bracket, quoted text, dot, or transpose (`a''` is two transposes). After white space it opens text, so `['a' '(']` holds two character vectors.
-- A keyword that starts a statement is not an operand, so `if'('` opens text; `end` inside an index is an operand, as in `a(end')`.
-- Numbers are tokens in MATLAB's form, including exponent signs, imaginary suffixes, and hexadecimal literals.
-- A continuation is white space, and a row break inside brackets is a newline token.
-
-**Statement boundaries**
-
-- A semicolon, comma, or line break outside text and brackets ends a statement, also in command syntax. A statement's span includes its semicolon or comma but not the line break (including the CR of CRLF).
-- An ellipsis outside text continues the statement; the rest of its line is ignored and the ellipsis reads as one space.
-- `%{` and `%}` open and close a block comment only alone on their line. Block comments nest, and `%{` after code is a line comment.
-- Each statement records the blocks open before it (`SourceStatement.Blocks`), and `nextBlocks` derives the blocks after it, so a rescan or inserted fragment starts from its position.
-
-**Command syntax**
-
-- Executable statements and the top of a file may use command syntax; class and declaration levels may not.
-- A statement is a command when it starts with a non-keyword name, then white space, then text MATLAB does not read as an operator, assignment, or index. `q -1` and `disp a(b` are commands; `q - 1`, `q = 1`, and `q(1)` are not, whether or not `q` is a variable.
-- MATLAB passes command arguments (`SourceStatement.CommandStart`) as character vectors, so they are never read as code. A line break or semicolon ends them; a comma ends them only outside brackets; a single quote starts quoted text only outside brackets.
-
-**Control headers**
-
-- A control header is read on its own. A body on the same line without a separator is the next statement, so it is never read ahead as function syntax.
-- After `else`, `otherwise`, or `try`, the header is the keyword alone. After `catch`, one identifier alone names the exception; other text, as in `catch q(1)`, is the body. `spmd` takes an optional parenthesized list.
-- A `switch` value ends before `case` or `otherwise`; a `case` value runs to its separator.
-- In `if`, `elseif`, `while`, `for`, and `parfor` conditions:
-  - after an operand, a binary operator, member dot, transpose, `.'`, `:`, `==`, or `@` (as in `f@Super(obj)`) continues the condition;
-  - an identifier, number, quoted text, `[`, unary `~`, or `!` starts the body;
-  - after a name, a dynamic field `s.(f)`, or an index into one, a parenthesis or brace continues the condition (`if c{1}(2)`, `if x (1)`);
-  - after any other operand, a parenthesis, brace, or `@` starts the body (`if(1)(2)`, `if (true) @sin`).
-- A body touching its header, as in `if(true)x -1`, is attached (`SourceStatement.Attached`). It cannot use command syntax, so `x -1` is a subtraction. An attached command, such as `if(true)disp a(b`, is a syntax error and is refused at load.
-- A local rescan starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending. `SourceStatement.withText` keeps these marks when a literal edit rebuilds a statement.
-
-**Literals**
-
-`MatlabLiteralParser` reads only a conservative literal subset:
-
-- It first decides from tokens that a bracket holds only constants, then splits elements, so a binary operation is never read as a list.
-- An element is a number, quoted text, `true`, `false`, `Inf`, `NaN`, an allowlisted date-only `datetime` or `NaT`, an on/off enumeration member, or, inside a cell, a nested bracket. `datetime.empty(m, n)` is read only as a whole value.
-- Elements are separated by commas or white space, and a comma may end a row (`[1,2,]`).
-- A sign belongs to a number only when it touches it and follows the opening bracket, a separator, or white space: `[1 -2]` has two elements, while `[1-2]`, `[1 - 2]`, and `[- 2]` stay source text.
-- Any other identifier, a transpose, `(`, `@`, `.`, `:`, `~`, or another operator makes the bracket an expression.
-- Matrix elements share one class among double, logical, character, string, and datetime. Character vectors in a row are joined (`['a' 'b']` is `'ab'`); mixed classes such as `[65 'a']` are not converted.
-- Cell arrays are single rows whose elements are parsed alone.
-- `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone, so `double(3 -2)` holds a subtraction and is not literal.
+- A reader of a statement uses `SourceStatement.tokens`, so command arguments arrive as `command-argument` tokens and are never read as names or calls. `tokenizeText` reads expressions and argument lists taken from source.
+- An attached command, such as `if(true)disp a(b`, is a syntax error and is refused at load.
+- A local rescan starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending. `SourceStatement.withText` keeps how a statement is read when a literal edit rebuilds it.
+- `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone with `MatlabLiteralParser`, so `double(3 -2)` holds a subtraction and is not literal.
 
 ### Source loading progress
 

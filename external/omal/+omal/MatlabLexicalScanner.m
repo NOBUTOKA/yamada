@@ -200,7 +200,7 @@ classdef MatlabLexicalScanner
             %   separates tokens; a reader that
             %   needs to know whether two tokens touch compares their offsets. The
             %   tokens do not decide what brackets build or which white space separates
-            %   elements; readers of the few statement forms yamada owns decide that.
+            %   elements; the reader of each statement form decides that.
             %
             %   Example:
             %       tokens = omal.MatlabLexicalScanner.tokenizeText("x = a(1)'");
