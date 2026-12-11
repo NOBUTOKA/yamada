@@ -35,6 +35,7 @@ Use the [architecture reference](doc/ARCHITECTURE.md) for how omal reads source 
 | Path | Purpose |
 | --- | --- |
 | `+omal` | The `omal` namespace: scanner, statements, blocks, literals, and property declarations |
+| `Contents.m` | Version and class summary that `help omal` and `ver` display |
 | `doc/ARCHITECTURE.md` | Developer reference for how omal reads source and the conditions to preserve |
 | `resources/LEXICAL_CASES.md` | Recorded lexical cases with MATLAB's observed behavior |
 | `tests` | MATLAB unit tests |

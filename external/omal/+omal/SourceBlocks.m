@@ -1,43 +1,38 @@
 classdef SourceBlocks
     % SourceBlocks Describe the end-delimited blocks of MATLAB statements and their nesting.
-    %   This immutable value class lists every block that the statements open,
-    %   or that is open where they start, with its kind, the statements that
-    %   open and close it, its parent block, its declared name, and its
-    %   attribute list split into entries. It records the innermost block of
-    %   each statement. Blocks open and close by the rule of
-    %   MatlabLexicalScanner.nextBlocks, so for every statement the kinds of
-    %   its innermost block and that block's ancestors, outermost first, are
-    %   the statement's Blocks, except that "function-body" is recorded as
-    %   "function". Attribute values are kept as source text and never
-    %   evaluated.
+    %   Objects are immutable and come from analyze. Attribute values are kept
+    %   as source text and never evaluated.
     %
     %   Example:
+    %       source = join(["if x" "y = 1;" "end"], newline);
     %       statements = omal.MatlabLexicalScanner.splitStatements(source);
     %       blocks = omal.SourceBlocks.analyze(statements);
+    %       blocks.Blocks.Kind   % "if"
+    %       blocks.Innermost     % [0 1 1]
 
     properties (SetAccess = private)
-        % Blocks - One entry per block in opening order, with fields Kind, Name, NameToken, Open, Close, Parent, Attributes, and AttributesRead.
-        %   Kind is the block keyword. Name is the declared name of a classdef
-        %   or function block, with a get. or set. accessor prefix kept, and ""
-        %   otherwise or when it is not read; NameToken is the index of the
-        %   name's first token in the tokens of the opening statement, or 0.
-        %   Open and Close are the indices of the opening statement and of the
-        %   end statement, 0 for a block open before the first statement or
-        %   left open after the last. A function read with FileOmitsFunctionEnds has
-        %   no end statement, so its Close is 0; the next function or the end of
-        %   the statements ends it. Parent is the index of the enclosing
-        %   block, or 0. Attributes lists the entries of the parenthesized
-        %   attribute list of a classdef, methods, properties, or events
-        %   block, with fields Name, Negated, and Value, where Value is the
-        %   source text after "=", or "" when there is none. AttributesRead is
-        %   false when that list could not be split into such entries.
+        % Blocks - Blocks in opening order, as a struct array with one element per block.
+        %   Fields:
+        %     Kind       Block keyword, such as "function" or "if"
+        %     Name       Name of a classdef or function, with any get. or set.
+        %                prefix, or "" when there is none or it is not read
+        %     NameToken  Index of the name's first token in the tokens of the
+        %                opening statement, or 0
+        %     Open       Index of the opening statement, or 0 for a block open
+        %                before the first statement
+        %     Close      Index of the end statement, or 0 for a block left open
+        %                or a function that omits its end
+        %     Parent     Index of the enclosing block, or 0
+        %     Attributes      Struct array of the attribute list entries, with
+        %                     fields Name, Negated for a leading ~, and Value,
+        %                     the source text after "=" or ""
+        %     AttributesRead  False when the attribute list has an entry of
+        %                     another form
         Blocks struct = struct("Kind", {}, "Name", {}, "NameToken", {}, "Open", {}, "Close", {}, ...
             "Parent", {}, "Attributes", {}, "AttributesRead", {})
         % Innermost - Index of the innermost block of each statement, or 0 at the top level.
         %   A statement that opens a block belongs to the enclosing block, and an
-        %   end statement belongs to the block it closes. A function statement
-        %   that ends the function before it, in a file that omits function
-        %   ends, belongs to the level that function was opened at.
+        %   end statement belongs to the block it closes.
         Innermost double = zeros(1, 0)
         % Unmatched - Index of the first end statement that has no open block to close, or 0.
         Unmatched double = 0
@@ -48,8 +43,7 @@ classdef SourceBlocks
         Valid logical
         % Unresolved - Index of the statement that makes the structure invalid, or 0 when it is valid.
         %   It is the first unmatched end, or else the opening statement of the
-        %   last block opened and left open. A function that omits its end is
-        %   not left open.
+        %   last block left open.
         Unresolved double
     end
 
@@ -60,9 +54,17 @@ classdef SourceBlocks
 
     methods (Static)
         function obj = analyze(statements)
-            % analyze Track the blocks that STATEMENTS open and close.
-            %   The blocks open where the first statement starts are those of its
-            %   Blocks; later blocks follow from the statement texts.
+            % analyze Find the blocks that statements open and close.
+            %   obj = analyze(statements) starts from the blocks that the first
+            %   statement records as open before it.
+            %
+            %   Arguments:
+            %     statements  Row vector of omal.SourceStatement in source order, as
+            %                 MatlabLexicalScanner.splitStatements returns them.
+            %
+            %   Returns:
+            %     obj  Scalar omal.SourceBlocks. Check obj.Valid to see whether every
+            %          block is closed.
             arguments (Input)
                 statements (1, :) omal.SourceStatement
             end
@@ -87,7 +89,8 @@ classdef SourceBlocks
                 omitted = statements(index).FileOmitsFunctionEnds;
                 if ~isempty(open), obj.Innermost(index) = open(end); end
                 before = numel(kinds);
-                [kinds, ended] = omal.MatlabLexicalScanner.nextBlocks(kinds, text, omitted);
+                [kinds, ended] = omal.MatlabLexicalScanner.nextBlocks( ...
+                    kinds, text, FileOmitsFunctionEnds=omitted);
                 if ended
                     % A function without end ends at the next one, which stands at the enclosing level.
                     open(end) = [];

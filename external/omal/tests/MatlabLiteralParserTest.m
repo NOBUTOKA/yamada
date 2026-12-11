@@ -77,7 +77,8 @@ classdef MatlabLiteralParserTest < matlab.unittest.TestCase
                 "[1 ..." + newline + " -2]", [1 -2]; "['a' 'b']", 'ab'; "{'a' 'b'}", {'a', 'b'}; ...
                 "{1 -2}", {1, -2}; "[datetime(2025,1,2), NaT]", [datetime(2025, 1, 2), NaT]; ...
                 "{matlab.lang.OnOffSwitchState.off}", {matlab.lang.OnOffSwitchState.off}; ...
-                "[1,2,]", [1 2]; "[1,2," + newline + "3,4,]", [1 2; 3 4]; "{1,}", {1}};
+                "[1,2,]", [1 2]; "[1,2," + newline + "3,4,]", [1 2; 3 4]; "{1,}", {1}; ...
+                "{1 2" + newline + "3 4}", {1, 2; 3, 4}; "{int8(1) -2}", {int8(1), -2}};
             for row = 1:size(read, 1)
                 [value, isLiteral] = parse(read{row, 1});
                 testCase.verifyTrue(isLiteral, read{row, 1});
@@ -88,11 +89,40 @@ classdef MatlabLiteralParserTest < matlab.unittest.TestCase
             % Operations, transposes, unsupported numbers, and mixed classes stay source text.
             % An empty datetime without a zero dimension, or with a size MATLAB cannot use, stays source text.
             for source = ["[1 - 2]", "[1-2]", "[2 *3]", "[a'' b]", "[1' 2]", "[- 2]", "[65 'a']", "[1i 2]", ...
-                    "[1,,2]", "[,1]", "datetime.empty(1,1)", "[datetime.empty(1,1)]", ...
+                    "[1,,2]", "[,1]", "{1 2; 3}", "[int8(1) 2]", "[int8(1)-int8(2)]", "[double.empty(0,3) 1]", "datetime.empty(1,1)", "[datetime.empty(1,1)]", ...
                     "datetime.empty(0, " + string(repmat('9', 1, 400)) + ")"]
                 [~, isLiteral] = parse(source);
                 testCase.verifyFalse(isLiteral, source);
             end
+        end
+
+        % Guarantee: an allowlisted class call is read only when its value is exactly MATLAB's.
+        % Failure mode: int64(9007199254740993) is rounded through double, int8 (5) in a bracket is read as one element, or a call on another argument is imitated.
+        function classCallsAreReadExactly(testCase)
+            % classCallsAreReadExactly Check class calls at the edges of what is read.
+            read = {"int8(300)", int8(127); "int8(2.5)", int8(3); "int8([])", int8([]); ...
+                "int64(9007199254740993)", int64(9007199254740992) + int64(1); ...
+                "string('a')", "a"; "['' char(65)]", 'A'};
+            for row = 1:size(read, 1)
+                [value, isLiteral] = omal.MatlabLiteralParser.parse(read{row, 1});
+                testCase.verifyTrue(isLiteral, read{row, 1});
+                testCase.verifyEqual(value, read{row, 2}, read{row, 1});
+            end
+            for source = ["[int8 (5)]", "int8('a')", "int8(eval('1'))", "int64([9007199254740993 1])", ...
+                    "int64(9223372036854775808)", "uint64(-9007199254740993)", "char(1.5)", "char(65536)", ...
+                    "string(5)", "double.empty(1, 1)", "struct.empty(0, 1)", "logical(1)"]
+                [~, isLiteral] = omal.MatlabLiteralParser.parse(source);
+                testCase.verifyFalse(isLiteral, source);
+            end
+        end
+
+        % Guarantee: each doubled quote in quoted text is one quote.
+        % Failure mode: adjacent doubled quotes are counted with overlap, so 'a''''b' is read with three quotes.
+        function adjacentDoubledQuotesAreReadOnce(testCase)
+            % adjacentDoubledQuotesAreReadOnce Check two doubled quotes in a row in both quote styles.
+            quotes = string(repmat('''', 1, 2));
+            testCase.verifyEqual(omal.MatlabLiteralParser.parse("'a''''b'"), char("a" + quotes + "b"));
+            testCase.verifyEqual(omal.MatlabLiteralParser.parse('"a""""b"'), "a" + string(repmat('"', 1, 2)) + "b");
         end
 
         function literalParserRejectsExpressions(testCase)

@@ -1,8 +1,6 @@
 classdef SourceSpan
     % SourceSpan Describe a range of code units in MATLAB source text.
-    %   This immutable value class retains validated one-based offsets of the
-    %   first and last code units of a range. It does not read or edit source
-    %   text.
+    %   Objects are immutable. Offsets are one-based and include both ends.
     %
     %   Example:
     %       span = omal.SourceSpan(1, 25);
@@ -17,6 +15,15 @@ classdef SourceSpan
     methods
         function obj = SourceSpan(startOffset, endOffset)
             % SourceSpan Create a range from its first and last offsets.
+            %
+            %   Arguments:
+            %     startOffset  Nonnegative integer scalar, optional. Offset of the
+            %                  first code unit. Default: 0.
+            %     endOffset    Integer scalar not less than startOffset, optional.
+            %                  Offset of the last code unit. Default: 0.
+            %
+            %   Returns:
+            %     obj  Scalar omal.SourceSpan.
             arguments (Input)
                 startOffset = 0
                 endOffset = 0

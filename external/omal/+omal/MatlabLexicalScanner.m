@@ -1,27 +1,15 @@
 classdef MatlabLexicalScanner
     % MatlabLexicalScanner Split MATLAB source without evaluating it.
-    %   This static utility recognizes quoted text, line comments, block comments,
-    %   balanced delimiters, and continuations while locating complete statements,
-    %   and splits text into tokens with paired brackets. It is lexical only and
-    %   does not claim to parse arbitrary MATLAB grammar.
-    %
-    %   Tokens come from two entry points that share one set of rules:
-    %     SourceStatement.tokens  for a statement that splitStatements returned.
-    %                             The arguments of a statement in command
-    %                             syntax become command-argument tokens.
-    %     tokenizeText            for text read in function syntax, such as an
-    %                             expression or an argument list. The text may
-    %                             contain comments and continuations, but it
-    %                             must not contain a statement in command
-    %                             syntax, whose arguments would be split as code.
-    %   Both report positions in the text that was read: the statement's Text,
-    %   or TEXT. SourceStatement.CodeOffsets maps a position in Text to the
-    %   source.
+    %   All methods are static. Choose one by the text you have:
+    %     splitStatements  Source text. Returns its statements, whose tokens
+    %                      method splits each one into tokens.
+    %     tokenizeText     An expression or argument list on its own.
     %
     %   Example:
-    %       statements = omal.MatlabLexicalScanner.splitStatements(source);
+    %       statements = omal.MatlabLexicalScanner.splitStatements("x = a(1); disp big");
+    %       [statements.Text]               % ["x = a(1)" "disp big"]
     %       tokens = statements(1).tokens();
-    %       tokens = omal.MatlabLexicalScanner.tokenizeText("a(1) + 2");
+    %       tokens.Kind                     % ["identifier" "=" "identifier" "(" "number" ")"]
 
     properties (Constant, Access = private)
         % Keywords - Reserved words, as iskeyword lists them in R2023a through R2026b; none starts a command.
@@ -32,33 +20,32 @@ classdef MatlabLexicalScanner
 
     methods (Static)
         function statements = splitStatements(source, blocks, options)
-            % splitStatements Return complete statements with original offsets and their block context.
-            %   BLOCKS lists the kinds of the blocks open where SOURCE starts,
-            %   outermost first, as SourceStatement.Blocks records them; it is
-            %   empty at the top of a file. The innermost block decides how each
-            %   statement is read: inside a function or a control block a statement
-            %   may use command syntax, which MATLAB recognizes from the characters
-            %   after its first word, and its arguments then follow the command
-            %   rules for quotes, brackets, separators, comments, and
-            %   continuations. Class blocks and declaration blocks are read in
-            %   function syntax only. After each statement the blocks are updated
-            %   by nextBlocks, so a fragment starting inside a method is read as in
-            %   the whole file when it receives the blocks recorded there. A
-            %   control statement whose body starts on its own line without a
-            %   separator, as in "if true disp x", ends before its body. A body that
-            %   touches its header, as in "if(true)x -1", is attached: it cannot use
-            %   command syntax, so it is read as an expression.
+            % splitStatements Split source text into the statements MATLAB executes.
+            %   statements = splitStatements(source, blocks, Name=Value) removes
+            %   comments and returns one object per statement.
             %
-            %   splitStatements(..., FileOmitsFunctionEnds=true) reads a function file
-            %   whose functions omit their end: a function statement directly
-            %   inside a function at the top of the file ends that function, and
-            %   the last function ends with the file. Such a function statement
-            %   records the blocks open after the function it ends, none, so it
-            %   stands at the top of the file as it would after an end. MATLAB requires every
-            %   function of a file to end with end or none to, so the caller tells
-            %   which. The default reads functions that end with end.
+            %   Arguments:
+            %     source  String scalar or character vector. MATLAB source text, not
+            %             a file name; read a file with fileread first.
+            %     blocks  String row vector, optional. Kinds of the blocks open where
+            %             source starts, outermost first, as SourceStatement.Blocks
+            %             records them. Pass them to read a fragment as in its whole
+            %             file. Default: empty, the top of a file.
+            %
+            %   Name-value arguments:
+            %     FileOmitsFunctionEnds  Logical scalar. Whether the functions of the
+            %                            file omit their end. MATLAB requires all or
+            %                            none of them to have one. Default: false.
+            %
+            %   Returns:
+            %     statements  Row vector of omal.SourceStatement in source order,
+            %                 empty when source holds no statement.
+            %
+            %   Example:
+            %       statements = omal.MatlabLexicalScanner.splitStatements("x = 1; y = 2;");
+            %       [statements.Text]   % ["x = 1" "y = 2"]
             arguments (Input)
-                source string
+                source (1, 1) string
                 blocks (1, :) string = strings(1, 0)
                 options.FileOmitsFunctionEnds (1, 1) logical = false
             end
@@ -115,7 +102,8 @@ classdef MatlabLexicalScanner
                 commandStart = 0;
                 if argumentStart > 0, commandStart = argumentStart - index + 1; end
                 code = string(buffer(1:last));
-                [after, ended] = omal.MatlabLexicalScanner.nextBlocks(blocks, code, options.FileOmitsFunctionEnds);
+                [after, ended] = omal.MatlabLexicalScanner.nextBlocks( ...
+                    blocks, code, FileOmitsFunctionEnds=options.FileOmitsFunctionEnds);
                 if ended
                     % A function statement that ends the function before it stands at the top of the file.
                     blocks = strings(1, 0);
@@ -132,28 +120,36 @@ classdef MatlabLexicalScanner
             end
         end
 
-        function [blocks, ended] = nextBlocks(blocks, text, fileOmitsFunctionEnds)
-            % nextBlocks Return the blocks open after a statement with TEXT read inside BLOCKS.
-            %   BLOCKS lists block kinds, outermost first. A class opens
-            %   "classdef"; inside it "methods", "properties", "events", and
-            %   "enumeration" open blocks. A function opens "function" at the top
-            %   of a file, inside a methods block, or in a function body; it stays
-            %   "function" while arguments blocks may still open and becomes
-            %   "function-body" at its first other statement. At the top of a file
-            %   and inside a function body, if, for, parfor, while, switch, try, and
-            %   spmd open blocks of their own kind. A statement that is exactly "end" closes the
-            %   innermost block. Every other statement leaves the blocks as they
-            %   are; in particular "properties" or "methods" inside a function body
-            %   is a function call, not a block.
+        function [blocks, ended] = nextBlocks(blocks, text, options)
+            % nextBlocks Return the blocks open after a statement.
+            %   [blocks, ended] = nextBlocks(blocks, text, Name=Value) opens or
+            %   closes a block only where MATLAB does, so "properties(obj)" in a
+            %   function body opens none.
             %
-            %   With FILEOMITSFUNCTIONENDS, the file omits the end of its functions: a function
-            %   statement directly inside a function at the top of the file ends
-            %   that function and opens its own, and ENDED is true. ENDED is false
-            %   for every other statement.
+            %   Arguments:
+            %     blocks  String row vector. Kinds of the blocks open before the
+            %             statement, outermost first. A function is "function" while
+            %             arguments blocks may still open in it, and "function-body"
+            %             from its first other statement on.
+            %     text    String scalar. Text of one statement, without comments.
+            %
+            %   Name-value arguments:
+            %     FileOmitsFunctionEnds  Logical scalar. Whether the functions of the
+            %                            file omit their end. Default: false.
+            %
+            %   Returns:
+            %     blocks  String row vector. Kinds of the blocks open after it.
+            %     ended   Logical scalar. Whether the statement is a function
+            %             statement that ends the function before it, which happens
+            %             only when FileOmitsFunctionEnds is true.
+            %
+            %   Example:
+            %       omal.MatlabLexicalScanner.nextBlocks("function-body", "if x")
+            %       % ["function-body" "if"]
             arguments (Input)
                 blocks (1, :) string
                 text (1, 1) string
-                fileOmitsFunctionEnds (1, 1) logical = false
+                options.FileOmitsFunctionEnds (1, 1) logical = false
             end
             arguments (Output)
                 blocks (1, :) string
@@ -174,7 +170,7 @@ classdef MatlabLexicalScanner
                 blocks(end) = "function-body";
                 top = "function-body";
             end
-            if fileOmitsFunctionEnds && keyword == "function" && isequal(blocks, "function-body")
+            if options.FileOmitsFunctionEnds && keyword == "function" && isequal(blocks, "function-body")
                 % Without end, the next function ends the one before it.
                 blocks = "function";
                 ended = true;
@@ -205,43 +201,24 @@ classdef MatlabLexicalScanner
         end
 
         function tokens = tokenizeText(text)
-            % tokenizeText Split text read in function syntax into lexical tokens without evaluating it.
-            %   TEXT must not contain a statement in command syntax: its arguments
-            %   would be split as code, not as the text MATLAB passes. For a statement
-            %   that splitStatements returned, use SourceStatement.tokens, which reads
-            %   command syntax.
+            % tokenizeText Split an expression or argument list into tokens.
+            %   tokens = tokenizeText(text) reads text in function syntax. Comments
+            %   and continuations count as white space. For a whole statement, which
+            %   may use command syntax, use SourceStatement.tokens instead.
             %
-            %   TOKENS holds one entry per token in four row vectors of equal length:
-            %   Kind, Start, Stop, and Partner. Start and Stop are code-unit offsets in
-            %   TEXT.
-            %   Kind is "identifier", "number", "characters", "string", "transpose",
-            %   "newline", "unterminated" for quoted text without its closing quote,
-            %   or "command-argument", which only SourceStatement.tokens reports.
-            %   Every other token is punctuation whose Kind is its own text, such as
-            %   "(", ",", "=", "==", "~", or "-". An opening bracket and its closing
-            %   bracket name each other in Partner; Partner is 0 for every other token
-            %   and for an unmatched or mismatched bracket. A closing bracket without a
-            %   match also leaves every bracket open before it unpaired.
+            %   Arguments:
+            %     text  String scalar or character vector. MATLAB code, not a file
+            %           name. It must not contain a statement in command syntax.
             %
-            %   Quotes follow the rule of splitStatements: a single quote directly after
-            %   an identifier, number, closing bracket, quoted text, transpose, or dot
-            %   is a transpose, except after a keyword that starts a statement or
-            %   after the parameter list of an anonymous function, and quoted text
-            %   consumes its doubled quotes. A statement starts at the start of TEXT,
-            %   after a semicolon, comma, or line break outside brackets, and where a
-            %   control header's body starts on its line, as splitStatements finds
-            %   it. A newline is
-            %   a token because it separates rows inside brackets. An ellipsis and the
-            %   rest of its line, including the newline, are white space, as MATLAB
-            %   reads a continuation. Comments are white space under the rules of
-            %   splitStatements: a line comment ends before its newline, and a block
-            %   comment, including the newline of its closing line, is skipped. So text
-            %   taken from source, such as an expression spanning lines, can be read
-            %   as well as the comment-free text of a statement. White space only
-            %   separates tokens; a reader that
-            %   needs to know whether two tokens touch compares their offsets. The
-            %   tokens do not decide what brackets build or which white space separates
-            %   elements; the reader of each statement form decides that.
+            %   Returns:
+            %     tokens  Scalar struct of four row vectors, one element per token:
+            %       Kind     "identifier", "number", "characters", "string",
+            %                "transpose", "newline", "unterminated" for quoted text
+            %                without its closing quote, or the punctuation itself,
+            %                such as "(" or "=="
+            %       Start    Position of the first code unit in text
+            %       Stop     Position of the last code unit in text
+            %       Partner  Index of the matching bracket, or 0
             %
             %   Example:
             %       tokens = omal.MatlabLexicalScanner.tokenizeText("x = a(1)'");
@@ -256,9 +233,23 @@ classdef MatlabLexicalScanner
         end
 
         function indices = topLevelTokens(tokens, first, last, kind)
-            % topLevelTokens Find tokens of KIND between FIRST and LAST outside nested brackets.
-            %   A bracket pair is skipped as a whole. An unmatched opening bracket ends
-            %   the search, because everything after it is nested.
+            % topLevelTokens Find tokens of one kind outside nested brackets.
+            %   indices = topLevelTokens(tokens, first, last, kind) skips each bracket
+            %   pair as a whole. An unmatched opening bracket ends the search.
+            %
+            %   Arguments:
+            %     tokens  Scalar struct from tokenizeText or SourceStatement.tokens.
+            %     first   Numeric scalar. Index of the first token to search.
+            %     last    Numeric scalar. Index of the last token to search.
+            %     kind    String scalar. Token kind to find, such as ",".
+            %
+            %   Returns:
+            %     indices  Numeric row vector. Indices of the tokens found.
+            %
+            %   Example:
+            %       tokens = omal.MatlabLexicalScanner.tokenizeText("a, f(b, c), d");
+            %       omal.MatlabLexicalScanner.topLevelTokens(tokens, 1, numel(tokens.Kind), ",")
+            %       % [2 9]
             arguments (Input)
                 tokens (1, 1) struct
                 first (1, 1) double
@@ -285,14 +276,12 @@ classdef MatlabLexicalScanner
     methods (Static, Access = {?omal.MatlabLexicalScanner, ?omal.SourceStatement})
         function tokens = scanTokens(text, commandStart, continuations)
             % scanTokens Split text into tokens, reading command arguments from COMMANDSTART.
-            %   The text before COMMANDSTART, or all of TEXT when it is 0, is read
-            %   as tokenizeText describes. From COMMANDSTART on, each command
-            %   argument is one command-argument token, split as MATLAB splits
-            %   them: white space outside brackets and quoted text separates
-            %   arguments, and quoted text opens at a single quote outside
-            %   brackets, as splitStatements reads it. CONTINUATIONS marks the
-            %   positions of TEXT that stand for a continuation; there bracket depth
-            %   returns to zero and the argument ends, as MATLAB reads it.
+            %   Text before COMMANDSTART, or all of TEXT when it is 0, is read as
+            %   tokenizeText describes. After it, each command argument is one token:
+            %     - White space outside brackets and quoted text separates arguments.
+            %     - A single quote outside brackets opens quoted text.
+            %     - A position marked in CONTINUATIONS stands for a continuation: it
+            %       ends the argument and returns the bracket depth to zero.
             arguments (Input)
                 text (1, 1) string
                 commandStart (1, 1) double
@@ -543,16 +532,15 @@ classdef MatlabLexicalScanner
 
         function argumentStart = commandArguments(text, index)
             % commandArguments Return where command arguments start for the statement at INDEX, or 0.
-            %   MATLAB reads a statement as a command when it starts with a name
-            %   that is not a keyword, followed by horizontal white space and a
-            %   character that cannot continue an expression there. A name followed
-            %   by "(", ")", "=", an ellipsis, or the end of the statement is read
-            %   in function syntax. Before ".name" or "{", the rest of the line is
-            %   searched for an equals sign outside quotes and brackets, which
-            %   makes an assignment or comparison. An operator whose meaning
-            %   depends on white space selects function syntax when white space
-            %   follows it and more code follows on the line, as in "x - 1",
-            %   while "x -1" and "x -" are commands.
+            %   A command starts with a name that is not a keyword, then horizontal
+            %   white space, then a character that cannot continue an expression:
+            %     - "(", ")", "=", an ellipsis, or the end of the statement after the
+            %       name selects function syntax.
+            %     - Before ".name" or "{", an equals sign later on the line, outside
+            %       quotes and brackets, selects function syntax.
+            %     - An operator that depends on white space selects function syntax
+            %       when white space and more code follow it, as in "x - 1"; "x -1"
+            %       and "x -" are commands.
             arguments (Input)
                 text char
                 index (1, 1) double
@@ -663,15 +651,15 @@ classdef MatlabLexicalScanner
 
         function [buffer, offsets, stop, next, terminated] = commandEnd(text, index, argumentStart, opens, closes)
             % commandEnd Read a command statement from INDEX whose arguments start at ARGUMENTSTART.
-            %   Outside quoted text, brackets of every kind count one depth up or
-            %   down, and a single quote at depth zero opens quoted text, even in
-            %   the middle of an argument. Inside quoted text a doubled quote is one
-            %   quote and every other character, including separators and percent
-            %   signs, is argument text. Outside quoted text a line break ends the
-            %   statement, as a semicolon does at any depth and a comma at depth
-            %   zero; a percent sign starts a line comment; and an ellipsis
-            %   continues the statement on the next line, where depth counts from
-            %   zero again. A double quote is an ordinary argument character.
+            %   Outside quoted text:
+            %     - Brackets of every kind count one depth up or down.
+            %     - A single quote at depth zero opens quoted text, even in the
+            %       middle of an argument. A double quote is an ordinary character.
+            %     - A line break, a semicolon at any depth, or a comma at depth zero
+            %       ends the statement, and a percent sign starts a line comment.
+            %     - An ellipsis continues on the next line, with depth zero again.
+            %   Inside quoted text a doubled quote is one quote, and every other
+            %   character is argument text.
             arguments (Input)
                 text char
                 index (1, 1) double
@@ -753,27 +741,23 @@ classdef MatlabLexicalScanner
 
         function bodyStart = headerBody(text, index, opens, closes, classes)
             % headerBody Find where the body of a control statement starts on its header's line.
-            %   INDEX is the start of a statement. When it starts with a control
-            %   keyword whose body follows without a separator, BODYSTART is the
-            %   offset of the body's first character; it is 0 when the statement
-            %   is not a control statement or has no such body. Source that MATLAB
-            %   rejects is refused when it is loaded, so only accepted syntax is
-            %   read here. The header is read
-            %   and continuations as tokenizeText does, and the body is not read:
-            %     else, otherwise, try   the header is the keyword alone.
-            %     catch                  one identifier alone before the end of
-            %                            the statement names the exception; any
-            %                            other text after catch is the body.
-            %     spmd                   the keyword and an optional parenthesized
-            %                            argument list.
-            %     switch                 the value ends before case or otherwise.
-            %     if, elseif, while,     after an operand and white space outside
-            %     for, parfor            brackets, the next token either continues
-            %                            the condition or starts the body,
-            %                            as headerEnd describes.
-            %   A case value is read to its separator, since MATLAB rejects a body
-            %   after it without one. These rules follow R2023a and R2026b.
-            %   CLASSES comes from characterClasses(TEXT).
+            %   INDEX is the start of a statement. BODYSTART is the offset of a body
+            %   that follows its control header without a separator, or 0 when there
+            %   is none. CLASSES comes from characterClasses(TEXT).
+            %
+            %   The header ends by its keyword:
+            %     else, otherwise, try   After the keyword.
+            %     catch                  After one identifier that stands alone before
+            %                            the end of the statement; any other text is
+            %                            the body.
+            %     spmd                   After an optional parenthesized argument list.
+            %     switch                 Before case or otherwise.
+            %     if, elseif, while,     Where headerEnd ends the condition.
+            %     for, parfor
+            %     case                   At its separator, since MATLAB rejects a body
+            %                            without one.
+            %   These rules follow R2023a and R2026b. Source that MATLAB rejects is
+            %   not considered.
             arguments (Input)
                 text char
                 index (1, 1) double
@@ -833,24 +817,19 @@ classdef MatlabLexicalScanner
 
         function bodyStart = headerEnd(text, position, opens, closes, classes, group)
             % headerEnd Read a control header expression and return where a same-line body starts.
-            %   Outside brackets, after an operand, with or without white space
-            %   before the next token, a binary operator, a member dot, or a
-            %   transpose continues the expression, and an identifier, a number,
-            %   quoted text, an opening square bracket, a unary ~, or a shell escape
-            %   ! starts the body. What follows depends on the operand. A name, or a
-            %   closing bracket of an index into one, can be indexed again, so a
-            %   parenthesis or a brace continues the expression, and an @ continues
-            %   it as a call of a superclass method, as in f@Super(obj). A dynamic
-            %   field name, as in s.(f), counts as a name. After any other operand
-            %   (a parenthesized group, a closing square bracket, quoted text, a
-            %   number, or a transpose), a parenthesis, a brace, or an @ starts the
-            %   body. BODYSTART is 0 when the header ends at a separator, a line
-            %   break, or the end of TEXT outside brackets. With
-            %   GROUP, POSITION is an opening parenthesis and BODYSTART is the
-            %   position after its matching parenthesis. Tokens come from nextToken,
-            %   so a comment inside brackets is skipped like any other white space.
-            %   POSITION follows a keyword, which is not an operand, so a quote
-            %   there opens text.
+            %   POSITION follows the keyword, which is not an operand, so a quote
+            %   there opens text. BODYSTART is 0 when the header ends at a separator,
+            %   a line break, or the end of TEXT. With GROUP, POSITION is an opening
+            %   parenthesis and BODYSTART is the position after its match.
+            %
+            %   After an operand outside brackets, the next token decides, with or
+            %   without white space before it:
+            %     - A binary operator, member dot, or transpose continues the header.
+            %     - An identifier, number, quoted text, "[", unary "~", or shell
+            %       escape "!" starts the body.
+            %     - "(", "{", or "@" continues the header after a name, a dynamic
+            %       field s.(f), or an index into one, as in f@Super(obj). After any
+            %       other operand it starts the body.
             arguments (Input)
                 text char
                 position (1, 1) double
@@ -1112,15 +1091,14 @@ classdef MatlabLexicalScanner
 
         function [kind, first, last] = nextToken(code, position, opens, closes, classes, previous, previousStop)
             % nextToken Read the token that starts at or after POSITION.
-            %   White space, line comments, block comments, and continuations
-            %   before the token are skipped; this is the one place where they
-            %   are recognized between tokens, shared by tokenizeText and the reading
-            %   of control headers. KIND is "" at the end of CODE. A line comment
-            %   ends before its line break, which is a "newline" token, and a
-            %   continuation consumes the rest of its line with its line break.
-            %   PREVIOUS and PREVIOUSSTOP describe the token before, which decides
-            %   whether a single quote is a transpose. CLASSES comes from
-            %   characterClasses(CODE). The kinds are those of tokenizeText.
+            %   White space, comments, and continuations before the token are skipped.
+            %   Only this function recognizes them between tokens, for tokenizeText
+            %   and for control headers alike:
+            %     - A line comment ends before its line break, a "newline" token.
+            %     - A continuation consumes the rest of its line and its line break.
+            %   KIND is a kind of tokenizeText, or "" at the end of CODE. PREVIOUS and
+            %   PREVIOUSSTOP describe the token before, which decides whether a single
+            %   quote is a transpose. CLASSES comes from characterClasses(CODE).
             arguments (Input)
                 code char
                 position (1, 1) double
@@ -1261,14 +1239,15 @@ classdef MatlabLexicalScanner
 
         function opens = opensQuotedText(text, index)
             % opensQuotedText Tell whether the quote at INDEX of code outside quoted text opens text.
-            %   A double quote always opens text. A single quote is a transpose only when it
-            %   directly follows an expression-ending character; whitespace before it makes it
-            %   open text, as in ['a' '(']. A preceding single quote outside text ends a
-            %   transpose, because splitStatements consumes doubled quotes inside text
-            %   first, so a'', a.'' and a''' are repeated transposes. A quote right
-            %   after a keyword that starts the statement opens text; the callers
-            %   check that case with afterKeyword. tokenizeText applies the same rule to
-            %   its tokens.
+            %     - A double quote always opens text.
+            %     - A single quote is a transpose when it directly follows a character
+            %       that ends an expression, and opens text otherwise, as after the
+            %       white space in ['a' '('].
+            %     - A preceding single quote outside text ends a transpose, so a'' and
+            %       a.'' are repeated transposes; doubled quotes inside text are
+            %       consumed before this function sees them.
+            %   A quote right after a keyword that starts the statement also opens
+            %   text; the callers check that case with afterKeyword.
             arguments (Input)
                 text char
                 index (1, 1) double

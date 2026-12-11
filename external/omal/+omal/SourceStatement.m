@@ -1,16 +1,14 @@
 classdef SourceStatement
     % SourceStatement Represent one lexically complete MATLAB source statement.
-    %   This immutable value class retains comment-free statement text, its
-    %   original source range, the blocks open before it, where its command
-    %   arguments start when it uses command syntax, whether it ends with a
-    %   separator, whether it is a control body attached to its header, and
-    %   whether it was read in a file that omits the end of its functions.
-    %   It does not interpret
-    %   MATLAB syntax further or evaluate source code.
+    %   Objects are immutable and usually come from
+    %   MatlabLexicalScanner.splitStatements. Each holds the statement's text
+    %   without comments, its position in the source, and how it is read.
     %
     %   Example:
-    %       statement = omal.SourceStatement( ...
-    %           "app.Label.Text = 'Ready'", omal.SourceSpan(1, 25));
+    %       statement = omal.MatlabLexicalScanner.splitStatements("disp big");
+    %       statement.CommandStart   % 6
+    %       tokens = statement.tokens();
+    %       tokens.Kind              % ["identifier" "command-argument"]
 
     properties (SetAccess = private)
         % Text - Comment-free source text for the complete statement.
@@ -40,10 +38,29 @@ classdef SourceStatement
 
     methods
         function obj = SourceStatement(text, span, codeOffsets, blocks, commandStart, terminated, attached, fileOmitsFunctionEnds)
-            % SourceStatement Create an immutable statement and source range.
+            % SourceStatement Create a statement from its text and position.
+            %   Use MatlabLexicalScanner.splitStatements to read source; this
+            %   constructor stores the parts as given. Every argument is optional.
+            %
+            %   Arguments:
+            %     text         String scalar. Code without comments, not a file name.
+            %                  Default: "".
+            %     span         Scalar omal.SourceSpan, or empty when unknown. Range in
+            %                  the source. Default: empty.
+            %     codeOffsets  Numeric row vector. Source offset of each code unit of
+            %                  text, or empty when unknown. Default: empty.
+            %     blocks       String row vector. See Blocks. Default: empty.
+            %     commandStart           Numeric scalar. See CommandStart. Default: 0.
+            %     terminated             Logical scalar. See Terminated. Default: false.
+            %     attached               Logical scalar. See Attached. Default: false.
+            %     fileOmitsFunctionEnds  Logical scalar. See FileOmitsFunctionEnds.
+            %                            Default: false.
+            %
+            %   Returns:
+            %     obj  Scalar omal.SourceStatement.
             arguments (Input)
-                text string = ""
-                span omal.SourceSpan = omal.SourceSpan.empty
+                text (1, 1) string = ""
+                span omal.SourceSpan {mustBeScalarOrEmpty} = omal.SourceSpan.empty
                 codeOffsets (1, :) double = zeros(1, 0)
                 blocks (1, :) string = strings(1, 0)
                 commandStart (1, 1) double = 0
@@ -86,24 +103,37 @@ classdef SourceStatement
         end
 
         function blocks = blocksAfter(obj)
-            % blocksAfter Return the blocks open after the statement, where reading may resume.
+            % blocksAfter Return the blocks open after the statement.
+            %   Pass them to MatlabLexicalScanner.splitStatements to read the source
+            %   that follows the statement.
+            %
+            %   Returns:
+            %     blocks  String row vector. Block kinds, outermost first.
             arguments (Input)
                 obj (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 blocks (1, :) string
             end
-            blocks = omal.MatlabLexicalScanner.nextBlocks(obj.Blocks, obj.Text, obj.FileOmitsFunctionEnds);
+            blocks = omal.MatlabLexicalScanner.nextBlocks( ...
+                obj.Blocks, obj.Text, FileOmitsFunctionEnds=obj.FileOmitsFunctionEnds);
         end
 
         function tokens = tokens(obj)
-            % tokens Split the statement into lexical tokens without evaluating it.
-            %   TOKENS has the form MatlabLexicalScanner.tokenizeText describes, with
-            %   Start and Stop as positions in Text; obj.CodeOffsets(tokens.Start)
-            %   gives a position in the source. When the statement uses command
-            %   syntax, each of its arguments is one command-argument token, split
-            %   as MATLAB passes the arguments. For text that is not held in a
-            %   SourceStatement, use tokenizeText, which reads only function syntax.
+            % tokens Split the statement into tokens.
+            %   Unlike MatlabLexicalScanner.tokenizeText, this method reads command
+            %   syntax: each command argument is one "command-argument" token, split
+            %   as MATLAB splits the arguments.
+            %
+            %   Returns:
+            %     tokens  Scalar struct with the fields Kind, Start, Stop, and Partner
+            %             that tokenizeText describes. Start and Stop are positions in
+            %             Text; CodeOffsets(tokens.Start) maps them to the source.
+            %
+            %   Example:
+            %       statement = omal.MatlabLexicalScanner.splitStatements("show x(a b) c");
+            %       tokens = statement.tokens();
+            %       extractBetween(statement.Text, tokens.Start(2), tokens.Stop(2))   % "x(a b)"
             arguments (Input)
                 obj (1, 1) omal.SourceStatement
             end
@@ -120,11 +150,18 @@ classdef SourceStatement
         end
 
         function obj = withText(obj, text, span, codeOffsets)
-            % withText Replace the text and its positions while keeping how the statement is read.
-            %   The blocks, the command arguments, the terminator, whether the
-            %   statement is an attached body, and whether its file omits function
-            %   ends stay those of OBJ, so a
-            %   literal edit that keeps the statement's syntax keeps its reading.
+            % withText Replace the text and position, keeping how the statement is read.
+            %   Use it for an edit that keeps the statement's syntax, such as a changed
+            %   literal. For any other edit, read the source again.
+            %
+            %   Arguments:
+            %     text         String scalar. New code without comments.
+            %     span         Scalar omal.SourceSpan. New range in the source.
+            %     codeOffsets  Numeric row vector. Source offset of each code unit of
+            %                  text, or empty when unknown.
+            %
+            %   Returns:
+            %     obj  Scalar omal.SourceStatement. The changed copy.
             arguments (Input)
                 obj (1, 1) omal.SourceStatement
                 text (1, 1) string
@@ -139,7 +176,14 @@ classdef SourceStatement
         end
 
         function obj = withSpans(obj, spans)
-            % withSpans Adopt vector-prepared positions without per-statement reconstruction.
+            % withSpans Move several unchanged statements to new positions.
+            %   Unlike withSpan, this method does not check the span lengths.
+            %
+            %   Arguments:
+            %     spans  Cell row vector with one omal.SourceSpan per statement of obj.
+            %
+            %   Returns:
+            %     obj  Row vector of omal.SourceStatement. The moved copies.
             arguments (Input)
                 obj (1, :) omal.SourceStatement
                 spans (1, :) cell
@@ -154,7 +198,14 @@ classdef SourceStatement
         end
 
         function obj = withSpan(obj, span)
-            % withSpan Relocate unchanged syntax while retaining shared statement-local positions.
+            % withSpan Move the unchanged statement to a new position.
+            %
+            %   Arguments:
+            %     span  Scalar omal.SourceSpan. New range, as long as the current one;
+            %           a different length is an error.
+            %
+            %   Returns:
+            %     obj  Scalar omal.SourceStatement. The moved copy.
             arguments (Input)
                 obj (1, 1) omal.SourceStatement
                 span (1, 1) omal.SourceSpan

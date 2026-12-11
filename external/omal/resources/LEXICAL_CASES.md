@@ -442,14 +442,19 @@ func + ...
 
 #### keywordIsNotCommand
 
+A keyword before a word does not make command syntax. `global` makes `func` a variable even where it never runs, which no call could do, so `func("foo")` does not call the function.
+
 ```matlab
-global a b
+if false
+global func
+end
+func("foo")
 ```
 
 ```json
-"statements": ["global a b"],
-"commands": [false],
-"observed": {"variables": {"a": "[]", "b": "[]"}}
+"statements": ["if false", "global func", "end", "func(\"foo\")"],
+"commands": [false, false, false, false],
+"observed": {"error": "MATLAB:UndefinedFunction"}
 ```
 
 ### An equals sign after a member or brace

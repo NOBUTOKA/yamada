@@ -4,7 +4,7 @@ classdef LiteralEncoderTest < matlab.unittest.TestCase
 
     methods (Test)
         % Guarantee: encoded literals parse back to equal values of the same class and shape.
-        % Failure mode: an edit writes source that reparses differently, such as cell(0,2) as {}, strings as char, Inf as a name, or dates with time.
+        % Failure mode: an edit writes source that reparses differently, such as strings as char, Inf as a name, or dates with time.
         function literalEncoderRoundTripsEmptyCells(testCase)
             % literalEncoderRoundTripsEmptyCells Preserve canonical empty cells and nested cell elements.
             original = {};
@@ -18,8 +18,49 @@ classdef LiteralEncoderTest < matlab.unittest.TestCase
                 omal.LiteralEncoder.encode(nested));
             testCase.verifyTrue(isLiteral);
             testCase.verifyEqual(parsed, nested);
-            testCase.verifyError(@() omal.LiteralEncoder.encode(cell(0, 2)), ...
-                "omal:LiteralEncoder:UnsupportedValue");
+        end
+
+        % Guarantee: each supported value is encoded in a form that MATLAB evaluates to the same class, size, and characters, and that parses back to it.
+        % Failure mode: int8(5) is written as 5, a 1-by-0 char as '', a large integer through double, or a line break inside quotes, which is a syntax error.
+        function encodedTextKeepsClassSizeAndCharacters(testCase)
+            % encodedTextKeepsClassSizeAndCharacters Check the texts whose values were verified in MATLAB.
+            %   The expected texts were evaluated in R2023a and R2026b and gave the values beside them.
+            state = matlab.lang.OnOffSwitchState.on;
+            large = int64(9007199254740992) + int64(1);
+            cases = {int8(5), "int8(5)"; uint8([1 2; 3 4]), "uint8([1 2;3 4])"; ...
+                [large int64(-1)], "[int64(9007199254740993) int64(-1)]"; ...
+                intmax("uint64"), "uint64(18446744073709551615)"; ...
+                single(0.1), "single(0.1)"; single(pi), "single(3.1415927)"; ...
+                zeros(0, 3), "double.empty(0, 3)"; false(0, 0), "logical.empty(0, 0)"; ...
+                strings(0, 2), "string.empty(0, 2)"; char(zeros(1, 0)), "char.empty(1, 0)"; ...
+                cell(1, 0), "cell.empty(1, 0)"; {1; 'a'}, "{1; 'a'}"; ...
+                {datetime.empty(0, 1)}, "{datetime.empty(0, 1)}"; ...
+                [state; state], "[matlab.lang.OnOffSwitchState.on; matlab.lang.OnOffSwitchState.on]"; ...
+                ['a' newline 'b'], "['a' char(10) 'b']"; char([13 10]), "char([13 10])"; ...
+                ['a' char(0); 'cd'], "['a' char(0); 'cd']"; ...
+                ["a" + newline, "c"], "[string(['a' char(10)]) ""c""]"; ...
+                char([8238 55296]), "char([8238 55296])"; ...
+                char([55357 56832]), "'" + char([55357 56832]) + "'"; ...
+                string(missing), "string(missing)"};
+            for row = 1:size(cases, 1)
+                text = omal.LiteralEncoder.encode(cases{row, 1});
+                testCase.verifyEqual(text, cases{row, 2});
+                [value, isLiteral] = omal.MatlabLiteralParser.parse(text);
+                testCase.verifyTrue(isLiteral, text);
+                testCase.verifyEqual(value, cases{row, 1}, text);
+            end
+        end
+
+        % Guarantee: a value that no supported form represents exactly raises omal:LiteralEncoder:UnsupportedValue.
+        % Failure mode: the imaginary part, the time of day, or the time zone is dropped, or another error escapes.
+        function unsupportedValuesAreRefused(testCase)
+            % unsupportedValuesAreRefused Check values outside the supported classes and shapes.
+            values = {1i, ones(2, 2, 2), datetime(2026, 1, 1, 12, 0, 0), ...
+                datetime(2026, 1, 1, TimeZone="UTC"), struct(), {1i}};
+            for index = 1:numel(values)
+                testCase.verifyError(@() omal.LiteralEncoder.encode(values{index}), ...
+                    "omal:LiteralEncoder:UnsupportedValue");
+            end
         end
 
         function literalEncoderRoundTripsStringArrays(testCase)
