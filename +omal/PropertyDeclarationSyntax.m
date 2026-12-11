@@ -1,11 +1,7 @@
 classdef PropertyDeclarationSyntax
     % PropertyDeclarationSyntax Read one property declaration statement without execution.
-    %   A declaration is a name followed by an optional size, an optional class,
-    %   optional validation functions, and an optional default value. The
-    %   reader reports these parts and the name position so that declaration
-    %   collection, member name checks, and renames read a statement the same
-    %   way. It reads the statement's tokens from MatlabLexicalScanner and never
-    %   evaluates the size, validators, or default value.
+    %   A declaration is a name, then an optional size, class, validators, and
+    %   default value, as in "Limits (1,2) double {mustBeFinite} = [0 1]".
     %
     %   Example:
     %       declaration = omal.PropertyDeclarationSyntax.read( ...
@@ -14,7 +10,29 @@ classdef PropertyDeclarationSyntax
 
     methods (Static)
         function declaration = read(text)
-            % read Split a comment-free property statement into its declaration parts.
+            % read Split a property declaration into its parts.
+            %   declaration = read(text) evaluates none of the parts.
+            %
+            %   Arguments:
+            %     text  String scalar or character vector. One declaration from a
+            %           properties block, such as the Text of its statement.
+            %
+            %   Returns:
+            %     declaration  Scalar struct with the fields:
+            %       Valid       Whether text is a property declaration. When false,
+            %                   the other fields hold no information.
+            %       Name        Property name
+            %       NameStart   Position of the first code unit of Name in text
+            %       NameEnd     Position of the last code unit of Name in text
+            %       Size        Text inside the size parentheses, or ""
+            %       Type        Class name, or ""
+            %       Validators  Text inside the validator braces, or ""
+            %       HasDefault  Whether a default value follows
+            %
+            %   Example:
+            %       declaration = omal.PropertyDeclarationSyntax.read("Limits (1,2) double = [0 1]");
+            %       declaration.Size         % "1,2"
+            %       declaration.HasDefault   % true
             arguments (Input)
                 text (1, 1) string
             end

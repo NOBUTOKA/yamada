@@ -1,8 +1,6 @@
-# omal
+# omal - An open-source lexer for the MATLAB language
 
-An open-source lexer for the MATLAB language.
-
-omal reads MATLAB source text without running it. It splits source into the statements MATLAB executes, splits each statement into tokens with paired brackets, tracks the `end`-delimited blocks that statements open, and reads a conservative subset of literal values. It never calls `eval` and never builds a syntax tree, so it is safe to point at untrusted source.
+omal splits MATLAB source into statements and tokens, tracks `end`-delimited blocks, and reads simple literal values. It is a lexer, not a parser: it does not build a syntax tree. It never evaluates the source, so reading untrusted source does not run any of its code.
 
 ## Requirements
 
@@ -13,7 +11,7 @@ omal reads MATLAB source text without running it. It splits source into the stat
 omal does not support the following source, and its results for it are unspecified:
 
 - Source with a syntax error. Its statements, tokens, and blocks may differ from anything MATLAB reports.
-- Source that assigns to the names of MATLAB's constants, such as `Inf` or `true`. `MatlabLiteralParser` still reads those names as the constants.
+- Source that redefines the names of MATLAB's constants or classes, such as `Inf` or `int8`. `MatlabLiteralParser` still reads those names as MATLAB's own.
 
 To reject source with a syntax error before reading it, run [`codeIssues`](https://www.mathworks.com/help/matlab/ref/codeissues.html) on its file and reject it when any issue has the severity `error`:
 
@@ -32,6 +30,20 @@ addpath("/path/to/omal");
 
 All classes live in the `omal` namespace, such as `omal.MatlabLexicalScanner`.
 
+### Bundling omal with another tool
+
+To use omal as a library inside your own tool, include the whole folder of a [release](https://github.com/NOBUTOKA/omal/releases):
+
+1. Extract the release's source archive into your tool and name the folder `omal`, for example `lib/omal`. A Git submodule at the release tag works as well.
+2. Add that folder to the MATLAB path with `addpath`. Its subfolders are not needed, so do not use `genpath`.
+
+Before you distribute the tool, note the following:
+
+- Keep `LICENSE` in the folder. The tool that includes omal must be distributed under terms compatible with omal's [license](#license).
+- If two tools on the MATLAB path each include omal, MATLAB uses the copy that comes first on the path for both.
+
+When the folder is named `omal`, `ver("omal")` reports the version of the copy on the path. `help omal` shows it under any folder name.
+
 ## What omal provides
 
 | Class | Purpose |
@@ -41,7 +53,7 @@ All classes live in the `omal` namespace, such as `omal.MatlabLexicalScanner`.
 | `omal.SourceSpan` | A range of code units in the source |
 | `omal.SourceBlocks` | The `end`-delimited blocks of a list of statements, with their nesting, names, and attributes |
 | `omal.MatlabLiteralParser` | Reads a literal such as `[0 10; -5 5]` or `{"on", 2}` into its value, and rejects anything else |
-| `omal.LiteralEncoder` | Writes a supported value back as MATLAB literal text |
+| `omal.LiteralEncoder` | Encodes a supported value as MATLAB literal text |
 | `omal.PropertyDeclarationSyntax` | Splits one property declaration into its name, size, class, validators, and default |
 
 Run `help` on a class or method, such as `help omal.SourceStatement.tokens`, for its full contract. [doc/ARCHITECTURE.md](doc/ARCHITECTURE.md) explains how the pieces fit together and the rules they follow.
@@ -193,3 +205,7 @@ expr.Kind   % "identifier" "(" "number" ")" "+" "identifier" "transpose"
 ## License
 
 omal is free software under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE).
+
+## Trademarks
+
+MATLAB is a registered trademark of The MathWorks, Inc. omal is an independent project and is not affiliated with or endorsed by The MathWorks, Inc.

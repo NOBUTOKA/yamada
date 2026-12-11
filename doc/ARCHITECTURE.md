@@ -113,6 +113,9 @@ Tokens carry no white-space flag; a reader that needs adjacency compares offsets
 - Numbers are tokens in MATLAB's form, including exponent signs, lowercase imaginary suffixes, and hexadecimal and binary literals with a type suffix in either case, as in `0xFFU16`.
 - After an integer's digits, the first dot is its decimal point even before a continuation; an exponent takes no decimal point, so in `1e+2...` the dots are a continuation.
 - A continuation and comments are white space, and a row break inside brackets is a `newline` token.
+- A line comment ends before its line break, which stays a `newline` token; a block comment includes the line break of its closing line.
+- Inside quoted text, a doubled quote is part of the text.
+- Tokens do not decide what brackets build or which white space separates elements; the reader of each statement form decides that.
 
 **Command arguments**
 
@@ -174,18 +177,34 @@ Names and attributes are read from the opening statement:
 **Conditions to preserve**
 
 - `MatlabLiteralParser` accepts only text whose value is certain without evaluation, and rejects everything else. A caller keeps rejected text as source.
-- Constant names are read as MATLAB's constants, case-sensitively, even though source can assign them; this is the one exception to the condition above, recorded in the [README limitations](../README.md#limitations).
-- `LiteralEncoder` writes only values whose text parses back to an equal value of the same class and shape.
+- Constant and class names, such as `Inf` and `int8`, are read as MATLAB's own, case-sensitively, even though source can redefine them; this is the one exception to the condition above, recorded in the [README limitations](../README.md#limitations).
+- `LiteralEncoder` writes only text that MATLAB evaluates to an equal value of the same class and shape, and refuses every other value.
+- The parser reads that text back to the same value or rejects it; it never returns a different one. It rejects only the text of a sparse matrix.
 
 **Details**
 
 - The parser first decides from tokens that a bracket holds only constants, then splits elements, so a binary operation is never read as a list.
-- An element is a number, quoted text, `true`, `false`, `Inf`, `inf`, `NaN`, `nan`, an allowlisted date-only `datetime` or `NaT`, an on/off value, or, inside a cell, a nested bracket. `datetime.empty(m, n)` is read only as a whole value.
+- An element is a real decimal number, quoted text, `true`, `false`, `Inf`, `inf`, `NaN`, `nan`, `NaT`, an on/off value, an allowlisted call, or, inside a cell, a nested bracket or an empty array.
+- Hexadecimal, binary, and imaginary numbers are tokens but not literals here, so `0x5s8` and `2i` are rejected.
 - Elements are separated by commas or white space, and a comma may end a row (`[1,2,]`).
 - A sign belongs to a number only when it touches it and follows the opening bracket, a separator, or white space: `[1 -2]` has two elements, while `[1-2]`, `[1 - 2]`, and `[- 2]` are rejected.
 - Any other identifier, a transpose, `(`, `@`, `.`, `:`, `~`, or another operator makes the bracket an expression.
-- Matrix elements share one class among double, logical, character, string, and datetime. Character vectors in a row are joined (`['a' 'b']` is `'ab'`); mixed classes such as `[65 'a']` are rejected.
-- Cell arrays are single rows whose elements are parsed alone.
+- Matrix elements share one class. Character vectors in a row are joined (`['a' 'b']` is `'ab'`); mixed classes such as `[65 'a']` are rejected.
+- Cell arrays have rows of equal length, and their elements are parsed alone.
+
+The allowlisted calls are:
+
+| Call | Read when |
+| --- | --- |
+| `datetime(y, m, d)` | The date exists, so MATLAB would not normalize it |
+| `single(x)`, and `int8(x)` through `uint64(x)` | `x` is a double literal |
+| `char(x)` | `x` is a code or a row of codes from 0 to 65535 |
+| `string(x)` | `x` is character text in one row, or `missing` |
+| `T.empty(m, n)` | `T` is a class a literal can have, and a size is 0 |
+
+- The parenthesis must touch the name, because `[int8 (5)]` has two elements.
+- MATLAB reads an integer that is the whole argument of `int64` or `uint64` exactly, but numbers in a bracket as double. From `flintmax` on, the encoder therefore writes one call per element, and the parser accepts only that form.
+- Quoted text cannot hold a line break (LF, VT, FF, or CR), NUL, a Unicode directional formatting character (U+202A to U+202E and U+2066 to U+2069), or an unpaired surrogate. The encoder writes their codes, as in `['a' char(10) 'b']`.
 
 ## Property declarations
 
