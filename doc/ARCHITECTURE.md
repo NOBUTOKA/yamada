@@ -433,7 +433,6 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 **Conditions to preserve**
 
 - Source is read with the bundled [omal](../external/omal/README.md) library, which owns statement boundaries, command syntax, control headers, tokens, block tracking, and the literal subset. Its [architecture](../external/omal/doc/ARCHITECTURE.md) states those rules.
-- omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits.
 - Readers of yamada's statement forms are small grammars over omal tokens and never rescan characters. No reader builds a syntax tree or interprets arbitrary MATLAB.
 - A statement with an unmatched bracket is rejected by its reader and kept as source text. Valid MATLAB can contain one, such as `disp a(b`, so it is not a reason to refuse the file.
 
@@ -443,6 +442,8 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 - An attached command, such as `if(true)disp a(b`, is a syntax error and is refused at load.
 - A local rescan starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending. `SourceStatement.withText` keeps how a statement is read when a literal edit rebuilds it.
 - `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone with `MatlabLiteralParser`, so `double(3 -2)` holds a subtraction and is not literal.
+
+**Updating the library.** omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits.
 
 ### Source loading progress
 
