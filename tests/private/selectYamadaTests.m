@@ -17,6 +17,9 @@ privateFolder = fileparts(mfilename("fullpath"));
 projectRoot = fileparts(fileparts(privateFolder));
 testRoot = fullfile(projectRoot, "tests", "unit");
 
+% yamada needs the bundled omal library on the path; every runner selects its suite here first.
+addpath(fullfile(projectRoot, "external", "omal"));
+
 switch profile
     case "quick"
         validateNoAreas(profile, areas);

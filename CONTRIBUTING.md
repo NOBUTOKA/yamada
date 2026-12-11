@@ -214,7 +214,7 @@ CI cannot run the R2023a tests tagged `ui`, so run them locally in a graphical M
 From the repository root in R2023a, run the UI portion of the full suite with:
 
 ```matlab
-addpath(pwd, fullfile(pwd, "external", "omal"), fullfile(pwd, "tests"));
+addpath(pwd, fullfile(pwd, "tests"));
 results = runYamadaFullTestPartition("ui");
 ```
 
@@ -231,7 +231,7 @@ Use `yamada(Visible="off")` in tests that exercise editor handles and callbacks 
 From the repository root, run the full suite with:
 
 ```matlab
-addpath(pwd, fullfile(pwd, "external", "omal"), fullfile(pwd, "tests"));
+addpath(pwd, fullfile(pwd, "tests"));
 results = runYamadaTests("full");
 ```
 

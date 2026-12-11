@@ -41,6 +41,6 @@ jobs:
           YAMADA_SHARD_COUNT: ${{ inputs.shard-count }}
         with:
           command: >-
-            addpath(pwd, fullfile(pwd, "external", "omal"), fullfile(pwd, "tests"));
+            addpath(pwd, fullfile(pwd, "tests"));
             runYamadaFullTestPartition(string(getenv("YAMADA_TEST_UI")),
             str2double(getenv("YAMADA_SHARD_INDEX")), str2double(getenv("YAMADA_SHARD_COUNT")));
