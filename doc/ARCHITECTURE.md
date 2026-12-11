@@ -113,7 +113,7 @@ Open App ─> AppSourceParser ───────> DocumentModel
 | [`yamada.m`](../yamada.m) | Application shell, commands, selection, view synchronization, and save coordination |
 | [`+yamada/+model`](../+yamada/+model) | Document state, catalog value objects, property transactions, and Undo/Redo history |
 | [`+yamada/+catalog`](../+yamada/+catalog) | Strict JSON loading and allowlisted behavior identifiers |
-| [`external/omal/+omal`](../external/omal/+omal) | Source ranges, lexical scanning, statement splitting, block structure, and the conservative literal subset, in the `omal` namespace and free of yamada concepts so it can become a separate library. |
+| [`external/omal/+omal`](../external/omal/+omal) | Source ranges, lexical scanning, statement splitting, block structure, and the conservative literal subset, from the bundled omal library. It is free of yamada concepts. |
 | [`+yamada/+source`](../+yamada/+source) | App-class parsing, new-source generation, and localized edits |
 | [`+yamada/+validation`](../+yamada/+validation) | Document invariants and candidate property validation |
 | [`+yamada/+ui`](../+yamada/+ui) | Safe Preview and Inspector presentation |
@@ -433,6 +433,7 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 **Conditions to preserve**
 
 - Source is read with the bundled [omal](../external/omal/README.md) library, which owns statement boundaries, command syntax, control headers, tokens, block tracking, and the literal subset. Its [architecture](../external/omal/doc/ARCHITECTURE.md) states those rules.
+- omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits.
 - Readers of yamada's statement forms are small grammars over omal tokens and never rescan characters. No reader builds a syntax tree or interprets arbitrary MATLAB.
 - A statement with an unmatched bracket is rejected by its reader and kept as source text. Valid MATLAB can contain one, such as `disp a(b`, so it is not a reason to refuse the file.
 
