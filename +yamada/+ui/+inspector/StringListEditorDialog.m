@@ -68,7 +68,7 @@ classdef StringListEditorDialog < yamada.ui.inspector.PropertyEditDialog
 
             message = "";
             text = strjoin(string(obj.Editor.Value), newline);
-            [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(text);
+            [value, isLiteral] = omal.MatlabLiteralParser.parse(text);
             if ~isLiteral || ~(isstring(value) || iscell(value))
                 message = "Enter a string array or row cell array literal.";
                 return
@@ -85,7 +85,7 @@ classdef StringListEditorDialog < yamada.ui.inspector.PropertyEditDialog
                 for row = 1:size(value, 1)
                     items = strings(1, size(value, 2));
                     for column = 1:size(value, 2)
-                        items(column) = yamada.source.LiteralEncoder.encode(value(row, column));
+                        items(column) = omal.LiteralEncoder.encode(value(row, column));
                     end
                     rows(row) = strjoin(items, " ");
                 end
@@ -93,7 +93,7 @@ classdef StringListEditorDialog < yamada.ui.inspector.PropertyEditDialog
                 return
             end
             try
-                text = yamada.source.LiteralEncoder.encode(value);
+                text = omal.LiteralEncoder.encode(value);
             catch
                 text = "";
             end

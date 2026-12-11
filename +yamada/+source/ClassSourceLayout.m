@@ -6,7 +6,7 @@ classdef ClassSourceLayout
     %   anchor for generated methods. It never evaluates source code.
     %
     %   Example:
-    %       statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+    %       statements = omal.MatlabLexicalScanner.splitStatements(source);
     %       layout = yamada.source.ClassSourceLayout.analyze(statements);
 
     methods (Static)
@@ -23,7 +23,7 @@ classdef ClassSourceLayout
             %   decided it: an end without a block, a function header whose name
             %   is not read, or the opening of a block left open.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements omal.SourceStatement
             end
             arguments (Output)
                 layout (1, 1) struct
@@ -36,55 +36,76 @@ classdef ClassSourceLayout
                 "Owner", strings(1, numel(statements)), "ClassName", "", ...
                 "InstanceNames", strings(1, 0), ...
                 "Methods", struct("Name", {}, "Span", {}, "Signature", {}, "NameToken", {}), "MethodAnchor", 0, "Unresolved", 0);
-            stack = struct("Kind", {}, "Name", {}, "Start", {}, "Instance", {}, "Index", {}, "NameToken", {});
             propertyBlocks = struct("Start", {}, "End", {}, "Assignable", {});
+            structure = omal.SourceBlocks.analyze(statements);
+            blocks = structure.Blocks;
+            % Statements after an end without a block are not read as class members.
+            limit = numel(statements);
+            if structure.Unmatched > 0, limit = structure.Unmatched - 1; end
+
+            % Read which blocks hold instance methods from the class-level blocks.
+            kinds = string({blocks.Kind});
+            parents = [blocks.Parent];
+            names = string({blocks.Name});
+            openedBy = zeros(1, numel(statements));
+            openedBy([blocks([blocks.Open] > 0).Open]) = find([blocks.Open] > 0);
+            instance = false(1, numel(blocks));
+            for block = 1:numel(blocks)
+                parent = parents(block);
+                if blocks(block).Open == 0 || blocks(block).Open > limit
+                    continue
+                elseif kinds(block) == "classdef" && parent == 0 && layout.ClassName == ""
+                    layout.ClassName = names(block);
+                elseif kinds(block) == "methods"
+                    % Static, abstract, and external methods have no body that runs on the app.
+                    instance(block) = yamada.source.ClassSourceLayout.lacksAttributes(blocks(block), ...
+                        ["Static", "Abstract", "External"]);
+                elseif kinds(block) == "function"
+                    instance(block) = parent > 0 && kinds(parent) == "methods" && instance(parent) && ...
+                        parents(parent) > 0 && parents(parents(parent)) == 0;
+                end
+            end
+
             constructorTry = zeros(1, numel(statements));
-            % Blocks open and close by the scanner's rule; the stack adds what the layout records.
-            kinds = strings(1, 0);
-            for index = 1:numel(statements)
-                text = char(strtrim(statements(index).Text));
-                opened = numel(kinds);
-                kinds = yamada.source.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
-                opened = numel(kinds) > opened;
+            for index = 1:limit
+                % Collect the blocks open around the statement, outermost first.
+                stack = zeros(1, 0);
+                block = structure.Innermost(index);
+                while block > 0
+                    stack = [block stack]; %#ok<AGROW>
+                    block = parents(block);
+                end
+                kind = kinds(stack);
+
                 % Associate branch statements with their method, excluding nested bodies.
-                instanceBody = numel(stack) >= 3 && ...
-                    stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
-                    stack(2).Instance && stack(3).Kind == "function" && ...
-                    nnz(string({stack.Kind}) == "function") == 1;
-                if instanceBody, layout.Owner(index) = stack(3).Name; end
+                instanceBody = numel(stack) >= 3 && kind(1) == "classdef" && kind(2) == "methods" && ...
+                    instance(stack(2)) && kind(3) == "function" && nnz(kind == "function") == 1;
+                if instanceBody, layout.Owner(index) = names(stack(3)); end
                 layout.StraightLine(index) = instanceBody && numel(stack) == 3;
-                if instanceBody && numel(stack) == 4 && stack(4).Kind == "try" && ...
-                        stack(3).Name == layout.ClassName
-                    constructorTry(index) = stack(4).Start;
+                if instanceBody && numel(stack) == 4 && kind(4) == "try" && names(stack(3)) == layout.ClassName
+                    constructorTry(index) = stack(4);
                 end
-                token = regexp(text, '^([A-Za-z]\w*)(?!\w)', 'tokens', 'once');
-                if isempty(token), continue, end
-                keyword = string(token{1});
-                if keyword == "classdef"
-                    declaration = regexp(text, '^classdef(?:\s*\([^)]*\))?\s+(\w+)', 'tokens', 'once');
-                    if ~isempty(declaration), layout.ClassName = string(declaration{1}); end
-                end
-                if keyword == "end" && ~isempty(regexp(text, '^end\s*$', 'once'))
-                    if isempty(stack)
-                        layout.Valid = false;
-                        layout.Unresolved = index;
-                        break
-                    end
+                text = char(strtrim(statements(index).Text));
+                if isempty(regexp(text, '^[A-Za-z]', 'once')), continue, end
+
+                % An end statement completes the record of the block it closes.
+                if strcmp(text, 'end')
                     block = stack(end);
-                    stack(end) = [];
-                    if block.Kind == "function" && block.Instance
-                        layout.Methods(end + 1) = struct("Name", block.Name, ...
-                            "Span", yamada.model.SourceSpan(block.Start, statements(index).Span.EndOffset), ...
-                            "Signature", yamada.source.CallbackMethodSignature(statements(block.Index:index)), ...
-                            "NameToken", block.NameToken);
-                    elseif block.Kind == "properties" && isscalar(stack)
-                        propertyBlocks(end + 1) = struct("Start", block.Index, "End", index, ...
-                            "Assignable", yamada.source.ClassSourceLayout.assignableBlock(statements(block.Index).Text)); %#ok<AGROW>
-                    elseif block.Kind == "methods" && block.Instance && layout.MethodAnchor == 0
+                    open = blocks(block).Open;
+                    if kinds(block) == "function" && instance(block)
+                        layout.Methods(end + 1) = struct("Name", names(block), ...
+                            "Span", omal.SourceSpan(statements(open).Span.StartOffset, statements(index).Span.EndOffset), ...
+                            "Signature", yamada.source.CallbackMethodSignature(statements(open:index)), ...
+                            "NameToken", blocks(block).NameToken);
+                    elseif kinds(block) == "properties" && numel(stack) == 2
+                        % Constant and Dependent properties cannot hold created components.
+                        propertyBlocks(end + 1) = struct("Start", open, "End", index, ...
+                            "Assignable", yamada.source.ClassSourceLayout.lacksAttributes(blocks(block), ["Constant", "Dependent"])); %#ok<AGROW>
+                    elseif kinds(block) == "methods" && instance(block) && layout.MethodAnchor == 0
                         layout.MethodAnchor = statements(index).Span.StartOffset - 1;
-                    elseif block.Kind == "try"
+                    elseif kinds(block) == "try"
                         % A cleanup-and-rethrow constructor catch cannot return a live app.
-                        owned = find(constructorTry == block.Start);
+                        owned = find(constructorTry == block);
                         catches = owned(startsWith(strtrim(string({statements(owned).Text})), "catch "));
                         if isscalar(catches)
                             tail = string({statements(catches:index - 1).Text});
@@ -99,138 +120,51 @@ classdef ClassSourceLayout
                     end
                     continue
                 end
-                layout.Direct(index) = numel(stack) == 3 && ...
-                    stack(1).Kind == "classdef" && stack(2).Kind == "methods" && ...
-                    stack(2).Instance && stack(3).Kind == "function" && ...
-                    stack(3).Name == "createComponents";
-                if opened
-                    name = "";
-                    nameToken = 0;
-                    instance = false;
-                    if keyword == "methods"
-                        instance = isempty(regexp(text, '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'));
-                    elseif keyword == "function"
-                        [name, nameToken] = yamada.source.ClassSourceLayout.functionName(statements(index).Text);
-                        % Keep tracking scopes so later class members are still found.
-                        if name == "" && layout.Valid
-                            layout.Valid = false;
-                            layout.Unresolved = index;
-                        end
-                        instance = numel(stack) == 2 && stack(2).Kind == "methods" && stack(2).Instance;
-                        if instance, layout.InstanceNames(end + 1) = name; end
+                layout.Direct(index) = numel(stack) == 3 && kind(1) == "classdef" && kind(2) == "methods" && ...
+                    instance(stack(2)) && kind(3) == "function" && names(stack(3)) == "createComponents";
+
+                % A function header that names nothing leaves method ranges unknown.
+                opened = openedBy(index);
+                if opened > 0 && kinds(opened) == "function"
+                    if names(opened) == "" && layout.Valid
+                        layout.Valid = false;
+                        layout.Unresolved = index;
                     end
-                    stack(end + 1) = struct("Kind", keyword, "Name", name, ...
-                        "Start", statements(index).Span.StartOffset, "Instance", instance, "Index", index, ...
-                        "NameToken", nameToken); %#ok<AGROW>
+                    if instance(opened), layout.InstanceNames(end + 1) = names(opened); end
                 end
             end
-            if layout.Valid && ~isempty(stack)
+            if structure.Unmatched > 0
                 layout.Valid = false;
-                layout.Unresolved = stack(end).Index;
+                layout.Unresolved = structure.Unmatched;
+            elseif layout.Valid && ~structure.Valid
+                layout.Valid = false;
+                layout.Unresolved = structure.Unresolved;
             end
         end
     end
 
     methods (Static, Access = private)
-        function result = assignableBlock(text)
-            % assignableBlock Decide from literal attributes whether a properties block accepts assignment.
-            %   Constant and Dependent properties cannot hold created components. Only
-            %   an omitted value, a leading ~, true, and false are read; any other
-            %   value would need evaluation, so the block is not treated as assignable.
+        function result = lacksAttributes(block, names)
+            % lacksAttributes Tell whether the logical attributes NAMES are all certainly disabled in a block.
+            %   An attribute is disabled when it is absent, written as ~Name, or
+            %   given the value false. It is enabled when its value is omitted or
+            %   true, and any other value would need evaluation, so it is not known
+            %   to be disabled; neither is any attribute of a list that is not read.
+            %   Names match without case, as MATLAB matches attribute names.
             arguments (Input)
-                text (1, 1) string
+                block (1, 1) struct
+                names (1, :) string
             end
             arguments (Output)
                 result (1, 1) logical
             end
             result = false;
-            code = char(text);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
-            count = numel(tokens.Kind);
-
-            % Read the attribute list as the parenthesized remainder of the statement.
-            if count == 0 || tokens.Kind(1) ~= "identifier" || ...
-                    ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'properties')
-                return
-            end
-            if count > 1 && (tokens.Kind(2) ~= "(" || tokens.Partner(2) ~= count)
-                return
-            end
-            separators = [2, yamada.source.MatlabLexicalScanner.topLevelTokens(tokens, 3, count - 1, ","), count];
-            if count == 1, separators = [1, 2]; end
-
-            % Each attribute is an optional ~, a name, and an optional = value.
-            for index = 1:numel(separators) - 1
-                first = separators(index) + 1;
-                last = separators(index + 1) - 1;
-                if first > last, continue, end
-                negated = tokens.Kind(first) == "~";
-                if negated, first = first + 1; end
-                if first > last || tokens.Kind(first) ~= "identifier", return, end
-                name = code(tokens.Start(first):tokens.Stop(first));
-                if first < last && tokens.Kind(first + 1) ~= "=", return, end
-                value = "";
-                if first + 1 < last, value = string(code(tokens.Start(first + 2):tokens.Stop(last))); end
-                if ~any(strcmpi(name, ["Constant", "Dependent"])), continue, end
-                if negated
-                    if first < last, return, end
-                    enabled = false;
-                elseif value == "" || value == "true"
-                    enabled = true;
-                elseif value == "false"
-                    enabled = false;
-                else
-                    return
-                end
-                if enabled, return, end
+            if ~block.AttributesRead, return, end
+            for attribute = block.Attributes
+                if ~any(strcmpi(attribute.Name, names)), continue, end
+                if ~attribute.Negated && attribute.Value ~= "false", return, end
             end
             result = true;
-        end
-
-        function [name, token] = functionName(text)
-            % functionName Return the name declared by a function header, or "" for another statement.
-            %   Bracketed or single outputs followed by "=" are skipped, so in
-            %   function out = name(app) the name is name, and a get. or set.
-            %   accessor prefix is kept, written without the white space or
-            %   continuation MATLAB allows around its dot. The name must end the
-            %   statement or be followed by its argument list. TOKEN is the index
-            %   of the name's first token among the tokens of TEXT, or 0.
-            arguments (Input)
-                text (1, 1) string
-            end
-            arguments (Output)
-                name (1, 1) string
-                token (1, 1) double
-            end
-            name = "";
-            token = 0;
-            code = char(text);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
-            count = numel(tokens.Kind);
-            if count < 2 || tokens.Kind(1) ~= "identifier" || ~strcmp(code(tokens.Start(1):tokens.Stop(1)), 'function')
-                return
-            end
-
-            % MATLAB needs no space after function when outputs are bracketed.
-            index = 2;
-            if tokens.Kind(index) == "[" && tokens.Partner(index) > 0 && tokens.Partner(index) < count && ...
-                    tokens.Kind(tokens.Partner(index) + 1) == "="
-                index = tokens.Partner(index) + 2;
-            elseif index < count && tokens.Kind(index) == "identifier" && tokens.Kind(index + 1) == "="
-                index = index + 2;
-            end
-            if index > count || tokens.Kind(index) ~= "identifier", return, end
-            last = index;
-            declared = string(code(tokens.Start(index):tokens.Stop(index)));
-            % An accessor name may hold white space or a continuation around its dot, as MATLAB allows.
-            if any(declared == ["get", "set"]) && last + 2 <= count && ...
-                    tokens.Kind(last + 1) == "." && tokens.Kind(last + 2) == "identifier"
-                last = last + 2;
-                declared = declared + "." + string(code(tokens.Start(last):tokens.Stop(last)));
-            end
-            if last < count && tokens.Kind(last + 1) ~= "(", return, end
-            name = declared;
-            token = index;
         end
     end
 end

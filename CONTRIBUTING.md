@@ -47,7 +47,7 @@ Optional, only for changing the HTML resources under `resources`:
 
 ```matlab
 projectRoot = "/path/to/yamada";
-addpath(projectRoot);
+addpath(projectRoot, fullfile(projectRoot, "external", "omal"));
 yamada
 ```
 

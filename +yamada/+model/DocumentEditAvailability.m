@@ -85,7 +85,7 @@ classdef DocumentEditAvailability
                 end
                 if ~isempty(before)
                     try
-                        encoded = yamada.source.LiteralEncoder.encode(before.LiteralValue);
+                        encoded = omal.LiteralEncoder.encode(before.LiteralValue);
                         if any(ismissing(encoded), "all"), return, end
                     catch
                         return
@@ -135,7 +135,7 @@ classdef DocumentEditAvailability
             [direct, ~] = yamada.source.SubtreeReparentSourceEdits.directScope(statements);
             for record = parsed
                 spans = record.SourceSpans.Creation;
-                if isempty(spans) || isempty(record.SourceSpans.Declaration) || ~record.SourceSpans.Declaration.isKnown()
+                if isempty(spans) || isempty(record.SourceSpans.Declaration)
                     error("yamada:DocumentEditAvailability:Ownership", "Creation or declaration ownership is missing.");
                 end
                 if moving
@@ -148,7 +148,7 @@ classdef DocumentEditAvailability
                 end
                 for span = spans
                     matches = analysis.statementIndices(span);
-                    if ~span.isKnown() || numel(matches) ~= 1 || ~direct(matches)
+                    if numel(matches) ~= 1 || ~direct(matches)
                         error("yamada:DocumentEditAvailability:Ownership", "Initialization ownership is not a unique direct statement.");
                     end
                 end

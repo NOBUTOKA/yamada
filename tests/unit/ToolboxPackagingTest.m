@@ -70,7 +70,7 @@ classdef (TestTags = {'packaging', 'lifecycle', 'ui'}) ToolboxPackagingTest < ma
         function metadataAndGalleryDescribeTheSupportedRelease(testCase)
             % metadataAndGalleryDescribeTheSupportedRelease Check installed identity and no-output launch metadata.
             % Guarantee: packaged metadata and gallery entries match the project metadata and supported release range.
-            % Failure mode: a stale version, release range, or local path is shipped in the Toolbox.
+            % Failure mode: a stale version, release range, or local path is shipped in the Toolbox, or its MATLAB path misses a source folder such as external/omal.
             root = testCase.ExtractedRoot;
             core = string(fileread(fullfile(root, "metadata", "coreProperties.xml")));
             addon = string(fileread(fullfile(root, "metadata", "addonProperties.xml")));
@@ -88,7 +88,9 @@ classdef (TestTags = {'packaging', 'lifecycle', 'ui'}) ToolboxPackagingTest < ma
             testCase.verifySubstring(addon, string(testCase.Metadata.identifier));
             testCase.verifySubstring(requirements, 'MATLABOnline="false" linux="false" mac="false" win="true"');
             testCase.verifySubstring(requirements, "end=""" + testCase.Metadata.maximumMatlabRelease + """ start=""" + testCase.Metadata.minimumMatlabRelease + """");
-            testCase.verifySubstring(paths, "<matlabPath>/</matlabPath>");
+            % The packager writes the root as "/" alone and as an empty entry beside other folders.
+            testCase.verifyTrue(contains(paths, "<matlabPath>/</matlabPath>") || contains(paths, "<matlabPath></matlabPath>"));
+            testCase.verifySubstring(paths, "<matlabPath>/external/omal</matlabPath>");
             testCase.verifySubstring(gallery, '<callback>yamada</callback>');
             testCase.verifySubstring(gallery, 'label="yamada"');
             testCase.verifyFalse(contains(core + addon + requirements + paths + gallery, testCase.ProjectRoot));

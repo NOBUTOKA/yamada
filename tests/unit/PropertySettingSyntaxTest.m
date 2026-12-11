@@ -11,7 +11,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
 
             for expression = ["""A"" + findText() + ""B""", "'A' + findText() + 'B'"]
                 source = "app.DropDown = uidropdown(app.UIFigure, Value=" + expression + ");";
-                statement = yamada.source.MatlabLexicalScanner.splitStatements(source);
+                statement = omal.MatlabLexicalScanner.splitStatements(source);
                 [~, factoryArguments, settings] = ...
                     yamada.source.PropertySettingSyntax.factory(statement, testCase.definition(), "snapshot");
                 testCase.verifyEmpty(factoryArguments);
@@ -31,7 +31,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
                 "      ""Items"", [""A"", ""B""], ...", ...
                 "      Value = ""B"", ...", ...
                 "      ItemsData = [10 20]); % trailing comment"], sprintf("\r\n"));
-            statement = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statement = omal.MatlabLexicalScanner.splitStatements(source);
             [parent, factoryArguments, settings, skipped, supported] = ...
                 yamada.source.PropertySettingSyntax.factory(statement, testCase.definition(), "snapshot");
             testCase.verifyTrue(supported);
@@ -51,7 +51,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
             % Guarantee and failure mode: shared with quotedConcatenationRemainsAnUnevaluatedExpression.
 
             source = "app.DropDown = uidropdown(app.UIFigure, Value=chooseValue(), Items=[""A"", ""B""]);";
-            statement = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statement = omal.MatlabLexicalScanner.splitStatements(source);
             [~, factoryArguments, settings, skipped, supported] = ...
                 yamada.source.PropertySettingSyntax.factory(statement, testCase.definition(), "snapshot");
             testCase.verifyTrue(supported);
@@ -68,7 +68,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
             % Guarantee and failure mode: shared with mapsMixedConstructorSyntaxAcrossCommentsAndContinuations.
 
             source = "app.DropDown = uidropdown(app.UIFigure, 'Items', {'A,B','C)D'}, 'Value', 'C)D');";
-            statement = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statement = omal.MatlabLexicalScanner.splitStatements(source);
             [~, ~, settings, ~, supported] = ...
                 yamada.source.PropertySettingSyntax.factory(statement, testCase.definition(), "snapshot");
             testCase.verifyTrue(supported);
@@ -81,7 +81,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
             % retainsOriginalAssignmentSpanAcrossContinuation Separate normalized values from source ownership.
 
             source = strjoin(["  app.DropDown.Value = [1 ... % value comment", "      2];"], newline);
-            statement = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statement = omal.MatlabLexicalScanner.splitStatements(source);
             setting = yamada.source.PropertySettingSyntax.assignment(statement, "snapshot", 7);
             testCase.verifyEqual(setting.Path, "Value");
             testCase.verifyEqual(setting.LiteralValue, [1 2]);
@@ -95,7 +95,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
             % Guarantee and failure mode: shared with quotedConcatenationRemainsAnUnevaluatedExpression.
 
             source = "app.DropDown = uidropdown(app.UIFigure, 'Value', 'A', Value='B');";
-            statement = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statement = omal.MatlabLexicalScanner.splitStatements(source);
             [~, ~, settings] = yamada.source.PropertySettingSyntax.factory(statement, testCase.definition(), "snapshot");
             testCase.verifyNumElements(settings, 2);
             testCase.verifyFalse(any([settings.IsCertain]));
@@ -134,7 +134,7 @@ classdef (TestTags = {'fast', 'parser', 'model'}) PropertySettingSyntaxTest < ma
             % slice Read a token's exact source spelling using its retained offsets.
             arguments (Input)
                 source (1, 1) string
-                span (1, 1) yamada.model.SourceSpan
+                span (1, 1) omal.SourceSpan
             end
             arguments (Output)
                 text (1, 1) string

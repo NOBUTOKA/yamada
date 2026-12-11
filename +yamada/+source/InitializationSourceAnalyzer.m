@@ -26,17 +26,17 @@ classdef InitializationSourceAnalyzer
             % Judge each argument alone, so white space inside one, as in double(3 -2),
             % stays part of that argument instead of separating cell elements.
             argumentText = string(call.arguments);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(argumentText);
+            tokens = omal.MatlabLexicalScanner.tokenizeText(argumentText);
             count = numel(tokens.Kind);
             if count == 0
                 result = true;
                 return
             end
-            commas = yamada.source.MatlabLexicalScanner.topLevelTokens(tokens, 1, count, ",");
+            commas = omal.MatlabLexicalScanner.topLevelTokens(tokens, 1, count, ",");
             code = char(argumentText);
             bounds = [0, tokens.Start(commas), numel(code) + 1];
             for index = 1:numel(bounds) - 1
-                [~, isLiteral] = yamada.source.MatlabLiteralParser.parse(string(code(bounds(index) + 1:bounds(index + 1) - 1)));
+                [~, isLiteral] = omal.MatlabLiteralParser.parse(string(code(bounds(index) + 1:bounds(index + 1) - 1)));
                 if ~isLiteral, return, end
             end
             result = true;
@@ -45,7 +45,7 @@ classdef InitializationSourceAnalyzer
         function [order, diagnostics, certain, returns] = analyze(statements, scopes, creationOffsets)
             % analyze Return statement visits in conservative constructor call order.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements omal.SourceStatement
                 scopes (1, 1) struct
                 creationOffsets double
             end
@@ -136,7 +136,7 @@ classdef InitializationSourceAnalyzer
             % callTarget Resolve supported direct calls while excluding deferred callback bodies.
             %   The arguments of a command are text and never hold a call.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) omal.SourceStatement
                 names string
                 blockedNames string
             end

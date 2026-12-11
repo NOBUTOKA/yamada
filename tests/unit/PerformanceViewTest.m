@@ -8,7 +8,7 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             % Failure mode: view reuse converts multiline text to one line, or a scalar string to a cell array.
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             fixture = string(fullfile(folder.Folder, "TextInputFixture.m"));
-            forms = ["'Initial'", yamada.source.LiteralEncoder.encode("Initial")];
+            forms = ["'Initial'", omal.LiteralEncoder.encode("Initial")];
             for index = 1:numel(forms)
                 source = strjoin(["classdef TextInputFixture < handle", "properties", ...
                     "UIFigure matlab.ui.Figure", "Label matlab.ui.control.Label", "end", "methods", ...

@@ -20,8 +20,8 @@ classdef PropertyEntry < handle
     end
 
     properties
-        % SourceSpan - Optional yamada.model.SourceSpan for the source assignment.
-        SourceSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        % SourceSpan - Optional omal.SourceSpan for the source assignment.
+        SourceSpan omal.SourceSpan = omal.SourceSpan.empty
         % Diagnostics - Diagnostics associated with this property value.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
         % Metadata - Extensible property data not interpreted by the core model.
@@ -208,7 +208,7 @@ classdef PropertyEntry < handle
             expression = setting.SourceExpression;
             if ~setting.IsEditable && kind == "literal"
                 kind = "expression";
-                expression = yamada.source.LiteralEncoder.encode(value);
+                expression = omal.LiteralEncoder.encode(value);
                 value = [];
             end
             if obj.ValueKind ~= kind, obj.ValueKind = kind; end

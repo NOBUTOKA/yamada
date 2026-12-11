@@ -17,7 +17,7 @@ classdef CallbackEdit
         % BindingExpression - Proven callback expression for an existing target.
         BindingExpression string = ""
         % BindingSpan - Original assignment replaced or removed by this edit.
-        BindingSpan yamada.model.SourceSpan
+        BindingSpan omal.SourceSpan = omal.SourceSpan.empty
         % BindingAnchor - Original creation offset used for insertion.
         BindingAnchor double
         % MethodAnchor - Original methods-block offset used for insertion.

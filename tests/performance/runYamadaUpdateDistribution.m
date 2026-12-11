@@ -23,7 +23,7 @@ arguments (Output)
     results (1, :) struct
 end
 root = fileparts(fileparts(fileparts(mfilename("fullpath"))));
-addpath(root);
+addpath(root, fullfile(root, "external", "omal"));
 if ~isfolder(options.OutputFolder), mkdir(options.OutputFolder); end
 fixture = makeUpdateFixture(options);
 service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, fixture), ...

@@ -14,17 +14,16 @@ classdef SubtreeSourceEdits
             % Accept live API inputs at the boundary; command state retains source-only values.
             if ~isstruct(components), components = yamada.model.SourceOwnership.snapshot(components); end
             % Use only the spans the model already owns.
-            spans = yamada.model.SourceSpan.empty;
+            spans = omal.SourceSpan.empty;
             for component = components
                 if ~yamada.model.SourceOwnership.hasSource(component), continue, end
                 own = [component.SourceSpans.Declaration component.SourceSpans.Creation];
-                own = own(arrayfun(@(span) span.isKnown(), own));
                 for entry = component.Properties
-                    if isempty(entry.SourceSpan) || ~entry.SourceSpan.isKnown(), continue, end
+                    if isempty(entry.SourceSpan), continue, end
                     own(end + 1) = entry.SourceSpan; %#ok<AGROW>
                 end
                 for setting = component.Settings
-                    if ~isempty(setting.SourceSpan) && setting.SourceSpan.isKnown()
+                    if ~isempty(setting.SourceSpan)
                         own(end + 1) = setting.SourceSpan;
                     end %#ok<AGROW>
                 end
@@ -203,7 +202,7 @@ classdef SubtreeSourceEdits
             for change = changes
                 if change.Remove, continue, end
                 texts(end + 1) = "app." + names(1) + "." + change.Path + " = " + ...
-                    yamada.source.LiteralEncoder.encode(change.Value) + ";"; %#ok<AGROW>
+                    omal.LiteralEncoder.encode(change.Value) + ";"; %#ok<AGROW>
             end
         end
     end

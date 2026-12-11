@@ -70,7 +70,7 @@ classdef StructuredDataEditorDialog < yamada.ui.inspector.PropertyEditDialog
 
             message = "";
             source = strjoin(string(obj.Area.Value), newline);
-            [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(source);
+            [value, isLiteral] = omal.MatlabLiteralParser.parse(source);
             if ~isLiteral
                 message = "Enter a supported MATLAB literal.";
                 return
@@ -94,7 +94,7 @@ classdef StructuredDataEditorDialog < yamada.ui.inspector.PropertyEditDialog
         function text = initialText(value)
             % initialText Render current data only when it has a safe literal form.
             try
-                text = yamada.source.LiteralEncoder.encode(value);
+                text = omal.LiteralEncoder.encode(value);
             catch
                 text = "[]";
             end

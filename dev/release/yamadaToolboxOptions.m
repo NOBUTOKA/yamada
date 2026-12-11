@@ -40,7 +40,7 @@ for field = string(fieldnames(platforms))'
 end
 options.SupportedPlatforms = platforms;
 options.ToolboxFiles = files;
-options.ToolboxMatlabPath = toolboxRoot;
+options.ToolboxMatlabPath = [toolboxRoot, fullfile(toolboxRoot, "external", "omal")];
 options.AppGalleryFiles = fullfile(toolboxRoot, "yamada.m");
 end
 

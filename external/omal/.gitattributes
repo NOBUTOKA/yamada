@@ -1,0 +1,2 @@
+# Store text with LF in the repository and check it out with CRLF.
+* text=auto eol=crlf

@@ -160,11 +160,10 @@ classdef SourcePatchBatch
             present = find(~cellfun(@isempty, spans));
             if isempty(present), return, end
             ranges = [spans{present}];
-            assert(isa(ranges, "yamada.model.SourceSpan") && numel(ranges) == numel(present));
+            assert(isa(ranges, "omal.SourceSpan") && numel(ranges) == numel(present));
             first = [ranges.StartOffset] - 1;
             last = [ranges.EndOffset];
-            known = first >= 0;
-            assert(all(last(known) <= strlength(obj.BeforeText)), ...
+            assert(all(first >= 0 & last <= strlength(obj.BeforeText)), ...
                 "yamada:SourcePatchBatch:InvalidBoundary", "The boundary is outside the original source.");
             starts = first;
             ends = last;
@@ -175,19 +174,25 @@ classdef SourcePatchBatch
                 right = edit.End;
                 delta = strlength(edit.Text) - (right - left);
                 if left == right
-                    starts = starts + delta * (known & first >= left);
-                    ends = ends + delta * (known & last > left);
+                    starts = starts + delta * (first >= left);
+                    ends = ends + delta * (last > left);
                 else
-                    surviving = surviving & ~(known & ((first > left & first < right) | (last > left & last < right)));
-                    starts = starts + delta * (known & first >= right);
-                    ends = ends + delta * (known & last >= right);
+                    surviving = surviving & ~((first > left & first < right) | (last > left & last < right));
+                    starts = starts + delta * (first >= right);
+                    ends = ends + delta * (last >= right);
                 end
             end
-            surviving = surviving & (~known | ends > starts);
-            ranges = ranges.withMappedOffsets(starts + 1, ends, known & surviving);
+            surviving = surviving & ends > starts;
+            % Rebuild only the ranges an edit moved; unmoved ranges keep their objects.
+            moved = starts ~= first | ends ~= last;
             for index = 1:numel(present)
-                if surviving(index), spans{present(index)} = ranges(index);
-                else, spans{present(index)} = yamada.model.SourceSpan.empty; end
+                if ~surviving(index)
+                    spans{present(index)} = omal.SourceSpan.empty;
+                elseif moved(index)
+                    spans{present(index)} = omal.SourceSpan(starts(index) + 1, ends(index));
+                else
+                    spans{present(index)} = ranges(index);
+                end
             end
             valid(present) = surviving;
         end
@@ -196,23 +201,22 @@ classdef SourcePatchBatch
             % mapSpan Shift a surviving range or invalidate removed/partially changed tokens.
             arguments (Input)
                 obj (1, 1) yamada.source.SourcePatchBatch
-                span yamada.model.SourceSpan
+                span omal.SourceSpan
             end
             arguments (Output)
-                span yamada.model.SourceSpan
+                span omal.SourceSpan
                 valid (1, 1) logical
             end
             valid = true;
             if isempty(span), return, end
             assert(isscalar(span));
-            if ~span.isKnown(), return, end
             [first, startValid] = obj.mapBoundary(span.StartOffset - 1, "right");
             [last, endValid] = obj.mapBoundary(span.EndOffset, "left");
             valid = startValid && endValid && last > first;
             if valid
-                span = yamada.model.SourceSpan(first + 1, last);
+                span = omal.SourceSpan(first + 1, last);
             else
-                span = yamada.model.SourceSpan.empty;
+                span = omal.SourceSpan.empty;
             end
         end
     end

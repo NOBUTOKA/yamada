@@ -329,7 +329,7 @@ classdef SourceLocationUpdate
             for index = 1:numel(groups)
                 fields = reshape(string(fieldnames(groups{index})), 1, []);
                 for field = fields
-                    if ~isa(groups{index}.(field), "yamada.model.SourceSpan"), continue, end
+                    if ~isa(groups{index}.(field), "omal.SourceSpan"), continue, end
                     spans{end + 1} = groups{index}.(field); %#ok<AGROW>
                     owners(end + 1) = index; %#ok<AGROW>
                     names(end + 1) = field; %#ok<AGROW>

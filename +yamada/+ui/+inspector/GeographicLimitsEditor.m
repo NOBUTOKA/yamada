@@ -77,7 +77,7 @@ classdef GeographicLimitsEditor
             for index = 1:2
                 field = parts.Fields(index);
                 if isequal(size(requested), [2 2])
-                    field.Value = yamada.source.LiteralEncoder.encode(requested(index, :));
+                    field.Value = omal.LiteralEncoder.encode(requested(index, :));
                 elseif isequal(size(displayed), [2 2])
                     field.Value = yamada.ui.inspector.GeographicLimitsEditor.format(displayed(index, :));
                 else
@@ -135,7 +135,7 @@ classdef GeographicLimitsEditor
             valid = true;
             for index = 1:2
                 field = parts.Fields(index);
-                [interval, safe] = yamada.source.MatlabLiteralParser.parse(string(field.Value));
+                [interval, safe] = omal.MatlabLiteralParser.parse(string(field.Value));
                 if safe && isnumeric(interval) && isreal(interval) && numel(interval) == 2 && ...
                         all(isfinite(interval))
                     limits(index, :) = reshape(double(interval), 1, 2);

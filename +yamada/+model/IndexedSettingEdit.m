@@ -49,7 +49,7 @@ classdef IndexedSettingEdit
             analysis = source.Analysis;
             execution = yamada.model.SourceSettingRebinder.executionSequences(document, source, ...
                 yamada.source.SourcePatchBatch(source.Text));
-            additions = yamada.source.SourceStatement.empty;
+            additions = omal.SourceStatement.empty;
             anchors = zeros(1, 0); removedStatements = zeros(1, 0);
             constructorDelta = zeros(size(execution.Trace.Order));
             addedOwners = strings(1, 0); addedCounts = zeros(1, 0);
@@ -134,7 +134,7 @@ classdef IndexedSettingEdit
                     end
                     change = find(string({changes.Path}) == placement.Path, 1);
                     assert(isscalar(change)); value = changes(change).Value;
-                    encoded = yamada.source.LiteralEncoder.encode(value);
+                    encoded = omal.LiteralEncoder.encode(value);
                     location = struct("Method", placement.Method, "Syntax", "dot", ...
                         "SourceSnapshotId", source.StateId, "OwnerMethod", placement.OwnerMethod);
                     method = analysis.Layout.Methods(string({analysis.Layout.Methods.Name}) == placement.OwnerMethod);
@@ -144,16 +144,16 @@ classdef IndexedSettingEdit
                         prefix = "app." + sourceName + "." + placement.Path + " = ";
                         raw = prefix + encoded;
                         first = yamada.model.IndexedSettingEdit.insertedOffset(batch, raw + ";");
-                        location.SourceSpan = yamada.model.SourceSpan(first, first + strlength(raw));
+                        location.SourceSpan = omal.SourceSpan(first, first + strlength(raw));
                         location.PairSpan = location.SourceSpan;
                         nameStart = first + strlength("app." + sourceName + ".");
-                        location.NameSpan = yamada.model.SourceSpan(nameStart, nameStart + strlength(placement.Path) - 1);
-                        location.ValueSpan = yamada.model.SourceSpan(first + strlength(prefix), first + strlength(raw) - 1);
+                        location.NameSpan = omal.SourceSpan(nameStart, nameStart + strlength(placement.Path) - 1);
+                        location.ValueSpan = omal.SourceSpan(first + strlength(prefix), first + strlength(raw) - 1);
                         addedOwners(end + 1) = sourceName; %#ok<AGROW>
                         addedCounts(end + 1) = 1; %#ok<AGROW>
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
                         assert(isscalar(anchor), "yamada:SourceLiteralTransaction:WiderProof", "Insertion has no retained statement anchor.");
-                        additions(end + 1) = yamada.source.SourceStatement(raw, location.SourceSpan, first + (0:strlength(raw) - 1), ...
+                        additions(end + 1) = omal.SourceStatement(raw, location.SourceSpan, first + (0:strlength(raw) - 1), ...
                             analysis.Statements(anchor).blocksAfter(), 0, true); %#ok<AGROW>
                         anchors(end + 1) = anchor; %#ok<AGROW>
                     elseif placement.Method == "functionCall"
@@ -163,9 +163,9 @@ classdef IndexedSettingEdit
                         [prefix, suffix] = yamada.source.AxesSettingPlacement.callText(form, "app." + sourceName);
                         raw = prefix + encoded + suffix;
                         first = yamada.model.IndexedSettingEdit.insertedOffset(batch, raw + ";");
-                        sourceSpan = yamada.model.SourceSpan(first, first + strlength(raw));
+                        sourceSpan = omal.SourceSpan(first, first + strlength(raw));
                         valueFirst = first + strlength(prefix);
-                        valueSpan = yamada.model.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1);
+                        valueSpan = omal.SourceSpan(valueFirst, valueFirst + strlength(encoded) - 1);
                         created = yamada.source.AxesSettingPlacement.callSettings(component.Factory, form, value, ...
                             placement.Path, sourceSpan, valueSpan, source.StateId);
                         for setting = created
@@ -176,7 +176,7 @@ classdef IndexedSettingEdit
                         addedCounts(end + 1) = numel(created); %#ok<AGROW>
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
                         assert(isscalar(anchor), "yamada:SourceLiteralTransaction:WiderProof", "Insertion has no retained statement anchor.");
-                        additions(end + 1) = yamada.source.SourceStatement(raw, sourceSpan, first + (0:strlength(raw) - 1), ...
+                        additions(end + 1) = omal.SourceStatement(raw, sourceSpan, first + (0:strlength(raw) - 1), ...
                             analysis.Statements(anchor).blocksAfter(), 0, true); %#ok<AGROW>
                         anchors(end + 1) = anchor; %#ok<AGROW>
                         continue
@@ -188,16 +188,16 @@ classdef IndexedSettingEdit
                             name = placement.Path; separator = "=";
                         else
                             quote = extractBetween(source.Text, style.NameSpan.StartOffset, style.NameSpan.StartOffset);
-                            if quote == "'", name = yamada.source.LiteralEncoder.encode(char(placement.Path));
-                            else, name = yamada.source.LiteralEncoder.encode(placement.Path); end
+                            if quote == "'", name = omal.LiteralEncoder.encode(char(placement.Path));
+                            else, name = omal.LiteralEncoder.encode(placement.Path); end
                             separator = ", ";
                         end
                         raw = name + separator + encoded;
                         first = yamada.model.IndexedSettingEdit.insertedOffset(batch, raw);
                         location.SourceSpan = creationSpan;
-                        location.PairSpan = yamada.model.SourceSpan(first, first + strlength(raw) - 1);
-                        location.NameSpan = yamada.model.SourceSpan(first, first + strlength(name) - 1);
-                        location.ValueSpan = yamada.model.SourceSpan(first + strlength(name + separator), first + strlength(raw) - 1);
+                        location.PairSpan = omal.SourceSpan(first, first + strlength(raw) - 1);
+                        location.NameSpan = omal.SourceSpan(first, first + strlength(name) - 1);
+                        location.ValueSpan = omal.SourceSpan(first + strlength(name + separator), first + strlength(raw) - 1);
                         location.StatementId = style.StatementId;
                         location.InitializationScopeId = style.InitializationScopeId;
                         constructorDelta(creationVisit) = constructorDelta(creationVisit) + 1;

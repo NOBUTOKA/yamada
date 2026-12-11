@@ -9,7 +9,7 @@ classdef CallbackSourceAnalyzer
         function indices = sourceCallbackCandidates(statements, name)
             % sourceCallbackCandidates Retain every possible binding, indirect reference, and dynamic dispatch in source order.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements omal.SourceStatement
                 name (1, 1) string
             end
             arguments (Output)
@@ -29,7 +29,7 @@ classdef CallbackSourceAnalyzer
         function [order, diagnostics, certain, layout, returns] = initializationStatements(statements, creationOffsets)
             % initializationStatements Trace constructor-reachable initializers without executing source.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements omal.SourceStatement
                 creationOffsets double = []
             end
             arguments (Output)
@@ -88,8 +88,8 @@ classdef CallbackSourceAnalyzer
                 state = "absent";
                 reason = "";
                 handler = "";
-                bindingSpan = yamada.model.SourceSpan.empty;
-                methodSpan = yamada.model.SourceSpan.empty;
+                bindingSpan = omal.SourceSpan.empty;
+                methodSpan = omal.SourceSpan.empty;
                 bindingAnchor = 0;
                 methodAnchor = 0;
                 if strlength(source) > 0
@@ -123,7 +123,7 @@ classdef CallbackSourceAnalyzer
                     handler = edit.HandlerName;
                     bindingSpan = edit.BindingSpan;
                     % A pending intention owns no original method body.
-                    methodSpan = yamada.model.SourceSpan.empty;
+                    methodSpan = omal.SourceSpan.empty;
                     bindingAnchor = edit.BindingAnchor;
                     methodAnchor = edit.MethodAnchor;
                     if edit.OriginalSource ~= source
@@ -167,7 +167,7 @@ classdef CallbackSourceAnalyzer
                 component (1, 1) yamada.model.ComponentRecord
                 sourceName (1, 1) string
                 name (1, 1) string
-                statements yamada.source.SourceStatement
+                statements omal.SourceStatement
                 layout (1, 1) struct
                 candidates (1, :) double
                 analysis (1, 1) yamada.source.SourceAnalysis
@@ -177,8 +177,8 @@ classdef CallbackSourceAnalyzer
                 state (1, 1) string
                 reason (1, 1) string
                 handler (1, 1) string
-                bindingSpan yamada.model.SourceSpan
-                methodSpan yamada.model.SourceSpan
+                bindingSpan omal.SourceSpan
+                methodSpan omal.SourceSpan
                 bindingAnchor (1, 1) double
                 methodAnchor (1, 1) double
             end
@@ -187,8 +187,8 @@ classdef CallbackSourceAnalyzer
             state = "unsupported";
             reason = "Source structure or insertion anchors cannot be proven safe.";
             handler = "";
-            bindingSpan = yamada.model.SourceSpan.empty;
-            methodSpan = yamada.model.SourceSpan.empty;
+            bindingSpan = omal.SourceSpan.empty;
+            methodSpan = omal.SourceSpan.empty;
             bindingAnchor = 0;
             methodAnchor = layout.MethodAnchor;
             assert(layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
@@ -230,7 +230,7 @@ classdef CallbackSourceAnalyzer
             if isempty(assignment), return, end
             expression = strtrim(string(assignment{1}));
             bindingSpan = statements(index).Span;
-            [value, literal] = yamada.source.MatlabLiteralParser.parse(expression);
+            [value, literal] = omal.MatlabLiteralParser.parse(expression);
             if literal && isempty(value)
                 state = "absent";
                 reason = "";

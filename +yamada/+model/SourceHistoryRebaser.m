@@ -137,7 +137,7 @@ classdef SourceHistoryRebaser
                 end
                 replacement = "";
                 if inverse.End >= inverse.Start
-                    [span, valid] = afterMap.mapSpan(yamada.model.SourceSpan(inverse.Start, inverse.End));
+                    [span, valid] = afterMap.mapSpan(omal.SourceSpan(inverse.Start, inverse.End));
                     assert(valid);
                     replacement = extractBetween(renamedAfter, span.StartOffset, span.EndOffset);
                 end

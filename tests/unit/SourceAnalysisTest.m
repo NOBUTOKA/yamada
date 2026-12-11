@@ -3,6 +3,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
     %   Cached lexical and initialization data must retain the independent
     %   compiler's results, including unsafe input and source-version changes.
     methods (Test)
+        % Guarantee: a data call reads each argument alone, so a subtraction inside one is not two arguments.
+        % Failure mode: double(3 -2) is read as a call with two literal arguments, so an edit rewrites a value the app never had.
+        function literalDataCallReadsArgumentsAlone(testCase)
+            % literalDataCallReadsArgumentsAlone Tell a subtraction inside an argument from two arguments.
+            testCase.verifyFalse(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("double(3 -2)"));
+            testCase.verifyTrue(yamada.source.InitializationSourceAnalyzer.isLiteralDataCall("zeros(2, [1 -2])"));
+        end
+
         % Guarantee: incremental analysis gives the same statements, lookups, traces, and anchors as a full independent scan.
         % Failure mode: a bounded rescan misses a lexical change, such as an opened string or comment, and later edits use wrong offsets.
         function localPatchesMatchIndependentLexing(testCase)
@@ -80,12 +88,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
                         actual(:) = 0;
                         testCase.verifyEqual(analysis.statementIndices(span, matchEnd), expected);
                     end
-                    shifted = yamada.model.SourceSpan(span.StartOffset, span.EndOffset + 1);
+                    shifted = omal.SourceSpan(span.StartOffset, span.EndOffset + 1);
                     testCase.verifyEmpty(analysis.statementIndices(shifted));
                     testCase.verifyEqual(analysis.statementIndices(shifted, false), ...
                         analysis.statementIndices(span, false));
                 end
-                testCase.verifyEmpty(analysis.statementIndices(yamada.model.SourceSpan()));
+                testCase.verifyEmpty(analysis.statementIndices(omal.SourceSpan()));
             end
         end
 
@@ -120,8 +128,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
             % callbackInsertionMatchesIndependentStatementSearch Preserve direct and uniquely owned anchors.
             source = analysisSource();
             sources = [source, replace(source, "app.Label = uilabel(app.UIFigure);", ...
-                "if true" + newline + "app.Label = uilabel(app.UIFigure);" + newline + "end"), ...
-                source + newline + "if true"];
+                "if true" + newline + "app.Label = uilabel(app.UIFigure);" + newline + "end")];
             for current = sources
                 analysis = yamada.source.SourceAnalysis(current);
                 statements = analysis.Statements;
@@ -137,6 +144,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
                     testCase.verifyEqual(analysis.canInsertGenerated(input{1}), expected);
                 end
             end
+
+            % A block left open after the class leaves no known structure to insert into.
+            analysis = yamada.source.SourceAnalysis(source + newline + "if true");
+            testCase.verifyFalse(analysis.Layout.Valid);
+            testCase.verifyError(@() analysis.canInsertGenerated([]), "yamada:ClassSourceLayout:Unresolved");
         end
 
         % Guarantee: a local rescan whose window starts at an attached body rereads it from its outermost header without a full scan.

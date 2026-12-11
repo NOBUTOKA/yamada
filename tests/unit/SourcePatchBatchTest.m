@@ -53,17 +53,17 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
         function rangesAndInsertionAffinityStayConsistent(testCase)
             % rangesAndInsertionAffinityStayConsistent Expand owners without absorbing neighboring statements.
             batch = yamada.source.SourcePatchBatch("0123456789", change(4, 5, "LONGER"));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(2, 9));
+            [span, valid] = batch.mapSpan(omal.SourceSpan(2, 9));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [2 13]);
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(7, 10));
+            [span, valid] = batch.mapSpan(omal.SourceSpan(7, 10));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [11 14]);
             batch = yamada.source.SourcePatchBatch("abcdef", change(4, 3, "NEW"));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(1, 3));
+            [span, valid] = batch.mapSpan(omal.SourceSpan(1, 3));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [1 3]);
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(4, 6));
+            [span, valid] = batch.mapSpan(omal.SourceSpan(4, 6));
             testCase.verifyTrue(valid);
             testCase.verifyEqual([span.StartOffset span.EndOffset], [7 9]);
             testCase.verifyEqual(batch.mapBoundary(3, "left"), 3);
@@ -74,10 +74,10 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             % translatedStatementsMatchAnIndependentScan Keep code-unit projections correct across earlier length changes.
             source = "app.A.Value = 9;" + string(sprintf("\r\n")) + ...
                 "app.B.Text = ['a' ..." + string(sprintf("\r\n")) + " 'b'];";
-            statements = yamada.source.MatlabLexicalScanner.splitStatements(source);
+            statements = omal.MatlabLexicalScanner.splitStatements(source);
             offset = strfind(source, "9");
             batch = yamada.source.SourcePatchBatch(source, change(offset, offset, "10000"));
-            parsed = yamada.source.MatlabLexicalScanner.splitStatements(batch.AfterText);
+            parsed = omal.MatlabLexicalScanner.splitStatements(batch.AfterText);
             before = statements(2);
             [span, valid] = batch.mapSpan(before.Span);
             testCase.verifyTrue(valid);
@@ -92,9 +92,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
         function settingIdentitySurvivesValueChanges(testCase)
             % settingIdentitySurvivesValueChanges Separate occurrence identity from literal replacement.
             original = yamada.model.PropertySetting("Text", "Old", struct("Method", "assignment", ...
-                "Syntax", "dot", "SourceSnapshotId", "epoch", "SourceSpan", yamada.model.SourceSpan(10, 30), ...
-                "ValueSpan", yamada.model.SourceSpan(20, 24)));
-            original = original.withScope("createComponents", yamada.model.SourceSpan(1, 100));
+                "Syntax", "dot", "SourceSnapshotId", "epoch", "SourceSpan", omal.SourceSpan(10, 30), ...
+                "ValueSpan", omal.SourceSpan(20, 24)));
+            original = original.withScope("createComponents", omal.SourceSpan(1, 100));
             current = original.withLiteral("New longer value");
             testCase.verifyEqual(current.Id, original.Id);
             testCase.verifyEqual(current.StatementId, original.StatementId);
@@ -136,7 +136,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             span = entry.Metadata.ValueSpan;
             replacement = "A longer source string";
             batch = yamada.source.SourcePatchBatch(source, change(span.StartOffset, span.EndOffset, ...
-                yamada.source.LiteralEncoder.encode(replacement)));
+                omal.LiteralEncoder.encode(replacement)));
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = document.Components
                 changes = struct("SettingId", {}, "Value", {});
@@ -174,7 +174,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             span = entry.Metadata.ValueSpan;
             replacement = string(repmat('X', 1, strlength(string(entry.LiteralValue))));
             batch = yamada.source.SourcePatchBatch(source, change(span.StartOffset, span.EndOffset, ...
-                yamada.source.LiteralEncoder.encode(replacement)));
+                omal.LiteralEncoder.encode(replacement)));
             testCase.verifyEqual(strlength(batch.AfterText), strlength(source));
             update = yamada.model.SourceLocationUpdate(owner, batch, ...
                 struct("SettingId", setting(end).Id, "Value", replacement));
@@ -306,11 +306,11 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             % deletedAndInteriorRangesNeedRebinding Avoid inventing source ownership inside replaced syntax.
             % Guarantee and failure mode: shared with rangesAndInsertionAffinityStayConsistent.
             batch = yamada.source.SourcePatchBatch("abcdef", change(2, 4, "X"));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(3, 6));
+            [span, valid] = batch.mapSpan(omal.SourceSpan(3, 6));
             testCase.verifyFalse(valid);
             testCase.verifyEmpty(span);
             batch = yamada.source.SourcePatchBatch("abcdef", change(2, 4, ""));
-            [span, valid] = batch.mapSpan(yamada.model.SourceSpan(2, 4));
+            [span, valid] = batch.mapSpan(omal.SourceSpan(2, 4));
             testCase.verifyFalse(valid);
             testCase.verifyEmpty(span);
         end

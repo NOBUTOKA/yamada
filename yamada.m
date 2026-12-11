@@ -3267,7 +3267,7 @@ classdef yamada < handle
             end
             % An axis style arrives as the encoded keyword chosen in its drop-down.
             if path == "AxisStyle" && any(component.Factory == ["axes","uiaxes"])
-                [value, safe] = yamada.source.MatlabLiteralParser.parse(string(value));
+                [value, safe] = omal.MatlabLiteralParser.parse(string(value));
                 if ~safe, message = "Choose an axis style."; return, end
                 message = app.commitAxesSetting(app.Document,componentId,path,value,"set");
                 return
@@ -3279,7 +3279,7 @@ classdef yamada < handle
             end
             if any(yamada.model.AxesInspectorProperties.paths(component.Factory) == path)
                 if path == "TickLabelFormat"
-                    [value, safe] = yamada.source.MatlabLiteralParser.parse(string(value));
+                    [value, safe] = omal.MatlabLiteralParser.parse(string(value));
                     if ~safe, message = "Choose a geographic tick label format."; return, end
                 end
                 message = app.commitAxesSetting(app.Document,componentId,path,value,"set");
@@ -3309,7 +3309,7 @@ classdef yamada < handle
                 end
             elseif ~isAllowedEmpty && definition.Editor ~= "multilineText" && ...
                     (ischar(value) || (isstring(value) && isscalar(value)))
-                [value, isLiteral] = yamada.source.MatlabLiteralParser.parse(string(value));
+                [value, isLiteral] = omal.MatlabLiteralParser.parse(string(value));
                 if ~isLiteral
                     message = "Enter a supported MATLAB literal.";
                     app.setStatus(message);

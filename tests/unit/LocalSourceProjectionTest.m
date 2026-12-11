@@ -4,14 +4,14 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) LocalSourceProje
         % Guarantee: projected source ranges equal an independent reference for every edit shape and history step.
         % Failure mode: insertion affinity, overlap, or deletion moves a range to the wrong side of an edit.
         function batchedRangesMatchScalarReference(testCase)
-            % batchedRangesMatchScalarReference Cover insertion affinity, overlap, deletion, unknown and empty ranges.
+            % batchedRangesMatchScalarReference Cover insertion affinity, overlap, deletion, and empty ranges.
             source = "abcdefghijklmnopqrstuvwx";
             edits = [edit(1, 0, "HEAD"), edit(5, 7, "REPLACEMENT"), edit(13, 15, ""), edit(25, 24, "TAIL")];
             batch = yamada.source.SourcePatchBatch(source, edits);
-            spans = {yamada.model.SourceSpan.empty, yamada.model.SourceSpan()};
+            spans = {omal.SourceSpan.empty};
             for first = 1:strlength(source)
                 for last = first:strlength(source)
-                    spans{end + 1} = yamada.model.SourceSpan(first, last); %#ok<AGROW>
+                    spans{end + 1} = omal.SourceSpan(first, last); %#ok<AGROW>
                 end
             end
             [actual, flags] = batch.mapSpanCells(spans);

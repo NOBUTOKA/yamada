@@ -17,7 +17,7 @@ classdef ComponentNameRewriter
             %   the statement that holds it.
             arguments (Input)
                 source (1, 1) string
-                statements yamada.source.SourceStatement = yamada.source.MatlabLexicalScanner.splitStatements(source)
+                statements omal.SourceStatement = omal.MatlabLexicalScanner.splitStatements(source)
             end
             arguments (Output)
                 code char
@@ -47,7 +47,7 @@ classdef ComponentNameRewriter
             %   Every statement of a properties block directly inside classdef counts,
             %   including Constant and Dependent blocks and declarations with defaults.
             arguments (Input)
-                statements yamada.source.SourceStatement
+                statements omal.SourceStatement
             end
             arguments (Output)
                 names string
@@ -58,7 +58,7 @@ classdef ComponentNameRewriter
             [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements);
             for block = blocks
                 for index = block.Start + 1:block.End - 1
-                    declaration = yamada.source.PropertyDeclarationSyntax.read(statements(index).Text);
+                    declaration = omal.PropertyDeclarationSyntax.read(statements(index).Text);
                     if declaration.Valid, names(end + 1) = declaration.Name; end %#ok<AGROW>
                 end
             end
@@ -177,10 +177,10 @@ classdef ComponentNameRewriter
                     % Rename the name inside each recorded declaration statement.
                     for declaration = declarations(string({declarations.Name}) == mapping.OldName)
                         span = declaration.Span;
-                        parts = yamada.source.MatlabLexicalScanner.splitStatements( ...
+                        parts = omal.MatlabLexicalScanner.splitStatements( ...
                             extractBetween(source, span.StartOffset, span.EndOffset), ["classdef", "properties"]);
                         parsed = struct("Valid", false);
-                        if isscalar(parts), parsed = yamada.source.PropertyDeclarationSyntax.read(parts.Text); end
+                        if isscalar(parts), parsed = omal.PropertyDeclarationSyntax.read(parts.Text); end
                         if ~parsed.Valid || parsed.Name ~= mapping.OldName
                             error("yamada:DocumentModel:UnsafeComponentRename", "The property declaration could not be read.");
                         end
@@ -240,7 +240,7 @@ classdef ComponentNameRewriter
             %   SOURCE when omitted.
             arguments (Input)
                 source (1, 1) string
-                statements yamada.source.SourceStatement = yamada.source.MatlabLexicalScanner.splitStatements(source)
+                statements omal.SourceStatement = omal.MatlabLexicalScanner.splitStatements(source)
             end
             arguments (Output)
                 names (1, 1) struct
@@ -272,7 +272,7 @@ classdef ComponentNameRewriter
                 if contains(edit.Text, newline)
                     context = strings(1, 0);
                     if ~isempty(analysis), context = analysis.blocksAt(edit.Start); end
-                    statements = yamada.source.MatlabLexicalScanner.splitStatements(edit.Text, context);
+                    statements = omal.MatlabLexicalScanner.splitStatements(edit.Text, context);
                     code = yamada.source.ComponentNameRewriter.codeMask(edit.Text, statements);
                     help = yamada.source.ComponentNameRewriter.documentationMask(edit.Text, statements);
                 elseif edit.End >= edit.Start && all(isspace(names.Code(edit.Start:edit.End)))
@@ -298,16 +298,12 @@ classdef ComponentNameRewriter
         function code = statementMask(statement)
             % statementMask Mask the text of one statement, blanking quoted text and command arguments.
             arguments (Input)
-                statement (1, 1) yamada.source.SourceStatement
+                statement (1, 1) omal.SourceStatement
             end
             arguments (Output)
                 code char
             end
-            code = yamada.source.ComponentNameRewriter.expressionMask(statement.Text);
-            if statement.CommandStart > 0
-                range = statement.CommandStart:numel(code);
-                code(range(code(range) ~= newline)) = ' ';
-            end
+            code = yamada.source.ComponentNameRewriter.tokenMask(statement.Text, statement.tokens());
         end
     end
 
@@ -343,12 +339,25 @@ classdef ComponentNameRewriter
             arguments (Output)
                 code char
             end
+            code = yamada.source.ComponentNameRewriter.tokenMask(text, ...
+                omal.MatlabLexicalScanner.tokenizeText(text));
+        end
+
+        function code = tokenMask(text, tokens)
+            % tokenMask Keep the code TOKENS of TEXT and blank everything else except line breaks.
+            %   Quoted text and command arguments are text, not code, so they are blank.
+            arguments (Input)
+                text (1, 1) string
+                tokens (1, 1) struct
+            end
+            arguments (Output)
+                code char
+            end
             source = char(text);
             breaks = source == newline | source == char(13);
             code = repmat(' ', 1, numel(source));
             code(breaks) = source(breaks);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
-            for index = find(~ismember(tokens.Kind, ["characters", "string", "unterminated"]))
+            for index = find(~ismember(tokens.Kind, ["characters", "string", "unterminated", "command-argument"]))
                 code(tokens.Start(index):tokens.Stop(index)) = source(tokens.Start(index):tokens.Stop(index));
             end
         end
@@ -496,7 +505,7 @@ classdef ComponentNameRewriter
             %   end of the physical line where the declaration starts first.
             arguments (Input)
                 source (1, 1) string
-                statements yamada.source.SourceStatement = yamada.source.MatlabLexicalScanner.splitStatements(source)
+                statements omal.SourceStatement = omal.MatlabLexicalScanner.splitStatements(source)
             end
             arguments (Output)
                 documentation char
@@ -530,7 +539,7 @@ classdef ComponentNameRewriter
 
             claimed = false(1, numel(starts));
             for statement = statements
-                tokens = yamada.source.MatlabLexicalScanner.tokenize(statement.Text);
+                tokens = statement.tokens();
                 if isempty(tokens.Kind), continue, end
                 head = extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1));
                 if ismember(head, ["classdef", "function"]) && tokens.Kind(1) == "identifier" ...

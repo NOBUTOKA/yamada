@@ -12,8 +12,8 @@ classdef Diagnostic
         Message string = ""
         % ComponentId - Optional stable identity of the related component.
         ComponentId string = ""
-        % SourceSpan - Optional yamada.model.SourceSpan associated with the issue.
-        SourceSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+        % SourceSpan - Optional omal.SourceSpan associated with the issue.
+        SourceSpan omal.SourceSpan = omal.SourceSpan.empty
     end
 
     methods
@@ -24,7 +24,7 @@ classdef Diagnostic
                 severity string = "warning"
                 message string = ""
                 componentId string = ""
-                sourceSpan yamada.model.SourceSpan = yamada.model.SourceSpan.empty
+                sourceSpan omal.SourceSpan = omal.SourceSpan.empty
             end
             arguments (Output)
                 obj (1, 1) yamada.model.Diagnostic

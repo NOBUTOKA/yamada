@@ -278,7 +278,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             testCase.verifyLessThan(plan.Placements.Offset, component.SourceSpans.Creation.StartOffset);
             setting = component.getSettings("Items");
             testCase.verifyEqual(setting.OwnerMethod, "configure");
-            testCase.verifyTrue(setting.ScopeSpan.isKnown());
+            testCase.verifyNotEmpty(setting.ScopeSpan);
             testCase.verifyNotEmpty(setting.InitializationScopeId);
         end
 

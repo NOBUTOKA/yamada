@@ -1,20 +1,38 @@
 classdef PropertyDeclarationSyntax
     % PropertyDeclarationSyntax Read one property declaration statement without execution.
-    %   A declaration is a name followed by an optional size, an optional class,
-    %   optional validation functions, and an optional default value. The
-    %   reader reports these parts and the name position so that declaration
-    %   collection, member name checks, and renames read a statement the same
-    %   way. It reads the statement's tokens from MatlabLexicalScanner and never
-    %   evaluates the size, validators, or default value.
+    %   A declaration is a name, then an optional size, class, validators, and
+    %   default value, as in "Limits (1,2) double {mustBeFinite} = [0 1]".
     %
     %   Example:
-    %       declaration = yamada.source.PropertyDeclarationSyntax.read( ...
+    %       declaration = omal.PropertyDeclarationSyntax.read( ...
     %           "Button (1,1) matlab.ui.control.Button");
     %       declaration.Name   % "Button"
 
     methods (Static)
         function declaration = read(text)
-            % read Split a comment-free property statement into its declaration parts.
+            % read Split a property declaration into its parts.
+            %   declaration = read(text) evaluates none of the parts.
+            %
+            %   Arguments:
+            %     text  String scalar or character vector. One declaration from a
+            %           properties block, such as the Text of its statement.
+            %
+            %   Returns:
+            %     declaration  Scalar struct with the fields:
+            %       Valid       Whether text is a property declaration. When false,
+            %                   the other fields hold no information.
+            %       Name        Property name
+            %       NameStart   Position of the first code unit of Name in text
+            %       NameEnd     Position of the last code unit of Name in text
+            %       Size        Text inside the size parentheses, or ""
+            %       Type        Class name, or ""
+            %       Validators  Text inside the validator braces, or ""
+            %       HasDefault  Whether a default value follows
+            %
+            %   Example:
+            %       declaration = omal.PropertyDeclarationSyntax.read("Limits (1,2) double = [0 1]");
+            %       declaration.Size         % "1,2"
+            %       declaration.HasDefault   % true
             arguments (Input)
                 text (1, 1) string
             end
@@ -25,7 +43,7 @@ classdef PropertyDeclarationSyntax
             declaration = struct("Valid", false, "Name", "", "NameStart", 0, "NameEnd", 0, ...
                 "Size", "", "Type", "", "Validators", "", "HasDefault", false);
             code = char(text);
-            tokens = yamada.source.MatlabLexicalScanner.tokenize(text);
+            tokens = omal.MatlabLexicalScanner.tokenizeText(text);
             count = numel(tokens.Kind);
 
             % Read the property name, which must be an identifier other than a keyword.
@@ -74,18 +92,18 @@ end
 %{
 Copyright (C) 2026 Nobuto Kaitoh
 
-This file is part of yamada.
+This file is part of omal.
 
-yamada is free software: you can redistribute it and/or modify
+omal is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, either version 3 of the License, or
 (at your option) any later version.
 
-yamada is distributed in the hope that it will be useful,
+omal is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with yamada. If not, see <https://www.gnu.org/licenses/>.
+along with omal. If not, see <https://www.gnu.org/licenses/>.
 %}

@@ -118,7 +118,7 @@ classdef PropertyApplicationPolicy
                 if ismissing(obj.DefaultLiteral) || strlength(strtrim(obj.DefaultLiteral)) == 0
                     obj.fail(context + ".defaultLiteral", "Expected a nonempty MATLAB literal string.");
                 end
-                [obj.InitialValue, obj.HasInitialValue] = yamada.source.MatlabLiteralParser.parse(obj.DefaultLiteral);
+                [obj.InitialValue, obj.HasInitialValue] = omal.MatlabLiteralParser.parse(obj.DefaultLiteral);
                 if ~obj.HasInitialValue
                     obj.fail(context + ".defaultLiteral", "Unsupported seed literal; expressions are never evaluated.");
                 end

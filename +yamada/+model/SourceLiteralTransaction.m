@@ -332,8 +332,8 @@ classdef SourceLiteralTransaction
                 canReuseEligibility = canReuseEligibility && ...
                     ~any(ismember([path policy.AffectedPaths], dependencies)) && ...
                     ~(isfield(definition.ValueSchema, "kind") && string(definition.ValueSchema.kind) == "callback");
-                encoded = yamada.source.LiteralEncoder.encode(change.Value);
-                [decoded, literal] = yamada.source.MatlabLiteralParser.parse(encoded);
+                encoded = omal.LiteralEncoder.encode(change.Value);
+                [decoded, literal] = omal.MatlabLiteralParser.parse(encoded);
                 assert(literal && isequaln(decoded, change.Value), ...
                     "yamada:SourceLiteralTransaction:WiderProof", "Literal encoding needs complete syntax validation.");
                 entry = component.getProperty(path);
@@ -352,7 +352,7 @@ classdef SourceLiteralTransaction
                     assert(entry.IsEditable && entry.ValueKind == "literal" && isfield(entry.Metadata, "ValueSpan"), ...
                         "yamada:SourceLiteralTransaction:WiderProof", "Existing value ownership is not proven.");
                     span = entry.Metadata.ValueSpan;
-                    assert(~isempty(span) && span.isKnown());
+                    assert(~isempty(span));
                     % A slice of a call's vector argument rewrites the whole vector, keeping the other
                     % slices and any earlier slice change of the same token in this batch.
                     existing = find([edits.Start] == span.StartOffset & [edits.End] == span.EndOffset, 1);
