@@ -443,7 +443,7 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 - A local rescan starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending. `SourceStatement.withText` keeps how a statement is read when a literal edit rebuilds it.
 - `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone with `MatlabLiteralParser`, so `double(3 -2)` holds a subtraction and is not literal.
 
-**Updating the library.** omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits.
+**Updating the library.** omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license, and `resources/third-party.json` holds its entry for the About dialog.
 
 ### Source loading progress
 

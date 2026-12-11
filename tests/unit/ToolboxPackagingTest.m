@@ -59,6 +59,8 @@ classdef (TestTags = {'packaging', 'lifecycle', 'ui'}) ToolboxPackagingTest < ma
             layoutWaitFiles = prefix + ["FigureLayoutWaitReply.m"; "LICENSE"; ...
                 "waitForFigureLayout.js"; "waitForFigureLayout.m"];
             testCase.verifyEqual(sort(reshape(actual(startsWith(actual, prefix)), [], 1)), sort(layoutWaitFiles));
+            % The About dialog tells users that each bundled library ships its license.
+            testCase.verifyTrue(ismember("external/omal/LICENSE", actual));
             for filePath = testCase.Files'
                 name = extractAfter(filePath, strlength(testCase.ProjectRoot) + 1);
                 shipped = fullfile(payloadRoot, name);
