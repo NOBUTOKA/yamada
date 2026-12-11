@@ -9,7 +9,7 @@ arguments (Output)
 end
 
 % Load the single version and stable identity shared by every release artifact.
-metadata = jsondecode(fileread(fullfile(projectRoot, "dev", "release", "toolbox.json")));
+metadata = jsondecode(fileread(fullfile(projectRoot, "resources", "toolbox.json")));
 assert(~isempty(regexp(metadata.version, "^\d+\.\d+\.\d+$", "once")), ...
     "yamada:Release:InvalidVersion", "Expected a major.minor.patch version.");
 assert(~isempty(regexp(metadata.identifier, "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "once")), ...
@@ -18,7 +18,7 @@ assert(~isempty(regexp(metadata.identifier, "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a
 % Select owned runtime source, resources, and a bounded set of user documents.
 relativeFiles = ["yamada.m"; "README.md"; "LICENSE"; "SPECIFICATION.md"; ...
     "CHANGELOG.md"; "doc/GETTING_STARTED.md"; string(metadata.readme); ...
-    "examples/WelcomeApp.m"];
+    "examples/WelcomeApp.m"; "external/omal/LICENSE"];
 % Include the vendored runtime and license with the script beside its caller.
 layoutWaitFolder = fullfile("+yamada", "+ui", "+layoutwait");
 relativeFiles = [relativeFiles; fullfile(layoutWaitFolder, ...

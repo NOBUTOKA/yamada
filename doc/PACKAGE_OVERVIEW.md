@@ -30,4 +30,6 @@ Install the `.mltbx` package and run `yamada` in MATLAB, or launch it from the A
 
 For documentation, examples, supported features, and known limitations, visit the [GitHub repository](https://github.com/NOBUTOKA/yamada).
 
-Licensed under GPL-3.0-or-later.
+Licensed under GPL-3.0-or-later. You may use, modify, and distribute the template text and code fragments that yamada inserts when creating or editing an application under terms of your choice, subject to [Additional permission for generated application source](https://github.com/NOBUTOKA/yamada#additional-permission-for-generated-application-source) in the README. Existing license terms for your application and any third-party code in it continue to apply.
+
+MATLAB is a registered trademark of The MathWorks, Inc. yamada is an independent project and is not affiliated with or endorsed by The MathWorks, Inc.

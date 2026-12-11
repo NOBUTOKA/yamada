@@ -14,7 +14,9 @@ Use `major.minor.patch`: `1.0.0` for the first stable release, `1.0.1` for compa
 
 Use `1.0.0` in Toolbox metadata, `v1.0.0` as the Git tag, `v1.0.0` as the GitHub Release title, and `yamada-1.0.0.mltbx` as the asset name. Set the Toolbox version in the release metadata, enter the tag exactly as the GitHub Release title, and verify the asset name uses the same version. Keep the Toolbox UUID stable across versions.
 
-The version, permanent UUID, author, public contact, description, and compatibility are defined in [`dev/release/toolbox.json`](../dev/release/toolbox.json). Use [`buildYamadaToolbox`](../dev/release/buildYamadaToolbox.m) to create a candidate, input manifest, and `.mltbx.sha256`; see the [build procedure](../dev/release/README.md). The default output is ignored under `build/`. Existing candidates are not overwritten.
+Give each release a `## <version>` heading in `CHANGELOG.md`, newest first, with the version exactly as in the Toolbox metadata. **Help > Check for Updates** reads `CHANGELOG.md` at the latest tag and shows the sections between the running and latest versions, so a section under any other heading form is not shown to users.
+
+The version, permanent UUID, author, public contact, description, and compatibility are defined in [`resources/toolbox.json`](../resources/toolbox.json). Use [`buildYamadaToolbox`](../dev/release/buildYamadaToolbox.m) to create a candidate, input manifest, and `.mltbx.sha256`; see the [build procedure](../dev/release/README.md). The default output is ignored under `build/`. Existing candidates are not overwritten.
 
 ## Repository Settings
 
@@ -46,6 +48,7 @@ Record the source commit, MATLAB release/update, operating system, commands, com
 - In a graphical local R2023a session, run `runYamadaFullTestPartition("ui")` as described in [Testing](../CONTRIBUTING.md#testing). Run the desktop-mode checks below in the environments affected by the candidate, including the launch and Preview paths that depend on the MATLAB desktop. Also run relevant HTML/JavaScript checks and applicable static and convention checks.
 - Build from the final intended source commit. Install the resulting Toolbox with the source checkout absent from the MATLAB path and confirm the resolved entry point belongs to the installed copy.
 - Launch with `yamada` without parentheses or an output assignment. Verify the app survives startup and cleans up correctly when closed.
+- Open **Help > About yamada** and verify it shows the release version without `+dev`. Verify the Help documents open at the `v<version>` tag.
 - Exercise New/Open, component and property editing, Validate, Diff Preview, Save/Save As, and reopen. Cover subtree operations, rename, callback management, and Undo/Redo.
 - Verify source preservation and non-execution of input code. Exercise cancellation, external changes, save failures, Japanese and space-containing paths, and startup from another working folder.
 - Check runtime resource discovery, cleanup of figures/listeners/timers, and uninstallation. For updates, test replacement of an installed earlier version and verify the stable Toolbox identity and resolved paths.

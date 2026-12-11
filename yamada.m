@@ -60,6 +60,8 @@ classdef yamada < handle
         HierarchyContextMenu yamada.ui.HierarchyContextMenu = yamada.ui.HierarchyContextMenu.empty
         CallbackDialog yamada.ui.CallbackManagerDialog = yamada.ui.CallbackManagerDialog.empty
         CallbackDialogTargetId string = ""
+        AboutDialog yamada.ui.AboutDialog = yamada.ui.AboutDialog.empty
+        UpdateDialog yamada.ui.UpdateDialog = yamada.ui.UpdateDialog.empty
         PreviewPanel matlab.ui.container.Panel
         PreviewScrollPanel matlab.ui.container.Panel
         PreviewVerticalDivider matlab.ui.container.Panel
@@ -164,6 +166,8 @@ classdef yamada < handle
             if ~isempty(app.ParseProgress), delete(app.ParseProgress); end
             app.cancelOverlayRefresh();
             app.closeCallbackDialog();
+            app.closeAboutDialog();
+            app.closeUpdateDialog();
             if ~isempty(app.HierarchyContextMenu), delete(app.HierarchyContextMenu), end
             if ~isempty(app.TabLayoutTimer) && isvalid(app.TabLayoutTimer)
                 stop(app.TabLayoutTimer);
@@ -344,6 +348,87 @@ classdef yamada < handle
                 "MenuSelectedFcn", @(~, ~) app.validateButtonPushed());
             uimenu(toolsMenu, "Text", "&Diff Preview", ...
                 "MenuSelectedFcn", @(~, ~) app.diffButtonPushed());
+
+            % Online documents open at the running version; About shows the legal notices.
+            helpMenu = uimenu(app.UIFigure, "Text", "&Help");
+            uimenu(helpMenu, "Text", "&Getting Started", "Tag", "yamada-help-getting-started", ...
+                "MenuSelectedFcn", @(~, ~) app.openHelpDocument("doc/GETTING_STARTED.md"));
+            uimenu(helpMenu, "Text", "&User Guide", "Tag", "yamada-help-user-guide", ...
+                "MenuSelectedFcn", @(~, ~) app.openHelpDocument("README.md"));
+            uimenu(helpMenu, "Text", "Report an &Issue", "Tag", "yamada-help-issues", ...
+                "MenuSelectedFcn", @(~, ~) app.openWebPage(yamada.ui.ProductInfo.load().issuesUrl()));
+            uimenu(helpMenu, "Text", "Check for &Updates", "Separator", "on", "Tag", "yamada-help-updates", ...
+                "MenuSelectedFcn", @(~, ~) app.checkForUpdates());
+            uimenu(helpMenu, "Text", "&About yamada", "Tag", "yamada-help-about", ...
+                "MenuSelectedFcn", @(~, ~) app.showAboutDialog());
+        end
+
+        function openHelpDocument(app, relativePath)
+            % openHelpDocument Open one repository document matching the running version.
+            arguments (Input)
+                app (1, 1) yamada
+                relativePath (1, 1) string
+            end
+
+            app.openWebPage(yamada.ui.ProductInfo.load().documentUrl(relativePath));
+        end
+
+        function openWebPage(~, url)
+            % openWebPage Show a web page in the system browser instead of the MATLAB browser.
+            arguments (Input)
+                ~
+                url (1, 1) string
+            end
+
+            web(url, "-browser");
+        end
+
+        function showAboutDialog(app)
+            % showAboutDialog Open the About dialog, replacing any earlier instance.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            app.closeAboutDialog();
+            app.AboutDialog = yamada.ui.AboutDialog(yamada.ui.ProductInfo.load(), ...
+                app.EditorVisibility == "on");
+        end
+
+        function checkForUpdates(app)
+            % checkForUpdates Ask GitHub for the latest release only when the user requests it.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            % The request blocks briefly, so show a busy pointer until it returns.
+            app.closeUpdateDialog();
+            pointer = app.UIFigure.Pointer;
+            app.UIFigure.Pointer = "watch";
+            drawnow;
+            restorePointer = onCleanup(@() set(app.UIFigure, "Pointer", pointer));
+            result = yamada.ui.UpdateCheck.run(yamada.ui.ProductInfo.load());
+            clear restorePointer
+            app.UpdateDialog = yamada.ui.UpdateDialog(result, app.EditorVisibility == "on");
+        end
+
+        function closeUpdateDialog(app)
+            % closeUpdateDialog Release the update dialog with the editor.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            if ~isempty(app.UpdateDialog) && isvalid(app.UpdateDialog), delete(app.UpdateDialog), end
+            app.UpdateDialog = yamada.ui.UpdateDialog.empty;
+        end
+
+        function closeAboutDialog(app)
+            % closeAboutDialog Release the About dialog with the editor.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            if ~isempty(app.AboutDialog) && isvalid(app.AboutDialog), delete(app.AboutDialog), end
+            app.AboutDialog = yamada.ui.AboutDialog.empty;
         end
 
         function newButtonPushed(app)

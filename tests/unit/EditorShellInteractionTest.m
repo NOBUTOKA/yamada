@@ -432,6 +432,36 @@ classdef EditorShellInteractionTest < matlab.unittest.TestCase
             testCase.verifyFalse(isvalid(buttonNode));
             clear cleanup
         end
+
+        % Guarantee: Help offers About with the version, copyright, no-warranty notice, and license text.
+        % Failure mode: the GPL notices become unreachable from the editor, or About fails on the bundled notices.
+        function helpMenuShowsLegalNotices(testCase)
+            % helpMenuShowsLegalNotices Open About from the Help menu and close it with the editor.
+            app = yamada(Visible="off");
+            cleanup = onCleanup(@() deleteIfValid(app));
+            figure = findall(0, "Type", "figure", "Tag", "yamada-editor");
+            info = yamada.ui.ProductInfo.load();
+
+            % Open About through the menu command users choose.
+            menu = findall(figure, "Tag", "yamada-help-about");
+            menu.MenuSelectedFcn(menu, []);
+            about = findall(0, "Type", "figure", "Tag", "yamada-about");
+            testCase.verifyNumElements(about, 1);
+            testCase.verifySubstring(string(findall(about, "Tag", "yamada-about-version").Text), ...
+                info.DisplayVersion);
+            testCase.verifyEqual(string(findall(about, "Tag", "yamada-about-copyright").Text), info.Copyright);
+            testCase.verifySubstring(string(findall(about, "Tag", "yamada-about-notice").Text), "NO WARRANTY");
+            license = string(findall(about, "Tag", "yamada-about-license").Value);
+            testCase.verifySubstring(license(1), "GNU GENERAL PUBLIC LICENSE");
+            testCase.verifyNotEmpty(findall(about, "Tag", "yamada-about-third-party").Text);
+
+            % Reopening replaces the dialog, and closing the editor releases it.
+            menu.MenuSelectedFcn(menu, []);
+            testCase.verifyNumElements(findall(0, "Type", "figure", "Tag", "yamada-about"), 1);
+            delete(app);
+            testCase.verifyEmpty(findall(0, "Type", "figure", "Tag", "yamada-about"));
+            clear cleanup
+        end
     end
 end
 

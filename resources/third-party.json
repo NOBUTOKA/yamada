@@ -1,0 +1,14 @@
+[
+  {
+    "name": "omal",
+    "copyright": "Copyright (C) 2026 Nobuto Kaitoh",
+    "license": "GPL-3.0-or-later",
+    "url": "https://github.com/NOBUTOKA/omal"
+  },
+  {
+    "name": "waitForFigureLayout",
+    "copyright": "Copyright (C) 2026 Nobuto Kaitoh",
+    "license": "GPL-3.0-or-later",
+    "url": "https://github.com/NOBUTOKA/waitForFigureLayout"
+  }
+]

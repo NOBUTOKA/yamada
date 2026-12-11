@@ -443,7 +443,7 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 - A local rescan starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending. `SourceStatement.withText` keeps how a statement is read when a literal edit rebuilds it.
 - `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone with `MatlabLiteralParser`, so `double(3 -2)` holds a subtraction and is not literal.
 
-**Updating the library.** omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits.
+**Updating the library.** omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license, and `resources/third-party.json` holds its entry for the About dialog.
 
 ### Source loading progress
 
@@ -1010,7 +1010,7 @@ It waits for 220 ms without a resize, because Grid Layouts delay their last rela
 
 The route was verified on R2023a through R2026b with fit content, tables, axes, HTML, tabs, nested grids, icons, images, and text areas.
 
-**Updating the library.** It is vendored from [waitForFigureLayout](https://github.com/NOBUTOKA/waitForFigureLayout) at a released tag. Update it with `git subtree pull --prefix=+yamada/+ui/+layoutwait --squash https://github.com/NOBUTOKA/waitForFigureLayout.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license.
+**Updating the library.** It is vendored from [waitForFigureLayout](https://github.com/NOBUTOKA/waitForFigureLayout) at a released tag. Update it with `git subtree pull --prefix=+yamada/+ui/+layoutwait --squash https://github.com/NOBUTOKA/waitForFigureLayout.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license. `resources/third-party.json` lists its copyright, license, and source for the About dialog; keep that entry current, and add one for any other vendored library.
 
 **Before supporting another MATLAB release:**
 
@@ -1330,7 +1330,7 @@ Runtime resources, resolved relative to the project root:
 
 Ledgers and scripts under `dev/component-data` are not runtime dependencies. The ledger is the review surface for catalog research; promotion generates the runtime catalog, and tests check that it reconstructs the audited property surfaces. Property descriptions are written by `dev/component-data/ProjectPropertyText.ps1` from API identifiers and reviewed contracts, so stale reference headings never become help text.
 
-`dev/release/yamadaToolboxFiles.m` lists the user documents, example, runtime MATLAB files, and resources to package. `toolbox.json` supplies the version and Toolbox identity. The Apps gallery runs `yamada.m` directly. `buildYamadaToolbox` records input hashes and source identity, builds through the packager, and checks that inputs did not change meanwhile.
+`dev/release/yamadaToolboxFiles.m` lists the user documents, example, runtime MATLAB files, and resources to package. `resources/toolbox.json` supplies the version and Toolbox identity. It lives under `resources` so that the installed copy can read it: `yamada.ui.ProductInfo` reads it for the About dialog and for Help links. A `.git` file or folder directly beside `yamada.m` marks a development checkout; `ProductInfo` then reads the commit from Git's files rather than starting a Git process, so About works without Git installed. `yamada.ui.UpdateCheck` is the only code that uses the network. It runs only from **Help > Check for Updates** and reads GitHub, which File Exchange mirrors with occasional delay: the latest-release API and `CHANGELOG.md` at that release's tag. Its fetcher is injectable, so tests never reach the network. The Apps gallery runs `yamada.m` directly. `buildYamadaToolbox` records input hashes and source identity, builds through the packager, and checks that inputs did not change meanwhile.
 
 ### Release boundaries
 

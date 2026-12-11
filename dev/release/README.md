@@ -9,7 +9,7 @@ addpath(fullfile(pwd, "dev", "release"));
 artifacts = buildYamadaToolbox;
 ```
 
-`toolbox.json` is the authoritative source for the display name, package name, version, permanent UUID, author, public email, summary, description, package README path, and release compatibility. The packager explicitly selects runtime code, resources, user documents, screenshots, and the project-owned example. Only the installed distribution root is added to the MATLAB path. The Apps gallery launches `yamada.m` directly.
+[`resources/toolbox.json`](../../resources/toolbox.json) is the authoritative source for the display name, package name, version, permanent UUID, author, public email, summary, description, package README path, release compatibility, and the copyright notice, trademark notice, and project and File Exchange addresses shown in the About dialog. The packager explicitly selects runtime code, resources, user documents, screenshots, and the project-owned example. Only the installed distribution root is added to the MATLAB path. The Apps gallery launches `yamada.m` directly.
 
 The build produces the `.mltbx`, `.mltbx.sha256`, and a local `build-manifest.json` with the source commit, dirty-state flag, MATLAB version, selected input hashes, and artifact SHA-256.
 

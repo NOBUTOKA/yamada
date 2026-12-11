@@ -305,3 +305,5 @@ Fill in the [pull request template](.github/pull_request_template.md), including
 ## License
 
 Accepted contributions are distributed under the same GNU General Public License version 3 or later (`GPL-3.0-or-later`) as the project. Make sure you have the right to provide your contribution under this license.
+
+By submitting a contribution, you grant the [additional permission for generated application source](README.md#additional-permission-for-generated-application-source) for copies of any template text or code fragments from your contribution that yamada inserts into application source. Make sure you have the right to grant this permission for that material.
