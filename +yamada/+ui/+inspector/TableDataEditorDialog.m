@@ -521,6 +521,11 @@ classdef TableDataEditorDialog < yamada.ui.inspector.PropertyEditDialog
                             value, sourceIndices, []);
                     end
             end
+
+            % Without remaining columns, write the plain literals {} and [] instead of 1-by-0 arrays.
+            if isempty(value)
+                if iscell(value), value = {}; else, value = []; end
+            end
         end
 
         function values = mapCellValues(values, sourceIndices, fill)

@@ -259,6 +259,9 @@ classdef ItemsDataEditorDialog < yamada.ui.inspector.PropertyEditDialog
             else
                 value = cellstr(reshape(labels, 1, []));
             end
+
+            % An emptied cell list is the plain literal {}, not a 1-by-0 cell array.
+            if iscell(value) && isempty(value), value = {}; end
         end
 
         function text = literalText(value)

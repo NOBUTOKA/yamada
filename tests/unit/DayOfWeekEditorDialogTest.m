@@ -27,6 +27,25 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) DayOfWeekEditorDialogTest < 
             clear cleanup
         end
 
+        % Guarantee: clearing every weekday submits the 0-by-0 array that source writes as [].
+        % Failure mode: a 1-by-0 array is submitted and source gains double.empty(1, 0).
+        function clearedSelectionSubmitsPlainEmpty(testCase)
+            % clearedSelectionSubmitsPlainEmpty Deselect the only selected day and apply.
+
+            owner = uifigure("Visible", "off");
+            cleanup = onCleanup(@() deleteIfValid(owner));
+            setappdata(owner, "changes", struct.empty);
+            dialog = yamada.ui.inspector.PropertyEditDialog.show(yamada.ui.inspector.DayOfWeekEditorDialog(1, ...
+                "DisabledDaysOfWeek"), @(changes) captureChanges(owner, changes), false);
+            buttons = findall(dialog, "Tag", "yamada-inspector-day-of-week-button");
+            set(buttons, "Value", false);
+            applyButton = findall(dialog, "Tag", "yamada-inspector-day-of-week-apply");
+            applyButton.ButtonPushedFcn(applyButton, struct());
+
+            testCase.verifyEqual(getappdata(owner, "changes").Value, []);
+            clear cleanup
+        end
+
     end
 end
 

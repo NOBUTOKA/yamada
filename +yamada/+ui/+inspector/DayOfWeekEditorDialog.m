@@ -77,6 +77,8 @@ classdef DayOfWeekEditorDialog < yamada.ui.inspector.PropertyEditDialog
             if isequal(selected, obj.InitialDays)
                 return
             end
+            % find returns a 1-by-0 array for no selection; [] is the plain literal for it.
+            if isempty(selected), selected = []; end
             transaction = transaction.stage(obj.Path, selected);
         end
     end

@@ -87,6 +87,28 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) ColumnSettingsEditorDialogTe
             clear cleanup
         end
 
+        % Guarantee: erasing every column format stages the 0-by-0 cell that source writes as {}.
+        % Failure mode: a 1-by-0 cell is staged and source gains cell.empty(1, 0).
+        function clearedFormatsStagePlainEmptyCell(testCase)
+            % clearedFormatsStagePlainEmptyCell Erase the only explicit format and apply.
+
+            owner = uifigure("Visible", "off");
+            cleanup = onCleanup(@() deleteIfValid(owner));
+            setappdata(owner, "changes", struct.empty);
+            state = makeState();
+            state.ColumnFormat = {'bank', []};
+            dialog = yamada.ui.inspector.PropertyEditDialog.show( ...
+                yamada.ui.inspector.ColumnSettingsEditorDialog(state), @(changes) captureChanges(owner, changes), false);
+            table = findall(dialog, "Tag", "yamada-column-settings-table");
+            table.Data(:, 5) = {''};
+            apply = findall(dialog, "Tag", "yamada-column-settings-apply");
+            apply.ButtonPushedFcn(apply, struct());
+
+            changes = getappdata(owner, "changes");
+            testCase.verifyEqual(changes(string({changes.Path}) == "ColumnFormat").Value, {});
+            clear cleanup
+        end
+
     end
 end
 

@@ -404,7 +404,7 @@ classdef ColumnSettingsEditorDialog < yamada.ui.inspector.PropertyEditDialog
             if isequaln(values, yamada.ui.inspector.ColumnSettingsEditorDialog.formatValues(original, numel(values)))
                 value = original;
             elseif all(cellfun(@isempty, values))
-                value = cell(1, 0);
+                value = {};
             else
                 value = values;
             end

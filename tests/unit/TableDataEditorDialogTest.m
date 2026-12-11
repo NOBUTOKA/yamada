@@ -176,6 +176,24 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) TableDataEditorDialogTest < 
             testCase.verifyEqual(changes([changes.Path] == "ColumnEditable").Value, false);
             testCase.verifyEqual(changes([changes.Path] == "ColumnSortable").Value, true);
             testCase.verifyEqual(changes([changes.Path] == "ColumnFormat").Value, {'char'});
+
+            % Deleting the last column too stages the plain empties that source writes as {} and [].
+            dialog = yamada.ui.inspector.PropertyEditDialog.show( ...
+                yamada.ui.inspector.TableDataEditorDialog(state), @(changes) captureChanges(owner, changes), false);
+            for remaining = 2:-1:1
+                buttons = findall(dialog, "Tag", "yamada-table-data-delete-column");
+                button = buttons([buttons.UserData] == remaining);
+                button.ButtonPushedFcn(button, struct());
+            end
+            apply = findall(dialog, "Tag", "yamada-table-data-apply");
+            apply.ButtonPushedFcn(apply, struct());
+            changes = getappdata(owner, "changes");
+            for path = ["ColumnWidth", "ColumnFormat"]
+                testCase.verifyEqual(changes([changes.Path] == path).Value, {});
+            end
+            for path = ["ColumnEditable", "ColumnSortable"]
+                testCase.verifyEqual(changes([changes.Path] == path).Value, []);
+            end
             clear cleanup
         end
 
