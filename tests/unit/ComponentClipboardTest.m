@@ -98,10 +98,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             before = document.Components;
             history = document.HistoryIndex;
             clipboard = yamada.model.ComponentClipboard();
+            beforeCut = EditAssertions.capture(document);
             clipboard.cut(document, left.Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, beforeCut, EditAssertions.capture(document));
             testCase.verifyEmpty(document.getComponent(left.Id));
             testCase.verifyEqual(document.HistoryIndex, history + 1);
+            beforePaste = EditAssertions.capture(document);
             pasted = clipboard.paste(document, right.Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, beforePaste, EditAssertions.capture(document));
             testCase.verifyEqual(document.HistoryIndex, history + 2);
             document.undo();
             testCase.verifyEmpty(document.getComponent(pasted.Id));
@@ -187,7 +193,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             clipboard = yamada.model.ComponentClipboard();
             clipboard.copy(document, leaf.Id);
             history = document.HistoryIndex;
+            captured = EditAssertions.capture(document);
             testCase.verifyError(@() clipboard.cut(document, document.RootComponentId), "yamada:DocumentModel:UnsafeSubtreeCopy");
+            EditAssertions.verifyUnchanged(testCase, document, captured);
             pasted = clipboard.paste(document, left.Id);
             testCase.verifyEqual(pasted.Factory, "uilabel");
             testCase.verifyEqual(document.HistoryIndex, history + 1);

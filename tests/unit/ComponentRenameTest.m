@@ -32,7 +32,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             document.markSaved();
             checkpoint = document.HistoryIndex;
             id = button.Id;
+            captured = EditAssertions.capture(document);
             document.renameComponent(id, "RunButton");
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
             testCase.verifyEqual(document.HistoryIndex, checkpoint + 1);
             testCase.verifyEqual(button.Id, id);
             testCase.verifySubstring(document.GeneratedText, "app.RunButton = uibutton(app.UIFigure)");
@@ -228,6 +231,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             % rejectionLeavesAllStateUnchanged Reject invalid, inherited and duplicate member names atomically.
             [document, button, registry] = ComponentRenameTest.newButton();
             before = document.History;
+            captured = EditAssertions.capture(document);
             for name = ["bad name", "1Button", "end", "UIFigure", document.ClassName, "delete", "createComponents"]
                 try
                     document.renameComponent(button.Id, name);
@@ -238,8 +242,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
                 testCase.verifyEqual(button.Name, "Button");
                 testCase.verifyEqual(document.History, before);
             end
+            EditAssertions.verifyUnchanged(testCase, document, captured);
             document.renameComponent(button.Id, "Button");
             testCase.verifyEqual(document.History, before);
+            EditAssertions.verifyUnchanged(testCase, document, captured);
         end
 
         % Guarantee: a rename updates static references written across a continuation and leaves dynamic access and aliases as written.

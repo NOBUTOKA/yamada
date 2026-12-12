@@ -192,7 +192,10 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             [document,registry,component] = testCase.fixture( ...
                 "app.Control = geoaxes(app.UIFigure, Basemap='none'); % keep","geoaxes");
             original = document.CurrentText;
+            captured = EditAssertions.capture(document);
             document.editAxesInspector(component.Id,"GeographicLimits",[-15 15;170 -170],"set");
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
             inserted = document.CurrentText;
             testCase.verifySubstring(inserted,"geolimits(app.Control, [-15 15], [170 -170]);");
             testCase.verifySubstring(inserted,"% keep");
@@ -278,8 +281,16 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             document.editAxesInspector(id,"Subtitle.Color",[0 1 0],"set");
             testCase.verifyEqual(control.getSettings("Title.Color").LiteralValue,[1 0 0]);
             testCase.verifyEqual(control.getProperty("Subtitle.Color").LiteralValue,[0 1 0]);
+            beforeShare = EditAssertions.capture(document);
             document.editAxesInspector(id,"Subtitle.Color",[],"share");
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, beforeShare, EditAssertions.capture(document));
             testCase.verifyTrue(yamada.model.AxesInspectorProperties.subtitleLink(control,"Subtitle.Color"));
+            % A repeated share has no Subtitle override to remove and changes nothing.
+            shared = EditAssertions.capture(document);
+            testCase.verifyError(@() document.editAxesInspector(id,"Subtitle.Color",[],"share"), ...
+                "yamada:AxesInspectorEdits:Share");
+            EditAssertions.verifyUnchanged(testCase, document, shared);
             reopened = yamada.source.AppSourceParser.parseText(document.CurrentText);
             testCase.verifyTrue(yamada.model.AxesInspectorProperties.subtitleLink( ...
                 reopened.getComponentByName("Control"),"Subtitle.Color"));

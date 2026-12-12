@@ -13,7 +13,10 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             beforePosition = nested.getProperty("Position").LiteralValue;
             document.markSaved();
             history = document.HistoryIndex;
+            captured = EditAssertions.capture(document);
             document.reparentSubtree(nested.Id, right.Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
             testCase.verifyEqual(nested.ParentId, right.Id);
             testCase.verifyEqual(leaf.ParentId, nested.Id);
             testCase.verifyEqual(nested.getProperty("Position").LiteralValue, beforePosition);
@@ -98,8 +101,10 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             parent = nested.ParentId;
             before = document.Components;
             history = document.HistoryIndex;
+            captured = EditAssertions.capture(document);
             testCase.verifyError(@() document.reparentSubtree(nested.Id, right.Id), ...
                 "yamada:DocumentModel:UnsafeSubtreeEdit");
+            EditAssertions.verifyUnchanged(testCase, document, captured);
             testCase.verifyEqual(nested.ParentId, parent);
             testCase.verifyEqual(document.Components, before);
             testCase.verifyEqual(document.HistoryIndex, history);

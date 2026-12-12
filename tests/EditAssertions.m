@@ -18,6 +18,10 @@ classdef EditAssertions
             arguments (Output)
                 state (1, 1) struct
             end
+            % A new document has no source until it is initialized, so it has nothing to compare.
+            if strlength(document.CurrentText) == 0
+                error("EditAssertions:NoSource", "Call initializeSource before capturing a new document.");
+            end
             % Semantic values are keyed by tree position so generated IDs need no mapping.
             [model, states, components] = editAssertionModel(document);
             settingIds = cell(1, numel(components));
@@ -27,6 +31,7 @@ classdef EditAssertions
             % History contents are checked by replaying them, so only their shape is kept.
             state = struct("Text", document.CurrentText, "Model", model, "States", states, ...
                 "Diagnostics", editAssertionDiagnostics(document.Diagnostics, components), ...
+                "UnknownRegions", editAssertionRegions(document), ...
                 "HistoryLength", numel(document.History), "HistoryIndex", document.HistoryIndex, ...
                 "CanUndo", document.canUndo(), "CanRedo", document.canRedo(), ...
                 "IsDirty", document.IsDirty, "ComponentIds", {string({components.Id})}, ...
@@ -48,6 +53,8 @@ classdef EditAssertions
             testCase.verifyEqual(editAssertionDiagnostics(document.Diagnostics, liveComponents), ...
                 editAssertionDiagnostics(reparsed.Diagnostics, parsedComponents), ...
                 "Live diagnostics differ from the reparsed source.");
+            testCase.verifyEqual(editAssertionRegions(document), editAssertionRegions(reparsed), ...
+                "Live unsupported regions differ from the reparsed source.");
             % Positions may legitimately move, so compare the text they select instead.
             if numel(liveComponents) ~= numel(parsedComponents), return, end
             for index = 1:numel(liveComponents)
@@ -123,30 +130,15 @@ arguments (Output)
     components (1, :) yamada.model.ComponentRecord
 end
 % Traverse from the root so both documents list components in the same order.
+[visited, keys, parents] = editAssertionTree(document.RootComponentId, ...
+    @(id) document.getComponent(id), numel(document.Components));
 components = yamada.model.ComponentRecord.empty(1, 0);
-keys = strings(1, 0);
-parents = strings(1, 0);
-pending = {document.RootComponentId, "", ""};
-while ~isempty(pending)
-    id = pending{1, 1}; parentKey = pending{1, 2}; ordinal = pending{1, 3};
-    pending(1, :) = [];
-    component = document.getComponent(id);
-    if isempty(component), continue, end
-    % A duplicate name keeps its own key through its position among the siblings.
-    key = component.Name + ordinal;
-    if strlength(parentKey) > 0, key = parentKey + "/" + key; end
-    components(end + 1) = component; %#ok<AGROW>
-    keys(end + 1) = key; %#ok<AGROW>
-    parents(end + 1) = parentKey; %#ok<AGROW>
-    children = cell(numel(component.Children), 3);
-    for index = 1:numel(component.Children)
-        children(index, :) = {component.Children(index), key, "[" + index + "]"};
-    end
-    pending = [children; pending]; %#ok<AGROW>
+for index = 1:numel(visited)
+    components(end + 1) = visited{index}; %#ok<AGROW>
 end
 
 % Settings keep their occurrence order and every meaning-bearing field.
-model = struct("Key", {}, "Name", {}, "Factory", {}, "Parent", {}, "Settings", {});
+model = struct("Key", {}, "Name", {}, "Factory", {}, "Parent", {}, "Settings", {}, "Callbacks", {});
 states = struct("Key", {}, "Values", {});
 for index = 1:numel(components)
     component = components(index);
@@ -158,10 +150,70 @@ for index = 1:numel(components)
             "Method", setting.Method, "Syntax", setting.Syntax, "IsCertain", setting.IsCertain, ...
             "IsEditable", setting.IsEditable, "IsReleaseUnavailable", setting.IsReleaseUnavailable); %#ok<AGROW>
     end
+    % Callback bindings and handler methods are read from source like every other setting.
+    callbacks = struct("Name", {}, "State", {}, "Reason", {}, "HandlerName", {});
+    for callback = reshape(yamada.source.CallbackSourceAnalyzer.analyze(document, component.Id), 1, [])
+        callbacks(end + 1) = struct("Name", callback.Name, "State", callback.State, ...
+            "Reason", callback.Reason, "HandlerName", callback.HandlerName); %#ok<AGROW>
+    end
     model(end + 1) = struct("Key", keys(index), "Name", component.Name, "Factory", component.Factory, ...
-        "Parent", parents(index), "Settings", settings); %#ok<AGROW>
+        "Parent", parents(index), "Settings", settings, "Callbacks", callbacks); %#ok<AGROW>
     states(end + 1) = struct("Key", keys(index), ...
         "Values", editAssertionStateValues(document.getEffectivePropertyStates(component.Id))); %#ok<AGROW>
+end
+end
+
+function [components, keys, parents] = editAssertionTree(rootId, lookup, total)
+% editAssertionTree List components depth-first and fail on any break in the component tree.
+%   A comparison of a broken tree would hide the break, so a child ID that names no
+%   component, a component reached twice, a cycle, a ParentId that disagrees with its
+%   parent's Children, or a component unreachable from the root raises an error.
+arguments (Input)
+    rootId (1, 1) string
+    lookup (1, 1) function_handle
+    total (1, 1) double
+end
+arguments (Output)
+    components (1, :) cell
+    keys (1, :) string
+    parents (1, :) string
+end
+components = cell(1, 0);
+keys = strings(1, 0);
+parents = strings(1, 0);
+ids = strings(1, 0);
+pending = {rootId, "", "", ""};
+while ~isempty(pending)
+    id = pending{1, 1}; parentKey = pending{1, 2}; ordinal = pending{1, 3}; parentId = pending{1, 4};
+    pending(1, :) = [];
+    % Each listed child must name one component that lists the parent back.
+    component = lookup(id);
+    if isempty(component)
+        error("EditAssertions:BrokenTree", "Child ID %s of %s names no component.", id, parentKey);
+    end
+    if any(ids == id)
+        error("EditAssertions:BrokenTree", "Component %s is reached more than once.", id);
+    end
+    if component.ParentId ~= parentId
+        error("EditAssertions:BrokenTree", "Component %s has ParentId %s but is listed under %s.", ...
+            id, component.ParentId, parentId);
+    end
+    % A duplicate name keeps its own key through its position among the siblings.
+    key = component.Name + ordinal;
+    if strlength(parentKey) > 0, key = parentKey + "/" + key; end
+    components{end + 1} = component; %#ok<AGROW>
+    ids(end + 1) = id; %#ok<AGROW>
+    keys(end + 1) = key; %#ok<AGROW>
+    parents(end + 1) = parentKey; %#ok<AGROW>
+    children = cell(numel(component.Children), 4);
+    for index = 1:numel(component.Children)
+        children(index, :) = {component.Children(index), key, "[" + index + "]", id};
+    end
+    pending = [children; pending]; %#ok<AGROW>
+end
+% Every stored component must hang from the root.
+if numel(ids) ~= total
+    error("EditAssertions:BrokenTree", "%d of %d components are reachable from the root.", numel(ids), total);
 end
 end
 
@@ -205,6 +257,20 @@ for diagnostic = reshape(diagnostics, 1, [])
     keys(end + 1) = strjoin([diagnostic.Code, diagnostic.Severity, label, diagnostic.Message], "|"); %#ok<AGROW>
 end
 keys = sort(keys);
+end
+
+function regions = editAssertionRegions(document)
+% editAssertionRegions Describe preserved unsupported source by its text and reason.
+arguments (Input)
+    document (1, 1) yamada.model.DocumentModel
+end
+arguments (Output)
+    regions (1, :) string
+end
+regions = strings(1, 0);
+for region = reshape(document.UnknownRegions, 1, [])
+    regions(end + 1) = region.Reason + "|" + region.Text; %#ok<AGROW>
+end
 end
 
 function text = editAssertionSpanText(source, span)
