@@ -69,7 +69,7 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             generator = yamada.source.RoundTripGenerator();
             for index = 1:3
                 component = document.getComponentByName("Field" + index);
-                document.setProperty(component.Id, "Value", index + 1);
+                document.setProperty(component.Id, struct("Path", "Value", "Value", {index + 1}));
                 source = generator.generate(document);
                 parsed = yamada.source.AppSourceParser.parseText(source);
                 for earlier = 1:index
@@ -83,7 +83,7 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             testCase.verifyFalse(contains(undone, "app.Field3.Value ="));
             document.redo();
             testCase.verifyEqual(generator.generate(document), source);
-            document.setProperty(document.getComponentByName("Field1").Id, "Value", 9);
+            document.setProperty(document.getComponentByName("Field1").Id, struct("Path", "Value", "Value", {9}));
             replaced = yamada.source.AppSourceParser.parseText(generator.generate(document));
             testCase.verifyEqual(replaced.getComponentByName("Field1").getProperty("Value").LiteralValue, 9);
         end
@@ -201,8 +201,8 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             document = testCase.numericFixture(2);
             first = document.getComponentByName("Field1");
             second = document.getComponentByName("Field2");
-            document.setProperty(first.Id, "Value", 3);
-            document.setProperty(second.Id, "Value", 4);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {3}));
+            document.setProperty(second.Id, struct("Path", "Value", "Value", {4}));
             generator = yamada.source.RoundTripGenerator();
             both = generator.generate(document);
             document.undo();

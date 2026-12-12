@@ -10,7 +10,7 @@ classdef (TestTags = {'preview', 'ui'}) TextPreviewReuseTest < matlab.unittest.T
             registry = yamada.model.ComponentRegistry.current();
             for layout = ["absolute", "flat", "nested"]
                 [document, label] = TextPreviewReuseTest.fixture(registry, layout);
-                document.setProperty(label.Id, "Text", "Baseline");
+                document.setProperty(label.Id, struct("Path", "Text", "Value", {"Baseline"}));
                 document.validatePropertyCommit();
                 figure = yamada.ui.createEditorFigure(Visible="on", Position=[100 100 900 700]);
                 cleanup = onCleanup(@() delete(figure));
@@ -26,7 +26,7 @@ classdef (TestTags = {'preview', 'ui'}) TextPreviewReuseTest < matlab.unittest.T
                 values = {["First line", "Second line", "Third line"], "Short again"};
                 for index = 1:numel(values)
                     % The already validated owner is edited through the production model path.
-                    document.setPropertyBatch(label.Id, ...
+                    document.setProperty(label.Id, ...
                         yamada.model.PropertyTransaction.singleChange("Text", values{index}));
                     document.validatePropertyCommit();
                     [applied, diagnostics, geometry] = renderer.synchronize(document, handles, ...

@@ -23,8 +23,8 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
                 document = yamada.source.AppSourceParser.parseText(source);
                 label = document.getComponentByName("StatusLabel");
                 settings = label.Settings;
-                document.setProperty(label.Id, "FontSize", 23);
-                document.setPropertyBatch(label.Id, ...
+                document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
+                document.setProperty(label.Id, ...
                     yamada.model.PropertyTransaction.singleChange("FontSize", 31));
                 testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), ...
                     replace(source, target, replacement));
@@ -73,7 +73,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
             testCase.verifyEqual(component.getProperty("Text").LiteralValue, "Third");
             testCase.verifyTrue(all(diff([component.Settings.Sequence]) > 0));
 
-            document.setProperty(component.Id, "Text", "Updated");
+            document.setProperty(component.Id, struct("Path", "Text", "Value", {"Updated"}));
             [generated, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifyEqual(generated, replace(source, """Third""", """Updated"""));
@@ -90,7 +90,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
                 document = yamada.source.AppSourceParser.parseText(source);
                 component = document.getComponentByName("StatusLabel");
                 setting = component.getSettings("Text");
-                document.setProperty(component.Id, "Text", "Updated");
+                document.setProperty(component.Id, struct("Path", "Text", "Value", {"Updated"}));
                 generated = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifyEqual(generated, replace(source, """First""", """Updated"""));
                 testCase.verifyEqual(component.CreationArguments, {"Text", "Updated"});
@@ -118,7 +118,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
             testCase.verifyNumElements(settings, 2);
             testCase.verifyEqual(settings(1).SourceExpression, """Initial"" + ""Text""");
             testCase.verifyTrue(component.getProperty("Text").IsEditable);
-            document.setProperty(component.Id, "Text", "Updated");
+            document.setProperty(component.Id, struct("Path", "Text", "Value", {"Updated"}));
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), ...
                 replace(source, """Ready""", """Updated"""));
         end
@@ -146,7 +146,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
                 "app.StatusLabel.Text = ""Second"";"]);
             document = yamada.source.AppSourceParser.parseText(source);
             component = document.getComponentByName("StatusLabel");
-            document.setProperty(component.Id, "Text", "Requested");
+            document.setProperty(component.Id, struct("Path", "Text", "Value", {"Requested"}));
             snapshot = yamada.model.SubtreeSnapshot(document, component.Id);
             restored = snapshot.materialize();
             restored.setProperty("Text", "Other");

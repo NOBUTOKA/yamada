@@ -10,7 +10,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             [document, registry] = fixture("app.Group.ContextMenu = [];");
             testCase.verifyEqual(values(document, registry), [1 0]);
             second = document.getComponentByName("Second");
-            document.setProperty(second.Id, "Value", 1);
+            document.setProperty(second.Id, struct("Path", "Value", "Value", {1}));
             testCase.verifyEqual(values(document, registry), [0 1]);
         end
 
@@ -49,7 +49,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             first = document.getComponentByName("First");
             testCase.verifyEqual(first.getProperty("Value").LiteralValue, 1);
             testCase.verifyEqual(numel(first.getSettings("Value")), 1);
-            testCase.verifyError(@() document.setProperty(first.Id, "Value", 1), ...
+            testCase.verifyError(@() document.setProperty(first.Id, struct("Path", "Value", "Value", {1})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyFalse(document.IsDirty);
         end
@@ -116,7 +116,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             % Guarantee and failure mode: shared with deletionRetargetsSelectedObject.
             [document, registry] = fixture("");
             second = document.getComponentByName("Second");
-            document.setProperty(second.Id, "Value", 1);
+            document.setProperty(second.Id, struct("Path", "Value", "Value", {1}));
             testCase.verifyEqual(values(document, registry), [0 1]);
             source = yamada.source.RoundTripGenerator().generate(document);
             checkpoint = yamada.model.SavedSourceCheckpoint(document, source, "SelectionApp.m");
@@ -131,7 +131,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
             % newZeroIsPlacedAfterAnotherSiblingExists Reject invalid early slots and use a proven later slot.
             [document, registry] = fixture("");
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 0);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {0}));
             testCase.verifyEqual(values(document, registry), [0 1]);
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyLessThan(strfind(source, "app.Second = uiradiobutton"), ...

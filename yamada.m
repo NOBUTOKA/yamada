@@ -3489,7 +3489,7 @@ classdef yamada < handle
             batch = app.manualModeValueChanges(component, batch);
             try
                 batch = app.Document.restateDependentChanges(component.Id, batch);
-                app.Document.setPropertyBatch(component.Id, batch);
+                app.Document.setProperty(component.Id, batch);
             catch exception
                 message = string(exception.message);
                 app.setStatus(message);

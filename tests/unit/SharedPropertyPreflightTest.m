@@ -20,12 +20,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
                 document = testCase.fixture(layout);
                 button = document.getComponentByName("Button");
                 field = document.getComponentByName("Field");
-                document.setProperty(button.Id, "FontSize", 14);
+                document.setProperty(button.Id, struct("Path", "FontSize", "Value", {14}));
                 parent = document.getComponent(field.ParentId);
                 document.insertComponent("uilabel", parent.Id);
                 plan = yamada.source.PropertySourcePlan.combined(document, parent);
                 original = document.OriginalText;
-                document.setProperty(field.Id, "Value", 2);
+                document.setProperty(field.Id, struct("Path", "Value", "Value", {2}));
                 document.validatePropertyCommit();
                 testCase.verifyEqual(field.getProperty("Value").LiteralValue, 2);
                 testCase.verifyEqual(plan.Document.getComponentByName("Field").getProperty("Value").LiteralValue, 1);
@@ -46,14 +46,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
                 document = testCase.fixture(layout);
                 button = document.getComponentByName("Button");
                 field = document.getComponentByName("Field");
-                document.setProperty(button.Id, "FontSize", 14);
+                document.setProperty(button.Id, struct("Path", "FontSize", "Value", {14}));
                 document.validatePropertyCommit();
                 ids = [button.Id, button.Id, button.Id, field.Id, field.Id];
                 paths = ["Text", "FontColor", "Enable", "BackgroundColor", "HorizontalAlignment"];
                 values = {"quoted ""text""; % untouched", [0.2 0.3 0.4], "off", [0.8 0.7 0.6], "center"};
                 original = document.OriginalText;
                 for index = 1:numel(paths)
-                    document.setProperty(ids(index), paths(index), values{index});
+                    document.setProperty(ids(index), struct("Path", paths(index), "Value", {values{index}}));
                     document.validatePropertyCommit();
                 end
                 source = yamada.source.RoundTripGenerator().generate(document);
@@ -75,7 +75,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
                 field = document.getComponentByName("Field");
                 parent = document.getComponent(field.ParentId);
                 yamada.source.PropertySourcePlan.combined(document, parent);
-                document.setProperty(field.Id, "Value", 2.5);
+                document.setProperty(field.Id, struct("Path", "Value", "Value", {2.5}));
                 document.validatePropertyCommit();
                 source = yamada.source.RoundTripGenerator().generate(document);
                 parsed = yamada.source.AppSourceParser.parseText(source);
@@ -92,7 +92,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             parent = document.getComponent(field.ParentId);
             yamada.source.PropertySourcePlan.combined(document, parent);
             document.Metadata.AdditionalInput = "changed after shared proof";
-            document.setProperty(field.Id, "Value", 2);
+            document.setProperty(field.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
             testCase.verifyEqual(field.getProperty("Value").LiteralValue, 2);
         end
@@ -105,11 +105,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             plan = yamada.source.PropertySourcePlan.combined(document, parent);
             plan.Document.getComponentByName("Button").setProperty("Text", "Foreign mutation");
             before = document.OriginalText;
-            testCase.verifyError(@() document.setProperty(button.Id, "FontColor", [2 0 0]), ...
+            testCase.verifyError(@() document.setProperty(button.Id, struct("Path", "FontColor", "Value", {[2 0 0]})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.HistoryIndex, 0);
             testCase.verifyEqual(button.getProperty("FontColor").LiteralValue, [0 0 0]);
-            document.setProperty(button.Id, "Text", "Accepted");
+            document.setProperty(button.Id, struct("Path", "Text", "Value", {"Accepted"}));
             testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Accepted");
             testCase.verifyEqual(document.OriginalText, before);
             source = yamada.source.RoundTripGenerator().generate(document);
@@ -121,7 +121,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             document = testCase.fixture("flat");
             root = document.getComponent(document.RootComponentId);
             yamada.source.PropertySourcePlan.combined(document, root);
-            document.setProperty(root.Id, "AutoResizeChildren", "on");
+            document.setProperty(root.Id, struct("Path", "AutoResizeChildren", "Value", {"on"}));
             document.validatePropertyCommit();
             testCase.verifyEqual(root.getProperty("AutoResizeChildren").LiteralValue, "on");
         end

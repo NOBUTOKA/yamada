@@ -17,7 +17,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
             for path = ["Text", "FontSize"]
                 value = "Longer changed text";
                 if path == "FontSize", value = 23; end
-                document.setProperty(owner.Id, path, value);
+                document.setProperty(owner.Id, struct("Path", path, "Value", {value}));
                 [handles, diagnostics] = synchronizePreview(renderer, document, handles, figure, ...
                     yamada.ui.RefreshRequest("properties", owner.Id, path));
                 testCase.verifyEmpty(diagnostics);
@@ -28,7 +28,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
                     testCase.verifyEqual(current.FontSize, value);
                 end
             end
-            document.setProperty(owner.Id, "Text", "Another change");
+            document.setProperty(owner.Id, struct("Path", "Text", "Value", {"Another change"}));
             owner.Metadata.UnrelatedInput = true;
             applied = renderer.synchronize(document, handles, ...
                 yamada.ui.RefreshRequest("properties", owner.Id, "Text"));
@@ -43,7 +43,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
             right = uipanel(figure, "Position", [301 1 300 300]);
             renderer = yamada.ui.PreviewRenderer();
             handles = renderer.render(document, left);
-            document.setPropertyBatch(owner.Id, yamada.model.PropertyTransaction.singleChange("FontSize", 21));
+            document.setProperty(owner.Id, yamada.model.PropertyTransaction.singleChange("FontSize", 21));
             [applied, diagnostics, geometry] = renderer.synchronize(document, handles, ...
                 yamada.ui.RefreshRequest("properties", owner.Id, "FontSize"));
             testCase.verifyTrue(applied);

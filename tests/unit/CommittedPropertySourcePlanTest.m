@@ -11,13 +11,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             registry = yamada.model.ComponentRegistry.current();
             [document, ~, children] = CommittedPropertySourcePlanTest.gridFixture(registry, 2);
             label = children(1);
-            document.setProperty(label.Id, "FontSize", 23);
+            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
             document.validatePropertyCommit();
             beforeCopy = yamada.model.DocumentEditAvailability.copying(document, label.Id);
             beforeDelete = yamada.model.DocumentEditAvailability.deletion(document, label.Id);
             testCase.assertTrue(beforeCopy.Enabled);
             testCase.assertTrue(beforeDelete.Enabled);
-            document.setPropertyBatch(label.Id, ...
+            document.setProperty(label.Id, ...
                 yamada.model.PropertyTransaction.singleChange("FontSize", 31));
             document.validatePropertyCommit();
 
@@ -42,16 +42,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             for inGrid = [false true]
                 for batch = [false true]
                     [document, label] = CommittedPropertySourcePlanTest.fixture(registry, inGrid);
-                    document.setProperty(label.Id, "FontSize", 23);
+                    document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
                     baseline = document.validatePropertyCommit();
                     document.Diagnostics = yamada.model.Diagnostic("preview-only", "warning", "Derived presentation data.");
 
                     % Apply the edit and compare its diagnostics with independent validation.
                     if batch
-                        document.setPropertyBatch(label.Id, ...
+                        document.setProperty(label.Id, ...
                             yamada.model.PropertyTransaction.singleChange("FontSize", 31));
                     else
-                        document.setProperty(label.Id, "FontSize", 31);
+                        document.setProperty(label.Id, struct("Path", "FontSize", "Value", {31}));
                     end
                     actual = document.validatePropertyCommit();
                     testCase.verifyEqual(actual, baseline);
@@ -77,7 +77,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             for kind = ["metadata", "entry", "history", "unproven", "structure"]
                 registry = yamada.model.ComponentRegistry.current();
                 [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
-                document.setProperty(label.Id, "FontSize", 23);
+                document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
                 document.validatePropertyCommit();
                 switch kind
                     case "metadata"
@@ -111,16 +111,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
                             label = document.getComponentByName(label.Name);
                         end
                         original = document.OriginalText;
-                        document.setProperty(label.Id, "FontSize", 23);
+                        document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
                         settings = label.Settings;
                         previousPlan = yamada.source.PropertySourcePlan.combined(document, label);
 
                         % Measure the complete model transaction, including committed source sharing.
                         if batch
-                            document.setPropertyBatch(label.Id, ...
+                            document.setProperty(label.Id, ...
                                 yamada.model.PropertyTransaction.singleChange("FontSize", 37));
                         else
-                            document.setProperty(label.Id, "FontSize", 37);
+                            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {37}));
                         end
                         testCase.verifyEqual(document.OriginalText, original);
                         testCase.verifyEqual(string({label.Settings.Id}), string({settings.Id}));
@@ -136,7 +136,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
                         % Compare emission against a fresh full-preflight reference and exercise history.
                         reference = yamada.source.AppSourceParser.parseText(original);
                         referenceLabel = reference.getComponentByName(label.Name);
-                        reference.setProperty(referenceLabel.Id, "FontSize", 37);
+                        reference.setProperty(referenceLabel.Id, struct("Path", "FontSize", "Value", {37}));
                         source = yamada.source.RoundTripGenerator().generate(document);
                         testCase.verifyEqual(source, yamada.source.RoundTripGenerator().generate(reference));
                         parsed = yamada.source.AppSourceParser.parseText(source);
@@ -155,15 +155,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             % Guarantee and failure mode: shared with commitValidationRejectsStaleProofs.
             registry = yamada.model.ComponentRegistry.current();
             [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
-            document.setProperty(label.Id, "FontSize", 23);
+            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
             source = yamada.source.RoundTripGenerator().generate(document);
-            testCase.verifyError(@() document.setPropertyBatch(label.Id, ...
+            testCase.verifyError(@() document.setProperty(label.Id, ...
                 yamada.model.PropertyTransaction.singleChange("FontSize", -1)), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(label.getProperty("FontSize").LiteralValue, 23);
             testCase.verifyEqual(document.HistoryIndex, 1);
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
-            document.setProperty(label.Id, "FontSize", 31);
+            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {31}));
             testCase.verifyEqual(label.getProperty("FontSize").LiteralValue, 31);
         end
 
@@ -174,7 +174,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             registry = yamada.model.ComponentRegistry.current();
             for count = 3
                 [document, grid, children] = CommittedPropertySourcePlanTest.gridFixture(registry, count);
-                document.setPropertyBatch(children(1).Id, ...
+                document.setProperty(children(1).Id, ...
                     yamada.model.PropertyTransaction.singleChange("FontSize", 23));
                 original = document.OriginalText;
                 rows = zeros(1, count);
@@ -215,7 +215,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             % Guarantee and failure mode: shared with commitValidationRejectsStaleProofs.
             registry = yamada.model.ComponentRegistry.current();
             [document, grid, children] = CommittedPropertySourcePlanTest.gridFixture(registry, 2);
-            document.setPropertyBatch(children(1).Id, ...
+            document.setProperty(children(1).Id, ...
                 yamada.model.PropertyTransaction.singleChange("FontSize", 23));
             document.getEffectivePropertyStates(grid.Id);
 
@@ -257,10 +257,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
                     [document, label] = CommittedPropertySourcePlanTest.fixture(registry, inGrid);
                     original = document.OriginalText;
                     if batch
-                        document.setPropertyBatch(label.Id, ...
+                        document.setProperty(label.Id, ...
                             yamada.model.PropertyTransaction.singleChange("FontSize", 23));
                     else
-                        document.setProperty(label.Id, "FontSize", 23);
+                        document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
                     end
 
                     % Check state consumers after distinct accepted source edits.
@@ -283,7 +283,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             % Guarantee and failure mode: shared with commitValidationRejectsStaleProofs.
             registry = yamada.model.ComponentRegistry.current();
             [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
-            document.setPropertyBatch(label.Id, ...
+            document.setProperty(label.Id, ...
                 yamada.model.PropertyTransaction.singleChange("FontSize", 23));
             first = yamada.source.PropertySourcePlan.plan(document, label);
             first.Component.setProperty("FontSize", 99);

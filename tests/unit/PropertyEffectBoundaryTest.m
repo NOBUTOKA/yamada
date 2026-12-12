@@ -43,8 +43,8 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             document = yamada.source.AppSourceParser.parseText(source);
             picker = document.getComponentByName("Date");
             dates = datetime(2026, 10, [17; 18]);
-            document.setProperty(picker.Id, "DisabledDates", dates);
-            document.setProperty(picker.Id, "DisabledDaysOfWeek", [1 7]);
+            document.setProperty(picker.Id, struct("Path", "DisabledDates", "Value", {dates}));
+            document.setProperty(picker.Id, struct("Path", "DisabledDaysOfWeek", "Value", {[1 7]}));
             emitted = yamada.source.RoundTripGenerator().generate(document);
             parsed = yamada.source.AppSourceParser.parseText(emitted);
             target = parsed.getComponentByName("Date");
@@ -58,7 +58,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             testCase.verifyEqual(document.getComponent(picker.Id).getProperty("DisabledDaysOfWeek").LiteralValue, [1 7]);
             checkpoint = yamada.model.SavedSourceCheckpoint(document, emitted, fullfile(tempdir, "EffectApp.m"));
             testCase.verifyEqual(checkpoint.SourceText, emitted);
-            document.setProperty(picker.Id, "DisabledDaysOfWeek", [2 6]);
+            document.setProperty(picker.Id, struct("Path", "DisabledDaysOfWeek", "Value", {[2 6]}));
             updated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(updated, "app.Date.DisabledDaysOfWeek = [2 6];");
         end
@@ -113,7 +113,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             testCase.verifyTrue(text.IsKnown);
             testCase.verifyTrue(text.IsEditable);
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
-            document.setProperty(label.Id, "Text", "changed");
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"}));
             testCase.verifyTrue(document.IsDirty);
             testCase.verifyEqual(label.getProperty("Text").LiteralValue, "changed");
             testCase.verifySubstring(yamada.source.RoundTripGenerator().generate(document), "externalSetup(app);");
@@ -123,7 +123,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             % componentHandleCallIsPreservedWithoutBlockingEdits Do not execute or infer effects of external consumers.
             document = yamada.source.AppSourceParser.parseText(PropertyEffectBoundaryTest.fixture("externalSetup(app.Label);"));
             label = document.getComponentByName("Label");
-            document.setProperty(label.Id, "Text", "changed");
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"}));
             testCase.verifyTrue(document.IsDirty);
         end
 
@@ -137,7 +137,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnresolvedLifecycleEffects);
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
+            testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
         end
 
@@ -148,7 +148,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnrecognizedSetter);
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
+            testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
         end
 
@@ -161,7 +161,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnresolvedExecutableEffects);
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
+            testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyFalse(document.IsDirty);
         end
@@ -185,7 +185,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             label = document.getComponentByName("Label");
             testCase.verifyTrue(document.Metadata.HasUnresolvedExecutableEffects);
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
+            testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyFalse(document.IsDirty);
         end
@@ -199,12 +199,12 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
                 label = document.getComponentByName("Label");
                 if startsWith(tail, "app.Label.Text")
                     testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    testCase.verifyError(@() document.setProperty(label.Id, "Tooltip", "changed"), ...
+                    testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"changed"})), ...
                         "yamada:DocumentModel:UnsafePropertyEdit");
                     testCase.verifyFalse(document.IsDirty);
                 else
                     testCase.verifyFalse(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    document.setProperty(label.Id, "Tooltip", "changed");
+                    document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"changed"}));
                     testCase.verifyTrue(document.IsDirty);
                 end
             end
@@ -218,7 +218,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
             testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "changed"), ...
+            testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyNotEmpty(document.copySubtree(label.Id));
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
@@ -240,7 +240,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
                 testCase.verifyFalse(value.IsKnown);
                 testCase.verifyFalse(value.IsEditable);
                 testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                testCase.verifyError(@() document.setProperty(other.Id, "Value", true), ...
+                testCase.verifyError(@() document.setProperty(other.Id, struct("Path", "Value", "Value", {true})), ...
                     "yamada:DocumentModel:UnsafePropertyEdit");
                 testCase.verifyNotEmpty(document.copySubtree(other.Id));
                 testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
@@ -273,11 +273,11 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
                 label = document.getComponentByName("Label");
                 if startsWith(tail, "app.Label.Text")
                     testCase.verifyTrue(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    testCase.verifyError(@() document.setProperty(label.Id, "Tooltip", "changed"), ...
+                    testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"changed"})), ...
                         "yamada:DocumentModel:UnsafePropertyEdit");
                 else
                     testCase.verifyFalse(yamada.model.PropertyStateResolver.hasUnresolvedExecution(document));
-                    document.setProperty(label.Id, "Tooltip", "changed");
+                    document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"changed"}));
                 end
             end
         end
@@ -311,7 +311,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             source = PropertyEffectBoundaryTest.fixture("callback = @(~,~) externalSetup(app);");
             document = yamada.source.AppSourceParser.parseText(source);
             label = document.getComponentByName("Label");
-            document.setProperty(label.Id, "Text", "changed");
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"changed"}));
             testCase.verifyTrue(document.IsDirty);
         end
     end

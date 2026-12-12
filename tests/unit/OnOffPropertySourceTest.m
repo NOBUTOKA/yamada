@@ -15,15 +15,15 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) OnOffPropertySou
             button = document.getComponentByName("Button");
 
             % A numeric Multiselect state allows a multiple selection.
-            document.setProperty(list.Id, "Value", {'A', 'B'});
+            document.setProperty(list.Id, struct("Path", "Value", "Value", {{'A', 'B'}}));
             testCase.verifyEqual(list.getProperty("Value").LiteralValue, {'A', 'B'});
 
             % Owned values keep their logical, numeric, or enumeration form; text follows the text convention.
-            document.setProperty(button.Id, "Enable", true);
-            document.setProperty(button.Id, "Visible", "on");
-            document.setProperty(list.Id, "Visible", "off");
-            document.setProperty(list.Id, "Enable", false);
-            document.setProperty(button.Id, "WordWrap", true);
+            document.setProperty(button.Id, struct("Path", "Enable", "Value", {true}));
+            document.setProperty(button.Id, struct("Path", "Visible", "Value", {"on"}));
+            document.setProperty(list.Id, struct("Path", "Visible", "Value", {"off"}));
+            document.setProperty(list.Id, struct("Path", "Enable", "Value", {false}));
+            document.setProperty(button.Id, struct("Path", "WordWrap", "Value", {true}));
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(source, "uibutton(app.UIFigure, Enable=1);");
             testCase.verifySubstring(source, "app.Button.Visible = matlab.lang.OnOffSwitchState.on;");

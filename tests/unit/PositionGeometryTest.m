@@ -53,7 +53,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'parser'}) PositionGeometry
                 spec = yamada.model.PositionGeometry.constraint(definition.getProperty("Position").Application.ValuePolicy, orientation, true);
                 requested = yamada.model.PositionGeometry.edit(resolution.EffectiveValue, 3, 90, spec);
                 history = document.HistoryIndex;
-                document.setProperty(component.Id, "Position", requested);
+                document.setProperty(component.Id, struct("Path", "Position", "Value", {requested}));
                 testCase.verifyEqual(document.HistoryIndex, history + 1);
                 testCase.verifyEqual(numel(component.Settings), numel(original));
                 snapshot = document.copySubtree(component.Id);
@@ -68,7 +68,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'parser'}) PositionGeometry
                 checkpoint = yamada.model.SavedSourceCheckpoint(document, emitted, fullfile(tempdir, "PositionFixture.m"));
                 testCase.verifyEqual(checkpoint.SourceText, emitted);
                 requested(1) = requested(1) + 5;
-                document.setProperty(component.Id, "Position", requested);
+                document.setProperty(component.Id, struct("Path", "Position", "Value", {requested}));
                 states = document.getEffectivePropertyStates(component.Id);
                 value = states(arrayfun(@(item) item.Definition.Path == "Position", states)).Resolution;
                 testCase.verifyTrue(yamada.model.PropertyStateResolver.matchesRequested(value, requested));

@@ -22,7 +22,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEligibilityCarryTe
             value = "Updated setting";
             if Setting == "FontSize", value = 17; end
             if Setting == "FontColor", value = [0.1 0.2 0.3]; end
-            document.setProperty(source.Id, string(Setting), value);
+            document.setProperty(source.Id, struct("Path", string(Setting), "Value", {value}));
             document.validatePropertyCommit();
             [actualCopy, actualDelete] = conditions(document, source.Id, registry);
             testCase.verifyEqual(actualCopy, copy);

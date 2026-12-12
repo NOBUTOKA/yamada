@@ -80,7 +80,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
             label = document.insertComponent("uilabel", ...
                 document.RootComponentId);
-            document.setProperty(label.Id, "Position", [30 40 120 30]);
+            document.setProperty(label.Id, struct("Path", "Position", "Value", {[30 40 120 30]}));
             testCase.verifyEqual(label.getProperty("Position").LiteralValue, ...
                 [30 40 120 30]);
             document.undo();
@@ -101,7 +101,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             changes = [struct("Path", "Text", "Value", "Ready"), ...
                 struct("Path", "Position", "Value", [30 40 120 30])];
 
-            document.setPropertyBatch(label.Id, changes);
+            document.setProperty(label.Id, changes);
             testCase.verifyEqual(numel(document.History), initialHistoryCount + 1);
             testCase.verifyEqual(label.getProperty("Text").LiteralValue, "Ready");
             testCase.verifyEqual(label.getProperty("Position").LiteralValue, [30 40 120 30]);
@@ -122,7 +122,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             changes = [struct("Path", "Text", "Value", "First"), ...
                 struct("Path", "Text", "Value", "Second")];
 
-            testCase.verifyError(@() document.setPropertyBatch(label.Id, changes), ...
+            testCase.verifyError(@() document.setProperty(label.Id, changes), ...
                 "yamada:DocumentModel:InvalidPropertyBatch");
             testCase.verifyEmpty(label.getProperty("Text"));
         end
@@ -286,8 +286,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
             first = document.insertComponent("uilabel", grid.Id);
             second = document.insertComponent("uilabel", grid.Id);
-            document.setProperty(first.Id, "Layout.Row", [1 2]);
-            document.setProperty(second.Id, "Layout.Row", 3);
+            document.setProperty(first.Id, struct("Path", "Layout.Row", "Value", {[1 2]}));
+            document.setProperty(second.Id, struct("Path", "Layout.Row", "Value", {3}));
 
             changes = yamada.model.GridLayoutStructuralEditPlanner.insert( ...
                 document, grid.Id, "row", 2, [20 30 40]);
@@ -310,14 +310,14 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
 
             document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            document.setProperty(grid.Id, "RowHeight", {"1x", "1x", "1x", "1x"});
-            document.setProperty(grid.Id, "ColumnWidth", {"1x", "1x", "1x", "1x"});
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{"1x", "1x", "1x", "1x"}}));
+            document.setProperty(grid.Id, struct("Path", "ColumnWidth", "Value", {{"1x", "1x", "1x", "1x"}}));
             moving = document.insertComponent("uilabel", grid.Id);
             occupied = document.insertComponent("uilabel", grid.Id);
-            document.setProperty(moving.Id, "Layout.Row", [1 2]);
-            document.setProperty(moving.Id, "Layout.Column", [1 2]);
-            document.setProperty(occupied.Id, "Layout.Row", 4);
-            document.setProperty(occupied.Id, "Layout.Column", 4);
+            document.setProperty(moving.Id, struct("Path", "Layout.Row", "Value", {[1 2]}));
+            document.setProperty(moving.Id, struct("Path", "Layout.Column", "Value", {[1 2]}));
+            document.setProperty(occupied.Id, struct("Path", "Layout.Row", "Value", {4}));
+            document.setProperty(occupied.Id, struct("Path", "Layout.Column", "Value", {4}));
 
             changes = yamada.model.GridChildPlacementPlanner.move( ...
                 document, grid.Id, moving.Id, 2, 2, 4, 4);
@@ -428,7 +428,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
             label = document.insertComponent("uilabel", document.RootComponentId);
             document.markSaved();
-            document.setProperty(label.Id, "Text", "Ready");
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"Ready"}));
             testCase.verifyTrue(document.IsDirty);
             document.undo();
             testCase.verifyFalse(document.IsDirty);
@@ -445,10 +445,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             document.HistoryLimit = 2;
             label = document.insertComponent("uilabel", document.RootComponentId);
             document.markSaved();
-            document.setProperty(label.Id, "Text", "First");
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"First"}));
             document.undo();
             testCase.verifyFalse(document.IsDirty);
-            document.setProperty(label.Id, "Text", "Replacement");
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"Replacement"}));
             document.undo();
             testCase.verifyTrue(document.IsDirty);
 
@@ -457,8 +457,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             trimmedLabel = trimmed.insertComponent("uilabel", ...
                 trimmed.RootComponentId);
             trimmed.markSaved();
-            trimmed.setProperty(trimmedLabel.Id, "Text", "Second");
-            trimmed.setProperty(trimmedLabel.Id, "Text", "Third");
+            trimmed.setProperty(trimmedLabel.Id, struct("Path", "Text", "Value", {"Second"}));
+            trimmed.setProperty(trimmedLabel.Id, struct("Path", "Text", "Value", {"Third"}));
             trimmed.undo();
             trimmed.undo();
             testCase.verifyFalse(trimmed.IsDirty);

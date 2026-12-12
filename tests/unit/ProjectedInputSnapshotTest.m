@@ -16,7 +16,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
                 previous = document.evaluationContext();
                 token = previous.revisionToken();
                 before = previous.inputs();
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
+                document.setProperty(owner.Id, struct("Path", operations{index, 2}, "Value", {operations{index, 3}}));
                 current = document.evaluationContext();
                 request = yamada.ui.RefreshRequest("properties", owner.Id, operations{index, 2});
                 testCase.verifyTrue(current.isLiteralTransition(token, request));
@@ -82,9 +82,9 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
             own = second.evaluationContext().revisionToken();
             testCase.verifyEqual(foreign.Revision, own.Revision);
             % The same edit in both documents keeps the tokens equal by value; only clock identity tells them apart.
-            first.setProperty(first.getComponentByName("TopLeftLabel").Id, "Text", "Changed");
+            first.setProperty(first.getComponentByName("TopLeftLabel").Id, struct("Path", "Text", "Value", {"Changed"}));
             owner = second.getComponentByName("TopLeftLabel");
-            second.setProperty(owner.Id, "Text", "Changed");
+            second.setProperty(owner.Id, struct("Path", "Text", "Value", {"Changed"}));
             testCase.assertTrue(isequaln(foreign, own));
             context = second.evaluationContext();
             request = yamada.ui.RefreshRequest("properties", owner.Id, "Text");
@@ -100,7 +100,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'preview'}) ProjectedInputS
             owner = document.getComponentByName("TopLeftLabel");
             context = document.evaluationContext();
             token = context.revisionToken();
-            document.setProperty(owner.Id, "Text", "Changed");
+            document.setProperty(owner.Id, struct("Path", "Text", "Value", {"Changed"}));
             request = yamada.ui.RefreshRequest("properties", owner.Id, "Text");
             current = document.evaluationContext();
             testCase.verifyTrue(current.isLiteralTransition(token, request));

@@ -130,7 +130,7 @@ This walk-through follows one value typed into the Inspector, for example a new 
 
 1. The Inspector row converts the user's input into a typed property value and hands it to `yamada.inspectorValuesCommitted` as a one-change batch. Editor dialogs and overlay gestures enter the same path through `commitPropertyBatch`. See [Property transactions](#property-transactions).
 2. A value equal to the known effective value is dropped as no edit. The rest is staged in a `PropertyTransaction`, which reconciles dependent values, and checked by `PropertyBatchValidator`. A rejection is reported in the status bar and commits nothing.
-3. The editor adds dependent changes, such as geometry carried across a `Units` change, and submits the batch to `DocumentModel.setPropertyBatch`.
+3. The editor adds dependent changes, such as geometry carried across a `Units` change, and submits the batch to `DocumentModel.setProperty`.
 4. The model finds the setting that owns the value. When the edit can be proved local, `SourceLiteralTransaction` replaces only that literal in the source text and updates the affected positions and states. Otherwise, the full path first generates, reparses, and validates a candidate to prove the edit is safe. The candidate is used only for validation; the model then applies the change to the live property records, and `RoundTripGenerator` writes the changes into the source as localized edits. Both paths publish consistent source and model states. See [Property setting history](#property-setting-history) and [Source Transactions](#source-transactions-and-incremental-evaluation).
 5. The model records the batch as one history step. Undo, Redo, and rollback on failure all operate at the same batch boundary. See [Source publication and history](#source-publication-and-history).
 6. The editor revalidates the changed scope and refreshes the views from the model: the Preview updates the affected controls, and the Inspector and diagnostics are refreshed. No view writes back to the model. See [Validation and Diagnostics](#validation-and-diagnostics).
@@ -649,7 +649,7 @@ The Inspector starts from `DocumentModel.getEffectivePropertyStates`, which join
 
 **Details**
 
-A `PropertyTransaction` reconciles dependent values such as `Items`, `ItemsData`, and `Value`, validates with `PropertyBatchValidator`, and submits to `DocumentModel.setPropertyBatch`. `inspectorValuesCommitted` drops unchanged values before validation. `CatalogDefaultProbeTest` requires the default probe to read every editable property outside the figure tools.
+A `PropertyTransaction` reconciles dependent values such as `Items`, `ItemsData`, and `Value`, validates with `PropertyBatchValidator`, and submits to `DocumentModel.setProperty`. `inspectorValuesCommitted` drops unchanged values before validation. `CatalogDefaultProbeTest` requires the default probe to read every editable property outside the figure tools.
 
 [`PropertyEditorFactory`](../+yamada/+ui/+inspector/PropertyEditorFactory.m) maps an allowlisted editor ID to a native control or dialog.
 
@@ -1396,7 +1396,7 @@ A form may be parsed only to be preserved, without becoming editable.
 
 **Details**
 
-`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty`, `setPropertyBatch`, and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, diagnostics, and retained effective states, and only reads the committed document. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
+`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, diagnostics, and retained effective states, and only reads the committed document. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
 
 `yamada.validation.FastPathScope` marks fast commands. Whole-document work there (`AppSourceParser.parseText`, `ModelValidator.validate`, `RoundTripGenerator.generate`, `DocumentModel.preflightPropertyChanges`) needs the fallback `unproven-baseline`, `initial-source`, or `shadow-verification`; otherwise it raises `yamada:validation:FullPathInFastCommand`.
 

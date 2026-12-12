@@ -307,7 +307,7 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             imwrite(uint8([255 0; 0 255]), imagePath);
             [folder, name, extension] = fileparts(imagePath);
             document.FilePath = fullfile(folder, "ImagePreviewApp.m");
-            document.setProperty(imageComponent.Id, "ImageSource", name + extension);
+            document.setProperty(imageComponent.Id, struct("Path", "ImageSource", "Value", {name + extension}));
 
             figure = uifigure("Visible", "off");
             figureCleanup = onCleanup(@() deleteIfValid(figure));

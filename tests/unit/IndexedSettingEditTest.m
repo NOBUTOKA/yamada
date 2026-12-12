@@ -39,7 +39,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
                 "TopLeftLabel", "FontColor", [0.1 0.2 0.3]};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
+                document.setProperty(owner.Id, struct("Path", operations{index, 2}, "Value", {operations{index, 3}}));
                 verifyIndependent(testCase, document, registry);
             end
             for index = 1:size(operations, 1), document.undo(); verifyIndependent(testCase, document, registry); end
@@ -56,7 +56,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
             third = document.insertComponent("uilabel", document.RootComponentId);
             operations = {first.Id, "Tooltip", "First hint"; second.Id, "FontSize", 22; third.Id, "Text", "Longer third text"};
             for index = 1:size(operations, 1)
-                document.setProperty(operations{index, 1}, operations{index, 2}, operations{index, 3});
+                document.setProperty(operations{index, 1}, struct("Path", operations{index, 2}, "Value", {operations{index, 3}}));
                 verifyIndependent(testCase, document, registry);
             end
             document.undo(); document.redo();
@@ -125,10 +125,10 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) IndexedSettingEd
             registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("IntegerBranch");
             label = document.insertComponent("uilabel", document.RootComponentId);
-            document.setProperty(label.Id, "Tooltip", "First branch");
+            document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"First branch"}));
             first = label.getSettings("Tooltip");
             document.undo();
-            document.setProperty(label.Id, "FontSize", 19);
+            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {19}));
             second = label.getSettings("FontSize");
             testCase.verifyGreaterThan(second.Id, first.Id);
             testCase.verifyEmpty(label.getSettings("Tooltip"));

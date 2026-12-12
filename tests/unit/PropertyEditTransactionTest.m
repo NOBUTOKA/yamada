@@ -11,7 +11,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             [document, registry, component] = testCase.sliderFixture();
             before = component.settingSnapshot();
             diagnostics = document.Diagnostics;
-            testCase.verifyError(@() document.setProperty(component.Id, "Value", 30), ...
+            testCase.verifyError(@() document.setProperty(component.Id, struct("Path", "Value", "Value", {30})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Value").LiteralValue, 20);
             testCase.verifyEqual(component.settingSnapshot(), before);
@@ -23,11 +23,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
         function rawNoOpsStillCheckTheRequestedEffectiveValue(testCase)
             % rawNoOpsStillCheckTheRequestedEffectiveValue Do not silently accept the old literal when its actual effect differs.
             [document, registry, component] = testCase.sliderFixture();
-            testCase.verifyError(@() document.setProperty(component.Id, "Value", 20), ...
+            testCase.verifyError(@() document.setProperty(component.Id, struct("Path", "Value", "Value", {20})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 20), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [60 100])];
-            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes), ...
+            testCase.verifyError(@() document.setProperty(component.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Limits").LiteralValue, [50 100]);
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -41,7 +41,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             original = component.getSettings("Value");
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 75), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [60 100])];
-            document.setPropertyBatch(component.Id, changes);
+            document.setProperty(component.Id, changes);
             testCase.verifyEqual(document.HistoryIndex, 1);
             states = document.getEffectivePropertyStates(component.Id);
             state = states(arrayfun(@(entry) entry.Definition.Path == "Value", states)).Resolution;
@@ -63,7 +63,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             [document, registry, component] = testCase.sliderFixture();
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 150), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [120 200])];
-            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes), ...
+            testCase.verifyError(@() document.setProperty(component.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.HistoryIndex, 0);
         end
@@ -74,7 +74,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
                 "app.Slider = uislider(app.UIFigure, Value=75, Limits=[50 100]);");
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 150), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [120 200])];
-            document.setPropertyBatch(component.Id, changes);
+            document.setProperty(component.Id, changes);
             generated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(generated, "Value=150, Limits=[120 200]");
             testCase.verifyFalse(contains(generated, "app.Slider.Value ="));
@@ -87,7 +87,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             % rootOnlyDocumentsCanPreflightCanvasResize Handle empty child collections independent of orientation.
 
             document = yamada.model.NewAppFactory.createEmpty("CanvasEdit");
-            document.setProperty(document.RootComponentId, "Position", [100 80 640 500]);
+            document.setProperty(document.RootComponentId, struct("Path", "Position", "Value", {[100 80 640 500]}));
             testCase.verifyEqual(document.getComponent(document.RootComponentId).getProperty("Position").LiteralValue, ...
                 [100 80 640 500]);
             testCase.verifyEqual(document.HistoryIndex, 1);
@@ -98,17 +98,17 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
 
             document = yamada.model.NewAppFactory.createEmpty("TableWidths");
             component = document.insertComponent("uitable", document.RootComponentId);
-            document.setProperty(component.Id, "Data", reshape(1:6, 2, 3));
+            document.setProperty(component.Id, struct("Path", "Data", "Value", {reshape(1:6, 2, 3)}));
             changes = [yamada.model.PropertyTransaction.singleChange("ColumnWidth", 'fit'), ...
                 yamada.model.PropertyTransaction.singleChange("ColumnEditable", true), ...
                 yamada.model.PropertyTransaction.singleChange("ColumnSortable", true), ...
                 yamada.model.PropertyTransaction.singleChange("ColumnFormat", {'bank'})];
-            document.setPropertyBatch(component.Id, changes);
+            document.setProperty(component.Id, changes);
             testCase.verifyEqual(component.getProperty("ColumnWidth").LiteralValue, 'fit');
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors( ...
                 yamada.validation.ModelValidator.validate(document)));
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            testCase.verifyError(@() document.setProperty(grid.Id, "ColumnWidth", 'fit'), ...
+            testCase.verifyError(@() document.setProperty(grid.Id, struct("Path", "ColumnWidth", "Value", {'fit'})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
         end
 
@@ -121,7 +121,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             before = component.settingSnapshot();
             changes = [yamada.model.PropertyTransaction.singleChange("Text", "Changed"), ...
                 yamada.model.PropertyTransaction.singleChange("Position", [1 2 3])];
-            testCase.verifyError(@() document.setPropertyBatch(component.Id, changes), ...
+            testCase.verifyError(@() document.setProperty(component.Id, changes), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Text").LiteralValue, "First");
             testCase.verifyEqual(component.getProperty("Position").LiteralValue, [10 20 100 30]);
@@ -137,11 +137,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
 
             [document, registry, component] = testCase.fixture();
             original = component.getSettings("Text");
-            document.setProperty(component.Id, "Text", "Changed");
+            document.setProperty(component.Id, struct("Path", "Text", "Value", {"Changed"}));
             testCase.verifyEqual(component.getSettings("Text").Id, original.Id);
             testCase.verifyEqual(component.getSettings("Text").LiteralValue, "Changed");
-            document.setProperty(component.Id, "Text", "Changed");
-            document.setPropertyBatch(component.Id, ...
+            document.setProperty(component.Id, struct("Path", "Text", "Value", {"Changed"}));
+            document.setProperty(component.Id, ...
                 yamada.model.PropertyTransaction.singleChange("Text", "Changed"));
             testCase.verifyEqual(document.HistoryIndex, 1);
             document.undo();
@@ -159,7 +159,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(source, "");
             testCase.verifyTrue(any(string({diagnostics.Code}) == "stale-source-snapshot"));
-            testCase.verifyError(@() document.setProperty(component.Id, "Text", "Changed"), ...
+            testCase.verifyError(@() document.setProperty(component.Id, struct("Path", "Text", "Value", {"Changed"})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.getProperty("Text").LiteralValue, "First");
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -170,7 +170,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             % historyRefusesAReboundSourceOccurrence Leave the history cursor unchanged on stale targets.
 
             [document, ~, component] = testCase.fixture();
-            document.setProperty(component.Id, "Text", "Changed");
+            document.setProperty(component.Id, struct("Path", "Text", "Value", {"Changed"}));
             entry = component.getProperty("Text");
             entry.Metadata.SourceSettingId = entry.Metadata.SourceSettingId + 1000;
             testCase.verifyError(@() document.undo(), "yamada:DocumentModel:StalePropertySetting");

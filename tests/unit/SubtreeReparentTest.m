@@ -112,7 +112,7 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             first = document.insertComponent("uigridlayout", left.Id);
             second = document.insertComponent("uigridlayout", right.Id);
             leaf = document.insertComponent("uilabel", first.Id);
-            document.setProperty(leaf.Id, "Layout.Column", [1 2]);
+            document.setProperty(leaf.Id, struct("Path", "Layout.Column", "Value", {[1 2]}));
             history = document.HistoryIndex;
             document.reparentSubtree(leaf.Id, second.Id);
             testCase.verifyEqual(document.HistoryIndex, history + 1);

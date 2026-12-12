@@ -165,7 +165,7 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
                 states = yamada.source.CallbackSourceAnalyzer.analyze(parsed, target.Id);
                 testCase.assertEqual(states(string({states.Name}) == "ButtonPushedFcn").State, "editable");
                 testCase.verifyEqual(generator.generate(parsed), source);
-                parsed.setProperty(target.Id, "Text", "Changed");
+                parsed.setProperty(target.Id, struct("Path", "Text", "Value", {"Changed"}));
                 changed = generator.generate(parsed);
                 testCase.verifySubstring(changed, expression + ";");
                 testCase.verifySubstring(changed, method);

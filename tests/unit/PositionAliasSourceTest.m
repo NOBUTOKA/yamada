@@ -50,7 +50,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 "app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", ...
                 "app.Control.InnerPosition = [30 40 150 45];"]);
             before = control.settingSnapshot();
-            testCase.verifyError(@() document.setProperty(control.Id, "Position", [50 60 170 55]), ...
+            testCase.verifyError(@() document.setProperty(control.Id, struct("Path", "Position", "Value", {[50 60 170 55]})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(control.settingSnapshot(), before);
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -65,7 +65,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             for index = 1:numel(bodies)
                 [document, registry, control] = testCase.fixture(bodies{index});
                 original = document.OriginalText;
-                document.setProperty(control.Id, "Position", [50 60 170 55]);
+                document.setProperty(control.Id, struct("Path", "Position", "Value", {[50 60 170 55]}));
                 generator = yamada.source.RoundTripGenerator();
                 source = generator.generate(document);
                 testCase.verifyEqual(generator.generate(document), source);

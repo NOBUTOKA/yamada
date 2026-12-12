@@ -11,7 +11,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure);", ...
                 "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Layout.Row", 3);
+            document.setProperty(first.Id, struct("Path", "Layout.Row", "Value", {3}));
 
             actual = testCase.state(document, registry, grid, "RowHeight");
             testCase.verifyTrue(actual.IsKnown);
@@ -90,8 +90,8 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
             first = document.getComponentByName("First");
             second = document.getComponentByName("Second");
-            document.setProperty(first.Id, "FontSize", 14);
-            document.setProperty(second.Id, "FontSize", 15);
+            document.setProperty(first.Id, struct("Path", "FontSize", "Value", {14}));
+            document.setProperty(second.Id, struct("Path", "FontSize", "Value", {15}));
             testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(first, document));
             testCase.verifyTrue(testCase.state(document, registry, grid, "RowHeight").IsKnown);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Column").EffectiveValue, 2);
@@ -313,13 +313,13 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 "app.First = uibutton(app.Grid);", "app.First.Layout.Row = 2;"];
             [document, registry, grid] = testCase.fixture(body);
             before = grid.settingSnapshot();
-            testCase.verifyError(@() document.setProperty(grid.Id, "RowHeight", {50}), ...
+            testCase.verifyError(@() document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{50}})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(SourceAssertions.retained(grid.settingSnapshot(), before), SourceAssertions.semantics(before));
             testCase.verifyEqual(grid.getProperty("RowHeight").LiteralValue, {100, 200});
             testCase.verifyEqual(document.HistoryIndex, 0);
             testCase.verifyFalse(document.IsDirty);
-            document.setProperty(grid.Id, "RowHeight", {50, 60});
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{50, 60}}));
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyTrue(contains(source, "app.Grid.RowHeight = {50, 60};"));
             testCase.verifyEqual(grid.getSettings("RowHeight").Id, before(1).Location.Id);
@@ -336,7 +336,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 ["app.Grid = uigridlayout(app.UIFigure, ColumnWidth={100});", "app.Grid.Padding = [1 2 3 4];"]};
             for index = 1:numel(bodies)
                 [document, registry, grid] = testCase.fixture(bodies{index});
-                document.setProperty(grid.Id, "RowHeight", {50});
+                document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{50}}));
                 source = yamada.source.RoundTripGenerator().generate(document);
                 parsed = yamada.source.AppSourceParser.parseText(source);
                 configured = parsed.getComponentByName("Grid");
@@ -348,7 +348,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             body = ["app.Grid = uigridlayout(app.UIFigure, ColumnWidth={100});", ...
                 "app.First = uibutton(app.Grid);", "app.First.Layout.Row = 2;"];
             [document, registry, grid] = testCase.fixture(body);
-            testCase.verifyError(@() document.setProperty(grid.Id, "RowHeight", {50}), ...
+            testCase.verifyError(@() document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{50}})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEmpty(grid.getProperty("RowHeight"));
             testCase.verifyEqual(document.HistoryIndex, 0);
@@ -364,7 +364,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             [document, registry, grid] = testCase.fixture(body);
             first = document.getComponentByName("First");
             second = document.getComponentByName("Second");
-            document.setProperty(first.Id, "Layout.Row", 3);
+            document.setProperty(first.Id, struct("Path", "Layout.Row", "Value", {3}));
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Row").EffectiveValue, 3);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Column").EffectiveValue, 2);
             testCase.verifyNumElements(testCase.state(document, registry, grid, "RowHeight").EffectiveValue, 3);

@@ -36,7 +36,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             % sourceGenerationAndEffectiveStateUseTheSamePlacement Keep transactional edits and source output aligned.
             [document, component] = testCase.fixture(["app.Control = uidropdown(app.UIFigure);", ...
                 "app.Control.Items = [""A"" ""B""];", "app.Control.ItemsData = [10 20];"]);
-            document.setProperty(component.Id, "Value", 20);
+            document.setProperty(component.Id, struct("Path", "Value", "Value", {20}));
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyGreaterThan(strfind(source, "app.Control.Value = 20;"), strfind(source, "app.Control.ItemsData = [10 20];"));
             states = document.getEffectivePropertyStates(component.Id);
@@ -53,12 +53,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
         function constructorAdditionsRemainEditableAfterReparse(testCase)
             % constructorAdditionsRemainEditableAfterReparse Bind the added token to a fresh immutable source occurrence.
             [document, component] = testCase.fixture("app.Control = uidropdown(app.UIFigure, Items=[""A"" ""B""], ItemsData=[10 20]);");
-            document.setProperty(component.Id, "Value", 20);
+            document.setProperty(component.Id, struct("Path", "Value", "Value", {20}));
             source = yamada.source.RoundTripGenerator().generate(document);
             reopened = yamada.source.AppSourceParser.parseText(source);
             selected = reopened.getComponentByName("Control");
             testCase.verifyEqual(selected.getSettings("Value").Method, "nameValue");
-            reopened.setProperty(selected.Id, "Value", 10);
+            reopened.setProperty(selected.Id, struct("Path", "Value", "Value", {10}));
             modified = yamada.source.RoundTripGenerator().generate(reopened);
             testCase.verifySubstring(modified, "Value=10");
             testCase.verifyFalse(contains(modified, "app.Control.Value ="));
@@ -72,7 +72,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
                 "observed = app.Control.Value;", "app.Control.Items = [""A"" ""B""];", ...
                 "app.Control.ItemsData = [10 20];"]);
             before = component.settingSnapshot();
-            testCase.verifyError(@() document.setProperty(component.Id, "Value", 30), ...
+            testCase.verifyError(@() document.setProperty(component.Id, struct("Path", "Value", "Value", {30})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(component.settingSnapshot(), before);
             testCase.verifyEmpty(component.getProperty("Value"));
@@ -98,7 +98,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             % prerequisitesPrecedeExistingDependentAssignments Insert Units before an existing Position setter.
             [document, component] = testCase.fixture(["app.Control = geoaxes(app.UIFigure);", ...
                 "app.Control.Position = [400 20 340 180];", "app.Control.Tag = ""map"";"]);
-            document.setProperty(component.Id, "Units", "pixels");
+            document.setProperty(component.Id, struct("Path", "Units", "Value", {"pixels"}));
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyLessThan(strfind(source, "app.Control.Units ="), ...
                 strfind(source, "app.Control.Position = [400 20 340 180];"));
@@ -109,7 +109,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             % prerequisitesPrecedeExistingDependentArguments Insert a Units argument before an existing Position argument.
             [document, component] = testCase.fixture( ...
                 "app.Control = polaraxes(app.UIFigure, Position=[20 20 340 180]);");
-            document.setProperty(component.Id, "Units", "pixels");
+            document.setProperty(component.Id, struct("Path", "Units", "Value", {"pixels"}));
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyLessThan(strfind(source, "Units="), strfind(source, "Position=[20 20 340 180]"));
         end
@@ -189,7 +189,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             % restatedDependentsUndoWithTheInsertion Keep the insertion and its restatement in one history step.
             [document, component] = testCase.fixture(["app.Control = uislider(app.UIFigure);", "app.Control.Value = 20;"]);
             original = document.CurrentText;
-            document.setProperty(component.Id, "Limits", [50 100]);
+            document.setProperty(component.Id, struct("Path", "Limits", "Value", {[50 100]}));
             edited = document.CurrentText;
             testCase.verifySubstring(edited, "app.Control.Value = 50;");
             document.undo();
@@ -201,12 +201,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
         function widenedPrerequisitesKeepTheClampedDependent(testCase)
             % widenedPrerequisitesKeepTheClampedDependent Keep a restated value when its range widens again.
             [document, component] = testCase.fixture(["app.Control = uislider(app.UIFigure);", "app.Control.Value = 20;"]);
-            document.setProperty(component.Id, "Limits", [50 100]);
+            document.setProperty(component.Id, struct("Path", "Limits", "Value", {[50 100]}));
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = 50;");
             component = document.getComponentByName("Control");
             changes = yamada.model.PropertyTransaction.singleChange("Limits", [10 100]);
             changes = document.restateDependentChanges(component.Id, changes);
-            document.setPropertyBatch(component.Id, changes);
+            document.setProperty(component.Id, changes);
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = 50;");
             testCase.verifySubstring(document.CurrentText, "app.Control.Limits = [10 100];");
             component = document.getComponentByName("Control");
@@ -218,12 +218,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             % widenedPrerequisitesKeepAnUnstoredBoundedValue Store a clamped default before widening its range.
             testCase.assumeFalse(isMATLABReleaseOlderThan("R2023b"), "Range sliders require R2023b or later.");
             [document, component] = testCase.fixture("app.Control = uislider(app.UIFigure, ""range"");");
-            document.setProperty(component.Id, "Limits", [20 100]);
+            document.setProperty(component.Id, struct("Path", "Limits", "Value", {[20 100]}));
             testCase.verifyEmpty(strfind(document.CurrentText, "app.Control.Value"));
             component = document.getComponentByName("Control");
             changes = yamada.model.PropertyTransaction.singleChange("Limits", [10 100]);
             changes = document.restateDependentChanges(component.Id, changes);
-            document.setPropertyBatch(component.Id, changes);
+            document.setProperty(component.Id, changes);
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = [20 100];");
             component = document.getComponentByName("Control");
             states = document.getEffectivePropertyStates(component.Id);
@@ -233,11 +233,11 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
         function widenedLimitsKeepAnUnstoredNumericValue(testCase)
             % widenedLimitsKeepAnUnstoredNumericValue Store a clamped spinner default before widening its range.
             [document, component] = testCase.fixture("app.Control = uispinner(app.UIFigure);");
-            document.setProperty(component.Id, "Limits", [5 10]);
+            document.setProperty(component.Id, struct("Path", "Limits", "Value", {[5 10]}));
             component = document.getComponentByName("Control");
             changes = yamada.model.PropertyTransaction.singleChange("Limits", [0 10]);
             changes = document.restateDependentChanges(component.Id, changes);
-            document.setPropertyBatch(component.Id, changes);
+            document.setProperty(component.Id, changes);
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = 5;");
             component = document.getComponentByName("Control");
             states = document.getEffectivePropertyStates(component.Id);
@@ -250,7 +250,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
                 "app.Control.Limits = [10 100];", "app.Control.Value = 50;"]);
             changes = yamada.model.PropertyTransaction.singleChange("Limits", [60 100]);
             changes = document.restateDependentChanges(component.Id, changes);
-            document.setPropertyBatch(component.Id, changes);
+            document.setProperty(component.Id, changes);
             testCase.verifySubstring(document.CurrentText, "app.Control.Limits = [60 100];");
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = 60;");
         end

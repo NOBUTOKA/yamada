@@ -24,7 +24,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
 
             % Revalidate the editing transaction and regenerate without touching the newer settings.
             slider = document.getComponentByName("Slider");
-            document.setProperty(slider.Id, "Limits", [0 120]);
+            document.setProperty(slider.Id, struct("Path", "Limits", "Value", {[0 120]}));
             diagnostics = document.validatePropertyCommit();
             testCase.assertNotEmpty(diagnostics);
             testCase.verifyEqual(diagnostics(1).Code, "source-release-range");
@@ -62,7 +62,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 testCase.verifyFalse(any(string({entries.Path}) == "WindowStyle"));
 
                 % The adjacent supported edit only changes its own source token.
-                document.setProperty(figure.Id, "Name", "After");
+                document.setProperty(figure.Id, struct("Path", "Name", "Value", {"After"}));
                 testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), ...
                     replace(source, "'Before'", omal.LiteralEncoder.encode("After")));
             end
@@ -85,11 +85,11 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 table = document.getComponentByName("Table");
                 testCase.verifyFalse(table.getProperty("DisplaySelection").IsEditable);
-                testCase.verifyError(@() document.setProperty(table.Id, "DisplaySelection", true), ...
+                testCase.verifyError(@() document.setProperty(table.Id, struct("Path", "DisplaySelection", "Value", {true})), ...
                     "yamada:DocumentModel:ReadOnlyProperty");
 
                 % Prove the edit changes only the supported occurrence and remains reversible.
-                document.setProperty(table.Id, "RowStriping", "off");
+                document.setProperty(table.Id, struct("Path", "RowStriping", "Value", {"off"}));
                 actual = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifyEqual(actual, replace(source, "'on'", ...
                     omal.LiteralEncoder.encode("off")));
@@ -146,7 +146,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                     testCase.verifyEqual(slider.Metadata.SourceVariantId, "uislider-range");
                     testCase.verifyEqual(slider.ParentId, document.getComponentByName("FormGrid").Id);
                     testCase.verifyFalse(slider.getProperty("Value").IsEditable);
-                    testCase.verifyError(@() document.setProperty(slider.Id, "Value", [10 20]), ...
+                    testCase.verifyError(@() document.setProperty(slider.Id, struct("Path", "Value", "Value", {[10 20]})), ...
                         "yamada:DocumentModel:ReadOnlyProperty");
                 end
                 testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
@@ -165,7 +165,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                     document.undo();
                     testCase.verifyEqual(document.CurrentText, source);
                     testCase.verifyEqual(document.HistoryIndex, 0);
-                    document.setProperty(button.Id, "Text", "Save preferences");
+                    document.setProperty(button.Id, struct("Path", "Text", "Value", {"Save preferences"}));
                     diagnostics = document.validatePropertyCommit();
                     codes = string({diagnostics.Code});
                     testCase.verifyEqual(codes(1), "source-release-range");

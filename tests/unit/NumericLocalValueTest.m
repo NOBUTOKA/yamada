@@ -22,13 +22,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 document = testCase.fixture(layout, "app.First = uieditfield(PARENT,'numeric');");
                 first = document.getComponentByName("First");
                 second = document.getComponentByName("Second");
-                document.setProperty(first.Id, "Value", 2);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
                 document.validatePropertyCommit();
-                document.setProperty(second.Id, "Value", 3);
+                document.setProperty(second.Id, struct("Path", "Value", "Value", {3}));
                 document.validatePropertyCommit();
-                document.setPropertyBatch(first.Id, yamada.model.PropertyTransaction.singleChange("Value", 4));
+                document.setProperty(first.Id, yamada.model.PropertyTransaction.singleChange("Value", 4));
                 document.validatePropertyCommit();
-                document.setProperty(second.Id, "Value", 5);
+                document.setProperty(second.Id, struct("Path", "Value", "Value", {5}));
                 document.validatePropertyCommit();
                 testCase.verifyEqual(first.getProperty("Value").LiteralValue, 4);
                 testCase.verifyEqual(second.getProperty("Value").LiteralValue, 5);
@@ -48,7 +48,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 first = document.getComponentByName("First");
                 second = document.getComponentByName("Second");
                 for id = [first.Id, second.Id]
-                    document.setProperty(id, "Value", 1);
+                    document.setProperty(id, struct("Path", "Value", "Value", {1}));
                     document.validatePropertyCommit();
                 end
                 for id = [first.Id, second.Id]
@@ -56,7 +56,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                     yamada.model.DocumentEditAvailability.deletion(document, id);
                 end
                 for id = [first.Id, second.Id]
-                    document.setPropertyBatch(id, yamada.model.PropertyTransaction.singleChange("Value", 4));
+                    document.setProperty(id, yamada.model.PropertyTransaction.singleChange("Value", 4));
                     document.validatePropertyCommit();
                     copied = yamada.model.DocumentEditAvailability.copying(document, id);
                     deleted = yamada.model.DocumentEditAvailability.deletion(document, id);
@@ -78,13 +78,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 first = document.getComponentByName("First");
                 second = document.getComponentByName("Second");
                 for id = [first.Id, second.Id]
-                    document.setProperty(id, "Value", 1);
+                    document.setProperty(id, struct("Path", "Value", "Value", {1}));
                     document.validatePropertyCommit();
                 end
                 for component = document.Components
                     document.getEffectivePropertyStates(component.Id);
                 end
-                document.setProperty(first.Id, "Value", 4);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {4}));
                 document.validatePropertyCommit();
                 for component = document.Components(document.Components ~= first)
                     document.getEffectivePropertyStates(component.Id);
@@ -110,9 +110,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 document = testCase.fixture("flat", "app.First = uieditfield(PARENT,'numeric');");
                 first = document.getComponentByName("First");
                 grid = document.getComponentByName("Grid");
-                document.setProperty(first.Id, "Value", 1);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {1}));
                 document.validatePropertyCommit();
-                document.setProperty(first.Id, "Value", 2);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
                 document.validatePropertyCommit();
                 document.getEffectivePropertyStates(grid.Id);
                 switch kind
@@ -141,9 +141,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             for layout = ["absolute", "nested"]
                 document = testCase.fixture(layout, "app.First = uieditfield(PARENT,'numeric');");
                 first = document.getComponentByName("First");
-                document.setProperty(first.Id, "Value", 1);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {1}));
                 document.validatePropertyCommit();
-                document.setProperty(first.Id, "Value", 2);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
                 document.validatePropertyCommit();
                 states = document.getEffectivePropertyStates(first.Id);
                 definitions = [states.Definition];
@@ -170,15 +170,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             document = testCase.fixture("absolute", ...
                 ["app.First = uieditfield(PARENT,'numeric');", "app.First.Value = 1;"]);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 2);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
-            document.setProperty(first.Id, "Value", 3);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {3}));
             document.validatePropertyCommit();
             old = yamada.source.PropertySourcePlan.combined(document, first);
             previousDocument = old.Document;
             previousComponent = previousDocument.getComponent(first.Id);
             definitions = testCase.Registry.getEffectiveProperties(first.Factory, "uifigure", first.CreationArguments);
-            document.setProperty(first.Id, "Value", 4);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {4}));
             document.validatePropertyCommit();
             testCase.assertNotEmpty(old.Component);
             testCase.verifyEqual(old.Component.getProperty("Value").LiteralValue, 3);
@@ -198,12 +198,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 ["app.First = uieditfield(PARENT,'numeric');", "app.First.Limits = [0 10];", ...
                 "app.First.Value = 1;", "app.First.Limits = [0 100];"]);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 2);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
-            document.setProperty(first.Id, "Value", 3);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {3}));
             document.validatePropertyCommit();
             history = document.History;
-            testCase.verifyError(@() document.setProperty(first.Id, "Value", 50), ...
+            testCase.verifyError(@() document.setProperty(first.Id, struct("Path", "Value", "Value", {50})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.History, history);
             definitions = testCase.Registry.getEffectiveProperties(first.Factory, "uifigure", first.CreationArguments);
@@ -221,7 +221,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             for layout = ["absolute", "nested"]
                 document = testCase.fixture(layout, "app.First = uieditfield(PARENT,'numeric');");
                 first = document.getComponentByName("First");
-                document.setProperty(first.Id, "Value", 4);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {4}));
                 parent = document.getComponent(first.ParentId);
                 definitions = testCase.Registry.getEffectiveProperties(first.Factory, parent.Factory, first.CreationArguments);
                 plan = yamada.source.PropertySourcePlan.combined(document, first);
@@ -249,11 +249,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 ["app.First = uieditfield(PARENT,'numeric');", "app.First.Limits = [0 10];", ...
                 "app.First.Value = 1;", "app.First.Limits = [0 100];"]);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 2);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
             history = document.History;
             source = yamada.source.RoundTripGenerator().generate(document);
-            testCase.verifyError(@() document.setProperty(first.Id, "Value", 50), ...
+            testCase.verifyError(@() document.setProperty(first.Id, struct("Path", "Value", "Value", {50})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             testCase.verifyEqual(document.History, history);
             testCase.verifyEqual(first.getProperty("Value").LiteralValue, 2);
@@ -277,10 +277,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 end
                 document = testCase.fixture("absolute", settings);
                 first = document.getComponentByName("First");
-                document.setProperty(first.Id, "Value", 2);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
                 document.validatePropertyCommit();
                 before = document.History;
-                testCase.verifyError(@() document.setProperty(first.Id, "Value", rejected), ...
+                testCase.verifyError(@() document.setProperty(first.Id, struct("Path", "Value", "Value", {rejected})), ...
                     "yamada:DocumentModel:UnsafePropertyEdit", kind);
                 testCase.verifyEqual(first.getProperty("Value").LiteralValue, 2);
                 testCase.verifyEqual(document.History, before);
@@ -293,12 +293,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             document = testCase.fixture("absolute", ...
                 ["app.First = uieditfield(PARENT,'numeric');", "app.First.Limits = [0 10];", "app.First.Value = 1;"]);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 2);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
             first.setProperty("Limits", [0 5]);
-            testCase.verifyError(@() document.setProperty(first.Id, "Value", 6), ...
+            testCase.verifyError(@() document.setProperty(first.Id, struct("Path", "Value", "Value", {6})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
-            document.setProperty(first.Id, "Value", 4);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {4}));
             document.validatePropertyCommit();
             testCase.verifyEqual(first.getProperty("Value").LiteralValue, 4);
         end
@@ -313,9 +313,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             for index = 1:numel(cases)
                 document = testCase.fixture("absolute", cases{index});
                 first = document.getComponentByName("First");
-                document.setProperty(first.Id, "Value", 3);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {3}));
                 document.validatePropertyCommit();
-                document.setProperty(first.Id, "Value", 4);
+                document.setProperty(first.Id, struct("Path", "Value", "Value", {4}));
                 source = yamada.source.RoundTripGenerator().generate(document);
                 parsed = yamada.source.AppSourceParser.parseText(source);
                 settings = parsed.getComponentByName("First").getSettings("Value");
@@ -337,9 +337,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             document = testCase.fixture("absolute", ...
                 ["app.First = uieditfield(PARENT,'numeric');", "app.First.AllowEmpty = 'on';", "app.First.Value = 1;"]);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 2);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
-            document.setProperty(first.Id, "Value", []);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {[]}));
             testCase.verifyEmpty(first.getProperty("Value").LiteralValue);
         end
 
@@ -348,9 +348,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             % Guarantee and failure mode: shared with constructorAndRepeatedAssignmentsKeepTheirSourceForm.
             document = testCase.fixture("absolute", "app.First = uieditfield(PARENT,'numeric');");
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "Value", 2);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
-            document.setProperty(first.Id, "Value", 3);
+            document.setProperty(first.Id, struct("Path", "Value", "Value", {3}));
             document.validatePropertyCommit();
             source = yamada.source.RoundTripGenerator().generate(document);
             checkpoint = yamada.model.SavedSourceCheckpoint(document, source, ...

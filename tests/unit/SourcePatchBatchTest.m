@@ -263,9 +263,9 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             document = yamada.source.AppSourceParser.parseText(original);
             owner = document.getComponentByName("TopLeftLabel");
             entry = owner.getProperty("Text");
-            document.setProperty(owner.Id, "Text", "Longer changed text");
+            document.setProperty(owner.Id, struct("Path", "Text", "Value", {"Longer changed text"}));
             first = document.CurrentText;
-            document.setProperty(owner.Id, "FontSize", 23);
+            document.setProperty(owner.Id, struct("Path", "FontSize", "Value", {23}));
             second = document.CurrentText;
             testCase.verifyNotEqual(first, second);
             testCase.verifyEqual(document.OriginalText, original);

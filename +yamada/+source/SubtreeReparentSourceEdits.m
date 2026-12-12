@@ -504,7 +504,7 @@ classdef SubtreeReparentSourceEdits
                 hasPending = true;
                 changes = struct("Path", {}, "Value", {});
                 for entry = pending, changes(end + 1) = struct("Path", entry.Path, "Value", {entry.LiteralValue}); end %#ok<AGROW>
-                candidate.setPropertyBatch(configured.Id, changes);
+                candidate.setProperty(configured.Id, changes);
             end
             first = strlength(prefix) + 1;
             last = strlength(candidate.CurrentText) - strlength(suffix);
