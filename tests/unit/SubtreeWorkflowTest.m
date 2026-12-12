@@ -58,7 +58,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             testCase.verifyTrue(picker.isReleaseUnavailable());
 
             % Edit the available child with the running catalog, then save and reopen.
-            document.setProperty(button.Id, "Text", "Apply");
+            document.setProperty(button.Id, struct("Path", "Text", "Value", {"Apply"}));
             reopened = yamada.source.AppSourceParser.parseText(document.GeneratedText);
             testCase.verifyEqual(reopened.getComponentByName(button.Name).getProperty("Text").LiteralValue, "Apply");
             reopenedPicker = reopened.getComponentByName(picker.Name);

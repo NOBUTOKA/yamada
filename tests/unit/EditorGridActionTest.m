@@ -147,8 +147,8 @@ classdef EditorGridActionTest < matlab.unittest.TestCase
             palette.DoubleClickedFcn(palette, ...
                 struct("InteractionInformation", struct("Row", labelRow)));
             occupied = app.Document.getComponent(app.SelectedComponentId);
-            app.Document.setProperty(occupied.Id, "Layout.Row", [1 2]);
-            app.Document.setProperty(occupied.Id, "Layout.Column", 2);
+            app.Document.setProperty(occupied.Id, struct("Path", "Layout.Row", "Value", {[1 2]}));
+            app.Document.setProperty(occupied.Id, struct("Path", "Layout.Column", "Value", {2}));
             tree = findall(figure, "Type", "uitree");
             nodes = findall(tree, "Type", "uitreenode");
             node = nodes(arrayfun(@(value) string(value.NodeData) == gridId, nodes));
@@ -156,8 +156,8 @@ classdef EditorGridActionTest < matlab.unittest.TestCase
             tree.SelectionChangedFcn(tree, struct("SelectedNodes", node));
             palette.DoubleClickedFcn(palette, ...
                 struct("InteractionInformation", struct("Row", labelRow)));
-            app.Document.setProperty(app.SelectedComponentId, "Layout.Row", 1);
-            app.Document.setProperty(app.SelectedComponentId, "Layout.Column", 1);
+            app.Document.setProperty(app.SelectedComponentId, struct("Path", "Layout.Row", "Value", {1}));
+            app.Document.setProperty(app.SelectedComponentId, struct("Path", "Layout.Column", "Value", {1}));
             drawnow;
             overlays = findall(figure, "Type", "uihtml");
             gridData = overlays.Data.gridEditor;

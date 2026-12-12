@@ -141,7 +141,7 @@ classdef SourceStrategyExperiment < handle
                 valueEnd = patch.Start + strlength(encoded) - 1;
             end
             hadSetting = ~isempty(component.getProperty(path));
-            obj.Document.setProperty(component.Id, path, value);
+            obj.Document.setProperty(component.Id, struct("Path", path, "Value", {value}));
             if ~hadSetting
                 % Virtual occurrences support local semantic replay without pretending source was emitted.
                 records = struct([]);

@@ -59,7 +59,7 @@ classdef (TestTags = {'ui', 'model', 'generation', 'exhaustive'}) CatalogLocalPr
                 for index = 1:numel(paths)
                     entry = subject.getProperty(paths(index));
                     if isempty(entry) || ~entry.IsEditable || isempty(entry.SourceSpan), continue, end
-                    parsed.setProperty(subject.Id, paths(index), values{index});
+                    parsed.setProperty(subject.Id, struct("Path", paths(index), "Value", {values{index}}));
                     parsed.validatePropertyCommit();
                     count = count + 1;
                 end

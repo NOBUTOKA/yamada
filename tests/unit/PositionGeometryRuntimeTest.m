@@ -22,10 +22,10 @@ classdef (TestTags = {'model', 'catalog', 'preview', 'ui'}) PositionGeometryRunt
             cleanup = onCleanup(@() delete(figure));
             renderer = yamada.ui.PreviewRenderer();
             for orientation = ["horizontal", "vertical"]
-                document.setProperty(component.Id, "Orientation", orientation);
+                document.setProperty(component.Id, struct("Path", "Orientation", "Value", {orientation}));
                 for sizes = [100 70; 100 150; 50 150]'
                     requested = [10 20 sizes'];
-                    document.setProperty(component.Id, "Position", requested);
+                    document.setProperty(component.Id, struct("Path", "Position", "Value", {requested}));
                     [handles, diagnostics] = renderer.render(document, figure);
                     testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     testCase.verifyEqual(handles(component.Id).Position, requested);

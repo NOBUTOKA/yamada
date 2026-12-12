@@ -18,7 +18,7 @@ classdef (TestTags = {'preview', 'ui'}) NumericPreviewReuseTest < matlab.unittes
                 testCase.assertEmpty(diagnostics);
                 original = handles(first.Id);
                 for value = [3 -2 1e6]
-                    document.setProperty(first.Id, "Value", value);
+                    document.setProperty(first.Id, struct("Path", "Value", "Value", {value}));
                     document.validatePropertyCommit();
                     [applied, diagnostics, geometry] = renderer.synchronize(document, handles, ...
                         yamada.ui.RefreshRequest("properties", first.Id, "Value"));
@@ -83,9 +83,9 @@ classdef (TestTags = {'preview', 'ui'}) NumericPreviewReuseTest < matlab.unittes
                 renderer = yamada.ui.PreviewRenderer();
                 handles = renderer.render(document, figure);
                 if kind == "empty"
-                    document.setProperty(first.Id, "Value", []);
+                    document.setProperty(first.Id, struct("Path", "Value", "Value", {[]}));
                 else
-                    document.setProperty(first.Id, "Value", 4);
+                    document.setProperty(first.Id, struct("Path", "Value", "Value", {4}));
                     delete(handles(first.Id));
                 end
                 applied = renderer.synchronize(document, handles, yamada.ui.RefreshRequest("properties", first.Id, "Value"));

@@ -32,7 +32,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
         function copyDoesNotDirtyAndPasteUsesIndependentData(testCase)
             % copyDoesNotDirtyAndPasteUsesIndependentData Freeze committed values and assign fresh subtree identities.
             [document, registry, left, right, leaf] = ComponentClipboardTest.fixture();
-            document.setProperty(leaf.Id, "Text", "Copied");
+            document.setProperty(leaf.Id, struct("Path", "Text", "Value", {"Copied"}));
             document.markSaved();
             clipboard = yamada.model.ComponentClipboard();
             history = document.HistoryIndex;
@@ -40,7 +40,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             testCase.verifyFalse(document.IsDirty);
             testCase.verifyEqual(document.HistoryIndex, history);
             % A later committed edit of the original must not reach the copied fragments.
-            document.setProperty(leaf.Id, "Text", "Edited");
+            document.setProperty(leaf.Id, struct("Path", "Text", "Value", {"Edited"}));
             history = document.HistoryIndex;
             pasted = clipboard.paste(document, right.Id);
             testCase.verifyNotEqual(pasted.Id, left.Id);
@@ -55,7 +55,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             document.redo();
             testCase.verifyEqual(document.getComponent(pasted.Id), pasted);
             % Editing a pasted copy must not reach the clipboard either.
-            document.setProperty(copiedLeaf.Id, "Text", "Pasted");
+            document.setProperty(copiedLeaf.Id, struct("Path", "Text", "Value", {"Pasted"}));
             second = clipboard.paste(document, right.Id);
             testCase.verifyEqual(document.getComponent(second.Children(1)).getProperty("Text").LiteralValue, "Copied");
         end

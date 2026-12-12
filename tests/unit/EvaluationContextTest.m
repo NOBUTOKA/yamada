@@ -518,12 +518,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             % Guarantee and failure mode: shared with invalidIdentityGraphsKeepConservativeScopeBehavior.
             document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             label = document.insertComponent("uilabel", document.RootComponentId);
-            document.setProperty(label.Id, "FontSize", 17);
+            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {17}));
             previous = document.evaluationContext();
             previous.remember("sample", 17);
             index = document.HistoryIndex;
             document.undo();
-            document.setProperty(label.Id, "FontSize", 21);
+            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {21}));
             testCase.verifyEqual(document.HistoryIndex, index);
             testCase.verifyFalse(previous.matches(document));
             current = document.evaluationContext();

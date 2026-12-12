@@ -29,7 +29,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
                     component = document.getComponentByName("Control");
                     value = 20;
                     if property == "Tooltip", value = "Hint"; end
-                    document.setProperty(component.Id, property, value);
+                    document.setProperty(component.Id, struct("Path", property, "Value", {value}));
                     source = yamada.source.RoundTripGenerator().generate(document);
                     testCase.assertGreaterThan(strlength(source), 0);
                     yamada.source.SourceWriter.write(fullfile(folder, className + ".m"), source);
@@ -75,7 +75,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
                     "Right matlab.ui.container.Panel", "Grid matlab.ui.container.GridLayout"], sprintf("\r\n")));
                 document = yamada.source.AppSourceParser.parseText(source);
                 component = document.getComponentByName("Control");
-                document.setProperty(component.Id, "Value", 20);
+                document.setProperty(component.Id, struct("Path", "Value", "Value", {20}));
                 target = document.getComponentByName("Right");
                 if style == "grid", target = document.getComponentByName("Grid"); end
                 document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
@@ -186,7 +186,7 @@ classdef (TestTags = {'model', 'generation', 'preview', 'ui'}) PropertyInsertion
                 "    'Items', {'A','B'}, ... % labels", "    'ItemsData', [10 20] ... % data", "    );"];
             document = yamada.source.AppSourceParser.parseText(testCase.source(className, body));
             component = document.getComponentByName("Control");
-            document.setProperty(component.Id, "Value", 20);
+            document.setProperty(component.Id, struct("Path", "Value", "Value", {20}));
             source = yamada.source.RoundTripGenerator().generate(document);
             folder = string(tempname());
             mkdir(folder);

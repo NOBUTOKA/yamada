@@ -80,7 +80,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
             grid.setProperty("Position", [1 1 300 200]);
             grid.setProperty("InnerPosition", [1 1 300 200]);
             grid.setProperty("OuterPosition", [1 1 300 200]);
-            document.setProperty(grid.Id, "RowHeight", {"1x"});
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{"1x"}}));
             [source, diagnostics] = generator.generate(document);
 
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
@@ -150,7 +150,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
 
                     % Ordinary property edits must preserve the registration and method verbatim.
                     root = document.getComponent(document.RootComponentId);
-                    document.setProperty(root.Id, "Name", "After");
+                    document.setProperty(root.Id, struct("Path", "Name", "Value", {"After"}));
                     [source, diagnostics] = generator.generate(document);
                     testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     expected = replace(original, "app.UIFigure.Name = 'Before';", ...
@@ -191,7 +191,7 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
                 tree = document.getComponentByName("Tree");
                 testCase.assertNumElements(tree.getSettings("InnerPosition"), 1);
                 target = tree.getSettings("Position");
-                document.setProperty(tree.Id, "Position", [50 60 170 220]);
+                document.setProperty(tree.Id, struct("Path", "Position", "Value", {[50 60 170 220]}));
                 [source, diagnostics] = generator.generate(document);
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 testCase.verifyEqual(source, replace(original, "[30 40 160 210]", "[50 60 170 220]"));
@@ -212,8 +212,8 @@ classdef (TestTags = {'fast', 'generation'}) RoundTripGeneratorTest < matlab.uni
             [document, generator] = RoundTripGeneratorTest.parsedFixture();
             root = document.getComponent(document.RootComponentId);
             result = document.getComponentByName("ResultLabel");
-            document.setProperty(root.Id, "Position", [120 130 360 250]);
-            document.setProperty(result.Id, "Layout.Row", 4);
+            document.setProperty(root.Id, struct("Path", "Position", "Value", {[120 130 360 250]}));
+            document.setProperty(result.Id, struct("Path", "Layout.Row", "Value", {4}));
             [source, diagnostics] = generator.generate(document);
 
             testCase.verifySubstring(source, ...

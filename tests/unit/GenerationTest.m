@@ -48,7 +48,7 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             label.setProperty("OuterPosition", [1 1 100 22]);
             table = document.insertComponent("uitable", document.RootComponentId);
             table.setProperty("DisplayData", {});
-            document.setProperty(outer.Id, "RowHeight", {"fit", "1x"});
+            document.setProperty(outer.Id, struct("Path", "RowHeight", "Value", {{"fit", "1x"}}));
             generator = yamada.source.NewAppGenerator();
             [source, diagnostics] = generator.generate(document);
 

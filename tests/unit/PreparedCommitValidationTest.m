@@ -15,7 +15,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
             operations = {"First", "Tooltip", "first hint"; "Second", "FontSize", 19; "Second", "Text", "A longer button"};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
+                document.setProperty(owner.Id, struct("Path", operations{index, 2}, "Value", {operations{index, 3}}));
                 diagnostics = document.validatePropertyCommit();
                 document.getEffectivePropertyStates(owner.Id);
                 testCase.verifyEmpty(diagnostics);
@@ -29,7 +29,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
             registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(sourceFixture(), "", "Second");
             owner = document.getComponentByName("Second");
-            document.setProperty(owner.Id, "Tooltip", "limited");
+            document.setProperty(owner.Id, struct("Path", "Tooltip", "Value", {"limited"}));
             document.validatePropertyCommit();
             verifyIndependent(testCase, document, registry);
         end
@@ -39,7 +39,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) PreparedCommitVa
             registry = yamada.model.ComponentRegistry.current();
             document = yamada.source.AppSourceParser.parseText(sourceFixture());
             grid = document.getComponentByName("Grid");
-            document.setProperty(grid.Id, "RowHeight", {100, 120, 140});
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{100, 120, 140}}));
             document.validatePropertyCommit();
             verifyIndependent(testCase, document, registry);
             document.Metadata.OtherWriter = true;

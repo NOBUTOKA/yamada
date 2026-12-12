@@ -11,7 +11,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) OwnerLocalProper
             for scenario = policyScenarios()
                 document = policyDocument(scenario, registry); owner = document.getComponentByName("Subject");
                 before = document.CurrentText;
-                document.setPropertyBatch(owner.Id, scenario.Changes);
+                document.setProperty(owner.Id, scenario.Changes);
                 document.validatePropertyCommit();
                 verifyEffectiveStates(testCase, document, registry);
                 after = document.CurrentText;
@@ -27,11 +27,11 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) OwnerLocalProper
             registry = yamada.model.ComponentRegistry.current(); scenarios = policyScenarios();
             for scenario = scenarios(ismember(string({scenarios.Name}), ["numeric", "width", "items", "color"]))
                 document = policyDocument(scenario, registry); owner = document.getComponentByName("Subject");
-                document.setPropertyBatch(owner.Id, scenario.Changes); document.validatePropertyCommit();
+                document.setProperty(owner.Id, scenario.Changes); document.validatePropertyCommit();
                 other = document.getComponentByName("Unchanged");
-                document.setProperty(other.Id, "Tooltip", "A different owner and longer text");
+                document.setProperty(other.Id, struct("Path", "Tooltip", "Value", {"A different owner and longer text"}));
                 document.validatePropertyCommit();
-                document.setProperty(other.Id, "Text", "Another distinct setting"); document.validatePropertyCommit();
+                document.setProperty(other.Id, struct("Path", "Text", "Value", {"Another distinct setting"})); document.validatePropertyCommit();
                 verifyEffectiveStates(testCase, document, registry);
                 testCase.verifyEqual(document.HistoryIndex, 3);
             end

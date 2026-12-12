@@ -12,7 +12,7 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
                     original = SourceFormattingTest.fixture(ending, indent);
                     document = yamada.source.AppSourceParser.parseText(original);
                     component = document.insertComponent("uilabel", document.RootComponentId);
-                    document.setProperty(component.Id, "Text", "Added");
+                    document.setProperty(component.Id, struct("Path", "Text", "Value", {"Added"}));
                     [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
                     testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                     testCase.verifySubstring(source, ending + "        " + component.Name + " matlab.ui.control.Label");
@@ -63,8 +63,8 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
             original = SourceFormattingTest.fixture(ending, "            ");
             document = yamada.source.AppSourceParser.parseText(original);
             first = document.getComponentByName("First");
-            document.setProperty(first.Id, "FontSize", 19);
-            document.setProperty(first.Id, "Tooltip", "Hint");
+            document.setProperty(first.Id, struct("Path", "FontSize", "Value", {19}));
+            document.setProperty(first.Id, struct("Path", "Tooltip", "Value", {"Hint"}));
             [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             block = "            app.First.Text = ""First""; % keep this comment" + ending + ...
@@ -77,7 +77,7 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), source);
             reopened = yamada.source.AppSourceParser.parseText(source);
             document = reopened;
-            document.setProperty(document.getComponentByName("First").Id, "FontWeight", "bold");
+            document.setProperty(document.getComponentByName("First").Id, struct("Path", "FontWeight", "Value", {"bold"}));
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(source, block + ending + "            app.First.FontWeight = ""bold"";" + ...
                 ending + ending + "            app.Second =");
@@ -111,8 +111,8 @@ classdef (TestTags = {'fast', 'generation', 'parser', 'model'}) SourceFormatting
             document = yamada.source.AppSourceParser.parseText(SourceFormattingTest.fixture(ending, "            "));
             first = document.insertComponent("uilabel", document.RootComponentId);
             second = document.insertComponent("uilabel", document.RootComponentId);
-            document.setProperty(first.Id, "Text", "Added first");
-            document.setProperty(second.Id, "Text", "Added second");
+            document.setProperty(first.Id, struct("Path", "Text", "Value", {"Added first"}));
+            document.setProperty(second.Id, struct("Path", "Text", "Value", {"Added second"}));
             generator = yamada.source.RoundTripGenerator();
             [source, diagnostics] = generator.generate(document);
             testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));

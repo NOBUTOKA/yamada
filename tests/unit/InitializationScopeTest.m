@@ -74,7 +74,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
                 testCase.verifyEqual(document.OriginalText, source);
 
                 % Edit only the initialized value while preserving the entire callback body.
-                document.setProperty(options.Id, "Value", "Second");
+                document.setProperty(options.Id, struct("Path", "Value", "Value", {"Second"}));
                 [generated, generatedDiagnostics] = yamada.source.RoundTripGenerator().generate(document);
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(generatedDiagnostics));
                 testCase.verifySubstring(generated, callback);
@@ -89,7 +89,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             options = document.getComponentByName("Options");
             testCase.verifyEqual(options.getProperty("Value").LiteralValue, "First");
             testCase.verifyEqual(options.getProperty("Items").LiteralValue, ["First", "Second"]);
-            document.setProperty(options.Id, "Items", ["First", "Second", "Third"]);
+            document.setProperty(options.Id, struct("Path", "Items", "Value", {["First", "Second", "Third"]}));
             generated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(generated, callback);
             testCase.verifySubstring(generated, 'app.Options.Items = ["First" "Second" "Third"];');
@@ -140,7 +140,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             testCase.verifyFalse(any(string({diagnostics.Code}) == "assignment-before-creation"));
             owned = extractBetween(source, options.getProperty("Value").SourceSpan.StartOffset, options.getProperty("Value").SourceSpan.EndOffset);
             testCase.verifyEqual(strtrim(owned), "app.Options.Value = ""First"";");
-            document.setProperty(options.Id, "Value", "Second");
+            document.setProperty(options.Id, struct("Path", "Value", "Value", {"Second"}));
             generated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(generated, callback);
         end

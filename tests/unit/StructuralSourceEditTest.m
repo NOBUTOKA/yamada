@@ -187,8 +187,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             verifyBindings(testCase, document, registry);
             document.renameComponent(pasted.Id, "LongerPanelName");
             verifyBindings(testCase, document, registry);
-            document.setProperty(copied.Id, "Tooltip", "A different, longer property");
-            document.setProperty(copied.Id, "FontSize", 23);
+            document.setProperty(copied.Id, struct("Path", "Tooltip", "Value", {"A different, longer property"}));
+            document.setProperty(copied.Id, struct("Path", "FontSize", "Value", {23}));
             verifyBindings(testCase, document, registry);
             testCase.verifyTrue(all(ismember(ids, [copied.Settings.Id])));
             for index = 1:3, document.undo(); verifyBindings(testCase, document, registry); end
@@ -210,7 +210,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
                 "    properties (Access = public)" + newline + "        UserData double");
             document = yamada.source.AppSourceParser.parseText(source);
             owner = document.getComponentByName("TopLeftLabel");
-            document.setProperty(owner.Id, "Tooltip", "app.TopLeftLabel and UserData");
+            document.setProperty(owner.Id, struct("Path", "Tooltip", "Value", {"app.TopLeftLabel and UserData"}));
             before = document.CurrentText; history = document.HistoryIndex;
             testCase.verifyError(@() document.renameComponent(owner.Id, "UserData"), ...
                 "yamada:DocumentModel:ComponentNameCollision");

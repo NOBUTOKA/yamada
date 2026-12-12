@@ -386,7 +386,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             app = yamada(lifecycleForTest(struct("OpenPath", original, "SavePath", target)), Visible="off");
             cleanupApp = onCleanup(@() deleteIfValid(app));
             invokeEditorMenu("Open...");
-            app.Document.setProperty(app.Document.RootComponentId, "Name", "Edited before saving");
+            app.Document.setProperty(app.Document.RootComponentId, struct("Path", "Name", "Value", {"Edited before saving"}));
             deleteTemporaryFile(original);
             invokeEditorMenu("Save");
             testCase.verifyFalse(isfile(original));
@@ -403,7 +403,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             app = yamada(lifecycleForTest(struct("OpenPath", original, "SaveAccepted", false)), Visible="off");
             cleanupApp = onCleanup(@() deleteIfValid(app));
             invokeEditorMenu("Open...");
-            app.Document.setProperty(app.Document.RootComponentId, "Name", "Unsaved edit");
+            app.Document.setProperty(app.Document.RootComponentId, struct("Path", "Name", "Value", {"Unsaved edit"}));
             className = app.Document.ClassName;
             checkpoint = app.Document.SavedSource;
             history = app.Document.HistoryIndex;
@@ -427,7 +427,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             app = yamada(service, Visible="off");
             cleanupApp = onCleanup(@() deleteIfValid(app));
             invokeEditorMenu("Open...");
-            app.Document.setProperty(app.Document.RootComponentId, "Name", "Direct Save");
+            app.Document.setProperty(app.Document.RootComponentId, struct("Path", "Name", "Value", {"Direct Save"}));
             invokeEditorMenu("Save");
             testCase.verifyEqual(app.Document.FilePath, target);
             testCase.verifyFalse(app.Document.IsDirty);
@@ -508,7 +508,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyFalse(contains(source, "function app = SimpleCalculatorApp"));
 
             label = app.Document.getComponentByName("LeftValueLabel");
-            app.Document.setProperty(label.Id, "Text", "Changed after Save As");
+            app.Document.setProperty(label.Id, struct("Path", "Text", "Value", {"Changed after Save As"}));
             invokeEditorMenu("Save");
             source = string(fileread(target));
             testCase.verifySubstring(source, "classdef " + string(baseName) + ...
@@ -534,7 +534,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             invokeEditorMenu("Open...");
             control = app.Document.getComponentByName("Choice");
             settings = control.settingSnapshot();
-            app.Document.setProperty(control.Id, "Value", 'A');
+            app.Document.setProperty(control.Id, struct("Path", "Value", "Value", {'A'}));
             invokeEditorMenu("Save As...");
             testCase.verifyFalse(app.Document.IsDirty);
             testCase.verifyEqual(app.Document.SavedSource.SourceText, string(fileread(target)));
@@ -558,7 +558,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             invokeEditorMenu("Open...");
             control = app.Document.getComponentByName("Choice");
             testCase.verifyNumElements(control.getSettings("Value"), 2);
-            app.Document.setProperty(control.Id, "Value", 'B');
+            app.Document.setProperty(control.Id, struct("Path", "Value", "Value", {'B'}));
             invokeEditorMenu("Save");
             testCase.verifyFalse(app.Document.IsDirty);
             testCase.verifyEqual(app.Document.SavedSource.SourceText, string(fileread(target)));
@@ -581,7 +581,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyFalse(app.Document.IsDirty);
             first = app.Document.SavedSource;
             root = app.Document.getComponent(app.Document.RootComponentId);
-            app.Document.setProperty(root.Id, "Name", "Unsaved change");
+            app.Document.setProperty(root.Id, struct("Path", "Name", "Value", {"Unsaved change"}));
             history = app.Document.HistoryIndex;
             generated = app.Document.GeneratedText;
             diagnostics = app.Document.Diagnostics;
@@ -607,7 +607,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             invokeEditorMenu("Save As...");
             first = app.Document.SavedSource;
             root = app.Document.getComponent(app.Document.RootComponentId);
-            app.Document.setProperty(root.Id, "Name", "Retry after lock");
+            app.Document.setProperty(root.Id, struct("Path", "Name", "Value", {"Retry after lock"}));
             history = app.Document.HistoryIndex;
             current = app.Document.CurrentText;
             stream = System.IO.FileStream(target, System.IO.FileMode.Open, ...

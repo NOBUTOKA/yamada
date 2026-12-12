@@ -81,7 +81,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) LocalSourceProje
                 "BottomRightButton", "FontSize", 21; "TopLeftLabel", "Tooltip", "another new setting"};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
+                document.setProperty(owner.Id, struct("Path", operations{index, 2}, "Value", {operations{index, 3}}));
                 verifyDocument(testCase, document, registry);
             end
             for index = 1:size(operations, 1)

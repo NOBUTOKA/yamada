@@ -14,10 +14,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
             yamada.validation.FastPathScope.resetCalls();
             for label = labels
                 for text = ["First edit", "quoted ""text""; % end"]
-                    FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, "Text", text));
+                    FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, struct("Path", "Text", "Value", {text})));
                 end
-                FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, "FontSize", 23));
-                FastPathScopeTest.edit(document, registry, "property-batch", @() document.setPropertyBatch(label.Id, ...
+                FastPathScopeTest.edit(document, registry, "property", @() document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23})));
+                FastPathScopeTest.edit(document, registry, "property-batch", @() document.setProperty(label.Id, ...
                     yamada.model.PropertyTransaction.singleChange("FontSize", 31)));
                 testCase.verifyEqual(label.getProperty("FontSize").LiteralValue, 31);
             end

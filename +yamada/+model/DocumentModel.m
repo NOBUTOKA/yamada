@@ -826,8 +826,6 @@ classdef DocumentModel < handle
                         changed = edit.ComponentId + ":" + string({edit.Changes.Path});
                     case "axes-inspector"
                         changed = edit.ComponentId + ":" + edit.Paths;
-                    case "property"
-                        changed = edit.ComponentId + ":" + edit.Path;
                     case {"grid-layout-edit", "source-property-batch"}
                         changed = string({edit.Changes.ComponentId}) + ":" + string({edit.Changes.Path});
                     otherwise
@@ -1201,63 +1199,8 @@ classdef DocumentModel < handle
                 "SourceBeforeId",before.StateId,"SourceAfterId",state.StateId));
         end
 
-        function entry = setProperty(obj, componentId, path, value)
-            % setProperty Change one component property and record its prior state.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                componentId string
-                path string
-                value
-            end
-            arguments (Output)
-                entry (1, 1) yamada.model.PropertyEntry
-            end
-
-            % Validate the component before capturing the reversible old value.
-            component = obj.getComponent(componentId);
-            if isempty(component)
-                error("yamada:DocumentModel:UnknownComponent", ...
-                    "Component ID ""%s"" does not exist.", componentId);
-            end
-            if component.isReleaseUnavailable()
-                error("yamada:DocumentModel:ReadOnlyProperty", "This component is unavailable in the loaded MATLAB release.");
-            end
-            requestedValue = value;
-            styled = obj.onOffInSourceStyle(component, struct("Path", string(path), "Value", {value}));
-            value = styled.Value;
-            oldEntry = component.getProperty(path);
-            oldValue = [];
-            hadOldValue = ~isempty(oldEntry);
-            if hadOldValue
-                if ~oldEntry.IsEditable
-                    error("yamada:DocumentModel:ReadOnlyProperty", ...
-                        "Property ""%s"" is source-backed and read-only.", path);
-                end
-                oldValue = oldEntry.LiteralValue;
-                if isequaln(oldValue, value)
-                    states = obj.getEffectivePropertyStates(componentId);
-                    obj.assertRequestedStates(states, yamada.model.PropertyTransaction.singleChange(path, value));
-                    entry = oldEntry;
-                    return
-                end
-            end
-            changes = yamada.model.PropertyTransaction.singleChange(path, value);
-            shadow = obj.beginShadow();
-            if obj.tryImmediateProperties(componentId, changes)
-                obj.finishShadow(shadow, @(copy) copy.setProperty(componentId, path, requestedValue));
-                entry = component.getProperty(path);
-                return
-            end
-            obj.preflightPropertyChanges(componentId, ...
-                yamada.model.PropertyTransaction.singleChange(path, value));
-            entry = component.setProperty(path, value);
-            obj.recordHistory(struct("Kind", "property", "ComponentId", componentId, ...
-                "Path", path, "HadOldValue", hadOldValue, "OldValue", {oldValue}, ...
-                "NewValue", {value}, "TargetSettingId", obj.propertySettingId(entry)));
-        end
-
-        function entries = setPropertyBatch(obj, componentId, changes)
-            % setPropertyBatch Apply one preflighted property batch as a single undoable edit.
+        function entries = setProperty(obj, componentId, changes)
+            % setProperty Apply one preflighted property batch as a single undoable edit.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
@@ -1327,7 +1270,7 @@ classdef DocumentModel < handle
             shadow = yamada.model.DocumentModel.empty;
             if ~isempty(changes), shadow = obj.beginShadow(); end
             if ~isempty(changes) && obj.tryImmediateProperties(componentId, requested)
-                obj.finishShadow(shadow, @(copy) copy.setPropertyBatch(componentId, inputChanges));
+                obj.finishShadow(shadow, @(copy) copy.setProperty(componentId, inputChanges));
                 entries = yamada.model.PropertyEntry.empty;
                 for path = string({changes.Path}), entries(end + 1) = component.getProperty(path); end %#ok<AGROW>
                 return
@@ -4148,16 +4091,6 @@ classdef DocumentModel < handle
                         obj.addComponentAt(edit.Component, edit.ParentId, edit.Index);
                     else
                         obj.removeComponentAt(edit.Component);
-                    end
-                case "property"
-                    component = obj.getComponent(edit.ComponentId);
-                    obj.assertPropertySettingTarget(component, edit, forward);
-                    if forward
-                        component.setProperty(edit.Path, edit.NewValue);
-                    elseif edit.HadOldValue
-                        component.setProperty(edit.Path, edit.OldValue);
-                    else
-                        component.removeProperty(edit.Path);
                     end
                 case "property-batch"
                     component = obj.getComponent(edit.ComponentId);

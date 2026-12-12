@@ -306,7 +306,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             testCase.verifySubstring(parsed.GeneratedText, "delete(app.MainWindow)");
             button = parsed.getComponentByName("Button");
             parsed.renameComponent(button.Id, "RunButton");
-            parsed.setProperty(button.Id, "Text", "Run");
+            parsed.setProperty(button.Id, struct("Path", "Text", "Value", {"Run"}));
             result = yamada.source.RoundTripGenerator().generate(parsed);
             testCase.verifySubstring(result, "app.RunButton.Text = ""Run""");
             testCase.verifyEqual(button.ParentId, root.Id);

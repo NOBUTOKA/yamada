@@ -27,10 +27,10 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
                         document.reparentSubtree(label.Id, panel.Id, [10 205 110 22], [], [5 5 110 22]);
                     case "delete", document.removeSubtree(child.Id);
                     case "paste", document.pasteSubtree(document.copySubtree(label.Id), document.RootComponentId);
-                    case "position", document.setProperty(label.Id, "Position", [11 202 120 23]);
+                    case "position", document.setProperty(label.Id, struct("Path", "Position", "Value", {[11 202 120 23]}));
                 end
                 verifyStateBindings(testCase, document, registry);
-                document.setProperty(button.Id, "Tooltip", "A different setting after " + operation);
+                document.setProperty(button.Id, struct("Path", "Tooltip", "Value", {"A different setting after " + operation}));
                 document.validatePropertyCommit();
                 verifyStateBindings(testCase, document, registry);
             end
@@ -43,9 +43,9 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
                 document = fixture(registry); label = document.getComponentByName("TopLeftLabel");
                 before = document.CurrentText;
                 switch operation
-                    case "existing", document.setProperty(label.Id, "Text", "Longer text");
-                    case "new", document.setProperty(label.Id, "Tooltip", "New setting");
-                    case "position", document.setProperty(label.Id, "Position", [12 200 111 24]);
+                    case "existing", document.setProperty(label.Id, struct("Path", "Text", "Value", {"Longer text"}));
+                    case "new", document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"New setting"}));
+                    case "position", document.setProperty(label.Id, struct("Path", "Position", "Value", {[12 200 111 24]}));
                     case "grid"
                         grid = document.getComponentByName("CenterGrid"); child = document.getComponentByName("CenterLabel");
                         document.applyGridLayoutEdit(grid.Id, [struct("ComponentId", grid.Id, "Path", "RowHeight", "Value", {{25,35}}), ...
@@ -55,7 +55,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
                 document.undo(); testCase.verifyEqual(document.CurrentText, before); verifyStateBindings(testCase, document, registry);
                 document.redo(); testCase.verifyEqual(document.CurrentText, after); verifyStateBindings(testCase, document, registry);
                 button = document.getComponentByName("BottomRightButton");
-                document.setProperty(button.Id, "Tooltip", "Another property after history"); document.validatePropertyCommit();
+                document.setProperty(button.Id, struct("Path", "Tooltip", "Value", {"Another property after history"})); document.validatePropertyCommit();
                 verifyStateBindings(testCase, document, registry);
             end
         end
@@ -65,12 +65,12 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             registry = yamada.model.ComponentRegistry.current();
             for rename = [false true]
                 document = fixture(registry); added = document.insertComponent("uilabel", document.RootComponentId);
-                document.setProperty(added.Id, "Text", "Added value before saving"); document.validatePropertyCommit();
+                document.setProperty(added.Id, struct("Path", "Text", "Value", {"Added value before saving"})); document.validatePropertyCommit();
                 source = document.CurrentText; className = document.ClassName;
                 if rename, className = "LongerPublicationFixture"; source = yamada.source.AppClassIdentityRewriter.rewrite(source, className); end
                 checkpoint = yamada.model.SavedSourceCheckpoint(document, source, fullfile(tempdir, className + ".m"));
                 document.confirmSavedSource(checkpoint); verifyStateBindings(testCase, document, registry);
-                document.setProperty(added.Id, "Tooltip", "New value after saving"); document.validatePropertyCommit();
+                document.setProperty(added.Id, struct("Path", "Tooltip", "Value", {"New value after saving"})); document.validatePropertyCommit();
                 verifyStateBindings(testCase, document, registry);
                 testCase.verifyEqual(checkpoint.SourceText, yamada.source.SourceWriter.normalize(source, document.LineEnding));
             end
@@ -80,11 +80,11 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             % changedLiveInputsCannotReuseStaleValues Keep independently parsed semantics after external low-level changes.
             registry = yamada.model.ComponentRegistry.current(); document = fixture(registry);
             label = document.getComponentByName("TopLeftLabel");
-            document.setProperty(label.Id, "Text", "First replacement"); document.validatePropertyCommit();
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"First replacement"})); document.validatePropertyCommit();
             document.undo(); document.validatePropertyCommit(); verifyStateBindings(testCase, document, registry);
             document.redo(); document.validatePropertyCommit(); verifyStateBindings(testCase, document, registry);
             label.getProperty("Text").setSourceExpression("userOwnedValue");
-            testCase.verifyError(@() document.setProperty(label.Id, "Text", "Rejected"), "yamada:DocumentModel:ReadOnlyProperty");
+            testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Text", "Value", {"Rejected"})), "yamada:DocumentModel:ReadOnlyProperty");
             testCase.verifyEqual(label.getProperty("Text").SourceExpression, "userOwnedValue");
         end
     end

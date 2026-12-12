@@ -21,7 +21,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             for index = 1:3
                 component = document.getComponentByName(names(index));
                 testCase.assertEmpty(component.getProperty(paths(index)));
-                document.setProperty(component.Id, paths(index), values{index});
+                document.setProperty(component.Id, struct("Path", paths(index), "Value", {values{index}}));
                 actual = document.validatePropertyCommit();
                 expected = yamada.validation.ModelValidator.validate(document);
                 testCase.verifyEqual(actual, expected);
@@ -44,7 +44,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
                 [document, names] = makeFixture(registry, "nested");
                 document.validatePropertyCommit();
                 target = document.getComponentByName(names(1));
-                document.setProperty(target.Id, "Tooltip", "Pending");
+                document.setProperty(target.Id, struct("Path", "Tooltip", "Value", {"Pending"}));
                 switch kind
                     case "entry"
                         document.getComponentByName(names(end)).setProperty("Value", 3);
@@ -63,8 +63,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             registry = yamada.model.ComponentRegistry.current();
             [document, names] = makeFixture(registry, "nested");
             document.validatePropertyCommit();
-            document.setProperty(document.getComponentByName(names(1)).Id, "Tooltip", "First");
-            document.setProperty(document.getComponentByName(names(2)).Id, "Tooltip", "Second");
+            document.setProperty(document.getComponentByName(names(1)).Id, struct("Path", "Tooltip", "Value", {"First"}));
+            document.setProperty(document.getComponentByName(names(2)).Id, struct("Path", "Tooltip", "Value", {"Second"}));
             actual = document.validatePropertyCommit();
             testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document));
         end

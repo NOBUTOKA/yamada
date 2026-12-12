@@ -78,7 +78,7 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             initial = document.CurrentText;
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", "CreatedThenEdited");
             connected = document.CurrentText;
-            document.setProperty(button.Id, "Text", "Changed after callback");
+            document.setProperty(button.Id, struct("Path", "Text", "Value", {"Changed after callback"}));
             source = document.CurrentText;
             savedClass = "SavedCallbackThenLiteral";
             source = yamada.source.AppClassIdentityRewriter.rewrite(source, savedClass);

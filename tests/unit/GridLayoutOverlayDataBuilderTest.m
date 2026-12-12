@@ -62,7 +62,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             [before, safe] = builder.cacheInputs(document, grid.Id);
             testCase.assertTrue(safe);
             expected = builder.build(document, handles, panel, grid.Id, first.Id, 1, true);
-            document.setProperty(first.Id, "Text", "Independent text");
+            document.setProperty(first.Id, struct("Path", "Text", "Value", {"Independent text"}));
             [after, safe] = builder.cacheInputs(document, grid.Id);
             testCase.verifyTrue(safe);
             testCase.verifyEqual(after, before);
@@ -127,13 +127,13 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
                 testCase.renderGrid({"fit", "fit"}, [60 70]);
             testCase.addTeardown(@() delete(cleanup));
             builder = yamada.ui.GridLayoutOverlayDataBuilder();
-            document.setProperty(first.Id, "Layout.Row", [1 2]);
+            document.setProperty(first.Id, struct("Path", "Layout.Row", "Value", {[1 2]}));
             pending = builder.build(document, handles, panel, grid.Id, first.Id, 1, true);
             testCase.verifyFalse(pending.geometryAvailable);
             testCase.verifyTrue(pending.geometryPending);
             testCase.verifySubstring(pending.readOnlyReason, "do not agree");
             native = handles(first.Id);
-            document.setProperty(first.Id, "Layout.Row", 1);
+            document.setProperty(first.Id, struct("Path", "Layout.Row", "Value", {1}));
             native.Layout.Row = 1;
             testCase.waitForLayout(handles(grid.Id));
             ready = builder.build(document, handles, panel, grid.Id, first.Id, 2, true);
@@ -200,20 +200,20 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
 
             document = yamada.model.NewAppFactory.createEmpty("NestedFitGridApp");
             outer = document.insertComponent("uigridlayout", document.RootComponentId);
-            document.setProperty(outer.Id, "RowHeight", {180, "1x"});
-            document.setProperty(outer.Id, "ColumnWidth", {230, "1x"});
-            document.setProperty(outer.Id, "Padding", [13 17 19 23]);
+            document.setProperty(outer.Id, struct("Path", "RowHeight", "Value", {{180, "1x"}}));
+            document.setProperty(outer.Id, struct("Path", "ColumnWidth", "Value", {{230, "1x"}}));
+            document.setProperty(outer.Id, struct("Path", "Padding", "Value", {[13 17 19 23]}));
             inner = document.insertComponent("uigridlayout", outer.Id);
-            document.setProperty(inner.Id, "Layout.Row", 2);
-            document.setProperty(inner.Id, "Layout.Column", 2);
-            document.setProperty(inner.Id, "RowHeight", {"fit", "1x"});
-            document.setProperty(inner.Id, "ColumnWidth", {"fit", "1x"});
-            document.setProperty(inner.Id, "Padding", [5 7 11 13]);
+            document.setProperty(inner.Id, struct("Path", "Layout.Row", "Value", {2}));
+            document.setProperty(inner.Id, struct("Path", "Layout.Column", "Value", {2}));
+            document.setProperty(inner.Id, struct("Path", "RowHeight", "Value", {{"fit", "1x"}}));
+            document.setProperty(inner.Id, struct("Path", "ColumnWidth", "Value", {{"fit", "1x"}}));
+            document.setProperty(inner.Id, struct("Path", "Padding", "Value", {[5 7 11 13]}));
             label = document.insertComponent("uilabel", inner.Id);
-            document.setProperty(label.Id, "Text", "Nested fit label");
+            document.setProperty(label.Id, struct("Path", "Text", "Value", {"Nested fit label"}));
             button = document.insertComponent("uibutton", inner.Id);
-            document.setProperty(button.Id, "Layout.Row", 2);
-            document.setProperty(button.Id, "Layout.Column", 2);
+            document.setProperty(button.Id, struct("Path", "Layout.Row", "Value", {2}));
+            document.setProperty(button.Id, struct("Path", "Layout.Column", "Value", {2}));
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
@@ -333,14 +333,14 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
 
             document = yamada.model.NewAppFactory.createEmpty("SpanningGridOverlayApp");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            document.setProperty(grid.Id, "RowHeight", {40, "1x"});
-            document.setProperty(grid.Id, "ColumnWidth", {60, "1x"});
-            document.setProperty(grid.Id, "RowSpacing", 8);
-            document.setProperty(grid.Id, "ColumnSpacing", 9);
-            document.setProperty(grid.Id, "Padding", [5 6 7 8]);
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{40, "1x"}}));
+            document.setProperty(grid.Id, struct("Path", "ColumnWidth", "Value", {{60, "1x"}}));
+            document.setProperty(grid.Id, struct("Path", "RowSpacing", "Value", {8}));
+            document.setProperty(grid.Id, struct("Path", "ColumnSpacing", "Value", {9}));
+            document.setProperty(grid.Id, struct("Path", "Padding", "Value", {[5 6 7 8]}));
             child = document.insertComponent("uilabel", grid.Id);
-            document.setProperty(child.Id, "Layout.Row", [1 2]);
-            document.setProperty(child.Id, "Layout.Column", [1 2]);
+            document.setProperty(child.Id, struct("Path", "Layout.Row", "Value", {[1 2]}));
+            document.setProperty(child.Id, struct("Path", "Layout.Column", "Value", {[1 2]}));
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
@@ -439,11 +439,11 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
 
             document = yamada.model.NewAppFactory.createEmpty("AdjacentCollapsedFitGridApp");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            document.setProperty(grid.Id, "RowHeight", {"fit", "fit", "1x"});
-            document.setProperty(grid.Id, "ColumnWidth", {"fit", "fit", "1x"});
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{"fit", "fit", "1x"}}));
+            document.setProperty(grid.Id, struct("Path", "ColumnWidth", "Value", {{"fit", "fit", "1x"}}));
             child = document.insertComponent("uilabel", grid.Id);
-            document.setProperty(child.Id, "Layout.Row", 3);
-            document.setProperty(child.Id, "Layout.Column", 3);
+            document.setProperty(child.Id, struct("Path", "Layout.Row", "Value", {3}));
+            document.setProperty(child.Id, struct("Path", "Layout.Column", "Value", {3}));
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
@@ -498,15 +498,15 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("GridOverlayApp");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            document.setProperty(grid.Id, "RowHeight", rowHeight);
-            document.setProperty(grid.Id, "ColumnWidth", columnWidth);
-            document.setProperty(grid.Id, "RowSpacing", 8);
-            document.setProperty(grid.Id, "ColumnSpacing", 9);
-            document.setProperty(grid.Id, "Padding", [5 6 7 8]);
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {rowHeight}));
+            document.setProperty(grid.Id, struct("Path", "ColumnWidth", "Value", {columnWidth}));
+            document.setProperty(grid.Id, struct("Path", "RowSpacing", "Value", {8}));
+            document.setProperty(grid.Id, struct("Path", "ColumnSpacing", "Value", {9}));
+            document.setProperty(grid.Id, struct("Path", "Padding", "Value", {[5 6 7 8]}));
             first = document.insertComponent("uilabel", grid.Id);
             second = document.insertComponent("uilabel", grid.Id);
-            document.setProperty(second.Id, "Layout.Row", 2);
-            document.setProperty(second.Id, "Layout.Column", 2);
+            document.setProperty(second.Id, struct("Path", "Layout.Row", "Value", {2}));
+            document.setProperty(second.Id, struct("Path", "Layout.Column", "Value", {2}));
 
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
             cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));

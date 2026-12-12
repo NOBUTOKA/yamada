@@ -17,7 +17,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
                 testCase.verifyEqual(sort(string({selected.Id})), sort(string({owner.Settings.Id})));
             end
             owner = document.getComponentByName("TopLeftLabel");
-            document.setProperty(owner.Id, "Text", "A longer value");
+            document.setProperty(owner.Id, struct("Path", "Text", "Value", {"A longer value"}));
             testCase.verifyEqual(values, before);
             current = owner.Settings;
             record = current(1).toStruct();
@@ -40,7 +40,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
                 if hadColor, value = entry.LiteralValue; end
                 pasted = document.pasteSubtree(snapshot, original.ParentId);
                 verifyIndexes(testCase, document, registry);
-                document.setProperty(pasted.Id, "BackgroundColor", [0.11 0.22 0.33]);
+                document.setProperty(pasted.Id, struct("Path", "BackgroundColor", "Value", {[0.11 0.22 0.33]}));
                 testCase.verifyEqual(snapshot.Records, frozen);
                 if hadColor
                     testCase.verifyEqual(original.getProperty("BackgroundColor").LiteralValue, value);
@@ -64,7 +64,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
             initial = document.CurrentText;
             owner = document.getComponentByName("TopLeftLabel");
             originalIds = string({owner.Settings.Id});
-            document.setProperty(owner.Id, "Text", "Longer text");
+            document.setProperty(owner.Id, struct("Path", "Text", "Value", {"Longer text"}));
             replaced = document.History{end};
             testCase.verifyEqual(replaced.Kind, "source-property");
             testCase.verifyFalse(isfield(replaced, "BeforeSettings"));
@@ -72,7 +72,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
             testCase.verifyFalse(isfield(replaced, "BeforeArguments"));
             testCase.verifyEmpty(replaced.SettingIdentities.Added);
             testCase.verifyEmpty(replaced.SettingIdentities.Removed);
-            document.setProperty(owner.Id, "Tooltip", "New setting");
+            document.setProperty(owner.Id, struct("Path", "Tooltip", "Value", {"New setting"}));
             inserted = document.History{end};
             testCase.verifyEqual(numel(inserted.SettingIdentities.Added), 1);
             testCase.verifyFalse(any(isfield(inserted.SettingIdentities.Added, ...
@@ -97,7 +97,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
                 "BottomRightButton", "FontSize", 23; "TopLeftLabel", "FontColor", [0.1 0.2 0.3]};
             for index = 1:size(operations, 1)
                 owner = document.getComponentByName(operations{index, 1});
-                document.setProperty(owner.Id, operations{index, 2}, operations{index, 3});
+                document.setProperty(owner.Id, struct("Path", operations{index, 2}, "Value", {operations{index, 3}}));
                 verifyIndexes(testCase, document, registry);
             end
             for index = 1:4, document.undo(); verifyIndexes(testCase, document, registry); end

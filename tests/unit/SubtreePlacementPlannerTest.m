@@ -93,8 +93,8 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) SubtreePlacementPlannerTe
             snapshot = yamada.model.SubtreeSnapshot(document, leaf.Id);
             plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, leaf.Id);
             testCase.verifyEqual([plan.Changes(1:2).Value], [1 1]);
-            document.setProperty(grid.Id, "RowHeight", {100});
-            document.setProperty(grid.Id, "ColumnWidth", {100, 100, 100});
+            document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{100}}));
+            document.setProperty(grid.Id, struct("Path", "ColumnWidth", "Value", {{100, 100, 100}}));
             existing = document.insertComponent("uilabel", grid.Id);
             existing.setProperty("Layout.Column", [1 2]);
             plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, grid.Id, leaf.Id);

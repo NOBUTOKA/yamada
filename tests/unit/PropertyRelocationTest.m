@@ -11,7 +11,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uidropdown(app.Left, Items=[""A"" ""B""], ItemsData=[10 20], Value=10);", ...
                 "app.Control.Value = 10;", "app.Control.Value  =  20;"]);
-            document.setProperty(component.Id, "Value", 10);
+            document.setProperty(component.Id, struct("Path", "Value", "Value", {10}));
             before = yamada.source.RoundTripGenerator().generate(document);
             ids = string({component.Settings.Id});
             document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
@@ -39,7 +39,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             settingId = component.getSettings("Value").Id;
             document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             moved = document.GeneratedText;
-            document.setProperty(component.Id, "Value", 20);
+            document.setProperty(component.Id, struct("Path", "Value", "Value", {20}));
             edited = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(edited, "Value=20");
             testCase.verifyFalse(contains(edited, "app.Control.Value ="));
@@ -80,7 +80,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uidropdown(app.Left);", "app.Control.Items = [""A"" ""B""];", ...
                 "app.Control.ItemsData = [10 20];"]);
-            document.setProperty(component.Id, "Value", 20);
+            document.setProperty(component.Id, struct("Path", "Value", "Value", {20}));
             pendingId = component.getSettings("Value").Id;
             document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             source = document.GeneratedText;
@@ -97,7 +97,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             % pendingConstructorSelectionStaysInOriginalStyle Avoid duplicating constructor settings as assignments.
             [document, registry, component, target] = testCase.fixture( ...
                 "app.Control = uidropdown(app.Left, 'Items', {'A','B'}, 'ItemsData', [10 20]);");
-            document.setProperty(component.Id, "Value", 20);
+            document.setProperty(component.Id, struct("Path", "Value", "Value", {20}));
             document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 22]);
             source = document.GeneratedText;
             testCase.verifySubstring(source, "'Value', 20");
@@ -111,7 +111,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             % pendingLimitsRepairIntermediateValueBeforeMove Reuse insertion proof rather than appending a domain repair.
             [document, registry, component, target] = testCase.fixture([ ...
                 "app.Control = uislider(app.Left);", "app.Control.Value = 150;"]);
-            document.setProperty(component.Id, "Limits", [0 200]);
+            document.setProperty(component.Id, struct("Path", "Limits", "Value", {[0 200]}));
             document.reparentSubtree(component.Id, target.Id, [], [], [10 20 100 3]);
             source = document.GeneratedText;
             testCase.verifyLessThan(strfind(source, "app.Control.Limits = [0 200];"), strfind(source, "app.Control.Value = 150;"));
