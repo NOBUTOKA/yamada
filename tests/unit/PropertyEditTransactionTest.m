@@ -39,9 +39,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             % validBatchRetainsOneHistoryUnitAndOriginalSettingIds Resolve safe replacements through Undo and Redo.
             [document, registry, component] = testCase.sliderFixture();
             original = component.getSettings("Value");
+            before = EditAssertions.capture(document);
             changes = [yamada.model.PropertyTransaction.singleChange("Value", 75), ...
                 yamada.model.PropertyTransaction.singleChange("Limits", [60 100])];
             document.setProperty(component.Id, changes);
+            EditAssertions.verifySource(testCase, document);
+            after = EditAssertions.capture(document);
             testCase.verifyEqual(document.HistoryIndex, 1);
             states = document.getEffectivePropertyStates(component.Id);
             state = states(arrayfun(@(entry) entry.Definition.Path == "Value", states)).Resolution;
@@ -55,6 +58,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             document.redo();
             testCase.verifyEqual(component.getSettings("Value").LiteralValue, 75);
             testCase.verifyEqual(component.getProperty("Value").LiteralValue, 75);
+            EditAssertions.verifyReplay(testCase, document, before, after);
         end
 
         function finalRangeDoesNotHideAnInvalidIntermediateAssignment(testCase)
@@ -119,6 +123,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             [document, registry, component] = testCase.fixture();
             originalDiagnostics = document.Diagnostics;
             before = component.settingSnapshot();
+            captured = EditAssertions.capture(document);
             changes = [yamada.model.PropertyTransaction.singleChange("Text", "Changed"), ...
                 yamada.model.PropertyTransaction.singleChange("Position", [1 2 3])];
             testCase.verifyError(@() document.setProperty(component.Id, changes), ...
@@ -130,6 +135,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             testCase.verifyFalse(document.IsDirty);
             testCase.verifyEqual(document.Diagnostics, originalDiagnostics);
             testCase.verifyEqual(document.GeneratedText, "");
+            EditAssertions.verifyUnchanged(testCase, document, captured);
+            EditAssertions.verifySource(testCase, document);
         end
 
         function acceptedEditKeepsOriginalOccurrenceAndIgnoresNoOpRequests(testCase)
