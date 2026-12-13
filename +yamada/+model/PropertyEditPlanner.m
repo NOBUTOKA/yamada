@@ -35,13 +35,19 @@ classdef PropertyEditPlanner
                 decisions struct
             end
 
+            % Only a stored dependent needs its edges; an unset one is judged without them.
+            stored = arrayfun(@(path) ~isempty(component.getProperty(path)), candidates);
+
             % Judge every candidate again whenever the assumed additions change.
             requested = changes;
             assumed = changes([]);
             seen = {assumed};
             for attempt = 1:numel(candidates) + 1 %#ok<FXUP>
                 batch = [requested assumed];
-                edges = yamada.model.PropertyEditPlanner.influences(definitions, string({batch.Path}));
+                edges = struct("Writer", {}, "Target", {}, "Effect", {});
+                if any(stored)
+                    edges = yamada.model.PropertyEditPlanner.influences(definitions, string({batch.Path}));
+                end
                 [additions, unresolved, decisions] = yamada.model.PropertyEditPlanner.judge( ...
                     component, definitions, requested, assumed, candidates, states, edges);
                 if yamada.model.PropertyEditPlanner.sameBatch(additions, assumed)
@@ -68,7 +74,7 @@ classdef PropertyEditPlanner
             %   reached target is followed as a writer, because its change can reach further. An
             %   edge is visited once per writer, target, and effect, so two writers reaching one
             %   target by the same effect stay two edges. A writer that affects every state gives
-            %   the effect "all".
+            %   one edge with the effect "all" and the target "*", which reaches every path.
             arguments (Input)
                 definitions yamada.model.PropertyDefinition
                 writers (1, :) string
@@ -78,31 +84,34 @@ classdef PropertyEditPlanner
             end
 
             paths = string({definitions.Path});
-            edges = struct("Writer", {}, "Target", {}, "Effect", {});
-            visited = strings(1, 0);
-            queue = unique(writers, "stable");
-            followed = strings(1, 0);
-            while ~isempty(queue)
-                writer = queue(1);
-                queue(1) = [];
-                if any(followed == writer) || ~any(paths == writer), continue, end
-                followed(end + 1) = writer; %#ok<AGROW>
+            sources = strings(1, 0);
+            targets = strings(1, 0);
+            effects = strings(1, 0);
+            queue = unique(writers(ismember(writers, paths)), "stable");
+            queued = dictionary(queue, true(size(queue)));
+            next = 1;
+            while next <= numel(queue)
+                writer = queue(next);
+                next = next + 1;
                 policy = definitions(paths == writer).Application;
-                targets = policy.AffectedPaths;
-                effects = policy.Effects;
+
+                % A whole-surface write is one wildcard edge, and every path is then reached.
                 if policy.AffectsAll
-                    targets = paths;
-                    effects = repmat("all", 1, numel(paths));
+                    sources(end + 1) = writer; %#ok<AGROW>
+                    targets(end + 1) = "*"; %#ok<AGROW>
+                    effects(end + 1) = "all"; %#ok<AGROW>
+                    [queue, queued] = yamada.model.PropertyEditPlanner.enqueue(queue, queued, paths);
+                    continue
                 end
-                for index = 1:numel(targets)
-                    target = targets(index);
-                    key = writer + "|" + target + "|" + effects(index);
-                    if target == writer || any(visited == key), continue, end
-                    visited(end + 1) = key; %#ok<AGROW>
-                    edges(end + 1) = struct("Writer", writer, "Target", target, "Effect", effects(index)); %#ok<AGROW>
-                    queue(end + 1) = target; %#ok<AGROW>
-                end
+                reached = policy.AffectedPaths;
+                keep = reached ~= writer;
+                sources = [sources repmat(writer, 1, nnz(keep))]; %#ok<AGROW>
+                targets = [targets reached(keep)]; %#ok<AGROW>
+                effects = [effects policy.Effects(keep)]; %#ok<AGROW>
+                [queue, queued] = yamada.model.PropertyEditPlanner.enqueue(queue, queued, ...
+                    reached(keep & ismember(reached, paths)));
             end
+            edges = struct("Writer", num2cell(sources), "Target", num2cell(targets), "Effect", num2cell(effects));
         end
 
         function modes = automaticModePaths(definitions, changes)
@@ -197,7 +206,7 @@ classdef PropertyEditPlanner
             paths = string({definitions.Path});
             batch = [requested assumed];
             for path = candidates
-                incoming = edges([edges.Target] == path);
+                incoming = yamada.model.PropertyEditPlanner.reaching(edges, path);
                 described = "";
                 if ~isempty(incoming), described = strjoin([incoming.Writer] + ":" + [incoming.Effect], ", "); end
 
@@ -297,7 +306,7 @@ classdef PropertyEditPlanner
                         % applyMode is proven only from the value's own Mode, which then stays manual.
                         mode = path + "Mode";
                         modeState = yamada.model.PropertyEditPlanner.stateOf(states, mode);
-                        modeEdges = edges([edges.Target] == mode);
+                        modeEdges = yamada.model.PropertyEditPlanner.reaching(edges, mode);
                         if (edge.Effect == "applyMode" && edge.Writer ~= mode) || ...
                                 ~any(paths == mode) || any(changed == mode) || isempty(modeState) || ~modeState.IsKnown || ...
                                 ~yamada.model.PropertyEditPlanner.isText(modeState.EffectiveValue, "manual") || ...
@@ -313,6 +322,41 @@ classdef PropertyEditPlanner
             end
             kept = true;
             reason = "Every reaching edge leaves the stored value.";
+        end
+
+        function [queue, queued] = enqueue(queue, queued, paths)
+            % enqueue Append the paths that have never been queued, keeping their order.
+            arguments (Input)
+                queue (1, :) string
+                queued dictionary
+                paths (1, :) string
+            end
+            arguments (Output)
+                queue (1, :) string
+                queued dictionary
+            end
+
+            if isempty(paths), return, end
+            paths = unique(paths(~isKey(queued, paths)), "stable");
+            if isempty(paths), return, end
+            queue = [queue paths];
+            queued(paths) = true;
+        end
+
+        function incoming = reaching(edges, path)
+            % reaching Return the edges that reach a path, including whole-surface edges of other writers.
+            arguments (Input)
+                edges struct
+                path (1, 1) string
+            end
+            arguments (Output)
+                incoming struct
+            end
+
+            incoming = edges([]);
+            if isempty(edges), return, end
+            targets = [edges.Target];
+            incoming = edges(targets == path | (targets == "*" & [edges.Writer] ~= path));
         end
 
         function result = singleAssignment(component, path)
