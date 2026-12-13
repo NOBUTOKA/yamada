@@ -134,8 +134,12 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
 
             % Undoing a new component must not create a source deletion request.
             document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+            document.initializeSource();
+            before = EditAssertions.capture(document);
             label = document.insertComponent("uilabel", ...
                 document.RootComponentId);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
             document.undo();
             testCase.verifyEmpty(document.getComponent(label.Id));
             testCase.verifyEmpty(document.PendingEdits);
@@ -238,7 +242,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
                 "Layout.Row", "Layout.Column"}, ...
                 "Value", {{'fit', 80}, {'1x', '2x'}, 2, [1 2], [1 2], 2});
 
+            before = EditAssertions.capture(document);
             document.applyGridLayoutEdit(grid.Id, changes);
+            EditAssertions.verifySource(testCase, document);
+            after = EditAssertions.capture(document);
 
             testCase.verifyEqual(grid.getProperty("RowHeight").LiteralValue, {'fit', 80});
             testCase.verifyEqual(grid.getProperty("ColumnWidth").LiteralValue, {'1x', '2x'});
@@ -256,6 +263,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             document.redo();
             testCase.verifyEqual(label.getProperty("Layout.Row").LiteralValue, [1 2]);
             testCase.verifyEqual(label.getProperty("Layout.Column").LiteralValue, 2);
+            EditAssertions.verifyReplay(testCase, document, before, after);
         end
 
         function gridLayoutEditsRejectReadOnlyTargetsBeforeMutation(testCase)
@@ -267,6 +275,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             readOnly = label.getProperty("Layout.Row");
             readOnly.setSourceExpression("currentRow");
             historyIndex = document.HistoryIndex;
+            captured = EditAssertions.capture(document);
             changes = struct( ...
                 "ComponentId", {grid.Id, label.Id}, ...
                 "Path", {"RowHeight", "Layout.Row"}, ...
@@ -277,6 +286,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             testCase.verifyEmpty(grid.getProperty("RowHeight"));
             testCase.verifyEqual(label.getProperty("Layout.Row").SourceExpression, "currentRow");
             testCase.verifyEqual(document.HistoryIndex, historyIndex);
+            EditAssertions.verifyUnchanged(testCase, document, captured);
         end
 
         function gridStructuralPlannerRemapsExplicitChildrenDeterministically(testCase)

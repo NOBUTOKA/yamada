@@ -9,7 +9,11 @@ classdef (TestTags = {'fast', 'model'}) CallbackModelTest < matlab.unittest.Test
             % rejectsRepeatedAndInvalidRequestsWithoutChangingState Reject stale and unknown action targets before mutation.
             document = yamada.model.NewAppFactory.createEmpty("CallbackApp");
             button = document.insertComponent("uibutton", document.RootComponentId);
+            unbound = EditAssertions.capture(document);
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, unbound, EditAssertions.capture(document));
+            captured = EditAssertions.capture(document);
             before = document.CallbackEdits;
             history = document.History;
             handler = document.History{end}.After(1).HandlerName;
@@ -21,6 +25,7 @@ classdef (TestTags = {'fast', 'model'}) CallbackModelTest < matlab.unittest.Test
                 "yamada:DocumentModel:UnsafeCallbackEdit");
             testCase.verifyEqual(document.CallbackEdits, before);
             testCase.verifyEqual(document.History, history);
+            EditAssertions.verifyUnchanged(testCase, document, captured);
         end
 
         function generatedNamesAvoidSourceAndPendingCollisions(testCase)

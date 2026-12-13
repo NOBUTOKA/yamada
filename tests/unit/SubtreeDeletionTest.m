@@ -13,7 +13,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             children = document.getComponent(document.RootComponentId).Children;
             document.markSaved();
             history = document.HistoryIndex;
+            captured = EditAssertions.capture(document);
             document.removeSubtree(panel.Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
             testCase.verifyEqual(document.HistoryIndex, history + 1);
             testCase.verifyEqual(string({document.Components.Id}), [document.RootComponentId sibling.Id]);
             document.undo();
@@ -101,8 +104,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             % Guarantee: the root is never deletable, while read-only descendants are deleted with their parent.
             % Failure mode: the root is deleted, or a read-only child blocks deletion of its container.
             [document, registry, panel] = SubtreeDeletionTest.fixture();
+            captured = EditAssertions.capture(document);
             testCase.verifyError(@() document.removeSubtree(document.RootComponentId), ...
                 "yamada:DocumentModel:RootDeletion");
+            EditAssertions.verifyUnchanged(testCase, document, captured);
             document.getComponent(panel.Children(1)).IsEditable = false;
             document.removeSubtree(panel.Id);
             testCase.verifyEmpty(document.getComponent(panel.Id));
