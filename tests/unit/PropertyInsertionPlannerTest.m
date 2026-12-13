@@ -264,6 +264,31 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = 60;");
         end
 
+        % Guarantee: a dependent is left unrestated only when its manual Mode keeps it, and is restated whenever its Mode or copy source can still change it.
+        % Failure mode: a planner skips the restatement of a dependent whose stored Mode or literal the edit changes, or restates one it keeps.
+        function restatementsFollowModesAndAutomaticCopies(testCase)
+            % restatementsFollowModesAndAutomaticCopies Compare kept and restated Mode and copy dependents.
+            cases = {
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.XLim = [0 10];", "app.Control.XLimMode = 'manual';"], ...
+                    struct("Path", "XLim", "Value", [0 20]), "app.Control.XLimMode = 'manual';"
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.XLimMode = 'auto';", "app.Control.XLim = [0 10];"], ...
+                    struct("Path", "XLim", "Value", [0 20]), "app.Control.XLimMode = ""manual"";"
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.GridLineWidth = 2;"], ...
+                    struct("Path", "LineWidth", "Value", 3), "app.Control.GridLineWidth = 2;"
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.GridLineWidth = 2;", "app.Control.GridLineWidthMode = 'auto';"], ...
+                    struct("Path", "LineWidth", "Value", 3), "app.Control.GridLineWidth = 3;"
+                ["app.Control = uislider(app.UIFigure);", "app.Control.MajorTicks = [0 50 100];", "app.Control.MajorTickLabels = {'a','b','c'};"], ...
+                    struct("Path", "MajorTicks", "Value", [0 25 100]), "app.Control.MajorTickLabels = {'a','b','c'};"
+                };
+            for index = 1:size(cases, 1)
+                [document, component] = testCase.fixture(cases{index, 1});
+                changes = document.restateDependentChanges(component.Id, cases{index, 2});
+                document.setProperty(component.Id, changes);
+                testCase.verifySubstring(document.CurrentText, cases{index, 3}, cases{index, 3});
+                EditAssertions.verifySource(testCase, document);
+            end
+        end
+
         % Guarantee: insertion slots follow execution order across helpers and opaque calls.
         % Failure mode: a slot chosen by file offset runs before its prerequisite or in a helper that runs several times.
         function prerequisitesPermitInsertionBeyondOpaqueBoundaries(testCase)
