@@ -213,6 +213,7 @@ Each candidate position is checked in three steps: the requested values must sur
 - A stored bounded `Value` against new `Limits` is kept or clamped directly when each of the two properties has at most one dot assignment and the current value is known.
 - A dependent that is neither a stored literal nor a bounded or numeric value is skipped, because no rule above can change it.
 - An expression, a constructor argument, several occurrences, or an unknown value leaves the dependent to the candidate trial.
+- The planner judges the final batch, including the automatic Modes that `setProperty` adds for edited `autoParameter` paths. Each round judges again from the request, and the plan is used only when a round reproduces the additions it assumed; otherwise every dependent is tried.
 
 Before this, an Inspector `Units` change adds geometry literals measured on the Preview handle in the new units. Overlay gestures on non-pixel components work in pixels and convert back through the Preview mapping.
 

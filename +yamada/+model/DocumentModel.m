@@ -1327,39 +1327,55 @@ classdef DocumentModel < handle
                 changes (1, :) struct
             end
 
-            registry = yamada.model.ComponentRegistry.current();
             component = obj.getComponent(componentId);
             if isempty(component) || isempty(changes), return, end
-            parentFactory = "";
-            if strlength(component.ParentId) > 0
-                parent = obj.getComponent(component.ParentId);
-                if ~isempty(parent), parentFactory = parent.Factory; end
-            end
-            definitions = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
+            definitions = obj.componentDefinitions(component);
             if isempty(definitions), return, end
 
-            % Collect transitive dependents of the changed paths.
-            paths = string({definitions.Path});
+            % Plan against the final batch: automatic Modes and decided dependents can enable each other.
+            %   Additions from the previous round only select the automatic Modes of the next one;
+            %   they are judged again from the request rather than kept as requested values. The
+            %   plan is used only when a round reproduces exactly the additions it assumed. Additions
+            %   come from a finite set, so a repeated assumption means the rounds oscillate; the round
+            %   limit only guards that argument, and either stop falls back to candidate trials.
             reaches = yamada.model.PropertyApplicationPolicy.prerequisiteClosure(definitions);
-            changed = string({changes.Path});
-            dependents = paths(any(reaches(ismember(paths, changed), :), 1));
-            dependents = dependents(~ismember(dependents, changed));
-            candidates = strings(1, 0);
-            for path = dependents
-                entry = component.getProperty(path);
-                definition = definitions(paths == path);
-                if (isempty(entry) && definition(1).IsEditable) || ...
-                        (~isempty(entry) && entry.IsEditable && entry.ValueKind == "literal")
-                    candidates(end + 1) = path; %#ok<AGROW>
+            requested = changes;
+            before = [];
+            assumed = struct("Path", {}, "Value", {});
+            settled = false;
+            seen = {assumed};
+            for attempt = 1:numel(definitions) + 1 %#ok<FXUP>
+                [batch, before] = obj.plannedAutomaticModes(component, definitions, [requested assumed], before);
+                judged = batch([1:numel(requested), numel(requested) + numel(assumed) + 1:numel(batch)]);
+                candidates = obj.dependentCandidates(component, definitions, reaches, judged);
+                planned = judged;
+                unresolved = strings(1, 0);
+                if ~isempty(candidates)
+                    if isempty(before), before = obj.getEffectivePropertyStates(componentId); end
+                    [planned, unresolved] = yamada.model.PropertyEditPlanner.plan( ...
+                        component, definitions, judged, candidates, before);
                 end
+                additions = planned(numel(judged) + 1:end);
+                if yamada.model.PropertyEditPlanner.sameBatch(additions, assumed)
+                    settled = true;
+                    break
+                end
+                if any(cellfun(@(earlier) yamada.model.PropertyEditPlanner.sameBatch(additions, earlier), seen))
+                    break
+                end
+                assumed = additions;
+                seen{end + 1} = assumed; %#ok<AGROW>
+            end
+            if settled
+                changes = planned;
+                candidates = unresolved;
+            else
+                % An unsettled plan is discarded and every dependent of the request is tried instead.
+                [changes, before] = obj.plannedAutomaticModes(component, definitions, requested, before);
+                candidates = obj.dependentCandidates(component, definitions, reaches, changes);
             end
             if isempty(candidates), return, end
-
-            % Decide catalog-determined dependents first; only the rest need candidate trials.
-            before = obj.getEffectivePropertyStates(componentId);
-            [changes, candidates] = yamada.model.PropertyEditPlanner.plan( ...
-                component, definitions, changes, candidates, before);
-            if isempty(candidates), return, end
+            if isempty(before), before = obj.getEffectivePropertyStates(componentId); end
 
             % Resolve the candidate initialization states.
             try
@@ -4186,6 +4202,7 @@ classdef DocumentModel < handle
             %   An autoParameter path, such as XLimitMethod, only shapes the automatic value of
             %   its affected path, so editing it also requests that value's Mode as "auto"
             %   unless the batch sets the Mode or the Mode is already known to be automatic.
+            %   restateDependentChanges applies the same rule first, so its plan sees these Modes.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
@@ -4195,38 +4212,78 @@ classdef DocumentModel < handle
                 changes (1, :) struct
             end
 
-            registry = yamada.model.ComponentRegistry.current();
-            parent = obj.getComponent(component.ParentId);
-            parentFactory = "";
-            if ~isempty(parent), parentFactory = parent.Factory; end
-            definitions = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
-            definitionPaths = string({definitions.Path});
-            paths = string({changes.Path});
-            modes = strings(1, 0);
-            for path = paths
-                definition = definitions(definitionPaths == path);
-                if ~isscalar(definition) || definition.Application.ValuePolicy ~= "autoParameter", continue, end
-                % Text sizes and weights have no public Mode; their parameters become read-only instead.
-                affected = definition.Application.AffectedPaths;
-                affected = affected(ismember(affected + "Mode", definitionPaths));
-                for target = affected
-                    if ~any(paths == target + "Mode"), modes(end + 1) = target + "Mode"; end %#ok<AGROW>
+            definitions = obj.componentDefinitions(component);
+            changes = obj.plannedAutomaticModes(component, definitions, changes, []);
+        end
+
+        function [changes, states] = plannedAutomaticModes(obj, component, definitions, changes, states)
+            % plannedAutomaticModes Append automatic Modes, resolving states only when a Mode is in question.
+            %   states is the component's current Inspector states, or empty until a caller needs them.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                definitions yamada.model.PropertyDefinition
+                changes (1, :) struct
+                states
+            end
+            arguments (Output)
+                changes (1, :) struct
+                states
+            end
+
+            modes = yamada.model.PropertyEditPlanner.automaticModePaths(definitions, changes);
+            if isempty(modes), return, end
+            if isempty(states), states = obj.getEffectivePropertyStates(component.Id); end
+            changes = yamada.model.PropertyEditPlanner.withAutomaticModes(changes, modes, states);
+        end
+
+        function candidates = dependentCandidates(~, component, definitions, reaches, changes)
+            % dependentCandidates Return transitive dependents of a batch that a restatement may change.
+            %   A dependent is ordered transitively after a changed path and is either an editable
+            %   unset property or an owned stored literal.
+            arguments (Input)
+                ~
+                component (1, 1) yamada.model.ComponentRecord
+                definitions yamada.model.PropertyDefinition
+                reaches logical
+                changes (1, :) struct
+            end
+            arguments (Output)
+                candidates (1, :) string
+            end
+
+            paths = string({definitions.Path});
+            changed = string({changes.Path});
+            dependents = paths(any(reaches(ismember(paths, changed), :), 1));
+            dependents = dependents(~ismember(dependents, changed));
+            candidates = strings(1, 0);
+            for path = dependents
+                entry = component.getProperty(path);
+                definition = definitions(paths == path);
+                if (isempty(entry) && definition(1).IsEditable) || ...
+                        (~isempty(entry) && entry.IsEditable && entry.ValueKind == "literal")
+                    candidates(end + 1) = path; %#ok<AGROW>
                 end
             end
-            if isempty(modes), return, end
-            % Only a Mode that is not already known to be automatic needs a setting.
-            states = obj.getEffectivePropertyStates(component.Id);
-            statePaths = arrayfun(@(state) state.Definition.Path, states);
-            for mode = unique(modes, "stable")
-                state = states(statePaths == mode);
-                if isscalar(state) && state.Resolution.IsKnown && ...
-                        string(state.Resolution.EffectiveValue) == "auto", continue, end
-                added = changes(1);
-                for field = reshape(string(fieldnames(added)), 1, []), added.(field) = []; end
-                added.Path = mode;
-                added.Value = 'auto';
-                changes(end + 1) = added; %#ok<AGROW>
+        end
+
+        function definitions = componentDefinitions(obj, component)
+            % componentDefinitions Return the effective property surface of a component under its parent.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
             end
+            arguments (Output)
+                definitions yamada.model.PropertyDefinition
+            end
+
+            parentFactory = "";
+            if strlength(component.ParentId) > 0
+                parent = obj.getComponent(component.ParentId);
+                if ~isempty(parent), parentFactory = parent.Factory; end
+            end
+            definitions = yamada.model.ComponentRegistry.current().getEffectiveProperties( ...
+                component.Factory, parentFactory, component.CreationArguments);
         end
 
         function order = historyOrder(~, count, forward)

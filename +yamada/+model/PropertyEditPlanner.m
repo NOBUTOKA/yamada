@@ -51,6 +51,73 @@ classdef PropertyEditPlanner
                 end
             end
         end
+
+        function modes = automaticModePaths(definitions, changes)
+            % automaticModePaths Return the Modes that edited autoParameter paths return to automatic.
+            %   An autoParameter path, such as XLimitMethod, only shapes the automatic value of its
+            %   affected path, so editing it requests that value's Mode as "auto" unless the batch
+            %   sets the Mode. Text sizes and weights have no public Mode and add nothing.
+            arguments (Input)
+                definitions yamada.model.PropertyDefinition
+                changes (1, :) struct
+            end
+            arguments (Output)
+                modes (1, :) string
+            end
+
+            definitionPaths = string({definitions.Path});
+            paths = string({changes.Path});
+            modes = strings(1, 0);
+            for path = paths
+                definition = definitions(definitionPaths == path);
+                if ~isscalar(definition) || definition.Application.ValuePolicy ~= "autoParameter", continue, end
+                affected = definition.Application.AffectedPaths;
+                affected = affected(ismember(affected + "Mode", definitionPaths));
+                for target = affected
+                    if ~any(paths == target + "Mode"), modes(end + 1) = target + "Mode"; end %#ok<AGROW>
+                end
+            end
+            modes = unique(modes, "stable");
+        end
+
+        function changes = withAutomaticModes(changes, modes, states)
+            % withAutomaticModes Append "auto" for each Mode that is not already known to be automatic.
+            arguments (Input)
+                changes (1, :) struct
+                modes (1, :) string
+                states (1, :) struct
+            end
+            arguments (Output)
+                changes (1, :) struct
+            end
+
+            statePaths = arrayfun(@(state) state.Definition.Path, states);
+            for mode = modes
+                state = states(statePaths == mode);
+                if isscalar(state) && state.Resolution.IsKnown && ...
+                        string(state.Resolution.EffectiveValue) == "auto", continue, end
+                added = changes(1);
+                for field = reshape(string(fieldnames(added)), 1, []), added.(field) = []; end
+                added.Path = mode;
+                added.Value = 'auto';
+                changes(end + 1) = added; %#ok<AGROW>
+            end
+        end
+
+        function result = sameBatch(first, second)
+            % sameBatch Return whether two change lists request the same values in the same order.
+            arguments (Input)
+                first (1, :) struct
+                second (1, :) struct
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+
+            result = numel(first) == numel(second) && ...
+                isequal(string({first.Path}), string({second.Path})) && ...
+                isequaln({first.Value}, {second.Value});
+        end
     end
 
     methods (Static, Access = private)
