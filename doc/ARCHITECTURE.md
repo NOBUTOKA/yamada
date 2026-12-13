@@ -208,6 +208,12 @@ Each candidate position is checked in three steps: the requested values must sur
 - a later stored `Value` outside new `Limits` is restated clamped into them; and
 - every remaining owned literal dependent that the batch leaves diverged gets its candidate effective value, so in-place prerequisite edits follow the same rule.
 
+[`PropertyEditPlanner`](../+yamada/+model/PropertyEditPlanner.m) decides these dependents from catalog effects and current states before any candidate is built. Only the dependents it cannot decide are evaluated on a candidate document.
+
+- A stored bounded `Value` against new `Limits` is kept or clamped directly when each of the two properties has at most one dot assignment and the current value is known.
+- A dependent that is neither a stored literal nor a bounded or numeric value is skipped, because no rule above can change it.
+- An expression, a constructor argument, several occurrences, or an unknown value leaves the dependent to the candidate trial.
+
 Before this, an Inspector `Units` change adds geometry literals measured on the Preview handle in the new units. Overlay gestures on non-pixel components work in pixels and convert back through the Preview mapping.
 
 ### Ordering of new settings

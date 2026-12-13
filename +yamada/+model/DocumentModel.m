@@ -1355,8 +1355,13 @@ classdef DocumentModel < handle
             end
             if isempty(candidates), return, end
 
-            % Resolve the current and candidate initialization states.
+            % Decide catalog-determined dependents first; only the rest need candidate trials.
             before = obj.getEffectivePropertyStates(componentId);
+            [changes, candidates] = yamada.model.PropertyEditPlanner.plan( ...
+                component, definitions, changes, candidates, before);
+            if isempty(candidates), return, end
+
+            % Resolve the candidate initialization states.
             try
                 parsed = obj.preflightPropertyChanges(componentId, changes);
             catch

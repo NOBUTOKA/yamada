@@ -212,6 +212,15 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             component = document.getComponentByName("Control");
             states = document.getEffectivePropertyStates(component.Id);
             testCase.verifyEqual(states(arrayfun(@(state) state.Definition.Path == "Value", states)).Resolution.EffectiveValue, 50);
+
+            % A stored Value that an existing later range already clamps is restated before widening.
+            [document, component] = testCase.fixture(["app.Control = uislider(app.UIFigure);", ...
+                "app.Control.Value = 80;", "app.Control.Limits = [0 50];"]);
+            changes = yamada.model.PropertyTransaction.singleChange("Limits", [0 100]);
+            changes = document.restateDependentChanges(component.Id, changes);
+            document.setProperty(component.Id, changes);
+            testCase.verifySubstring(document.CurrentText, "app.Control.Value = 50;");
+            testCase.verifySubstring(document.CurrentText, "app.Control.Limits = [0 100];");
         end
 
         function widenedPrerequisitesKeepAnUnstoredBoundedValue(testCase)
