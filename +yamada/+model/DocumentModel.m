@@ -1341,6 +1341,7 @@ classdef DocumentModel < handle
             reaches = yamada.model.PropertyApplicationPolicy.prerequisiteClosure(definitions);
             requested = changes;
             before = [];
+            visits = [];
             assumed = struct("Path", {}, "Value", {});
             settled = false;
             seen = {assumed};
@@ -1352,8 +1353,10 @@ classdef DocumentModel < handle
                 unresolved = strings(1, 0);
                 if ~isempty(candidates)
                     if isempty(before), before = obj.getEffectivePropertyStates(componentId); end
-                    [planned, unresolved] = yamada.model.PropertyEditPlanner.plan( ...
-                        component, definitions, judged, candidates, before);
+                    % The execution order is read at most once, and only when the Planner needs it.
+                    [planned, unresolved, ~, visits] = yamada.model.PropertyEditPlanner.plan( ...
+                        component, definitions, judged, candidates, before, visits, ...
+                        @() yamada.source.PropertyInsertionPlanner.settingVisits(obj, component));
                 end
                 additions = planned(numel(judged) + 1:end);
                 if yamada.model.PropertyEditPlanner.sameBatch(additions, assumed)

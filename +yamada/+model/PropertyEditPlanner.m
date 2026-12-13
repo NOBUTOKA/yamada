@@ -12,8 +12,15 @@ classdef PropertyEditPlanner
     %       [changes, unresolved] = yamada.model.PropertyEditPlanner.plan( ...
     %           component, definitions, changes, candidates, states);
 
+    properties (Constant)
+        % ReplacingEffects - Effects whose result a later assignment of the target replaces.
+        %   constrain is absent because a later assignment is validated against the new domain.
+        ReplacingEffects string = ["setManualMode", "copyIfAutomatic", "deriveIfAutomatic", ...
+            "convertUnits", "reorient", "syncGeometry"]
+    end
+
     methods (Static)
-        function [changes, unresolved, decisions] = plan(component, definitions, changes, candidates, states)
+        function [changes, unresolved, decisions, visits] = plan(component, definitions, changes, candidates, states, visits, visitsOf)
             % plan Append decided dependent changes and return the dependents that still need a trial.
             %   candidates are the transitive dependents that a restatement may change, and states
             %   are the current Inspector states of the component. Each candidate is judged from
@@ -22,12 +29,56 @@ classdef PropertyEditPlanner
             %   Decided changes are writers as well, so the judgment restarts with their edges
             %   until it reproduces the additions it assumed; otherwise nothing is decided.
             %   decisions names each candidate's outcome and the edges that justified it.
+            %   A later assignment proves an edge only from execution order, which costs a trace of
+            %   the whole initializer. The rules that need no order run first; visitsOf() is called
+            %   only when a candidate is left whose remaining edges the order could prove. visits
+            %   maps paths to the execution order of their only certain occurrence, or is [] until
+            %   it has been read; the order read here is returned for the next call.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 definitions yamada.model.PropertyDefinition
                 changes (1, :) struct
                 candidates (1, :) string
                 states (1, :) struct
+                visits = []
+                visitsOf function_handle = @() dictionary(string([]), [])
+            end
+            arguments (Output)
+                changes (1, :) struct
+                unresolved (1, :) string
+                decisions struct
+                visits
+            end
+
+            % Only a stored dependent needs its edges; an unset one is judged without them.
+            stored = arrayfun(@(path) ~isempty(component.getProperty(path)), candidates);
+
+            % Judge without execution order first, and read the order only when it can still help.
+            requested = changes;
+            [changes, unresolved, decisions] = yamada.model.PropertyEditPlanner.settle( ...
+                component, definitions, requested, candidates, states, stored, visits);
+            if isempty(unresolved) || isa(visits, "dictionary") || ...
+                    ~any([decisions(ismember(string({decisions.Path}), unresolved)).Orderable])
+                return
+            end
+            visits = visitsOf();
+            [changes, unresolved, decisions] = yamada.model.PropertyEditPlanner.settle( ...
+                component, definitions, requested, candidates, states, stored, visits);
+        end
+
+        function [changes, unresolved, decisions] = settle(component, definitions, requested, candidates, states, stored, visits)
+            % settle Judge every candidate again until the decided additions reproduce themselves.
+            %   Decided changes are writers as well, so each round restarts from the request with
+            %   the additions the previous round decided. A repeated assumption means the additions
+            %   oscillate, and every candidate is left to the trial.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+                definitions yamada.model.PropertyDefinition
+                requested (1, :) struct
+                candidates (1, :) string
+                states (1, :) struct
+                stored (1, :) logical
+                visits
             end
             arguments (Output)
                 changes (1, :) struct
@@ -35,12 +86,7 @@ classdef PropertyEditPlanner
                 decisions struct
             end
 
-            % Only a stored dependent needs its edges; an unset one is judged without them.
-            stored = arrayfun(@(path) ~isempty(component.getProperty(path)), candidates);
-
-            % Judge every candidate again whenever the assumed additions change.
-            requested = changes;
-            assumed = changes([]);
+            assumed = requested([]);
             seen = {assumed};
             for attempt = 1:numel(candidates) + 1 %#ok<FXUP>
                 batch = [requested assumed];
@@ -49,7 +95,7 @@ classdef PropertyEditPlanner
                     edges = yamada.model.PropertyEditPlanner.influences(definitions, string({batch.Path}));
                 end
                 [additions, unresolved, decisions] = yamada.model.PropertyEditPlanner.judge( ...
-                    component, definitions, requested, assumed, candidates, states, edges);
+                    component, definitions, requested, assumed, candidates, states, edges, visits);
                 if yamada.model.PropertyEditPlanner.sameBatch(additions, assumed)
                     changes = [requested additions];
                     return
@@ -65,7 +111,7 @@ classdef PropertyEditPlanner
             changes = requested;
             unresolved = candidates;
             decisions = struct("Path", cellstr(candidates), "Outcome", "unresolved", ...
-                "Reason", "The decided changes did not settle.", "Edges", "");
+                "Reason", "The decided changes did not settle.", "Edges", "", "Orderable", false);
         end
 
         function edges = influences(definitions, writers)
@@ -183,7 +229,7 @@ classdef PropertyEditPlanner
     end
 
     methods (Static, Access = private)
-        function [additions, unresolved, decisions] = judge(component, definitions, requested, assumed, candidates, states, edges)
+        function [additions, unresolved, decisions] = judge(component, definitions, requested, assumed, candidates, states, edges, visits)
             % judge Decide each candidate once from the edges of the request and the assumed additions.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
@@ -193,6 +239,7 @@ classdef PropertyEditPlanner
                 candidates (1, :) string
                 states (1, :) struct
                 edges struct
+                visits
             end
             arguments (Output)
                 additions (1, :) struct
@@ -202,7 +249,7 @@ classdef PropertyEditPlanner
 
             additions = requested([]);
             unresolved = strings(1, 0);
-            decisions = struct("Path", {}, "Outcome", {}, "Reason", {}, "Edges", {});
+            decisions = struct("Path", {}, "Outcome", {}, "Reason", {}, "Edges", {}, "Orderable", {});
             paths = string({definitions.Path});
             batch = [requested assumed];
             for path = candidates
@@ -221,7 +268,7 @@ classdef PropertyEditPlanner
                         outcome = "added";
                         reason = "Limits clamps the stored Value.";
                     end
-                    decisions(end + 1) = struct("Path", path, "Outcome", outcome, "Reason", reason, "Edges", described); %#ok<AGROW>
+                    decisions(end + 1) = struct("Path", path, "Outcome", outcome, "Reason", reason, "Edges", described, "Orderable", false); %#ok<AGROW>
                     continue
                 end
 
@@ -230,23 +277,26 @@ classdef PropertyEditPlanner
                 policy = definitions(paths == path).Application.ValuePolicy;
                 if isempty(entry) && ~any(policy == ["boundedValue", "numericValue"])
                     decisions(end + 1) = struct("Path", path, "Outcome", "excluded", ...
-                        "Reason", "No restatement rule applies to an unset dependent.", "Edges", described); %#ok<AGROW>
+                        "Reason", "No restatement rule applies to an unset dependent.", "Edges", described, ...
+                        "Orderable", false); %#ok<AGROW>
                     continue
                 end
 
                 % A stored literal that no reaching edge changes keeps its value.
-                [kept, reason] = yamada.model.PropertyEditPlanner.unaffected( ...
-                    component, definitions, batch, path, states, edges, incoming);
+                [kept, reason, orderable] = yamada.model.PropertyEditPlanner.unaffected( ...
+                    component, definitions, batch, path, states, edges, incoming, visits);
                 if kept
-                    decisions(end + 1) = struct("Path", path, "Outcome", "excluded", "Reason", reason, "Edges", described); %#ok<AGROW>
+                    decisions(end + 1) = struct("Path", path, "Outcome", "excluded", "Reason", reason, ...
+                        "Edges", described, "Orderable", false); %#ok<AGROW>
                 else
                     unresolved(end + 1) = path; %#ok<AGROW>
-                    decisions(end + 1) = struct("Path", path, "Outcome", "unresolved", "Reason", reason, "Edges", described); %#ok<AGROW>
+                    decisions(end + 1) = struct("Path", path, "Outcome", "unresolved", "Reason", reason, ...
+                        "Edges", described, "Orderable", orderable); %#ok<AGROW>
                 end
             end
         end
 
-        function [kept, reason] = unaffected(component, definitions, batch, path, states, edges, incoming)
+        function [kept, reason, orderable] = unaffected(component, definitions, batch, path, states, edges, incoming, visits)
             % unaffected Prove that every edge reaching a stored literal leaves its effective value.
             %   The literal must already be the effective value, and every related property, the
             %   Mode included, must be written at most once by an owned dot assignment, so no
@@ -255,7 +305,11 @@ classdef PropertyEditPlanner
             %   deriveIfAutomatic edge does nothing while the target's Mode stays manual: the Mode
             %   is then known to be manual, is not in the batch, and is reached only by edges that
             %   set it manual. An applyMode edge from that same manual Mode keeps the value as well.
-            %   Any other edge is not proven.
+            %   An edge whose effect replaces the target's value is also proven when the target's own
+            %   assignment certainly runs after every write upstream of it. Any other edge is not
+            %   proven. orderable reports that the
+            %   literal is unproven only because visits has not been read and the remaining edges
+            %   are of the kind that execution order can prove.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 definitions yamada.model.PropertyDefinition
@@ -264,13 +318,16 @@ classdef PropertyEditPlanner
                 states (1, :) struct
                 edges struct
                 incoming struct
+                visits
             end
             arguments (Output)
                 kept (1, 1) logical
                 reason (1, 1) string
+                orderable (1, 1) logical
             end
 
             kept = false;
+            orderable = false;
             paths = string({definitions.Path});
             changed = string({batch.Path});
 
@@ -288,40 +345,103 @@ classdef PropertyEditPlanner
                 return
             end
 
+            % Each writer must have reviewed effects and at most one owned assignment.
             for edge = incoming
-                % Each writer must have reviewed effects and at most one owned assignment.
                 writer = definitions(paths == edge.Writer).Application;
                 if ~any(writer.EffectStatus == ["modeled", "independent"]) || writer.AffectsAll || ...
                         ~yamada.model.PropertyEditPlanner.singleAssignment(component, edge.Writer)
                     reason = edge.Writer + " has an unreviewed effect or several occurrences.";
                     return
                 end
+            end
+
+            pending = false;
+            for edge = incoming
+                proven = false;
                 switch edge.Effect
                     case "setManualMode"
-                        if ~yamada.model.PropertyEditPlanner.isText(entry.LiteralValue, "manual")
-                            reason = edge.Writer + " sets this Mode to manual.";
-                            return
-                        end
+                        proven = yamada.model.PropertyEditPlanner.isText(entry.LiteralValue, "manual");
                     case {'copyIfAutomatic', 'deriveIfAutomatic', 'applyMode'}
                         % applyMode is proven only from the value's own Mode, which then stays manual.
                         mode = path + "Mode";
                         modeState = yamada.model.PropertyEditPlanner.stateOf(states, mode);
                         modeEdges = yamada.model.PropertyEditPlanner.reaching(edges, mode);
-                        if (edge.Effect == "applyMode" && edge.Writer ~= mode) || ...
-                                ~any(paths == mode) || any(changed == mode) || isempty(modeState) || ~modeState.IsKnown || ...
-                                ~yamada.model.PropertyEditPlanner.isText(modeState.EffectiveValue, "manual") || ...
-                                ~yamada.model.PropertyEditPlanner.singleAssignment(component, mode) || ...
-                                ~all([modeEdges.Effect] == "setManualMode")
-                            reason = "The Mode of this value may become automatic.";
-                            return
-                        end
-                    otherwise
-                        reason = "The " + edge.Effect + " effect of " + edge.Writer + " is not proven.";
-                        return
+                        proven = ~(edge.Effect == "applyMode" && edge.Writer ~= mode) && ...
+                            any(paths == mode) && ~any(changed == mode) && ~isempty(modeState) && modeState.IsKnown && ...
+                            yamada.model.PropertyEditPlanner.isText(modeState.EffectiveValue, "manual") && ...
+                            yamada.model.PropertyEditPlanner.singleAssignment(component, mode) && ...
+                            all([modeEdges.Effect] == "setManualMode");
                 end
+
+                % A replacing effect is overwritten when the target's assignment runs after it.
+                %   A value policy can make the later assignment depend on the writer, as slider
+                %   geometry depends on Orientation, so only a target without one is proven this way.
+                if ~proven && any(edge.Effect == yamada.model.PropertyEditPlanner.ReplacingEffects) && ...
+                        definitions(paths == path).Application.ValuePolicy == "none"
+                    if ~isa(visits, "dictionary")
+                        % Defer the edge until the execution order has been read.
+                        pending = true;
+                        continue
+                    end
+                    proven = yamada.model.PropertyEditPlanner.assignedLast(component, changed, path, edges, visits);
+                end
+                if ~proven
+                    reason = "The " + edge.Effect + " effect of " + edge.Writer + " is not proven.";
+                    return
+                end
+            end
+            if pending
+                orderable = true;
+                reason = "A replacing edge needs the execution order.";
+                return
             end
             kept = true;
             reason = "Every reaching edge leaves the stored value.";
+        end
+
+        function result = assignedLast(component, changed, path, edges, visits)
+            % assignedLast Return whether a target's assignment certainly runs after every write upstream of it.
+            %   Every path that reaches the target through the edges is upstream. A requested path
+            %   must already have an occurrence, because a new setting has no position yet. A path
+            %   without an occurrence writes nothing itself; its effects run within upstream writes.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+                changed (1, :) string
+                path (1, 1) string
+                edges struct
+                visits
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+
+            result = false;
+            if ~isa(visits, "dictionary") || ~isKey(visits, path), return, end
+            last = visits(path);
+
+            % Collect every path that reaches the target.
+            upstream = strings(1, 0);
+            queue = path;
+            while ~isempty(queue)
+                % A whole-surface write upstream has no reviewed order relative to the target.
+                reached = yamada.model.PropertyEditPlanner.reaching(edges, queue(1));
+                if any([reached.Effect] == "all"), return, end
+                writers = unique(string([reached.Writer]));
+                queue(1) = [];
+                writers = writers(~ismember(writers, [upstream path]));
+                upstream = [upstream writers]; %#ok<AGROW>
+                queue = [queue writers]; %#ok<AGROW>
+            end
+
+            % Each upstream write must have a known position before the target's assignment.
+            for writer = upstream
+                if isKey(visits, writer)
+                    if visits(writer) >= last, return, end
+                elseif any(changed == writer) || ~isempty(component.getSettings(writer))
+                    return
+                end
+            end
+            result = true;
         end
 
         function [queue, queued] = enqueue(queue, queued, paths)
