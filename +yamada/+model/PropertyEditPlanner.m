@@ -260,7 +260,7 @@ classdef PropertyEditPlanner
                 % A constrained Value is decided only when Limits is the one edge that reaches it.
                 [decided, change] = yamada.model.PropertyEditPlanner.constrained( ...
                     component, definitions, requested, path, states);
-                if decided && all([incoming.Writer] == "Limits" & [incoming.Effect] == "constrain")
+                if decided && all(string([incoming.Writer]) == "Limits" & string([incoming.Effect]) == "constrain")
                     outcome = "excluded";
                     reason = "Limits keeps the current Value.";
                     if ~isempty(change)
@@ -370,7 +370,7 @@ classdef PropertyEditPlanner
                             any(paths == mode) && ~any(changed == mode) && ~isempty(modeState) && modeState.IsKnown && ...
                             yamada.model.PropertyEditPlanner.isText(modeState.EffectiveValue, "manual") && ...
                             yamada.model.PropertyEditPlanner.singleAssignment(component, mode) && ...
-                            all([modeEdges.Effect] == "setManualMode");
+                            all(string([modeEdges.Effect]) == "setManualMode");
                 end
 
                 % A replacing effect is overwritten when the target's assignment runs after it.
@@ -425,8 +425,8 @@ classdef PropertyEditPlanner
             while ~isempty(queue)
                 % A whole-surface write upstream has no reviewed order relative to the target.
                 reached = yamada.model.PropertyEditPlanner.reaching(edges, queue(1));
-                if any([reached.Effect] == "all"), return, end
-                writers = unique(string([reached.Writer]));
+                if any(string([reached.Effect]) == "all"), return, end
+                writers = reshape(unique(string([reached.Writer])), 1, []);
                 queue(1) = [];
                 writers = writers(~ismember(writers, [upstream path]));
                 upstream = [upstream writers]; %#ok<AGROW>
