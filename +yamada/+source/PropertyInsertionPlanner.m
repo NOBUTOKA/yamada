@@ -65,6 +65,48 @@ classdef PropertyInsertionPlanner
                 context.remember(key, rmfield(plan, ["Document", "Component"]));
             end
         end
+
+        function visits = settingVisits(document, component)
+            % settingVisits Return when each once-run, certain property occurrence of a component executes.
+            %   visits maps a path to the visit index of its only source occurrence in the
+            %   constructor-reachable trace, the same trace that placement uses. A path is left out
+            %   when it has several occurrences, or when its statement is conditional, repeated, not
+            %   straight-line, or outside a proven initializer, so its execution order is unknown.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                visits dictionary
+            end
+
+            visits = dictionary(string([]), []);
+            settings = component.Settings(string({component.Settings.Method}) ~= "generated");
+            if isempty(settings) || ~yamada.model.SourceOwnership.hasSource(component), return, end
+
+            % Read the initialization trace that the parser and placement share.
+            analysis = document.sourceAnalysis();
+            statements = analysis.Statements;
+            parsed = document.Components(arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
+            offsets = arrayfun(@(record) record.SourceSpans.Creation.StartOffset, parsed);
+            initialization = analysis.initialization(offsets);
+            order = initialization.Order;
+            layout = analysis.Layout;
+            if ~layout.Valid, return, end
+            starts = arrayfun(@(statement) statement.Span.StartOffset, statements);
+
+            % Keep only paths whose single occurrence runs once in certain straight-line code.
+            paths = string({settings.Path});
+            for path = unique(paths, "stable")
+                owned = settings(paths == path);
+                if ~isscalar(owned) || isempty(owned.SourceSpan) || ~owned.IsCertain, continue, end
+                index = find(starts == owned.SourceSpan.StartOffset);
+                if ~isscalar(index) || nnz(order == index) ~= 1 || ~layout.StraightLine(index), continue, end
+                visit = find(order == index);
+                if ~initialization.Certain(visit), continue, end
+                visits(path) = visit;
+            end
+        end
     end
 
     methods (Static, Access = ?yamada.model.SourceLiteralTransaction)

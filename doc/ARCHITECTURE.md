@@ -208,6 +208,16 @@ Each candidate position is checked in three steps: the requested values must sur
 - a later stored `Value` outside new `Limits` is restated clamped into them; and
 - every remaining owned literal dependent that the batch leaves diverged gets its candidate effective value, so in-place prerequisite edits follow the same rule.
 
+[`PropertyEditPlanner`](../+yamada/+model/PropertyEditPlanner.m) decides these dependents from catalog effects and current states before any candidate is built. It collects the edges that reach each dependent from the batch, each naming a writer, a target, and an effect, and judges the dependent from all of its edges. Only the dependents it cannot decide are evaluated on a candidate document.
+
+- A stored bounded `Value` against new `Limits` is kept or clamped directly when each of the two properties has at most one dot assignment and the current value is known.
+- A dependent that is neither a stored literal nor a bounded or numeric value is skipped, because no rule above can change it.
+- A stored literal is skipped when every edge leaves it: a `setManualMode` edge to a stored `manual`, or a `copyIfAutomatic`, `deriveIfAutomatic`, or own-Mode `applyMode` edge while the value's Mode stays manual. The literal must equal its effective value, and the writers, the target, and its Mode must each have at most one dot assignment.
+- An edge whose effect replaces the target's value leaves the stored literal when the target's own assignment certainly runs after every write that reaches it. This applies only to a target without a `valuePolicy`, because such a policy can make the later assignment depend on the writer. A new setting, or a whole-surface write upstream, leaves the edge unproven.
+- Only that rule needs execution order, which [`PropertyInsertionPlanner.settingVisits`](../+yamada/+source/PropertyInsertionPlanner.m) reads from the initialization trace that placement uses. The planner first judges without it and reads it only when a dependent remains that the order could prove.
+- An expression, a constructor argument, several occurrences, or an unknown value leaves the dependent to the candidate trial.
+- The planner judges the final batch, including the automatic Modes that `setProperty` adds for edited `autoParameter` paths. Each round judges again from the request, and the plan is used only when a round reproduces the additions it assumed; otherwise every dependent is tried.
+
 Before this, an Inspector `Units` change adds geometry literals measured on the Preview handle in the new units. Overlay gestures on non-pixel components work in pixels and convert back through the Preview mapping.
 
 ### Ordering of new settings

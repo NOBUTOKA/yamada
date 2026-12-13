@@ -212,6 +212,15 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             component = document.getComponentByName("Control");
             states = document.getEffectivePropertyStates(component.Id);
             testCase.verifyEqual(states(arrayfun(@(state) state.Definition.Path == "Value", states)).Resolution.EffectiveValue, 50);
+
+            % A stored Value that an existing later range already clamps is restated before widening.
+            [document, component] = testCase.fixture(["app.Control = uislider(app.UIFigure);", ...
+                "app.Control.Value = 80;", "app.Control.Limits = [0 50];"]);
+            changes = yamada.model.PropertyTransaction.singleChange("Limits", [0 100]);
+            changes = document.restateDependentChanges(component.Id, changes);
+            document.setProperty(component.Id, changes);
+            testCase.verifySubstring(document.CurrentText, "app.Control.Value = 50;");
+            testCase.verifySubstring(document.CurrentText, "app.Control.Limits = [0 100];");
         end
 
         function widenedPrerequisitesKeepAnUnstoredBoundedValue(testCase)
@@ -253,6 +262,49 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             document.setProperty(component.Id, changes);
             testCase.verifySubstring(document.CurrentText, "app.Control.Limits = [60 100];");
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = 60;");
+        end
+
+        % Guarantee: a dependent is left unrestated only when its manual Mode or a later assignment keeps it, is restated whenever its Mode or copy source can still change it, and a kept dependent is decided without any candidate trial.
+        % Failure mode: a planner skips the restatement of a dependent whose stored Mode or literal the edit changes, restates one it keeps, or falls back to whole-document candidate trials for a dependent the catalog already decides, making the edit slow.
+        function restatementsFollowModesAndAutomaticCopies(testCase)
+            % restatementsFollowModesAndAutomaticCopies Compare kept and restated Mode and copy dependents.
+            cases = {
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.XLim = [0 10];", "app.Control.XLimMode = 'manual';"], ...
+                    struct("Path", "XLim", "Value", [0 20]), "app.Control.XLimMode = 'manual';", true
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.XLimMode = 'manual';", "app.Control.XLim = [0 10];"], ...
+                    struct("Path", "XLim", "Value", [0 20]), "app.Control.XLimMode = 'manual';", true
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.XLimMode = 'auto';", "app.Control.XLim = [0 10];"], ...
+                    struct("Path", "XLim", "Value", [0 20]), "app.Control.XLimMode = ""manual"";", false
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.GridLineWidth = 2;"], ...
+                    struct("Path", "LineWidth", "Value", 3), "app.Control.GridLineWidth = 2;", true
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.GridLineWidth = 2;", "app.Control.GridLineWidthMode = 'auto';"], ...
+                    struct("Path", "LineWidth", "Value", 3), "app.Control.GridLineWidth = 3;", false
+                ["app.Control = uislider(app.UIFigure);", "app.Control.MajorTicks = [0 50 100];", "app.Control.MajorTickLabels = {'a','b','c'};"], ...
+                    struct("Path", "MajorTicks", "Value", [0 25 100]), "app.Control.MajorTickLabels = {'a','b','c'};", true
+                ["app.Control = uiaxes(app.UIFigure);", "app.Control.GridAlpha = 0.2;", "app.Control.GridAlphaMode = 'auto';"], ...
+                    struct("Path", "GridAlpha", "Value", 0.4), "app.Control.GridAlphaMode = 'auto';", true
+                };
+            for index = 1:size(cases, 1)
+                [document, component] = testCase.fixture(cases{index, 1});
+
+                % A dependent the catalog decides must not reach the whole-document candidate trial.
+                %   Only those cases run inside the scope: with shadow verification on, a trial
+                %   inside it raises an error that the restatement would catch.
+                if cases{index, 4}
+                    yamada.validation.FastPathScope.resetCalls();
+                    scope = yamada.validation.FastPathScope.enter("property"); %#ok<NASGU>
+                    changes = document.restateDependentChanges(component.Id, cases{index, 2});
+                    clear scope
+                    testCase.verifyEqual(numEntries(yamada.validation.FastPathScope.calls()), 0, cases{index, 3});
+                else
+                    changes = document.restateDependentChanges(component.Id, cases{index, 2});
+                end
+
+                % The committed edit must keep the requested value and the expected dependent source.
+                document.setProperty(component.Id, changes);
+                testCase.verifySubstring(document.CurrentText, cases{index, 3}, cases{index, 3});
+                EditAssertions.verifySource(testCase, document);
+            end
         end
 
         % Guarantee: insertion slots follow execution order across helpers and opaque calls.
