@@ -10,6 +10,31 @@ classdef ComponentClipboard < handle
         IsCut logical = false
         PasteCount double = 0
         MeasuredPosition double = []
+        % An edit transaction claims the clipboard while its body runs.
+        EditInProgress logical = false
+    end
+
+    methods (Access = ?yamada.model.EditTransaction)
+        function claimEdit(obj, kind)
+            % claimEdit Mark the clipboard as owned by one running edit transaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+                kind (1, 1) yamada.model.EditKind
+            end
+            if obj.EditInProgress
+                error("yamada:EditTransaction:Busy", ...
+                    "Cannot start %s while another edit of this clipboard is in progress.", string(kind));
+            end
+            obj.EditInProgress = true;
+        end
+
+        function releaseEdit(obj)
+            % releaseEdit Return the clipboard to edits after its transaction ends.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+            end
+            obj.EditInProgress = false;
+        end
     end
 
     methods

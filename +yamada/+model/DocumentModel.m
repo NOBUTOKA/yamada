@@ -84,6 +84,31 @@ classdef DocumentModel < handle
         ComponentLookupRevision uint64 = intmax("uint64")
         StructureClock yamada.model.InputChangeClock = yamada.model.InputChangeClock.empty
         SettingStore yamada.model.SourceSettingStore = yamada.model.SourceSettingStore.empty
+        % An edit transaction claims the document while its body runs.
+        EditInProgress logical = false
+    end
+
+    methods (Access = ?yamada.model.EditTransaction)
+        function claimEdit(obj, kind)
+            % claimEdit Mark the document as owned by one running edit transaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                kind (1, 1) yamada.model.EditKind
+            end
+            if obj.EditInProgress
+                error("yamada:EditTransaction:Busy", ...
+                    "Cannot start %s while another edit of this document is in progress.", string(kind));
+            end
+            obj.EditInProgress = true;
+        end
+
+        function releaseEdit(obj)
+            % releaseEdit Return the document to edits after its transaction ends.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            obj.EditInProgress = false;
+        end
     end
 
     methods (Access = {?yamada.model.EvaluationContext, ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction})
@@ -1210,105 +1235,9 @@ classdef DocumentModel < handle
                 entries yamada.model.PropertyEntry
             end
 
-            % Preflight every target before changing any component property.
-            component = obj.getComponent(componentId);
-            if isempty(component)
-                error("yamada:DocumentModel:UnknownComponent", ...
-                    "Component ID ""%s"" does not exist.", componentId);
-            end
-            if component.isReleaseUnavailable()
-                error("yamada:DocumentModel:ReadOnlyProperty", "This component is unavailable in the loaded MATLAB release.");
-            end
-            if isempty(changes) || ~isfield(changes, "Path") || ~isfield(changes, "Value")
-                error("yamada:DocumentModel:InvalidPropertyBatch", ...
-                    "Every property batch change must provide Path and Value fields.");
-            end
-            paths = string({changes.Path});
-            if any(strlength(paths) == 0) || numel(unique(paths)) ~= numel(paths)
-                error("yamada:DocumentModel:InvalidPropertyBatch", ...
-                    "Property batch paths must be nonempty and unique.");
-            end
-            inputChanges = changes;
-            changes = obj.withAutomaticModes(component, changes);
-            changes = obj.onOffInSourceStyle(component, changes);
-            paths = string({changes.Path});
-            historyChanges = repmat(struct("Path", "", "HadOldValue", false, ...
-                "OldValue", [], "NewValue", [], "TargetSettingId", 0, "OldEntry", []), 1, numel(changes));
-            implied = false(1, numel(changes));
-            for index = 1:numel(changes)
-                entry = component.getProperty(paths(index));
-                % A call-implied value is superseded by an owned source insertion, never written in place.
-                implied(index) = yamada.source.AxesSettingPlacement.isImplied(entry);
-                if ~isempty(entry) && ~entry.IsEditable && ~implied(index)
-                    error("yamada:DocumentModel:ReadOnlyProperty", ...
-                        "Property ""%s"" is source-backed and read-only.", paths(index));
-                end
-                historyChanges(index).Path = paths(index);
-                historyChanges(index).HadOldValue = ~isempty(entry);
-                if ~isempty(entry)
-                    historyChanges(index).OldValue = entry.LiteralValue;
-                    historyChanges(index).TargetSettingId = obj.propertySettingId(entry);
-                end
-                % An implied value compares by the call's literal, which the entry does not expose.
-                if implied(index)
-                    historyChanges(index).OldEntry = entry.toStruct();
-                    settings = component.getSettings(paths(index));
-                    historyChanges(index).OldValue = settings(end).LiteralValue;
-                    if isstring(historyChanges(index).OldValue) && ischar(changes(index).Value)
-                        historyChanges(index).OldValue = char(historyChanges(index).OldValue);
-                    end
-                end
-                historyChanges(index).NewValue = changes(index).Value;
-            end
-
-            unchanged = arrayfun(@(change) change.HadOldValue && ...
-                isequaln(change.OldValue, change.NewValue), historyChanges);
-            requested = changes;
-            historyChanges(unchanged) = [];
-            changes(unchanged) = [];
-            implied(unchanged) = [];
-            shadow = yamada.model.DocumentModel.empty;
-            if ~isempty(changes), shadow = obj.beginShadow(); end
-            if ~isempty(changes) && obj.tryImmediateProperties(componentId, requested)
-                obj.finishShadow(shadow, @(copy) copy.setProperty(componentId, inputChanges));
-                entries = yamada.model.PropertyEntry.empty;
-                for path = string({changes.Path}), entries(end + 1) = component.getProperty(path); end %#ok<AGROW>
-                return
-            end
-            % A call-implied value that needs the wider proof becomes an ordinary pending value;
-            % its call stays in source, and Undo restores the implied entry itself.
-            if ~isempty(changes)
-                obj.preflightPropertyChanges(componentId, requested);
-            else
-                states = obj.getEffectivePropertyStates(componentId);
-                obj.assertRequestedStates(states, requested);
-            end
-
-            % Record each change before applying it, so a failure part-way through any change
-            % reverses through the same history path as Undo.
-            entries = yamada.model.PropertyEntry.empty;
-            partial = struct("Kind", "property-batch", "ComponentId", componentId, ...
-                "Changes", historyChanges([]));
-            try
-                for index = 1:numel(changes)
-                    % An unfinished change has no new setting to verify on reversal.
-                    recorded = historyChanges(index);
-                    recorded.TargetSettingId = 0;
-                    partial.Changes(end + 1) = recorded;
-                    if implied(index), component.removeProperty(historyChanges(index).Path); end
-                    entries(end + 1) = component.setProperty( ...
-                        historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
-                    historyChanges(index).TargetSettingId = obj.propertySettingId(entries(end));
-                    partial.Changes(end).TargetSettingId = historyChanges(index).TargetSettingId;
-                end
-            catch exception
-                obj.applyHistory(partial, false);
-                rethrow(exception)
-            end
-            if ~isempty(historyChanges)
-                obj.recordHistory(struct("Kind", "property-batch", ...
-                    "ComponentId", componentId, "Changes", historyChanges));
-            end
+            % The body runs as one exclusive SetProperties transaction.
+            entries = yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.SetProperties, @() obj.setPropertyCore(componentId, changes));
         end
 
         function changes = restateDependentChanges(obj, componentId, changes)
@@ -2437,6 +2366,118 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
+        function entries = setPropertyCore(obj, componentId, changes)
+            % setPropertyCore Apply one preflighted property batch as a single undoable edit.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                changes (1, :) struct
+            end
+            arguments (Output)
+                entries yamada.model.PropertyEntry
+            end
+
+            % Preflight every target before changing any component property.
+            component = obj.getComponent(componentId);
+            if isempty(component)
+                error("yamada:DocumentModel:UnknownComponent", ...
+                    "Component ID ""%s"" does not exist.", componentId);
+            end
+            if component.isReleaseUnavailable()
+                error("yamada:DocumentModel:ReadOnlyProperty", "This component is unavailable in the loaded MATLAB release.");
+            end
+            if isempty(changes) || ~isfield(changes, "Path") || ~isfield(changes, "Value")
+                error("yamada:DocumentModel:InvalidPropertyBatch", ...
+                    "Every property batch change must provide Path and Value fields.");
+            end
+            paths = string({changes.Path});
+            if any(strlength(paths) == 0) || numel(unique(paths)) ~= numel(paths)
+                error("yamada:DocumentModel:InvalidPropertyBatch", ...
+                    "Property batch paths must be nonempty and unique.");
+            end
+            inputChanges = changes;
+            changes = obj.withAutomaticModes(component, changes);
+            changes = obj.onOffInSourceStyle(component, changes);
+            paths = string({changes.Path});
+            historyChanges = repmat(struct("Path", "", "HadOldValue", false, ...
+                "OldValue", [], "NewValue", [], "TargetSettingId", 0, "OldEntry", []), 1, numel(changes));
+            implied = false(1, numel(changes));
+            for index = 1:numel(changes)
+                entry = component.getProperty(paths(index));
+                % A call-implied value is superseded by an owned source insertion, never written in place.
+                implied(index) = yamada.source.AxesSettingPlacement.isImplied(entry);
+                if ~isempty(entry) && ~entry.IsEditable && ~implied(index)
+                    error("yamada:DocumentModel:ReadOnlyProperty", ...
+                        "Property ""%s"" is source-backed and read-only.", paths(index));
+                end
+                historyChanges(index).Path = paths(index);
+                historyChanges(index).HadOldValue = ~isempty(entry);
+                if ~isempty(entry)
+                    historyChanges(index).OldValue = entry.LiteralValue;
+                    historyChanges(index).TargetSettingId = obj.propertySettingId(entry);
+                end
+                % An implied value compares by the call's literal, which the entry does not expose.
+                if implied(index)
+                    historyChanges(index).OldEntry = entry.toStruct();
+                    settings = component.getSettings(paths(index));
+                    historyChanges(index).OldValue = settings(end).LiteralValue;
+                    if isstring(historyChanges(index).OldValue) && ischar(changes(index).Value)
+                        historyChanges(index).OldValue = char(historyChanges(index).OldValue);
+                    end
+                end
+                historyChanges(index).NewValue = changes(index).Value;
+            end
+
+            unchanged = arrayfun(@(change) change.HadOldValue && ...
+                isequaln(change.OldValue, change.NewValue), historyChanges);
+            requested = changes;
+            historyChanges(unchanged) = [];
+            changes(unchanged) = [];
+            implied(unchanged) = [];
+            shadow = yamada.model.DocumentModel.empty;
+            if ~isempty(changes), shadow = obj.beginShadow(); end
+            if ~isempty(changes) && obj.tryImmediateProperties(componentId, requested)
+                obj.finishShadow(shadow, @(copy) copy.setProperty(componentId, inputChanges));
+                entries = yamada.model.PropertyEntry.empty;
+                for path = string({changes.Path}), entries(end + 1) = component.getProperty(path); end %#ok<AGROW>
+                return
+            end
+            % A call-implied value that needs the wider proof becomes an ordinary pending value;
+            % its call stays in source, and Undo restores the implied entry itself.
+            if ~isempty(changes)
+                obj.preflightPropertyChanges(componentId, requested);
+            else
+                states = obj.getEffectivePropertyStates(componentId);
+                obj.assertRequestedStates(states, requested);
+            end
+
+            % Record each change before applying it, so a failure part-way through any change
+            % reverses through the same history path as Undo.
+            entries = yamada.model.PropertyEntry.empty;
+            partial = struct("Kind", "property-batch", "ComponentId", componentId, ...
+                "Changes", historyChanges([]));
+            try
+                for index = 1:numel(changes)
+                    % An unfinished change has no new setting to verify on reversal.
+                    recorded = historyChanges(index);
+                    recorded.TargetSettingId = 0;
+                    partial.Changes(end + 1) = recorded;
+                    if implied(index), component.removeProperty(historyChanges(index).Path); end
+                    entries(end + 1) = component.setProperty( ...
+                        historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
+                    historyChanges(index).TargetSettingId = obj.propertySettingId(entries(end));
+                    partial.Changes(end).TargetSettingId = historyChanges(index).TargetSettingId;
+                end
+            catch exception
+                obj.applyHistory(partial, false);
+                rethrow(exception)
+            end
+            if ~isempty(historyChanges)
+                obj.recordHistory(struct("Kind", "property-batch", ...
+                    "ComponentId", componentId, "Changes", historyChanges));
+            end
+        end
+
         function resetSourceInput(obj)
             % resetSourceInput Invalidate derived revisions after an explicit input replacement.
             arguments (Input)
