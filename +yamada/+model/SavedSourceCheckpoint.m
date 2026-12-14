@@ -45,6 +45,9 @@ classdef SavedSourceCheckpoint
                 obj (1, 1) yamada.model.SavedSourceCheckpoint
             end
 
+            % A document whose failed edit could not be restored is never written.
+            document.assertRecoverable();
+
             % Parse the same normalized text that SourceWriter will encode.
             obj.SourceText = yamada.source.SourceWriter.normalize(source, document.LineEnding);
             obj.FilePath = filePath;

@@ -40,8 +40,39 @@ classdef EditTransaction < handle
             transaction = yamada.model.EditTransaction(document, clipboard, kind);
             release = onCleanup(@() transaction.release()); %#ok<NASGU>
 
-            % Run the body exactly once; restoration joins here in a later stage.
-            [varargout{1:nargout}] = action();
+            % Capture every participant before the body changes anything; a
+            % failed capture leaves the edit unexecuted.
+            before = yamada.model.DocumentSnapshot.capture(document, clipboard);
+
+            % Run the body exactly once. Its own cleanups finish before the
+            % restore, and the claim is held until the restore ends.
+            try
+                [varargout{1:nargout}] = action();
+            catch original
+                yamada.model.EditTransaction.restoreAfter(before, original);
+                rethrow(original)
+            end
+        end
+    end
+
+    methods (Static, Access = private)
+        function restoreAfter(before, original)
+            % restoreAfter Restore a failed edit's participants or stop using the document.
+            %   A restore that fails keeps both errors, marks the document as
+            %   unrecoverable, and reports the failure instead of the original error.
+            arguments (Input)
+                before (1, 1) yamada.model.DocumentSnapshot
+                original (1, 1) MException
+            end
+            try
+                before.restore();
+            catch restoreError
+                failure = MException("yamada:EditTransaction:RestoreFailed", "%s", ...
+                    "An edit failed and the document could not be restored: " + string(original.message));
+                failure = failure.addCause(original).addCause(restoreError);
+                before.Document.markRestoreFailure(failure);
+                throw(failure)
+            end
         end
     end
 

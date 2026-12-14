@@ -179,6 +179,54 @@ classdef ComponentRecord < handle
         end
     end
 
+    methods (Access = ?yamada.model.DocumentSnapshot)
+        function state = captureEditState(obj)
+            % captureEditState Return every owned field as values for a failed-edit restore.
+            %   Properties keeps the original entry handles, which the snapshot
+            %   restores separately, so views holding an entry still read it.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                state (1, 1) struct
+            end
+            state = struct("Id", obj.Id, "Factory", obj.Factory, "DeclaredType", obj.DeclaredType, ...
+                "Origin", obj.Origin, "Children", obj.Children, "Properties", obj.Properties, ...
+                "Name", obj.Name, "IsEditable", obj.IsEditable, "Diagnostics", obj.Diagnostics, ...
+                "SourceSpans", obj.SourceSpans, "Metadata", obj.Metadata, "ParentId", obj.ParentId, ...
+                "InputClock", obj.InputClock, "StructureClock", obj.StructureClock, ...
+                "CreationArgumentData", {obj.CreationArgumentData}, "SettingStore", obj.SettingStore, ...
+                "SettingSlots", obj.SettingSlots, "SettingData", obj.SettingData);
+        end
+
+        function restoreEditState(obj, state, clock)
+            % restoreEditState Write captured fields back, including the store binding or detached values.
+            %   clock replaces the captured input clock when the transaction
+            %   replaced a clock that the failed edit disabled. The setting store
+            %   is restored by the snapshot, so only this owner's slots return here.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRecord
+                state (1, 1) struct
+                clock yamada.model.InputChangeClock {mustBeScalarOrEmpty}
+            end
+
+            % Attach clocks first; restored entries already carry the same input clock.
+            obj.InputClock = clock;
+            obj.StructureClock = state.StructureClock;
+            obj.SettingStore = state.SettingStore;
+            obj.SettingSlots = state.SettingSlots;
+            obj.SettingData = state.SettingData;
+            obj.SettingView = yamada.model.PropertySetting.empty;
+            obj.SettingViewRevision = intmax("uint64");
+
+            % Owned values.
+            for field = ["Id", "Factory", "DeclaredType", "Origin", "Children", "Properties", "Name", ...
+                    "IsEditable", "Diagnostics", "SourceSpans", "Metadata", "ParentId", "CreationArgumentData"]
+                obj.(field) = state.(field);
+            end
+        end
+    end
+
     methods (Access = private)
         function noteStructure(obj)
             % noteStructure Advance the owning document's structure revision after a hierarchy write.
