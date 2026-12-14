@@ -25,6 +25,8 @@ classdef (Abstract) PropertyEditDialog < handle
         Transaction yamada.model.PropertyTransaction = yamada.model.PropertyTransaction.empty
         % CommitFcn - Document commit function, reachable only from apply.
         CommitFcn function_handle = function_handle.empty
+        % IsApplying - True while Apply waits for the document commit.
+        IsApplying logical = false
     end
 
     methods (Static)
@@ -130,12 +132,17 @@ classdef (Abstract) PropertyEditDialog < handle
                 obj (1, 1) yamada.ui.inspector.PropertyEditDialog
             end
 
+            % Ignore a repeated Apply that the commit's view update dispatches.
+            if obj.IsApplying, return, end
+            obj.IsApplying = true;
+            applying = onCleanup(@() obj.endApply());
             % The snapshot is a value, so each attempt stages from the unchanged start.
             [candidate, message] = obj.read(obj.Transaction);
             if strlength(message) == 0
                 changes = candidate.changes();
                 if isempty(changes)
                     % A draft that stages nothing closes without a document edit.
+                    clear applying
                     obj.close();
                     return
                 end
@@ -145,7 +152,17 @@ classdef (Abstract) PropertyEditDialog < handle
                 obj.showRejection(message);
                 return
             end
+            clear applying
             obj.close();
+        end
+
+        function endApply(obj)
+            % endApply Accept Apply and Cancel again after a commit attempt.
+            arguments (Input)
+                obj (1, 1) yamada.ui.inspector.PropertyEditDialog
+            end
+
+            if isvalid(obj), obj.IsApplying = false; end
         end
 
         function close(obj)
@@ -154,6 +171,8 @@ classdef (Abstract) PropertyEditDialog < handle
                 obj (1, 1) yamada.ui.inspector.PropertyEditDialog
             end
 
+            % Closing during the commit would delete the figure its result is shown in.
+            if obj.IsApplying, return, end
             if ~isempty(obj.Figure) && isvalid(obj.Figure)
                 delete(obj.Figure);
             end

@@ -662,7 +662,7 @@ The Inspector starts from `DocumentModel.getEffectivePropertyStates`, which join
 
 **Details**
 
-A `PropertyTransaction` reconciles dependent values such as `Items`, `ItemsData`, and `Value`, validates with `PropertyBatchValidator`, and submits to `DocumentModel.setProperty`. `inspectorValuesCommitted` drops unchanged values before validation. `CatalogDefaultProbeTest` requires the default probe to read every editable property outside the figure tools.
+A `PropertyTransaction` reconciles dependent values such as `Items`, `ItemsData`, and `Value`, validates with `PropertyBatchValidator`, and submits to `DocumentModel.commitPropertyChanges`. That entry restates dependents, applies the batch, and validates the commit in one `SetProperties` transaction. Validation warnings become diagnostics and do not reject the edit. Values the editor reads from the Safe Preview, such as geometry for a `Units` change, are measured before the commit, and the target is checked again after measuring. `inspectorValuesCommitted` drops unchanged values before validation. `CatalogDefaultProbeTest` requires the default probe to read every editable property outside the figure tools.
 
 [`PropertyEditorFactory`](../+yamada/+ui/+inspector/PropertyEditorFactory.m) maps an allowlisted editor ID to a native control or dialog.
 
@@ -680,10 +680,14 @@ A `PropertyTransaction` reconciles dependent values such as `Items`, `ItemsData`
 - Deletion is explicit for any non-root component and removes only owned source ranges. References in user-written code do not block it.
 - `GridChildPlacementPlanner` accepts only an editable literal placement of a direct child, rejects new overlaps and out-of-range targets, and returns one change set for `DocumentModel.applyGridLayoutEdit`.
 - The model owns source-coordinate geometry. The editor converts between the Preview scale and source pixels and applies the catalog's resize constraint before committing.
+- One editor operation runs at a time. An edit or a New, Open, Save, Save As, Reload, or Close holds the editor claim from its first check through its last view update. A command that arrives meanwhile is refused with a status message. A Close is the exception: it runs after the operation finishes. An edit shows a progress dialog while it holds the claim; file operations show their own dialogs. The progress shows over the window whose callback started the edit, as `gcbf` reports it, so a modal dialog's edit blocks that dialog. An edit started outside a window callback shows it over the editor. A modal property dialog also ignores Apply and close requests until the commit returns.
+- A failed view update after a committed edit does not undo or repeat the edit. The status reports the failure, and every view is rebuilt once.
 
 **Details**
 
 After an accepted command, `yamada` updates the affected hierarchy, palette, diagnostics, Safe Preview, Inspector, and command state.
+
+MATLAB runs callbacks one at a time, but a `drawnow` in a view update, or a dialog that waits for the user, dispatches queued input inside the running callback. The editor claim, taken by `beginOperation` in `yamada`, keeps such input from acting on a partly updated editor. It complements the model's `EditTransaction`, which protects only the document. Each command claims once at its outermost handler and calls unclaimed bodies, such as `deleteComponent` and `reloadSource`, from there. The deferred-layout timer skips its poll while an operation runs, because that operation refreshes the Preview itself.
 
 Absolute canvas gestures keep a temporary rectangle in editor state and commit one `Position` change on release. A Grid Layout child instead uses the grid overlay: HTML owns the cell-snapped draft, and release sends a proposed move or span for MATLAB to validate.
 

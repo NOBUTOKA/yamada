@@ -47,6 +47,11 @@ classdef yamada < handle
         IsCheckingExternalSource logical = false
         IsReloading logical = false
         IsClosingProgrammatically logical = false
+        ActiveOperation string = ""
+        CloseAfterOperation logical = false
+        OperationProgress onCleanup = onCleanup.empty
+        ProgressParent matlab.ui.Figure = matlab.ui.Figure.empty
+        PendingFocus = []
         KeyboardFocusMoved logical = false
         PreviewOwnsKeyboard logical = false
         HierarchyPanel matlab.ui.container.Panel
@@ -437,6 +442,8 @@ classdef yamada < handle
                 app (1, 1) yamada
             end
 
+            release = app.beginOperation("New");
+            if isempty(release), return, end
             % Select and construct the replacement before prompting about unsaved work.
             [accepted, className] = app.Lifecycle.requestNewClassName();
             app.focusEditor();
@@ -453,6 +460,8 @@ classdef yamada < handle
                 app (1, 1) yamada
             end
 
+            release = app.beginOperation("Open");
+            if isempty(release), return, end
             % Select the path first so canceling the native dialog has no side effects.
             [accepted, filePath] = app.Lifecycle.requestOpenPath();
             app.focusEditor();
@@ -471,6 +480,9 @@ classdef yamada < handle
                 completed (1, 1) logical
             end
 
+            completed = false;
+            release = app.beginOperation("Save As");
+            if isempty(release), return, end
             completed = app.saveDocument(true);
         end
 
@@ -483,6 +495,9 @@ classdef yamada < handle
                 completed (1, 1) logical
             end
 
+            completed = false;
+            release = app.beginOperation("Save");
+            if isempty(release), return, end
             completed = app.saveDocument(false);
         end
 
@@ -779,6 +794,8 @@ classdef yamada < handle
             if strlength(app.SelectedPaletteId) == 0
                 return
             end
+            release = app.beginOperation("Add", true);
+            if isempty(release), return, end
             definition = app.Registry.getById(app.SelectedPaletteId);
             parent = app.insertionParent(app.SelectedPaletteId);
             if isempty(parent)
@@ -793,8 +810,7 @@ classdef yamada < handle
                 return
             end
             app.SelectedComponentId = component.Id;
-            app.refreshShell(false, component.Id);
-            app.setStatus("Added " + component.Name);
+            app.completeEdit(@() app.refreshShell(false, component.Id), "Added " + component.Name);
             app.PreviewOwnsKeyboard = true;
             app.KeyboardFocusMoved = false;
             app.focusEditorControl(app.InteractionOverlay);
@@ -805,6 +821,18 @@ classdef yamada < handle
             arguments (Input)
                 app (1, 1) yamada
                 id (1, 1) string = app.SelectedComponentId
+            end
+
+            release = app.beginOperation("Delete", true);
+            if isempty(release), return, end
+            app.deleteComponent(id);
+        end
+
+        function deleteComponent(app, id)
+            % deleteComponent Delete one component subtree under the caller's operation claim.
+            arguments (Input)
+                app (1, 1) yamada
+                id (1, 1) string
             end
 
             if isempty(app.Document), return, end
@@ -825,6 +853,18 @@ classdef yamada < handle
                 return
             end
             app.SelectedComponentId = parentId;
+            app.completeEdit(@() app.refreshAfterDeletion(selectedNode, retainHierarchy), ...
+                "Deleted " + component.Name);
+        end
+
+        function refreshAfterDeletion(app, selectedNode, retainHierarchy)
+            % refreshAfterDeletion Update views after a deletion, keeping unaffected tree branches when possible.
+            arguments (Input)
+                app (1, 1) yamada
+                selectedNode
+                retainHierarchy (1, 1) logical
+            end
+
             if retainHierarchy
                 % Keep unaffected branches expanded and move selection to the parent.
                 parentNode = selectedNode.Parent;
@@ -835,7 +875,6 @@ classdef yamada < handle
             if retainHierarchy
                 app.focusEditorControl(app.HierarchyTree);
             end
-            app.setStatus("Deleted " + component.Name);
         end
 
         function state = clipboardAvailability(app, action, id)
@@ -892,39 +931,47 @@ classdef yamada < handle
                 action (1, 1) string
                 id (1, 1) string
             end
+            % Claim before revalidating so the checked state stays current until the commit.
+            release = app.beginOperation(action, true);
+            if isempty(release), return, end
             state = app.clipboardAvailability(action, id);
             if ~state.Enabled
                 app.setStatus(state.Reason);
+                return
+            end
+            if action == "Delete"
+                % The deletion runs under this claim rather than claiming again.
+                app.deleteComponent(id);
                 return
             end
             try
                 if action == "Add Colorbar"
                     component = app.Document.insertComponent("colorbar",id,{},true);
                     app.SelectedComponentId = component.Id;
-                    app.refreshShell();
-                    app.setStatus("Added " + component.Name);
-                    return
-                elseif action == "Delete"
-                    app.deleteComponentButtonPushed(id);
-                    return
+                    refresh = @() app.refreshShell();
+                    status = "Added " + component.Name;
                 elseif action == "Copy"
                     app.Clipboard.copy(app.Document, id, app.clipboardPosition(id));
-                    app.refreshEditCommands();
+                    refresh = @() app.refreshEditCommands();
+                    status = action + " completed.";
                 elseif action == "Cut"
                     parentId = app.Document.getComponent(id).ParentId;
                     app.Clipboard.cut(app.Document, id, app.clipboardPosition(id));
                     app.SelectedComponentId = parentId;
-                    app.refreshShell();
+                    refresh = @() app.refreshShell();
+                    status = action + " completed.";
                 else
                     component = app.Clipboard.paste(app.Document, id);
                     app.SelectedComponentId = component.Id;
-                    app.refreshShell(false, component.Id);
+                    refresh = @() app.refreshShell(false, component.Id);
+                    status = action + " completed.";
                 end
-                app.setStatus(action + " completed.");
             catch exception
                 app.setStatus(string(exception.message));
                 app.refreshEditCommands();
+                return
             end
+            app.completeEdit(refresh, status);
         end
 
         function undoButtonPushed(app)
@@ -933,30 +980,17 @@ classdef yamada < handle
                 app (1, 1) yamada
             end
 
-            retainHierarchy = app.Document.canUndo() && app.Document.History{app.Document.HistoryIndex}.Kind == "rename";
-            callbackOnly = app.Document.canUndo() && app.Document.History{app.Document.HistoryIndex}.Kind == "callback";
-            axesEdit = struct();
-            if app.Document.canUndo() && app.Document.History{app.Document.HistoryIndex}.Kind == "axes-inspector"
-                axesEdit = app.Document.History{app.Document.HistoryIndex};
-            end
+            release = app.beginOperation("Undo", true);
+            if isempty(release), return, end
+            edit = struct("Kind", "");
+            if app.Document.canUndo(), edit = app.Document.History{app.Document.HistoryIndex}; end
             try
                 app.Document.undo();
             catch exception
                 app.setStatus(string(exception.message));
                 return
             end
-            app.ensureSelectionExists();
-            if retainHierarchy, app.refreshHierarchyLabels(); end
-            if isfield(axesEdit,"Paths")
-                app.refreshViews(yamada.ui.RefreshRequest("properties",axesEdit.ComponentId,axesEdit.Paths));
-            elseif (callbackOnly && app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)) || ...
-                    (retainHierarchy && app.PreviewRenderer.acknowledgeRenameChanges(app.Document))
-                % History already restored exact current source without rebuilding Preview.
-                app.refreshSourceViews();
-            else
-                app.refreshShell(retainHierarchy);
-            end
-            app.setStatus("Undid last edit.");
+            app.completeEdit(@() app.refreshAfterHistory(edit), "Undid last edit.");
         end
 
         function redoButtonPushed(app)
@@ -965,30 +999,38 @@ classdef yamada < handle
                 app (1, 1) yamada
             end
 
-            retainHierarchy = app.Document.canRedo() && app.Document.History{app.Document.HistoryIndex + 1}.Kind == "rename";
-            callbackOnly = app.Document.canRedo() && app.Document.History{app.Document.HistoryIndex + 1}.Kind == "callback";
-            axesEdit = struct();
-            if app.Document.canRedo() && app.Document.History{app.Document.HistoryIndex + 1}.Kind == "axes-inspector"
-                axesEdit = app.Document.History{app.Document.HistoryIndex + 1};
-            end
+            release = app.beginOperation("Redo", true);
+            if isempty(release), return, end
+            edit = struct("Kind", "");
+            if app.Document.canRedo(), edit = app.Document.History{app.Document.HistoryIndex + 1}; end
             try
                 app.Document.redo();
             catch exception
                 app.setStatus(string(exception.message));
                 return
             end
+            app.completeEdit(@() app.refreshAfterHistory(edit), "Redid edit.");
+        end
+
+        function refreshAfterHistory(app, edit)
+            % refreshAfterHistory Update only the views that one replayed history entry invalidated.
+            arguments (Input)
+                app (1, 1) yamada
+                edit (1, 1) struct
+            end
+
+            retainHierarchy = edit.Kind == "rename";
             app.ensureSelectionExists();
             if retainHierarchy, app.refreshHierarchyLabels(); end
-            if isfield(axesEdit,"Paths")
-                app.refreshViews(yamada.ui.RefreshRequest("properties",axesEdit.ComponentId,axesEdit.Paths));
-            elseif (callbackOnly && app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)) || ...
+            if edit.Kind == "axes-inspector"
+                app.refreshViews(yamada.ui.RefreshRequest("properties",edit.ComponentId,edit.Paths));
+            elseif (edit.Kind == "callback" && app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)) || ...
                     (retainHierarchy && app.PreviewRenderer.acknowledgeRenameChanges(app.Document))
                 % History already restored exact current source without rebuilding Preview.
                 app.refreshSourceViews();
             else
                 app.refreshShell(retainHierarchy);
             end
-            app.setStatus("Redid edit.");
         end
 
         function editorKeyPressed(app, event)
@@ -1151,6 +1193,8 @@ classdef yamada < handle
             end
 
             if strlength(app.HierarchyRenameId) == 0, return, end
+            release = app.beginOperation("Rename", true);
+            if isempty(release), return, end
             try
                 app.Document.renameComponent(app.HierarchyRenameId, name);
             catch exception
@@ -1160,6 +1204,15 @@ classdef yamada < handle
                 app.focusEditorControl(app.HierarchyRenameField);
                 return
             end
+            app.completeEdit(@() app.refreshAfterRename(), "Renamed component to " + name + ".");
+        end
+
+        function refreshAfterRename(app)
+            % refreshAfterRename Close the rename editor and update names without rebuilding the tree.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
             app.endHierarchyRename();
             app.refreshHierarchyLabels();
             if app.PreviewRenderer.acknowledgeRenameChanges(app.Document)
@@ -1167,7 +1220,6 @@ classdef yamada < handle
             else
                 app.refreshShell(true);
             end
-            app.setStatus("Renamed component to " + name + ".");
         end
 
         function endHierarchyRename(app, restoreFocus)
@@ -1409,15 +1461,30 @@ classdef yamada < handle
                 message (1, 1) string
             end
             message = "";
+            release = app.beginOperation("Callback edit", true);
+            if isempty(release)
+                message = string(app.StatusLabel.Text);
+                return
+            end
             try
                 app.Document.applyCallbackAction(componentId, name, action, handler);
-                if app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)
-                    app.refreshSourceViews(false);
-                else
-                    app.refreshShell(true);
-                end
             catch exception
                 message = string(exception.message);
+                return
+            end
+            app.completeEdit(@() app.refreshAfterCallbackEdit());
+        end
+
+        function refreshAfterCallbackEdit(app)
+            % refreshAfterCallbackEdit Update source-dependent views after a callback edit.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            if app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)
+                app.refreshSourceViews(false);
+            else
+                app.refreshShell(true);
             end
         end
 
@@ -2094,6 +2161,8 @@ classdef yamada < handle
                     ~isnumeric(data.targetCell) || ~isnumeric(data.targetPosition)
                 return
             end
+            release = app.beginOperation("Move", true);
+            if isempty(release), return, end
             % A drop moves the dragged component it names while the model is unchanged since the drag began.
             id = string(data.componentId);
             if ~isscalar(id) || strlength(id) == 0, return, end
@@ -2109,13 +2178,13 @@ classdef yamada < handle
                 end
                 app.Document.reparentSubtree(id, parentId, app.clipboardPosition(id), ...
                     double(data.targetCell), double(data.targetPosition));
-                app.SelectedComponentId = id;
-                app.refreshShell(false, id);
-                app.setStatus("Moved component subtree.");
             catch exception
                 app.setStatus(string(exception.message));
                 app.updateInteractionOverlay();
+                return
             end
+            app.SelectedComponentId = id;
+            app.completeEdit(@() app.refreshShell(false, id), "Moved component subtree.");
         end
 
         function gridActionEvent(app, data)
@@ -2143,6 +2212,12 @@ classdef yamada < handle
                 app.gridChildSelectionActionEvent(gridId, data);
                 return
             end
+            % Placing a child is a move or resize to the user; track edits change the grid itself.
+            operation = "Grid edit";
+            if action == "move-child", operation = "Move"; end
+            if action == "resize-span", operation = "Resize"; end
+            release = app.beginOperation(operation, true);
+            if isempty(release), return, end
             if any(action == ["move-child", "resize-span"])
                 % The placement targets the child the gesture was issued for, which must also be the selected child.
                 if ~isfield(data, "childId"), return, end
@@ -2206,12 +2281,13 @@ classdef yamada < handle
                         app.Document, gridId, axis, double(data.index), value);
                 end
                 app.Document.applyGridLayoutEdit(gridId, changes);
-                app.setStatus("Updated " + path + ".");
-                app.refreshViews(yamada.ui.RefreshRequest.forChanges(changes));
             catch exception
                 app.setStatus(string(exception.message));
                 app.updateInteractionOverlay();
+                return
             end
+            app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest.forChanges(changes)), ...
+                "Updated " + path + ".");
         end
 
         function gridChildSelectionActionEvent(app, gridId, data)
@@ -2302,12 +2378,12 @@ classdef yamada < handle
                     message = "Resized grid child span.";
                 end
                 app.Document.applyGridLayoutEdit(gridId, changes);
-                app.setStatus(message);
-                app.refreshViews(yamada.ui.RefreshRequest.forChanges(changes));
             catch exception
                 app.setStatus(string(exception.message));
                 app.updateInteractionOverlay();
+                return
             end
+            app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest.forChanges(changes)), message);
         end
 
         function beginOverlayInteraction(app, componentId, handle, point)
@@ -2618,8 +2694,9 @@ classdef yamada < handle
                 generation (1, 1) uint64
             end
 
+            % A running operation updates the Preview itself; poll again after it finishes.
             if ~app.isCurrentOverlayRefresh(timerObject, generation) || ...
-                    ~strcmp(timerObject.Running, "on")
+                    ~strcmp(timerObject.Running, "on") || strlength(app.ActiveOperation) > 0
                 return
             end
             try
@@ -2758,6 +2835,9 @@ classdef yamada < handle
             componentId = app.InteractionComponentId;
             position = app.InteractionPosition;
             startPosition = app.InteractionStartPosition;
+            % Any handle other than the body resizes the component.
+            operation = "Resize";
+            if app.InteractionKind == "move", operation = "Move"; end
             if ~isempty(app.RootResizeGuide) && isvalid(app.RootResizeGuide)
                 delete(app.RootResizeGuide);
             end
@@ -2765,14 +2845,19 @@ classdef yamada < handle
             app.InteractionKind = "";
             transform = app.InteractionUnitTransform;
             app.InteractionUnitTransform = [];
-            if ~isequal(position, startPosition)
+            app.LastOverlayValue = struct();
+            % A click without movement edits nothing, so it shows no progress.
+            changed = ~isequal(position, startPosition);
+            release = app.beginOperation(operation, changed);
+            if isempty(release), return, end
+            applied = false;
+            if changed
                 if ~isempty(transform)
                     position = app.interactionUnitPosition(position, transform);
                 end
-                app.commitOverlayPosition(componentId, position);
+                applied = app.commitOverlayPosition(componentId, position);
             end
-            app.LastOverlayValue = struct();
-            app.refreshViews(yamada.ui.RefreshRequest("properties", componentId, "Position"));
+            app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest("properties", componentId, "Position")), "", applied);
         end
 
         function accepted = commitOverlayPosition(app, componentId, position)
@@ -3007,13 +3092,23 @@ classdef yamada < handle
             app.UIFigure.WindowButtonUpFcn = [];
             app.ResizeTargetId = "";
             app.ResizeKind = "";
-            if ~isequal(position, app.ResizeStartPosition)
-                if ~app.commitOverlayPosition(componentId, position)
+            app.LastOverlayValue = struct();
+            % A click without movement edits nothing, so it shows no progress.
+            changed = ~isequal(position, app.ResizeStartPosition);
+            release = app.beginOperation("Resize", changed);
+            if isempty(release)
+                % The running operation refreshes the Preview; drop this gesture's display change.
+                preview.Position = app.ResizeStartPosition;
+                return
+            end
+            applied = false;
+            if changed
+                applied = app.commitOverlayPosition(componentId, position);
+                if ~applied
                     preview.Position = app.ResizeStartPosition;
                 end
             end
-            app.LastOverlayValue = struct();
-            app.refreshViews(yamada.ui.RefreshRequest("properties", componentId, "Position"));
+            app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest("properties", componentId, "Position")), "", applied);
         end
 
         function position = resizedRootPosition(~, startPosition, delta, kind)
@@ -3319,13 +3414,23 @@ classdef yamada < handle
             app.UIFigure.WindowButtonMotionFcn = [];
             app.UIFigure.WindowButtonUpFcn = [];
             app.DragComponentId = "";
-            if ~isequal(sourcePosition, app.DragStartPosition)
-                if ~app.commitOverlayPosition(componentId, sourcePosition)
+            app.LastOverlayValue = struct();
+            % A click without movement edits nothing, so it shows no progress.
+            changed = ~isequal(sourcePosition, app.DragStartPosition);
+            release = app.beginOperation("Move", changed);
+            if isempty(release)
+                % The running operation refreshes the Preview; drop this gesture's display change.
+                preview.Position = app.DragStartPosition;
+                return
+            end
+            applied = false;
+            if changed
+                applied = app.commitOverlayPosition(componentId, sourcePosition);
+                if ~applied
                     preview.Position = app.DragStartPosition;
                 end
             end
-            app.LastOverlayValue = struct();
-            app.refreshViews(yamada.ui.RefreshRequest("properties", componentId, "Position"));
+            app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest("properties", componentId, "Position")), "", applied);
         end
 
         function message = inspectorValueCommitted(app, componentId, path, value)
@@ -3416,6 +3521,11 @@ classdef yamada < handle
                 message (1, 1) string
             end
 
+            release = app.beginOperation("Property edit", true);
+            if isempty(release)
+                message = string(app.StatusLabel.Text);
+                return
+            end
             component = app.Document.getComponent(componentId);
             if isempty(component) || componentId ~= app.SelectedComponentId
                 message = "Selection changed before the edit could be applied.";
@@ -3428,7 +3538,7 @@ classdef yamada < handle
             end
             [message, paths] = app.commitPropertyBatch(component, changes);
             if ~isempty(paths)
-                app.refreshViews(yamada.ui.RefreshRequest("properties", component.Id, paths));
+                app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest("properties", component.Id, paths)));
             end
         end
 
@@ -3487,16 +3597,21 @@ classdef yamada < handle
             % Carry physical geometry across Units changes, then restate diverged dependents.
             batch = app.unitsGeometryChanges(component, draft.changes());
             batch = app.manualModeValueChanges(component, batch);
+            % Measuring the Preview can dispatch queued input, so recheck the target it measured.
+            current = app.Document.getComponent(component.Id);
+            if isempty(current) || current ~= component
+                message = "Selection changed before the edit could be applied.";
+                app.setStatus(message);
+                return
+            end
+            % The model restates dependents, applies, and validates as one edit; callers refresh views.
             try
-                batch = app.Document.restateDependentChanges(component.Id, batch);
-                app.Document.setProperty(component.Id, batch);
+                batch = app.Document.commitPropertyChanges(component.Id, batch);
             catch exception
                 message = string(exception.message);
                 app.setStatus(message);
                 return
             end
-            % Revalidate the accepted property impact; callers refresh without rebuilding the shell.
-            app.Document.validatePropertyCommit();
             paths = string({batch.Path});
         end
 
@@ -3592,6 +3707,12 @@ classdef yamada < handle
                 message (1,1) string
             end
             message = "";
+            % An axes setting is a property edit to the user, whichever object owns it.
+            release = app.beginOperation("Property edit", true);
+            if isempty(release)
+                message = string(app.StatusLabel.Text);
+                return
+            end
             if isempty(app.Document) || app.Document ~= document || app.SelectedComponentId ~= id
                 message = "Selection changed before the edit could be applied.";
                 return
@@ -3607,7 +3728,7 @@ classdef yamada < handle
             % A shared argument can change both the Title and Subtitle.
             if document.HistoryIndex ~= historyIndex
                 paths = document.History{document.HistoryIndex}.Paths;
-                app.refreshViews(yamada.ui.RefreshRequest("properties",id,paths));
+                app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest("properties",id,paths)));
             end
         end
 
@@ -4578,10 +4699,12 @@ classdef yamada < handle
             arguments (Input)
                 app (1, 1) yamada
             end
+            % Activation during another operation leaves the check to the next activation.
             if app.IsCheckingExternalSource || app.IsReloading || isempty(app.Document) || ...
-                    strlength(app.Document.FilePath) == 0
+                    strlength(app.Document.FilePath) == 0 || strlength(app.ActiveOperation) > 0
                 return
             end
+            release = app.beginOperation("Reload"); %#ok<NASGU>
             app.IsCheckingExternalSource = true;
             cleanup = onCleanup(@() app.finishExternalSourceCheck());
 
@@ -4601,7 +4724,7 @@ classdef yamada < handle
 
             % Remember only explicit dismissal of the snapshot shown by this prompt.
             if accepted
-                app.reloadSourceRequested();
+                app.reloadSource();
             else
                 app.DismissedExternalSourceText = source;
             end
@@ -4618,7 +4741,17 @@ classdef yamada < handle
         end
 
         function reloadSourceRequested(app)
-            % reloadSourceRequested Resolve local changes and atomically install freshly parsed disk source.
+            % reloadSourceRequested Reload the saved file unless another operation is running.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+            release = app.beginOperation("Reload");
+            if isempty(release), return, end
+            app.reloadSource();
+        end
+
+        function reloadSource(app)
+            % reloadSource Resolve local changes and atomically install freshly parsed disk source.
             arguments (Input)
                 app (1, 1) yamada
             end
@@ -4748,6 +4881,15 @@ classdef yamada < handle
                 end
                 return
             end
+            % Close after a running operation instead of deleting state it still uses.
+            if strlength(app.ActiveOperation) > 0
+                if app.ActiveOperation ~= "Close"
+                    app.CloseAfterOperation = true;
+                    app.setStatus("The editor will close when " + app.ActiveOperation + " finishes.");
+                end
+                return
+            end
+            release = app.beginOperation("Close"); %#ok<NASGU>
             if app.allowDocumentTransition()
                 app.IsClosingProgrammatically = true;
                 delete(app);
@@ -4773,6 +4915,171 @@ classdef yamada < handle
                 marker = "*";
             end
             app.UIFigure.Name = name + marker + " - Yet Another MATLAB App Designer Alternative";
+        end
+
+        function release = beginOperation(app, name, showProgress)
+            % beginOperation Claim the editor for one user operation, or refuse it while another runs.
+            %   Edits and document file operations each hold the claim from their
+            %   first check through their last view update. Input that MATLAB
+            %   dispatches meanwhile, such as a click queued until a refresh or a
+            %   command chosen while a file dialog is open, is refused with a
+            %   status message instead of acting on a partly updated editor. An
+            %   edit passes showProgress to show a progress dialog until the claim
+            %   ends; file operations show their own dialogs. The progress shows
+            %   over the window whose callback started the edit, as gcbf reports
+            %   it: a modal dialog's edit blocks that dialog, because the editor
+            %   behind it is already unreachable. An edit started outside a window
+            %   callback, such as a direct call, shows it over the editor. The
+            %   returned onCleanup releases the claim; it is empty on refusal.
+            arguments (Input)
+                app (1, 1) yamada
+                name (1, 1) string
+                showProgress (1, 1) logical = false
+            end
+            arguments (Output)
+                release onCleanup {mustBeScalarOrEmpty}
+            end
+
+            release = onCleanup.empty;
+            if strlength(app.ActiveOperation) > 0
+                app.setStatus(name + " is unavailable while " + app.ActiveOperation + " is in progress.");
+                return
+            end
+            app.ActiveOperation = name;
+            % Register the release before any step that can raise or dispatch input.
+            release = onCleanup(@() app.endOperation());
+            if showProgress && ~isempty(app.ParseProgress)
+                % Show the progress over the window the input came from; only yamada's windows start edits.
+                source = gcbf;
+                app.ProgressParent = matlab.ui.Figure.empty;
+                if ~isempty(source) && source ~= app.UIFigure, app.ProgressParent = source; end
+                app.OperationProgress = app.ParseProgress.show("Editing", ...
+                    operationProgressMessage(name), app.ProgressParent);
+            end
+        end
+
+        function endOperation(app)
+            % endOperation Release the operation claim and repeat a Close requested meanwhile.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            if ~isvalid(app), return, end
+            % Close the progress dialog before another operation can start.
+            shown = ~isempty(app.OperationProgress);
+            parent = app.ProgressParent;
+            app.OperationProgress = onCleanup.empty;
+            app.ProgressParent = matlab.ui.Figure.empty;
+            app.ActiveOperation = "";
+            if shown, app.restoreFocusAfterProgress(parent); end
+            if ~app.CloseAfterOperation, return, end
+            % Close from a new callback so no caller still running uses a deleted editor.
+            app.CloseAfterOperation = false;
+            closer = timer("StartDelay", 0, "TimerFcn", @(~, ~) app.closeAfterOperation(), ...
+                "StopFcn", @(source, ~) delete(source));
+            start(closer);
+        end
+
+        function restoreFocusAfterProgress(app, parent)
+            % restoreFocusAfterProgress Return keyboard focus after the progress dialog closes.
+            %   Closing a progress dialog leaves no component focused, so menu
+            %   accelerators and key handlers would stop working. A modal dialog
+            %   that showed the progress takes focus back while it stays open. In
+            %   the editor, focus goes to the control the operation asked for.
+            %   Otherwise it goes to the surface that owned the keyboard: the
+            %   Preview overlay, whose keys reach MATLAB only through the overlay,
+            %   or the hierarchy tree. Without an owner, the editor figure takes
+            %   focus.
+            arguments (Input)
+                app (1, 1) yamada
+                parent matlab.ui.Figure {mustBeScalarOrEmpty}
+            end
+
+            target = app.PendingFocus;
+            app.PendingFocus = [];
+            if ~isempty(parent)
+                % The modal dialog still blocks the editor, so only the dialog can take focus.
+                try
+                    drawnow nocallbacks
+                    if isvalid(parent), focus(parent); end
+                catch
+                    % A closed dialog leaves focus to the window MATLAB activates.
+                end
+                return
+            end
+            if isempty(target) || ~isvalid(target)
+                if ~app.KeyboardFocusMoved && app.PreviewOwnsKeyboard
+                    target = app.InteractionOverlay;
+                elseif app.hierarchyOwnsKeyboard()
+                    target = app.HierarchyTree;
+                else
+                    target = app.UIFigure;
+                end
+            end
+            try
+                % Let the client finish closing the dialog so it cannot take focus back.
+                drawnow nocallbacks
+                app.focusEditorControl(target);
+            catch
+                % A control that cannot take focus leaves the figure focused instead.
+            end
+        end
+
+        function closeAfterOperation(app)
+            % closeAfterOperation Repeat a Close request that waited for an operation.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            if isvalid(app) && ~app.IsClosingProgrammatically, app.closeRequest(); end
+        end
+
+        function completeEdit(app, refresh, status, applied)
+            % completeEdit Update views after an edit without reporting a view failure as a failed edit.
+            %   When applied is true, the model has already committed the edit and
+            %   its history. If the update fails, the status says so and every
+            %   view is rebuilt once; the edit is not repeated. A gesture whose
+            %   edit was rejected or changed nothing passes applied as false, so
+            %   a failure is not reported as an applied edit.
+            arguments (Input)
+                app (1, 1) yamada
+                refresh (1, 1) function_handle
+                status (1, 1) string = ""
+                applied (1, 1) logical = true
+            end
+
+            try
+                refresh();
+            catch exception
+                app.recoverViews(exception, applied);
+                return
+            end
+            if strlength(status) > 0, app.setStatus(status); end
+        end
+
+        function recoverViews(app, exception, applied)
+            % recoverViews Rebuild every view once after a view update following an edit failed.
+            arguments (Input)
+                app (1, 1) yamada
+                exception (1, 1) MException
+                applied (1, 1) logical = true
+            end
+
+            message = "The editor view could not be updated: " + string(exception.message);
+            if applied
+                message = "The edit was applied, but the editor view could not be updated: " + ...
+                    string(exception.message);
+            end
+            try
+                app.refreshShell();
+            catch
+                % Keep Undo and the other commands usable even when the rebuild fails.
+                try
+                    app.refreshEditCommands();
+                catch
+                end
+            end
+            app.setStatus(message);
         end
 
         function setStatus(app, message)
@@ -4813,6 +5120,11 @@ classdef yamada < handle
                 control (1, 1)
             end
 
+            % A progress dialog keeps focus until it closes; focus the control afterward.
+            if ~isempty(app.OperationProgress) && isempty(app.ProgressParent)
+                app.PendingFocus = control;
+                return
+            end
             % MATLAB cannot focus controls in a hidden editor.
             if app.UIFigure.Visible == "on"
                 focus(control);
@@ -4879,6 +5191,27 @@ classdef yamada < handle
             end
         end
     end
+end
+
+function message = operationProgressMessage(name)
+% operationProgressMessage Describe a running edit in the progress dialog.
+%   Refusal messages name the operation as a command; the progress dialog
+%   says what the editor is doing.
+arguments (Input)
+    name (1, 1) string
+end
+arguments (Output)
+    message (1, 1) string
+end
+
+names = ["Add", "Delete", "Copy", "Cut", "Paste", "Undo", "Redo", "Rename", ...
+    "Callback edit", "Move", "Resize", "Grid edit", "Property edit"];
+messages = ["Adding component...", "Deleting component...", "Copying...", "Cutting...", ...
+    "Pasting...", "Undoing...", "Redoing...", "Renaming component...", "Updating callback...", ...
+    "Moving component...", "Resizing component...", "Updating grid layout...", "Updating properties..."];
+message = name + " in progress...";
+match = find(names == name, 1);
+if ~isempty(match), message = messages(match); end
 end
 
 function [candidates, valid] = itemSelectionCandidates(items, itemsData)

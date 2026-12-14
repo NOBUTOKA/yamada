@@ -1163,6 +1163,26 @@ classdef DocumentModel < handle
                 yamada.model.EditKind.SetProperties, @() obj.setPropertyCore(componentId, changes));
         end
 
+        function changes = commitPropertyChanges(obj, componentId, changes)
+            % commitPropertyChanges Restate dependents, apply, and validate one requested batch as one edit.
+            %   Editor property requests use this entry, so the dependent
+            %   restatement, the setting update, and the commit validation run in
+            %   one SetProperties transaction. It returns the batch that was
+            %   applied. Validation findings, warnings included, become document
+            %   diagnostics and do not reject the edit.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                changes (1, :) struct
+            end
+            arguments (Output)
+                changes (1, :) struct
+            end
+
+            changes = yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.SetProperties, @() obj.commitPropertyChangesCore(componentId, changes));
+        end
+
         function changes = restateDependentChanges(obj, componentId, changes)
             % restateDependentChanges Add restatements for dependent literals that a batch would make diverge.
             %   A dependent is any property ordered transitively after a changed path.
@@ -2531,6 +2551,22 @@ classdef DocumentModel < handle
             obj.HistoryIndex = obj.HistoryIndex + 1;
             % Redo remains conservatively dirty even when it revisits a save point.
             obj.IsDirty = true;
+        end
+
+        function changes = commitPropertyChangesCore(obj, componentId, changes)
+            % commitPropertyChangesCore Run the body of commitPropertyChanges inside its transaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                changes (1, :) struct
+            end
+            arguments (Output)
+                changes (1, :) struct
+            end
+
+            changes = obj.restateDependentChanges(componentId, changes);
+            obj.setPropertyCore(componentId, changes);
+            obj.validatePropertyCommit();
         end
 
         function entries = setPropertyCore(obj, componentId, changes)
