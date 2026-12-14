@@ -144,6 +144,7 @@ This walk-through follows one value typed into the Inspector, for example a new 
 - A supported [`PropertyEntry`](../+yamada/+model/PropertyEntry.m) value is either an editable literal or a read-only source expression that keeps its exact text. Document state stays separate from catalog capabilities.
 - `DocumentModel` owns the Undo/Redo history and makes each edit all-or-nothing. A batch is checked before mutation and becomes one history entry. A parsed deletion keeps enough intent for Undo to restore the source.
 - If a batch or grid edit fails partway, `DocumentModel` rolls back the changes already applied, through `applyHistory`, the routine Undo uses. The failed edit leaves no history entry.
+- Every public edit of a document, and every clipboard Copy, Cut, and Paste, runs as one [`EditTransaction`](../+yamada/+model/EditTransaction.m) named by an [`EditKind`](../+yamada/+model/EditKind.m) member. While it runs, the document and the clipboard refuse any other edit with `yamada:EditTransaction:Busy`.
 - Overlay move and resize gestures commit `Position` through the same batch path as Inspector rows and dialogs, so they get the same validation.
 - Only `DocumentModel` changes component membership, order, and hierarchy links. `ComponentRecord.ParentId`, `addChild`, `removeChild`, and `replaceChildren` are restricted to the document and to the builders that link detached records.
 - Every change of component membership, order, or hierarchy advances the document's structure revision. Value edits do not.
@@ -160,6 +161,8 @@ Setting `Components`, `ParentId`, or `Children` advances the structure revision 
 - the ordered components and the root, which only `DocumentModel` assigns;
 - diagnostics, unknown source regions, and pending source edits; and
 - bounded Undo/Redo history with a saved-history checkpoint and the `IsDirty` flag.
+
+A public edit method claims the document through `EditTransaction.run` and calls its private body, named with a `Core` suffix. A body never calls another public edit method of the same document; Cut calls the copy and deletion bodies inside its own transaction. A listener woken during an edit, such as one following `ParseNotice`, therefore cannot change a half-finished edit. Candidates and shadow copies are separate documents with their own claims.
 
 For rollback, an edit that writes records directly logs each change in a temporary partial history entry as it goes. On failure, `applyHistory` reverses that entry, last change first, and the entry is discarded.
 
