@@ -84,6 +84,31 @@ classdef DocumentModel < handle
         ComponentLookupRevision uint64 = intmax("uint64")
         StructureClock yamada.model.InputChangeClock = yamada.model.InputChangeClock.empty
         SettingStore yamada.model.SourceSettingStore = yamada.model.SourceSettingStore.empty
+        % An edit transaction claims the document while its body runs.
+        EditInProgress logical = false
+    end
+
+    methods (Access = ?yamada.model.EditTransaction)
+        function claimEdit(obj, kind)
+            % claimEdit Mark the document as owned by one running edit transaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                kind (1, 1) yamada.model.EditKind
+            end
+            if obj.EditInProgress
+                error("yamada:EditTransaction:Busy", ...
+                    "Cannot start %s while another edit of this document is in progress.", string(kind));
+            end
+            obj.EditInProgress = true;
+        end
+
+        function releaseEdit(obj)
+            % releaseEdit Return the document to edits after its transaction ends.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            obj.EditInProgress = false;
+        end
     end
 
     methods (Access = {?yamada.model.EvaluationContext, ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction})
@@ -1102,65 +1127,9 @@ classdef DocumentModel < handle
                 component (1, 1) yamada.model.ComponentRecord
             end
 
-            registry = yamada.model.ComponentRegistry.current();
-            obj.ensureCurrentSource();
-            % Validate the factory and parent before changing document state.
-            definition = registry.get(factory, creationArguments);
-            isColorbar = factory == "colorbar" && axesAttachment;
-            if ~isColorbar && (definition.IsRoot || definition.IsProgrammaticOnly || ...
-                    definition.Category == "FigureTools" || definition.RequiresParentComponent)
-                error("yamada:DocumentModel:UnsupportedInsertion", ...
-                    "Factory ""%s"" is not eligible for palette insertion.", factory);
-            end
-            parent = obj.getComponent(parentId);
-            if isempty(parent)
-                error("yamada:DocumentModel:UnknownParent", ...
-                    "Parent component ID ""%s"" does not exist.", parentId);
-            end
-            if ~yamada.model.SubtreePlacementPlanner.accepts(obj, parent, definition)
-                error("yamada:DocumentModel:InvalidInsertionParent", ...
-                    "Factory ""%s"" cannot be inserted under ""%s"".", ...
-                    factory, parent.Factory);
-            end
-
-            % Choose a stable MATLAB property name and safe initial geometry.
-            baseName = obj.displayName(factory);
-            if isColorbar, baseName = definition.DisplayName; end
-            name = obj.uniqueComponentName(baseName);
-            component = yamada.model.ComponentRecord(yamada.model.ComponentRecord.newId(), name, ...
-                definition.Factory, definition.DeclaredType, "generated");
-            component.CreationArguments = definition.CreationArguments;
-            effectiveProperties = registry.getEffectiveProperties(definition.Factory, parent.Factory, ...
-                definition.CreationArguments);
-            effectivePaths = string({effectiveProperties([effectiveProperties.IsEditable]).Path});
-            if any(effectivePaths == "Layout.Row")
-                component.setProperty("Layout.Row", 1);
-            end
-            if any(effectivePaths == "Layout.Column")
-                component.setProperty("Layout.Column", 1);
-            end
-            if any(effectivePaths == "Position")
-                component.setProperty("Position", obj.nextAbsolutePosition(parent, definition.DefaultSize));
-            end
-            [base, staged] = obj.prepareStagedLiterals();
-            candidate = base.structuralCandidate(); candidate.addComponent(component, parentId);
-            edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, component);
-            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
-            [candidate, state] = base.prepareComponentPublication(candidate, batch, component.Name, "", obj);
-            frozen = yamada.model.SubtreeSnapshot(candidate, component.Id, false);
-            inserted = frozen.materialize(); component = inserted(1);
-            before = obj.CurrentSource; beforeChildren = parent.Children;
-            obj.addComponentAt(component, parentId, numel(obj.Components) + 1);
-            obj.publishParsedSource(state, candidate, true);
-            combined = batch;
-            if ~isempty(staged), combined = obj.sourceDifference(before.Text, state.Text); end
-            edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
-                "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
-                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", staged, ...
-                "SourceBeforeId", before.StateId, "SourceAfterId", obj.CurrentSource.StateId);
-            obj.SourcePublication = true; cleanup = onCleanup(@() obj.endSourcePublication());
-            obj.recordHistory(edit);
+            % The body runs as one exclusive InsertComponent transaction.
+            component = yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.InsertComponent, @() obj.insertComponentCore(factory, parentId, creationArguments, axesAttachment));
         end
 
         function editAxesInspector(obj,id,path,value,action)
@@ -1172,31 +1141,10 @@ classdef DocumentModel < handle
                 value
                 action (1,1) string
             end
-            if isempty(obj.CurrentSource) || ~obj.SourceTracking
-                obj.ensureCurrentSource();
-            end
-            [~, revision, tracked] = obj.inputStamp();
-            bound = tracked && obj.HasPublishedInputStamp && revision == obj.SourceInputRevision;
-            assert(bound || obj.currentModelIsBound(), "yamada:DocumentModel:UnsafeAxesSource", ...
-                "The axes source must match the current document.");
-            component = obj.getComponent(id);
-            assert(~isempty(component) && component.IsEditable, ...
-                "yamada:DocumentModel:UnsafeAxesSource", "The selected axes cannot be edited.");
-            % Effective Modes are resolved only when a companion call needs them.
-            effective = @(modePath) obj.effectiveValue(id, modePath);
-            [batch, requested, forward, inverse, paths] = yamada.source.AxesInspectorEdits.plan( ...
-                obj,component,path,value,action,effective);
-            if batch.AfterText == obj.CurrentText, return, end
-            before = obj.CurrentSource;
-            [state, forward] = obj.publishAxesSource(component,batch,forward,"",paths, ...
-                struct("Path",path,"Value",{requested},"Action",action));
-            if ~isempty(forward.Placements), inverse.RemovedIds = [forward.Placements.Setting.Id]; end
-            obj.SourcePublication = true;
-            cleanup = onCleanup(@() obj.endSourcePublication());
-            obj.recordHistory(struct("Kind","axes-inspector","ComponentId",id,"Paths",paths, ...
-                "AxesForward",forward,"AxesInverse",inverse, ...
-                "SourceForward",batch.Edits,"SourceInverse",batch.InverseEdits, ...
-                "SourceBeforeId",before.StateId,"SourceAfterId",state.StateId));
+
+            % The body runs as one exclusive EditAxes transaction.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.EditAxes, @() obj.editAxesInspectorCore(id,path,value,action));
         end
 
         function entries = setProperty(obj, componentId, changes)
@@ -1210,105 +1158,9 @@ classdef DocumentModel < handle
                 entries yamada.model.PropertyEntry
             end
 
-            % Preflight every target before changing any component property.
-            component = obj.getComponent(componentId);
-            if isempty(component)
-                error("yamada:DocumentModel:UnknownComponent", ...
-                    "Component ID ""%s"" does not exist.", componentId);
-            end
-            if component.isReleaseUnavailable()
-                error("yamada:DocumentModel:ReadOnlyProperty", "This component is unavailable in the loaded MATLAB release.");
-            end
-            if isempty(changes) || ~isfield(changes, "Path") || ~isfield(changes, "Value")
-                error("yamada:DocumentModel:InvalidPropertyBatch", ...
-                    "Every property batch change must provide Path and Value fields.");
-            end
-            paths = string({changes.Path});
-            if any(strlength(paths) == 0) || numel(unique(paths)) ~= numel(paths)
-                error("yamada:DocumentModel:InvalidPropertyBatch", ...
-                    "Property batch paths must be nonempty and unique.");
-            end
-            inputChanges = changes;
-            changes = obj.withAutomaticModes(component, changes);
-            changes = obj.onOffInSourceStyle(component, changes);
-            paths = string({changes.Path});
-            historyChanges = repmat(struct("Path", "", "HadOldValue", false, ...
-                "OldValue", [], "NewValue", [], "TargetSettingId", 0, "OldEntry", []), 1, numel(changes));
-            implied = false(1, numel(changes));
-            for index = 1:numel(changes)
-                entry = component.getProperty(paths(index));
-                % A call-implied value is superseded by an owned source insertion, never written in place.
-                implied(index) = yamada.source.AxesSettingPlacement.isImplied(entry);
-                if ~isempty(entry) && ~entry.IsEditable && ~implied(index)
-                    error("yamada:DocumentModel:ReadOnlyProperty", ...
-                        "Property ""%s"" is source-backed and read-only.", paths(index));
-                end
-                historyChanges(index).Path = paths(index);
-                historyChanges(index).HadOldValue = ~isempty(entry);
-                if ~isempty(entry)
-                    historyChanges(index).OldValue = entry.LiteralValue;
-                    historyChanges(index).TargetSettingId = obj.propertySettingId(entry);
-                end
-                % An implied value compares by the call's literal, which the entry does not expose.
-                if implied(index)
-                    historyChanges(index).OldEntry = entry.toStruct();
-                    settings = component.getSettings(paths(index));
-                    historyChanges(index).OldValue = settings(end).LiteralValue;
-                    if isstring(historyChanges(index).OldValue) && ischar(changes(index).Value)
-                        historyChanges(index).OldValue = char(historyChanges(index).OldValue);
-                    end
-                end
-                historyChanges(index).NewValue = changes(index).Value;
-            end
-
-            unchanged = arrayfun(@(change) change.HadOldValue && ...
-                isequaln(change.OldValue, change.NewValue), historyChanges);
-            requested = changes;
-            historyChanges(unchanged) = [];
-            changes(unchanged) = [];
-            implied(unchanged) = [];
-            shadow = yamada.model.DocumentModel.empty;
-            if ~isempty(changes), shadow = obj.beginShadow(); end
-            if ~isempty(changes) && obj.tryImmediateProperties(componentId, requested)
-                obj.finishShadow(shadow, @(copy) copy.setProperty(componentId, inputChanges));
-                entries = yamada.model.PropertyEntry.empty;
-                for path = string({changes.Path}), entries(end + 1) = component.getProperty(path); end %#ok<AGROW>
-                return
-            end
-            % A call-implied value that needs the wider proof becomes an ordinary pending value;
-            % its call stays in source, and Undo restores the implied entry itself.
-            if ~isempty(changes)
-                obj.preflightPropertyChanges(componentId, requested);
-            else
-                states = obj.getEffectivePropertyStates(componentId);
-                obj.assertRequestedStates(states, requested);
-            end
-
-            % Record each change before applying it, so a failure part-way through any change
-            % reverses through the same history path as Undo.
-            entries = yamada.model.PropertyEntry.empty;
-            partial = struct("Kind", "property-batch", "ComponentId", componentId, ...
-                "Changes", historyChanges([]));
-            try
-                for index = 1:numel(changes)
-                    % An unfinished change has no new setting to verify on reversal.
-                    recorded = historyChanges(index);
-                    recorded.TargetSettingId = 0;
-                    partial.Changes(end + 1) = recorded;
-                    if implied(index), component.removeProperty(historyChanges(index).Path); end
-                    entries(end + 1) = component.setProperty( ...
-                        historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
-                    historyChanges(index).TargetSettingId = obj.propertySettingId(entries(end));
-                    partial.Changes(end).TargetSettingId = historyChanges(index).TargetSettingId;
-                end
-            catch exception
-                obj.applyHistory(partial, false);
-                rethrow(exception)
-            end
-            if ~isempty(historyChanges)
-                obj.recordHistory(struct("Kind", "property-batch", ...
-                    "ComponentId", componentId, "Changes", historyChanges));
-            end
+            % The body runs as one exclusive SetProperties transaction.
+            entries = yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.SetProperties, @() obj.setPropertyCore(componentId, changes));
         end
 
         function changes = restateDependentChanges(obj, componentId, changes)
@@ -1470,6 +1322,625 @@ classdef DocumentModel < handle
                 entries yamada.model.PropertyEntry
             end
 
+            % The body runs as one exclusive EditGrid transaction.
+            entries = yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.EditGrid, @() obj.applyGridLayoutEditCore(gridId, changes));
+        end
+
+        function [states, diagnostics] = getEffectivePropertyStates(obj, componentId)
+            % getEffectivePropertyStates Join definitions and source entries with independent effective states.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId string
+            end
+            arguments (Output)
+                states (1, :) struct
+                diagnostics yamada.model.Diagnostic
+            end
+
+            % Resolve parent context without materializing any catalog defaults.
+            registry = yamada.model.ComponentRegistry.current();
+            component = obj.getComponent(componentId);
+            if isempty(component)
+                error("yamada:DocumentModel:UnknownComponent", ...
+                    "Component ID ""%s"" does not exist.", componentId);
+            end
+            parentFactory = "";
+            if strlength(component.ParentId) > 0
+                parent = obj.getComponent(component.ParentId);
+                parentFactory = parent.Factory;
+            end
+            if component.isReleaseUnavailable()
+                definitions = yamada.model.PropertyDefinition.empty;
+                resolved = yamada.model.PropertyState.empty;
+                diagnostics = yamada.model.Diagnostic.empty;
+            else
+                definitions = registry.getEffectiveProperties(component.Factory, parentFactory, ...
+                    component.CreationArguments);
+                [resolved, diagnostics] = yamada.model.PropertyStateResolver.resolve(component, definitions, obj);
+            end
+            states = repmat(struct("Definition", yamada.model.PropertyDefinition(), ...
+                "Entry", yamada.model.PropertyEntry.empty, "IsExplicit", false, ...
+                "Resolution", yamada.model.PropertyState()), ...
+                1, numel(definitions));
+            for index = 1:numel(definitions)
+                entry = component.getProperty(definitions(index).Path);
+                states(index).Definition = definitions(index);
+                states(index).Entry = entry;
+                states(index).IsExplicit = ~isempty(entry);
+                states(index).Resolution = resolved(index);
+            end
+        end
+
+        function confirmSavedSource(obj, checkpoint)
+            % confirmSavedSource Attach confirmed saved positions while retaining the immutable edit baseline.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
+            end
+
+            % Validate before committing metadata or advancing the saved history position.
+            checkpoint.assertCurrent(obj);
+            if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
+                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
+                    obj.HistoryIndex, checkpoint.ClassName);
+                batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
+                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
+                obj.History = history;
+            end
+            obj.SavedSource = checkpoint;
+            obj.ClassName = checkpoint.ClassName;
+            obj.FilePath = checkpoint.FilePath;
+            obj.GeneratedText = checkpoint.SourceText;
+            obj.markSaved();
+            if ~isempty(obj.CurrentSource)
+                obj.publishCurrentSource(obj.CurrentSource);
+                obj.adoptValidationProof(checkpoint.validationProof());
+            end
+        end
+
+        function markSaved(obj)
+            % markSaved Record the current history position as a confirmed save point.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+
+            % Saving makes the exact current history position clean until a later edit.
+            obj.SavedHistoryIndex = obj.HistoryIndex;
+            obj.HasSavedHistoryCheckpoint = true;
+            obj.IsDirty = false;
+        end
+
+        function component = getComponent(obj, id)
+            % getComponent Find a component by stable identifier, or return empty.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                id string
+            end
+            arguments (Output)
+                component
+            end
+
+            % Reuse only successful identities recorded at the current structure revision.
+            component = [];
+            reusable = isscalar(id) && ~ismissing(id) && strlength(id) > 0 && ...
+                all(isvalid(obj.Components), "all");
+            if reusable
+                revision = obj.StructureClock.Revision;
+                if obj.ComponentLookupRevision ~= revision
+                    if numEntries(obj.ComponentLookup) > 0
+                        obj.ComponentLookup = dictionary(string([]), []);
+                    end
+                    obj.ComponentLookupRevision = revision;
+                end
+                key = id;
+                if isKey(obj.ComponentLookup, key)
+                    index = obj.ComponentLookup(key);
+                    % Confirm the identity so a missed revision can only cost a scan.
+                    if index <= numel(obj.Components) && obj.Components(index).Id == key
+                        component = obj.Components(index);
+                        return
+                    end
+                end
+            end
+            % Keep first-match order and legacy behavior for invalid handles or non-scalar IDs.
+            for index = 1:numel(obj.Components)
+                candidate = obj.Components(index);
+                if candidate.Id == id
+                    component = candidate;
+                    if reusable, obj.ComponentLookup(key) = index; end
+                    return
+                end
+            end
+        end
+
+        function component = getComponentByName(obj, name)
+            % getComponentByName Find a component by MATLAB property name.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                name string
+            end
+            arguments (Output)
+                component
+            end
+
+            % Names are validated separately, so this lookup stays read-only.
+            component = [];
+            for index = 1:numel(obj.Components)
+                candidate = obj.Components(index);
+                if candidate.Name == name
+                    component = candidate;
+                    return
+                end
+            end
+        end
+
+        function result = canUndo(obj)
+            % canUndo Report whether one committed edit can be reversed.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = obj.HistoryIndex > 0;
+        end
+
+        function result = canRedo(obj)
+            % canRedo Report whether one undone edit can be reapplied.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = obj.HistoryIndex < numel(obj.History);
+        end
+
+        function renameComponent(obj, componentId, newName)
+            % renameComponent Atomically rename a property and its default callback methods.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                newName (1, 1) string
+            end
+
+            % The body runs as one exclusive RenameComponent transaction.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.RenameComponent, @() obj.renameComponentCore(componentId, newName));
+        end
+
+        function revision = callbackRevision(obj)
+            % callbackRevision Identify the exact model, source and catalog used to populate a callback list.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                revision (1, 1) struct
+            end
+            registry = yamada.model.ComponentRegistry.current();
+            [clock, counter, tracked] = obj.inputStamp();
+            revision = struct("Clock", clock, "Counter", counter, "Tracked", tracked, ...
+                "SourceId", obj.CurrentSource.StateId, "Registry", registry);
+        end
+
+        function states = callbackStates(obj, componentId, bindingOnly)
+            % callbackStates Prepare callback ownership once per source and catalog.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                bindingOnly (1, 1) logical = true
+            end
+            arguments (Output)
+                states yamada.model.CallbackState
+            end
+            obj.ensureCurrentSource();
+            revision = obj.callbackRevision(); cached = obj.CallbackPreparation;
+            if revision.Tracked && ~isempty(fieldnames(cached)) && cached.ComponentId == componentId && ...
+                    cached.BindingOnly == bindingOnly && yamada.model.RevisionToken.isSame(cached.Revision, revision)
+                states = cached.States; return
+            end
+            states = yamada.source.CallbackSourceAnalyzer.analyze(obj, componentId, bindingOnly);
+            obj.CallbackPreparation = struct("Revision", revision, "ComponentId", componentId, ...
+                "BindingOnly", bindingOnly, "States", states, ...
+                "Targets", struct("Name", {}, "Values", {}));
+        end
+
+        function targets = callbackTargets(obj, componentId, name)
+            % callbackTargets Retain the eligible method values shown by the current callback dropdown.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                name (1, 1) string
+            end
+            arguments (Output)
+                targets (1, :) struct
+            end
+            obj.callbackStates(componentId);
+            cached = obj.CallbackPreparation; found = find(string({cached.Targets.Name}) == name, 1);
+            if ~isempty(found), targets = cached.Targets(found).Values; return, end
+            targets = yamada.source.CallbackMethodTargets.list(obj, componentId, name);
+            cached.Targets(end + 1) = struct("Name", name, "Values", targets);
+            obj.CallbackPreparation = cached;
+        end
+
+        function applyCallbackAction(obj, componentId, name, action, requestedHandler)
+            % applyCallbackAction Preflight and record a binding-plus-method edit as one history step.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                name (1, 1) string
+                action (1, 1) string {mustBeMember(action, ["New", "Connect", "Disconnect"])}
+                requestedHandler (1, 1) string = ""
+            end
+
+            % The body runs as one exclusive EditCallback transaction.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.EditCallback, @() obj.applyCallbackActionCore(componentId, name, action, requestedHandler));
+        end
+
+        function candidate = structuralCandidate(obj)
+            % structuralCandidate Clone mutable data and optionally inherit unchanged value resolutions.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                candidate (1, 1) yamada.model.DocumentModel
+            end
+
+            snapshot = yamada.model.SubtreeSnapshot(obj, obj.RootComponentId);
+            candidate = yamada.model.DocumentModel(obj.ClassName);
+            candidate.Components = snapshot.materialize();
+            fields = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
+                "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata"];
+            for field = fields, candidate.(field) = obj.(field); end
+            candidate.CallbackEdits = obj.CallbackEdits;
+            % Pending deletion records are read-only inputs to generation.
+            candidate.PendingEdits = obj.PendingEdits;
+            candidate.SourceAnalysisData = obj.SourceAnalysisData;
+            candidate.CurrentSource = obj.CurrentSource;
+            candidate.SourceTracking = obj.SourceTracking;
+            candidate.ParseNotice = obj.ParseNotice;
+            candidate.PlanBaseline = obj.PlanBaseline;
+            if isempty(candidate.PlanBaseline) || obj.hasCurrentValidation()
+                % The candidate reads the source document's state only through a read-only baseline.
+                candidate.PlanBaseline = yamada.model.EvaluationBaseline.empty;
+                if ~isempty(obj.Evaluation)
+                    candidate.PlanBaseline = yamada.model.EvaluationBaseline(obj.Evaluation);
+                end
+            end
+            % Resolver entries are independent values; mutation invalidates their normal scopes.
+            if ~isempty(obj.Evaluation)
+                previous = obj.evaluationContext();
+                current = candidate.evaluationContext();
+                current.inheritStates(previous);
+                if obj.hasCurrentValidation()
+                    current.inheritPlannedStates(yamada.model.EvaluationBaseline(previous), strings(1, 0), ...
+                        yamada.source.SourcePatchBatch(obj.CurrentText));
+                    candidate.Validation = yamada.model.ValidationReuse(candidate, current, obj.Validation.Diagnostics);
+                    candidate.PlannedValidation = true; candidate.PlannedScope = obj.PlannedScope;
+                end
+            end
+        end
+
+        function removeSubtree(obj, id)
+            % removeSubtree Preflight and delete a complete subtree as one history step.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+            end
+
+            % The body runs as one exclusive DeleteComponent transaction.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.DeleteComponent, @() obj.removeSubtreeCore(id));
+        end
+
+        function reparentSubtree(obj, id, parentId, measuredPosition, targetCell, targetPosition)
+            % reparentSubtree Move a complete subtree with stable identities and one history step.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+                parentId (1, 1) string
+                measuredPosition double {mustBeFinite} = []
+                targetCell double {mustBeFinite} = []
+                targetPosition double {mustBeFinite} = []
+            end
+
+            % The body runs as one exclusive Reparent transaction.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.Reparent, @() obj.reparentSubtreeCore(id, parentId, measuredPosition, targetCell, targetPosition));
+        end
+
+        function snapshot = copySubtree(obj, id)
+            % copySubtree Capture the owned source fragments of a subtree for independent pastes.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+            end
+            arguments (Output)
+                snapshot (1, 1) yamada.model.SubtreeSnapshot
+            end
+
+            % The body runs as one exclusive Copy transaction.
+            snapshot = yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.Copy, @() obj.copySubtreeCore(id));
+        end
+
+        function component = pasteSubtree(obj, snapshot, parentId, measuredPosition, offset, preserveNames)
+            % pasteSubtree Insert independently named component records as one undoable edit.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                snapshot (1, 1) yamada.model.SubtreeSnapshot
+                parentId (1, 1) string
+                measuredPosition double {mustBeFinite} = []
+                offset (1, 2) double {mustBeFinite} = [10 10]
+                preserveNames (1, 1) logical = false
+            end
+            arguments (Output)
+                component (1, 1) yamada.model.ComponentRecord
+            end
+
+            % The body runs as one exclusive Paste transaction.
+            component = yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.Paste, @() obj.pasteSubtreeCore(snapshot, parentId, measuredPosition, offset, preserveNames));
+        end
+
+        function undo(obj)
+            % undo Reverse the most recent document edit.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+
+            % The body runs as one exclusive Undo transaction.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.Undo, @() obj.undoCore());
+        end
+
+        function redo(obj)
+            % redo Reapply the next edit in the document history.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+
+            % The body runs as one exclusive Redo transaction.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.Redo, @() obj.redoCore());
+        end
+    end
+
+    methods (Access = ?yamada.model.ComponentClipboard)
+        function removeSubtreeCore(obj, id)
+            % removeSubtreeCore Preflight and delete a complete subtree as one history step.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+            end
+
+            obj.ensureCurrentSource();
+            if id == obj.RootComponentId
+                error("yamada:DocumentModel:RootDeletion", "The root component cannot be deleted.");
+            end
+            snapshot = yamada.model.SubtreeSnapshot(obj, id, false);
+            ids = string({snapshot.Records.Id});
+            removed = obj.Components(ismember(string({obj.Components.Id}), ids));
+            % Repair the surviving parent's owned child references in the same history entry.
+            root = obj.getComponent(id); parent = obj.getComponent(root.ParentId);
+            before = obj.CurrentSource;
+            base = obj; parentEdit = struct([]);
+            referenceEdits = obj.childReferenceDeletionEdits(parent, root);
+            if ~isempty(referenceEdits)
+                referenceBatch = yamada.source.SourcePatchBatch(obj.CurrentText, referenceEdits);
+                [base, referenceState] = obj.editedSourceCandidate(referenceBatch.AfterText, referenceBatch.Edits);
+                parentEdit = struct("Forward", referenceBatch.Edits, "Inverse", referenceBatch.InverseEdits, ...
+                    "StateId", referenceState.StateId);
+            end
+            baseComponents = base.Components(ismember(string({base.Components.Id}), ids));
+            edits = yamada.source.SubtreeSourceEdits.deletion(baseComponents);
+            edits = yamada.source.SourceFormatting.completeLineDeletions(base.CurrentText, edits);
+            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
+            candidate = base.structuralCandidate();
+            beforeChildren = parent.Children; beforeOrder = string({obj.Components.Id});
+            candidate.Components = candidate.Components(~ismember(string({candidate.Components.Id}), ids));
+            candidateParent = candidate.getComponent(parent.Id); candidateParent.removeChild(id);
+            [candidate, state] = base.prepareComponentPublication(candidate, batch, string({removed.Name}), "", obj);
+            obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids)); parent.removeChild(id);
+            obj.publishParsedSource(state, candidate, true);
+            if ~isempty(parentEdit), obj.refreshChildReferenceIdentity(parent); end
+            combined = batch;
+            if ~isempty(parentEdit), combined = obj.sourceDifference(before.Text, state.Text); end
+            edit = struct("Kind", "source-subtree-delete", "ParentId", parent.Id, ...
+                "Snapshot", snapshot, "InsertedComponents", removed, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
+                "BeforeOrder", beforeOrder, "AfterOrder", string({obj.Components.Id}), ...
+                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", struct([]), ...
+                "ParentReferenceEdit", parentEdit, ...
+                "SourceBeforeId", before.StateId, "SourceAfterId", obj.CurrentSource.StateId);
+            obj.SourcePublication = true; cleanup = onCleanup(@() obj.endSourcePublication());
+            obj.recordHistory(edit);
+        end
+
+
+        function snapshot = copySubtreeCore(obj, id)
+            % copySubtreeCore Capture the owned source fragments of a subtree for independent pastes.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+            end
+            arguments (Output)
+                snapshot (1, 1) yamada.model.SubtreeSnapshot
+            end
+            if id == obj.RootComponentId
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "The document root cannot be copied.");
+            end
+            snapshot = yamada.model.SubtreeSnapshot(obj, id, false);
+            % Copy reads the committed source; check every owned creation span before capturing.
+            if isempty(obj.CurrentSource)
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Copy requires the current document source.");
+            end
+            for record = snapshot.Records
+                if isempty(record.SourceSpans.Creation)
+                    error("yamada:DocumentModel:UnsafeSubtreeCopy", "Every copied component needs its owned creation statement.");
+                end
+            end
+            root = obj.getComponent(id);
+            parent = obj.getComponent(root.ParentId);
+            position = [];
+            if parent.Factory ~= "uigridlayout" && ~root.isReleaseUnavailable()
+                states = obj.getEffectivePropertyStates(id);
+                state = states(arrayfun(@(item) item.Definition.Path == "Position", states));
+                if isscalar(state) && state.Resolution.IsKnown, position = state.Resolution.EffectiveValue; end
+            end
+            snapshot = snapshot.withSourceFragments( ...
+                yamada.source.SubtreeSourceEdits.capture(obj, snapshot), parent.Factory, position);
+        end
+
+
+        function component = pasteSubtreeCore(obj, snapshot, parentId, measuredPosition, offset, preserveNames)
+            % pasteSubtreeCore Insert independently named component records as one undoable edit.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                snapshot (1, 1) yamada.model.SubtreeSnapshot
+                parentId (1, 1) string
+                measuredPosition double {mustBeFinite} = []
+                offset (1, 2) double {mustBeFinite} = [10 10]
+                preserveNames (1, 1) logical = false
+            end
+            arguments (Output)
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            % Paste inserts only fragments captured from committed source.
+            if isempty(snapshot.SourceFragments)
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Paste requires a snapshot with copied source fragments.");
+            end
+            obj.ensureCurrentSource();
+            [base, staged] = obj.prepareStagedLiterals();
+            plan = yamada.model.SubtreePlacementPlanner.prepare(base, snapshot, parentId, ...
+                strings(1, 0), measuredPosition, offset);
+            candidate = base.structuralCandidate();
+            oldIds = string({snapshot.Records.Id});
+            newIds = strings(size(oldIds));
+            newNames = strings(size(oldIds));
+            usedNames = [string({obj.Components.Name}), string({obj.CallbackEdits.HandlerName}), ...
+                string(methods("handle"))', string(properties("handle"))', ...
+                obj.ClassName, "createComponents", "delete", "figureDeleted"];
+            % Reserve identifiers in the effective source after pending deletions.
+            naming = base.sourceAnalysis().nameIndex();
+            usedNames = [usedNames, naming.Members(:)'];
+            % A Cut name stays reusable when only method bodies still mention it:
+            % those references are the author's code, not declared members.
+            if ~preserveNames
+                existingIdentifiers = string(regexp(naming.Code, '\w+', 'match'));
+                usedNames = [usedNames, unique(existingIdentifiers(:)')];
+            end
+            usedIds = string({obj.Components.Id});
+            for index = 1:numel(oldIds)
+                newIds(index) = yamada.model.ComponentRecord.newId();
+                while any(usedIds == newIds(index)), newIds(index) = yamada.model.ComponentRecord.newId(); end
+                usedIds(end + 1) = newIds(index); %#ok<AGROW>
+                stem = snapshot.Records(index).Name;
+                if ~preserveNames, stem = stem + "Copy"; end
+                name = extractBefore(stem, min(strlength(stem), namelengthmax) + 1);
+                suffix = 1;
+                while any(usedNames == name)
+                    suffix = suffix + 1;
+                    suffixText = string(suffix);
+                    name = extractBefore(stem, min(strlength(stem), namelengthmax - strlength(suffixText)) + 1) + suffixText;
+                end
+                newNames(index) = name;
+                usedNames(end + 1) = name; %#ok<AGROW>
+            end
+
+            % Create fresh generated records; original source offsets never become edit targets.
+            inserted = yamada.model.ComponentRecord.empty;
+            for index = 1:numel(oldIds)
+                record = snapshot.Records(index);
+                fresh = yamada.model.ComponentRecord(newIds(index), newNames(index), record.Factory, record.DeclaredType, "generated");
+                % Components recover their settings from the inserted statements.
+                fresh.CreationArguments = record.CreationArguments;
+                fresh.Metadata = record.Metadata;
+                fresh.IsEditable = record.IsEditable;
+                destinationId = parentId;
+                if index > 1, destinationId = newIds(oldIds == record.ParentId); end
+                candidate.addComponent(fresh, destinationId);
+                inserted(end + 1) = fresh; %#ok<AGROW>
+            end
+            component = inserted(1);
+            for change = plan.Changes
+                if change.Remove, component.removeProperty(change.Path); else, component.setProperty(change.Path, change.Value); end
+            end
+            % Emit and recognize only the newly inserted component block.
+            obj.ensureCurrentSource();
+            fragments = yamada.source.SubtreeSourceEdits.insertion(snapshot, candidate, newNames, parentId, plan.Changes);
+            edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, inserted, fragments);
+            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
+            [candidate, state] = base.prepareComponentPublication(candidate, batch, newNames, "", obj);
+            frozen = yamada.model.SubtreeSnapshot(candidate, component.Id);
+            inserted = frozen.materialize(); component = inserted(1);
+            parent = obj.getComponent(parentId); beforeChildren = parent.Children;
+            before = obj.CurrentSource;
+            obj.Components = [obj.Components inserted]; parent.addChild(component.Id);
+            obj.publishParsedSource(state, candidate, true);
+            combined = batch;
+            if ~isempty(staged), combined = obj.sourceDifference(before.Text, state.Text); end
+            edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
+                "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
+                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", staged, ...
+                "SourceBeforeId", before.StateId, "SourceAfterId", obj.CurrentSource.StateId);
+            obj.SourcePublication = true; cleanup = onCleanup(@() obj.endSourcePublication());
+            obj.recordHistory(edit);
+        end
+
+    end
+
+    methods (Access = private)
+        function editAxesInspectorCore(obj,id,path,value,action)
+            % editAxesInspectorCore Validate and publish one axes setting with reversible source ownership.
+            arguments (Input)
+                obj (1,1) yamada.model.DocumentModel
+                id (1,1) string
+                path (1,1) string
+                value
+                action (1,1) string
+            end
+            if isempty(obj.CurrentSource) || ~obj.SourceTracking
+                obj.ensureCurrentSource();
+            end
+            [~, revision, tracked] = obj.inputStamp();
+            bound = tracked && obj.HasPublishedInputStamp && revision == obj.SourceInputRevision;
+            assert(bound || obj.currentModelIsBound(), "yamada:DocumentModel:UnsafeAxesSource", ...
+                "The axes source must match the current document.");
+            component = obj.getComponent(id);
+            assert(~isempty(component) && component.IsEditable, ...
+                "yamada:DocumentModel:UnsafeAxesSource", "The selected axes cannot be edited.");
+            % Effective Modes are resolved only when a companion call needs them.
+            effective = @(modePath) obj.effectiveValue(id, modePath);
+            [batch, requested, forward, inverse, paths] = yamada.source.AxesInspectorEdits.plan( ...
+                obj,component,path,value,action,effective);
+            if batch.AfterText == obj.CurrentText, return, end
+            before = obj.CurrentSource;
+            [state, forward] = obj.publishAxesSource(component,batch,forward,"",paths, ...
+                struct("Path",path,"Value",{requested},"Action",action));
+            if ~isempty(forward.Placements), inverse.RemovedIds = [forward.Placements.Setting.Id]; end
+            obj.SourcePublication = true;
+            cleanup = onCleanup(@() obj.endSourcePublication());
+            obj.recordHistory(struct("Kind","axes-inspector","ComponentId",id,"Paths",paths, ...
+                "AxesForward",forward,"AxesInverse",inverse, ...
+                "SourceForward",batch.Edits,"SourceInverse",batch.InverseEdits, ...
+                "SourceBeforeId",before.StateId,"SourceAfterId",state.StateId));
+        end
+
+        function entries = applyGridLayoutEditCore(obj, gridId, changes)
+            % applyGridLayoutEditCore Atomically apply one grid and direct-child layout change set.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                gridId (1, 1) string
+                changes (1, :) struct
+            end
+            arguments (Output)
+                entries yamada.model.PropertyEntry
+            end
+
             obj.ensureCurrentSource();
             % Preflight every grid-owned and direct-child target before mutation.
             grid = obj.getComponent(gridId);
@@ -1572,177 +2043,8 @@ classdef DocumentModel < handle
                 "GridId", gridId, "Changes", historyChanges));
         end
 
-        function [states, diagnostics] = getEffectivePropertyStates(obj, componentId)
-            % getEffectivePropertyStates Join definitions and source entries with independent effective states.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                componentId string
-            end
-            arguments (Output)
-                states (1, :) struct
-                diagnostics yamada.model.Diagnostic
-            end
-
-            % Resolve parent context without materializing any catalog defaults.
-            registry = yamada.model.ComponentRegistry.current();
-            component = obj.getComponent(componentId);
-            if isempty(component)
-                error("yamada:DocumentModel:UnknownComponent", ...
-                    "Component ID ""%s"" does not exist.", componentId);
-            end
-            parentFactory = "";
-            if strlength(component.ParentId) > 0
-                parent = obj.getComponent(component.ParentId);
-                parentFactory = parent.Factory;
-            end
-            if component.isReleaseUnavailable()
-                definitions = yamada.model.PropertyDefinition.empty;
-                resolved = yamada.model.PropertyState.empty;
-                diagnostics = yamada.model.Diagnostic.empty;
-            else
-                definitions = registry.getEffectiveProperties(component.Factory, parentFactory, ...
-                    component.CreationArguments);
-                [resolved, diagnostics] = yamada.model.PropertyStateResolver.resolve(component, definitions, obj);
-            end
-            states = repmat(struct("Definition", yamada.model.PropertyDefinition(), ...
-                "Entry", yamada.model.PropertyEntry.empty, "IsExplicit", false, ...
-                "Resolution", yamada.model.PropertyState()), ...
-                1, numel(definitions));
-            for index = 1:numel(definitions)
-                entry = component.getProperty(definitions(index).Path);
-                states(index).Definition = definitions(index);
-                states(index).Entry = entry;
-                states(index).IsExplicit = ~isempty(entry);
-                states(index).Resolution = resolved(index);
-            end
-        end
-
-        function confirmSavedSource(obj, checkpoint)
-            % confirmSavedSource Attach confirmed saved positions while retaining the immutable edit baseline.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
-            end
-
-            % Validate before committing metadata or advancing the saved history position.
-            checkpoint.assertCurrent(obj);
-            if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
-                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
-                    obj.HistoryIndex, checkpoint.ClassName);
-                batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
-                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
-                obj.History = history;
-            end
-            obj.SavedSource = checkpoint;
-            obj.ClassName = checkpoint.ClassName;
-            obj.FilePath = checkpoint.FilePath;
-            obj.GeneratedText = checkpoint.SourceText;
-            obj.markSaved();
-            if ~isempty(obj.CurrentSource)
-                obj.publishCurrentSource(obj.CurrentSource);
-                obj.adoptValidationProof(checkpoint.validationProof());
-            end
-        end
-
-        function markSaved(obj)
-            % markSaved Record the current history position as a confirmed save point.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-
-            % Saving makes the exact current history position clean until a later edit.
-            obj.SavedHistoryIndex = obj.HistoryIndex;
-            obj.HasSavedHistoryCheckpoint = true;
-            obj.IsDirty = false;
-        end
-        function component = getComponent(obj, id)
-            % getComponent Find a component by stable identifier, or return empty.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                id string
-            end
-            arguments (Output)
-                component
-            end
-
-            % Reuse only successful identities recorded at the current structure revision.
-            component = [];
-            reusable = isscalar(id) && ~ismissing(id) && strlength(id) > 0 && ...
-                all(isvalid(obj.Components), "all");
-            if reusable
-                revision = obj.StructureClock.Revision;
-                if obj.ComponentLookupRevision ~= revision
-                    if numEntries(obj.ComponentLookup) > 0
-                        obj.ComponentLookup = dictionary(string([]), []);
-                    end
-                    obj.ComponentLookupRevision = revision;
-                end
-                key = id;
-                if isKey(obj.ComponentLookup, key)
-                    index = obj.ComponentLookup(key);
-                    % Confirm the identity so a missed revision can only cost a scan.
-                    if index <= numel(obj.Components) && obj.Components(index).Id == key
-                        component = obj.Components(index);
-                        return
-                    end
-                end
-            end
-            % Keep first-match order and legacy behavior for invalid handles or non-scalar IDs.
-            for index = 1:numel(obj.Components)
-                candidate = obj.Components(index);
-                if candidate.Id == id
-                    component = candidate;
-                    if reusable, obj.ComponentLookup(key) = index; end
-                    return
-                end
-            end
-        end
-
-        function component = getComponentByName(obj, name)
-            % getComponentByName Find a component by MATLAB property name.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                name string
-            end
-            arguments (Output)
-                component
-            end
-
-            % Names are validated separately, so this lookup stays read-only.
-            component = [];
-            for index = 1:numel(obj.Components)
-                candidate = obj.Components(index);
-                if candidate.Name == name
-                    component = candidate;
-                    return
-                end
-            end
-        end
-
-        function result = canUndo(obj)
-            % canUndo Report whether one committed edit can be reversed.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            arguments (Output)
-                result (1, 1) logical
-            end
-            result = obj.HistoryIndex > 0;
-        end
-
-        function result = canRedo(obj)
-            % canRedo Report whether one undone edit can be reapplied.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            arguments (Output)
-                result (1, 1) logical
-            end
-            result = obj.HistoryIndex < numel(obj.History);
-        end
-
-        function renameComponent(obj, componentId, newName)
-            % renameComponent Atomically rename a property and its default callback methods.
+        function renameComponentCore(obj, componentId, newName)
+            % renameComponentCore Atomically rename a property and its default callback methods.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
@@ -1869,62 +2171,8 @@ classdef DocumentModel < handle
             obj.recordHistory(edit);
         end
 
-        function revision = callbackRevision(obj)
-            % callbackRevision Identify the exact model, source and catalog used to populate a callback list.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            arguments (Output)
-                revision (1, 1) struct
-            end
-            registry = yamada.model.ComponentRegistry.current();
-            [clock, counter, tracked] = obj.inputStamp();
-            revision = struct("Clock", clock, "Counter", counter, "Tracked", tracked, ...
-                "SourceId", obj.CurrentSource.StateId, "Registry", registry);
-        end
-
-        function states = callbackStates(obj, componentId, bindingOnly)
-            % callbackStates Prepare callback ownership once per source and catalog.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                componentId (1, 1) string
-                bindingOnly (1, 1) logical = true
-            end
-            arguments (Output)
-                states yamada.model.CallbackState
-            end
-            obj.ensureCurrentSource();
-            revision = obj.callbackRevision(); cached = obj.CallbackPreparation;
-            if revision.Tracked && ~isempty(fieldnames(cached)) && cached.ComponentId == componentId && ...
-                    cached.BindingOnly == bindingOnly && yamada.model.RevisionToken.isSame(cached.Revision, revision)
-                states = cached.States; return
-            end
-            states = yamada.source.CallbackSourceAnalyzer.analyze(obj, componentId, bindingOnly);
-            obj.CallbackPreparation = struct("Revision", revision, "ComponentId", componentId, ...
-                "BindingOnly", bindingOnly, "States", states, ...
-                "Targets", struct("Name", {}, "Values", {}));
-        end
-
-        function targets = callbackTargets(obj, componentId, name)
-            % callbackTargets Retain the eligible method values shown by the current callback dropdown.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                componentId (1, 1) string
-                name (1, 1) string
-            end
-            arguments (Output)
-                targets (1, :) struct
-            end
-            obj.callbackStates(componentId);
-            cached = obj.CallbackPreparation; found = find(string({cached.Targets.Name}) == name, 1);
-            if ~isempty(found), targets = cached.Targets(found).Values; return, end
-            targets = yamada.source.CallbackMethodTargets.list(obj, componentId, name);
-            cached.Targets(end + 1) = struct("Name", name, "Values", targets);
-            obj.CallbackPreparation = cached;
-        end
-
-        function applyCallbackAction(obj, componentId, name, action, requestedHandler)
-            % applyCallbackAction Preflight and record a binding-plus-method edit as one history step.
+        function applyCallbackActionCore(obj, componentId, name, action, requestedHandler)
+            % applyCallbackActionCore Preflight and record a binding-plus-method edit as one history step.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
@@ -2035,102 +2283,82 @@ classdef DocumentModel < handle
             obj.recordHistory(edit);
         end
 
-        function candidate = structuralCandidate(obj)
-            % structuralCandidate Clone mutable data and optionally inherit unchanged value resolutions.
+        function component = insertComponentCore(obj, factory, parentId, creationArguments, axesAttachment)
+            % insertComponentCore Create and insert one registry-approved component variant.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
+                factory string
+                parentId string
+                creationArguments cell = {}
+                axesAttachment (1,1) logical = false
             end
             arguments (Output)
-                candidate (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
             end
 
-            snapshot = yamada.model.SubtreeSnapshot(obj, obj.RootComponentId);
-            candidate = yamada.model.DocumentModel(obj.ClassName);
-            candidate.Components = snapshot.materialize();
-            fields = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
-                "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata"];
-            for field = fields, candidate.(field) = obj.(field); end
-            candidate.CallbackEdits = obj.CallbackEdits;
-            % Pending deletion records are read-only inputs to generation.
-            candidate.PendingEdits = obj.PendingEdits;
-            candidate.SourceAnalysisData = obj.SourceAnalysisData;
-            candidate.CurrentSource = obj.CurrentSource;
-            candidate.SourceTracking = obj.SourceTracking;
-            candidate.ParseNotice = obj.ParseNotice;
-            candidate.PlanBaseline = obj.PlanBaseline;
-            if isempty(candidate.PlanBaseline) || obj.hasCurrentValidation()
-                % The candidate reads the source document's state only through a read-only baseline.
-                candidate.PlanBaseline = yamada.model.EvaluationBaseline.empty;
-                if ~isempty(obj.Evaluation)
-                    candidate.PlanBaseline = yamada.model.EvaluationBaseline(obj.Evaluation);
-                end
-            end
-            % Resolver entries are independent values; mutation invalidates their normal scopes.
-            if ~isempty(obj.Evaluation)
-                previous = obj.evaluationContext();
-                current = candidate.evaluationContext();
-                current.inheritStates(previous);
-                if obj.hasCurrentValidation()
-                    current.inheritPlannedStates(yamada.model.EvaluationBaseline(previous), strings(1, 0), ...
-                        yamada.source.SourcePatchBatch(obj.CurrentText));
-                    candidate.Validation = yamada.model.ValidationReuse(candidate, current, obj.Validation.Diagnostics);
-                    candidate.PlannedValidation = true; candidate.PlannedScope = obj.PlannedScope;
-                end
-            end
-        end
-
-        function removeSubtree(obj, id)
-            % removeSubtree Preflight and delete a complete subtree as one history step.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                id (1, 1) string
-            end
-
+            registry = yamada.model.ComponentRegistry.current();
             obj.ensureCurrentSource();
-            if id == obj.RootComponentId
-                error("yamada:DocumentModel:RootDeletion", "The root component cannot be deleted.");
+            % Validate the factory and parent before changing document state.
+            definition = registry.get(factory, creationArguments);
+            isColorbar = factory == "colorbar" && axesAttachment;
+            if ~isColorbar && (definition.IsRoot || definition.IsProgrammaticOnly || ...
+                    definition.Category == "FigureTools" || definition.RequiresParentComponent)
+                error("yamada:DocumentModel:UnsupportedInsertion", ...
+                    "Factory ""%s"" is not eligible for palette insertion.", factory);
             end
-            snapshot = yamada.model.SubtreeSnapshot(obj, id, false);
-            ids = string({snapshot.Records.Id});
-            removed = obj.Components(ismember(string({obj.Components.Id}), ids));
-            % Repair the surviving parent's owned child references in the same history entry.
-            root = obj.getComponent(id); parent = obj.getComponent(root.ParentId);
-            before = obj.CurrentSource;
-            base = obj; parentEdit = struct([]);
-            referenceEdits = obj.childReferenceDeletionEdits(parent, root);
-            if ~isempty(referenceEdits)
-                referenceBatch = yamada.source.SourcePatchBatch(obj.CurrentText, referenceEdits);
-                [base, referenceState] = obj.editedSourceCandidate(referenceBatch.AfterText, referenceBatch.Edits);
-                parentEdit = struct("Forward", referenceBatch.Edits, "Inverse", referenceBatch.InverseEdits, ...
-                    "StateId", referenceState.StateId);
+            parent = obj.getComponent(parentId);
+            if isempty(parent)
+                error("yamada:DocumentModel:UnknownParent", ...
+                    "Parent component ID ""%s"" does not exist.", parentId);
             end
-            baseComponents = base.Components(ismember(string({base.Components.Id}), ids));
-            edits = yamada.source.SubtreeSourceEdits.deletion(baseComponents);
-            edits = yamada.source.SourceFormatting.completeLineDeletions(base.CurrentText, edits);
+            if ~yamada.model.SubtreePlacementPlanner.accepts(obj, parent, definition)
+                error("yamada:DocumentModel:InvalidInsertionParent", ...
+                    "Factory ""%s"" cannot be inserted under ""%s"".", ...
+                    factory, parent.Factory);
+            end
+
+            % Choose a stable MATLAB property name and safe initial geometry.
+            baseName = obj.displayName(factory);
+            if isColorbar, baseName = definition.DisplayName; end
+            name = obj.uniqueComponentName(baseName);
+            component = yamada.model.ComponentRecord(yamada.model.ComponentRecord.newId(), name, ...
+                definition.Factory, definition.DeclaredType, "generated");
+            component.CreationArguments = definition.CreationArguments;
+            effectiveProperties = registry.getEffectiveProperties(definition.Factory, parent.Factory, ...
+                definition.CreationArguments);
+            effectivePaths = string({effectiveProperties([effectiveProperties.IsEditable]).Path});
+            if any(effectivePaths == "Layout.Row")
+                component.setProperty("Layout.Row", 1);
+            end
+            if any(effectivePaths == "Layout.Column")
+                component.setProperty("Layout.Column", 1);
+            end
+            if any(effectivePaths == "Position")
+                component.setProperty("Position", obj.nextAbsolutePosition(parent, definition.DefaultSize));
+            end
+            [base, staged] = obj.prepareStagedLiterals();
+            candidate = base.structuralCandidate(); candidate.addComponent(component, parentId);
+            edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, component);
             batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
-            candidate = base.structuralCandidate();
-            beforeChildren = parent.Children; beforeOrder = string({obj.Components.Id});
-            candidate.Components = candidate.Components(~ismember(string({candidate.Components.Id}), ids));
-            candidateParent = candidate.getComponent(parent.Id); candidateParent.removeChild(id);
-            [candidate, state] = base.prepareComponentPublication(candidate, batch, string({removed.Name}), "", obj);
-            obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids)); parent.removeChild(id);
+            [candidate, state] = base.prepareComponentPublication(candidate, batch, component.Name, "", obj);
+            frozen = yamada.model.SubtreeSnapshot(candidate, component.Id, false);
+            inserted = frozen.materialize(); component = inserted(1);
+            before = obj.CurrentSource; beforeChildren = parent.Children;
+            obj.addComponentAt(component, parentId, numel(obj.Components) + 1);
             obj.publishParsedSource(state, candidate, true);
-            if ~isempty(parentEdit), obj.refreshChildReferenceIdentity(parent); end
             combined = batch;
-            if ~isempty(parentEdit), combined = obj.sourceDifference(before.Text, state.Text); end
-            edit = struct("Kind", "source-subtree-delete", "ParentId", parent.Id, ...
-                "Snapshot", snapshot, "InsertedComponents", removed, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
-                "BeforeOrder", beforeOrder, "AfterOrder", string({obj.Components.Id}), ...
+            if ~isempty(staged), combined = obj.sourceDifference(before.Text, state.Text); end
+            edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
+                "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
                 "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", struct([]), ...
-                "ParentReferenceEdit", parentEdit, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", staged, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", obj.CurrentSource.StateId);
             obj.SourcePublication = true; cleanup = onCleanup(@() obj.endSourcePublication());
             obj.recordHistory(edit);
         end
 
-        function reparentSubtree(obj, id, parentId, measuredPosition, targetCell, targetPosition)
-            % reparentSubtree Move a complete subtree with stable identities and one history step.
+        function reparentSubtreeCore(obj, id, parentId, measuredPosition, targetCell, targetPosition)
+            % reparentSubtreeCore Move a complete subtree with stable identities and one history step.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 id (1, 1) string
@@ -2247,138 +2475,8 @@ classdef DocumentModel < handle
                 "BeforePending", {beforePending}, "AfterPending", {candidate.PendingEdits}), source, placedDocument, sourcePatches);
         end
 
-        function snapshot = copySubtree(obj, id)
-            % copySubtree Capture the owned source fragments of a subtree for independent pastes.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                id (1, 1) string
-            end
-            arguments (Output)
-                snapshot (1, 1) yamada.model.SubtreeSnapshot
-            end
-            if id == obj.RootComponentId
-                error("yamada:DocumentModel:UnsafeSubtreeCopy", "The document root cannot be copied.");
-            end
-            snapshot = yamada.model.SubtreeSnapshot(obj, id, false);
-            % Copy reads the committed source; check every owned creation span before capturing.
-            if isempty(obj.CurrentSource)
-                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Copy requires the current document source.");
-            end
-            for record = snapshot.Records
-                if isempty(record.SourceSpans.Creation)
-                    error("yamada:DocumentModel:UnsafeSubtreeCopy", "Every copied component needs its owned creation statement.");
-                end
-            end
-            root = obj.getComponent(id);
-            parent = obj.getComponent(root.ParentId);
-            position = [];
-            if parent.Factory ~= "uigridlayout" && ~root.isReleaseUnavailable()
-                states = obj.getEffectivePropertyStates(id);
-                state = states(arrayfun(@(item) item.Definition.Path == "Position", states));
-                if isscalar(state) && state.Resolution.IsKnown, position = state.Resolution.EffectiveValue; end
-            end
-            snapshot = snapshot.withSourceFragments( ...
-                yamada.source.SubtreeSourceEdits.capture(obj, snapshot), parent.Factory, position);
-        end
-
-        function component = pasteSubtree(obj, snapshot, parentId, measuredPosition, offset, preserveNames)
-            % pasteSubtree Insert independently named component records as one undoable edit.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                snapshot (1, 1) yamada.model.SubtreeSnapshot
-                parentId (1, 1) string
-                measuredPosition double {mustBeFinite} = []
-                offset (1, 2) double {mustBeFinite} = [10 10]
-                preserveNames (1, 1) logical = false
-            end
-            arguments (Output)
-                component (1, 1) yamada.model.ComponentRecord
-            end
-            % Paste inserts only fragments captured from committed source.
-            if isempty(snapshot.SourceFragments)
-                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Paste requires a snapshot with copied source fragments.");
-            end
-            obj.ensureCurrentSource();
-            [base, staged] = obj.prepareStagedLiterals();
-            plan = yamada.model.SubtreePlacementPlanner.prepare(base, snapshot, parentId, ...
-                strings(1, 0), measuredPosition, offset);
-            candidate = base.structuralCandidate();
-            oldIds = string({snapshot.Records.Id});
-            newIds = strings(size(oldIds));
-            newNames = strings(size(oldIds));
-            usedNames = [string({obj.Components.Name}), string({obj.CallbackEdits.HandlerName}), ...
-                string(methods("handle"))', string(properties("handle"))', ...
-                obj.ClassName, "createComponents", "delete", "figureDeleted"];
-            % Reserve identifiers in the effective source after pending deletions.
-            naming = base.sourceAnalysis().nameIndex();
-            usedNames = [usedNames, naming.Members(:)'];
-            % A Cut name stays reusable when only method bodies still mention it:
-            % those references are the author's code, not declared members.
-            if ~preserveNames
-                existingIdentifiers = string(regexp(naming.Code, '\w+', 'match'));
-                usedNames = [usedNames, unique(existingIdentifiers(:)')];
-            end
-            usedIds = string({obj.Components.Id});
-            for index = 1:numel(oldIds)
-                newIds(index) = yamada.model.ComponentRecord.newId();
-                while any(usedIds == newIds(index)), newIds(index) = yamada.model.ComponentRecord.newId(); end
-                usedIds(end + 1) = newIds(index); %#ok<AGROW>
-                stem = snapshot.Records(index).Name;
-                if ~preserveNames, stem = stem + "Copy"; end
-                name = extractBefore(stem, min(strlength(stem), namelengthmax) + 1);
-                suffix = 1;
-                while any(usedNames == name)
-                    suffix = suffix + 1;
-                    suffixText = string(suffix);
-                    name = extractBefore(stem, min(strlength(stem), namelengthmax - strlength(suffixText)) + 1) + suffixText;
-                end
-                newNames(index) = name;
-                usedNames(end + 1) = name; %#ok<AGROW>
-            end
-
-            % Create fresh generated records; original source offsets never become edit targets.
-            inserted = yamada.model.ComponentRecord.empty;
-            for index = 1:numel(oldIds)
-                record = snapshot.Records(index);
-                fresh = yamada.model.ComponentRecord(newIds(index), newNames(index), record.Factory, record.DeclaredType, "generated");
-                % Components recover their settings from the inserted statements.
-                fresh.CreationArguments = record.CreationArguments;
-                fresh.Metadata = record.Metadata;
-                fresh.IsEditable = record.IsEditable;
-                destinationId = parentId;
-                if index > 1, destinationId = newIds(oldIds == record.ParentId); end
-                candidate.addComponent(fresh, destinationId);
-                inserted(end + 1) = fresh; %#ok<AGROW>
-            end
-            component = inserted(1);
-            for change = plan.Changes
-                if change.Remove, component.removeProperty(change.Path); else, component.setProperty(change.Path, change.Value); end
-            end
-            % Emit and recognize only the newly inserted component block.
-            obj.ensureCurrentSource();
-            fragments = yamada.source.SubtreeSourceEdits.insertion(snapshot, candidate, newNames, parentId, plan.Changes);
-            edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, inserted, fragments);
-            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
-            [candidate, state] = base.prepareComponentPublication(candidate, batch, newNames, "", obj);
-            frozen = yamada.model.SubtreeSnapshot(candidate, component.Id);
-            inserted = frozen.materialize(); component = inserted(1);
-            parent = obj.getComponent(parentId); beforeChildren = parent.Children;
-            before = obj.CurrentSource;
-            obj.Components = [obj.Components inserted]; parent.addChild(component.Id);
-            obj.publishParsedSource(state, candidate, true);
-            combined = batch;
-            if ~isempty(staged), combined = obj.sourceDifference(before.Text, state.Text); end
-            edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
-                "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
-                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", staged, ...
-                "SourceBeforeId", before.StateId, "SourceAfterId", obj.CurrentSource.StateId);
-            obj.SourcePublication = true; cleanup = onCleanup(@() obj.endSourcePublication());
-            obj.recordHistory(edit);
-        end
-
-        function undo(obj)
-            % undo Reverse the most recent document edit.
+        function undoCore(obj)
+            % undoCore Reverse the most recent document edit.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
@@ -2406,8 +2504,8 @@ classdef DocumentModel < handle
                 obj.HistoryIndex == obj.SavedHistoryIndex);
         end
 
-        function redo(obj)
-            % redo Reapply the next edit in the document history.
+        function redoCore(obj)
+            % redoCore Reapply the next edit in the document history.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
@@ -2434,9 +2532,119 @@ classdef DocumentModel < handle
             % Redo remains conservatively dirty even when it revisits a save point.
             obj.IsDirty = true;
         end
-    end
 
-    methods (Access = private)
+        function entries = setPropertyCore(obj, componentId, changes)
+            % setPropertyCore Apply one preflighted property batch as a single undoable edit.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                changes (1, :) struct
+            end
+            arguments (Output)
+                entries yamada.model.PropertyEntry
+            end
+
+            % Preflight every target before changing any component property.
+            component = obj.getComponent(componentId);
+            if isempty(component)
+                error("yamada:DocumentModel:UnknownComponent", ...
+                    "Component ID ""%s"" does not exist.", componentId);
+            end
+            if component.isReleaseUnavailable()
+                error("yamada:DocumentModel:ReadOnlyProperty", "This component is unavailable in the loaded MATLAB release.");
+            end
+            if isempty(changes) || ~isfield(changes, "Path") || ~isfield(changes, "Value")
+                error("yamada:DocumentModel:InvalidPropertyBatch", ...
+                    "Every property batch change must provide Path and Value fields.");
+            end
+            paths = string({changes.Path});
+            if any(strlength(paths) == 0) || numel(unique(paths)) ~= numel(paths)
+                error("yamada:DocumentModel:InvalidPropertyBatch", ...
+                    "Property batch paths must be nonempty and unique.");
+            end
+            inputChanges = changes;
+            changes = obj.withAutomaticModes(component, changes);
+            changes = obj.onOffInSourceStyle(component, changes);
+            paths = string({changes.Path});
+            historyChanges = repmat(struct("Path", "", "HadOldValue", false, ...
+                "OldValue", [], "NewValue", [], "TargetSettingId", 0, "OldEntry", []), 1, numel(changes));
+            implied = false(1, numel(changes));
+            for index = 1:numel(changes)
+                entry = component.getProperty(paths(index));
+                % A call-implied value is superseded by an owned source insertion, never written in place.
+                implied(index) = yamada.source.AxesSettingPlacement.isImplied(entry);
+                if ~isempty(entry) && ~entry.IsEditable && ~implied(index)
+                    error("yamada:DocumentModel:ReadOnlyProperty", ...
+                        "Property ""%s"" is source-backed and read-only.", paths(index));
+                end
+                historyChanges(index).Path = paths(index);
+                historyChanges(index).HadOldValue = ~isempty(entry);
+                if ~isempty(entry)
+                    historyChanges(index).OldValue = entry.LiteralValue;
+                    historyChanges(index).TargetSettingId = obj.propertySettingId(entry);
+                end
+                % An implied value compares by the call's literal, which the entry does not expose.
+                if implied(index)
+                    historyChanges(index).OldEntry = entry.toStruct();
+                    settings = component.getSettings(paths(index));
+                    historyChanges(index).OldValue = settings(end).LiteralValue;
+                    if isstring(historyChanges(index).OldValue) && ischar(changes(index).Value)
+                        historyChanges(index).OldValue = char(historyChanges(index).OldValue);
+                    end
+                end
+                historyChanges(index).NewValue = changes(index).Value;
+            end
+
+            unchanged = arrayfun(@(change) change.HadOldValue && ...
+                isequaln(change.OldValue, change.NewValue), historyChanges);
+            requested = changes;
+            historyChanges(unchanged) = [];
+            changes(unchanged) = [];
+            implied(unchanged) = [];
+            shadow = yamada.model.DocumentModel.empty;
+            if ~isempty(changes), shadow = obj.beginShadow(); end
+            if ~isempty(changes) && obj.tryImmediateProperties(componentId, requested)
+                obj.finishShadow(shadow, @(copy) copy.setProperty(componentId, inputChanges));
+                entries = yamada.model.PropertyEntry.empty;
+                for path = string({changes.Path}), entries(end + 1) = component.getProperty(path); end %#ok<AGROW>
+                return
+            end
+            % A call-implied value that needs the wider proof becomes an ordinary pending value;
+            % its call stays in source, and Undo restores the implied entry itself.
+            if ~isempty(changes)
+                obj.preflightPropertyChanges(componentId, requested);
+            else
+                states = obj.getEffectivePropertyStates(componentId);
+                obj.assertRequestedStates(states, requested);
+            end
+
+            % Record each change before applying it, so a failure part-way through any change
+            % reverses through the same history path as Undo.
+            entries = yamada.model.PropertyEntry.empty;
+            partial = struct("Kind", "property-batch", "ComponentId", componentId, ...
+                "Changes", historyChanges([]));
+            try
+                for index = 1:numel(changes)
+                    % An unfinished change has no new setting to verify on reversal.
+                    recorded = historyChanges(index);
+                    recorded.TargetSettingId = 0;
+                    partial.Changes(end + 1) = recorded;
+                    if implied(index), component.removeProperty(historyChanges(index).Path); end
+                    entries(end + 1) = component.setProperty( ...
+                        historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
+                    historyChanges(index).TargetSettingId = obj.propertySettingId(entries(end));
+                    partial.Changes(end).TargetSettingId = historyChanges(index).TargetSettingId;
+                end
+            catch exception
+                obj.applyHistory(partial, false);
+                rethrow(exception)
+            end
+            if ~isempty(historyChanges)
+                obj.recordHistory(struct("Kind", "property-batch", ...
+                    "ComponentId", componentId, "Changes", historyChanges));
+            end
+        end
+
         function resetSourceInput(obj)
             % resetSourceInput Invalidate derived revisions after an explicit input replacement.
             arguments (Input)

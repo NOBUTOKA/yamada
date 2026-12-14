@@ -10,6 +10,31 @@ classdef ComponentClipboard < handle
         IsCut logical = false
         PasteCount double = 0
         MeasuredPosition double = []
+        % An edit transaction claims the clipboard while its body runs.
+        EditInProgress logical = false
+    end
+
+    methods (Access = ?yamada.model.EditTransaction)
+        function claimEdit(obj, kind)
+            % claimEdit Mark the clipboard as owned by one running edit transaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+                kind (1, 1) yamada.model.EditKind
+            end
+            if obj.EditInProgress
+                error("yamada:EditTransaction:Busy", ...
+                    "Cannot start %s while another edit of this clipboard is in progress.", string(kind));
+            end
+            obj.EditInProgress = true;
+        end
+
+        function releaseEdit(obj)
+            % releaseEdit Return the clipboard to edits after its transaction ends.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+            end
+            obj.EditInProgress = false;
+        end
     end
 
     methods
@@ -21,11 +46,10 @@ classdef ComponentClipboard < handle
                 id (1, 1) string
                 measuredPosition double {mustBeFinite} = []
             end
-            snapshot = document.copySubtree(id);
-            obj.Snapshot = snapshot;
-            obj.IsCut = false;
-            obj.PasteCount = 0;
-            obj.MeasuredPosition = measuredPosition;
+
+            % Copy claims the document and this clipboard as one transaction.
+            yamada.model.EditTransaction.run(document, obj, yamada.model.EditKind.Copy, ...
+                @() obj.copyCore(document, id, measuredPosition));
         end
 
         function cut(obj, document, id, measuredPosition)
@@ -36,12 +60,10 @@ classdef ComponentClipboard < handle
                 id (1, 1) string
                 measuredPosition double {mustBeFinite} = []
             end
-            snapshot = document.copySubtree(id);
-            document.removeSubtree(id);
-            obj.Snapshot = snapshot;
-            obj.IsCut = true;
-            obj.PasteCount = 0;
-            obj.MeasuredPosition = measuredPosition;
+
+            % The copy and the deletion inside Cut are parts of one Cut transaction.
+            yamada.model.EditTransaction.run(document, obj, yamada.model.EditKind.Cut, ...
+                @() obj.cutCore(document, id, measuredPosition));
         end
 
         function component = paste(obj, document, targetId, measuredPosition)
@@ -55,14 +77,10 @@ classdef ComponentClipboard < handle
             arguments (Output)
                 component (1, 1) yamada.model.ComponentRecord
             end
-            if ~obj.hasContents()
-                error("yamada:ComponentClipboard:Empty", "No subtree is on the clipboard.");
-            end
-            parentId = obj.destination(document, targetId);
-            if isempty(measuredPosition), measuredPosition = obj.MeasuredPosition; end
-            component = document.pasteSubtree(obj.Snapshot, parentId, measuredPosition, ...
-                [10 10] * (obj.PasteCount + 1), obj.IsCut);
-            obj.PasteCount = obj.PasteCount + 1;
+
+            % The destination, the insertion, and the paste count form one Paste transaction.
+            component = yamada.model.EditTransaction.run(document, obj, yamada.model.EditKind.Paste, ...
+                @() obj.pasteCore(document, targetId, measuredPosition));
         end
 
         function state = availability(obj, action, document, id)
@@ -131,6 +149,60 @@ classdef ComponentClipboard < handle
                 result (1, 1) logical
             end
             result = ~isempty(obj.Snapshot);
+        end
+    end
+
+    methods (Access = private)
+        function copyCore(obj, document, id, measuredPosition)
+            % copyCore Replace clipboard contents with a validated snapshot of one subtree.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+                document (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+                measuredPosition double {mustBeFinite}
+            end
+            snapshot = document.copySubtreeCore(id);
+            obj.Snapshot = snapshot;
+            obj.IsCut = false;
+            obj.PasteCount = 0;
+            obj.MeasuredPosition = measuredPosition;
+        end
+
+        function cutCore(obj, document, id, measuredPosition)
+            % cutCore Delete one subtree, then replace clipboard contents with its snapshot.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+                document (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+                measuredPosition double {mustBeFinite}
+            end
+            snapshot = document.copySubtreeCore(id);
+            document.removeSubtreeCore(id);
+            obj.Snapshot = snapshot;
+            obj.IsCut = true;
+            obj.PasteCount = 0;
+            obj.MeasuredPosition = measuredPosition;
+        end
+
+        function component = pasteCore(obj, document, targetId, measuredPosition)
+            % pasteCore Insert the snapshot under the resolved destination and advance the paste count.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+                document (1, 1) yamada.model.DocumentModel
+                targetId (1, 1) string
+                measuredPosition double {mustBeFinite}
+            end
+            arguments (Output)
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            if ~obj.hasContents()
+                error("yamada:ComponentClipboard:Empty", "No subtree is on the clipboard.");
+            end
+            parentId = obj.destination(document, targetId);
+            if isempty(measuredPosition), measuredPosition = obj.MeasuredPosition; end
+            component = document.pasteSubtreeCore(obj.Snapshot, parentId, measuredPosition, ...
+                [10 10] * (obj.PasteCount + 1), obj.IsCut);
+            obj.PasteCount = obj.PasteCount + 1;
         end
     end
 end
