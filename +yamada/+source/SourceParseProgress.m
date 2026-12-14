@@ -48,18 +48,22 @@ classdef SourceParseProgress < handle
             obj.finish(obj.Dialog);
         end
 
-        function cleanup = show(obj, title, message)
+        function cleanup = show(obj, title, message, parent)
             % show Open a notification now and close it when the returned cleanup is released.
-            %   Nothing opens while the editor is hidden or another notification is open.
+            %   The notification opens over parent, the editor figure by default,
+            %   so a modal window over the editor can show it instead. Nothing
+            %   opens while that figure is hidden or another notification is open.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceParseProgress
                 title (1, 1) string
                 message (1, 1) string
+                parent matlab.ui.Figure {mustBeScalarOrEmpty} = matlab.ui.Figure.empty
             end
             arguments (Output)
                 cleanup (1, 1) onCleanup
             end
-            dialog = obj.open(title, message);
+            if isempty(parent), parent = obj.Parent; end
+            dialog = obj.open(title, message, parent);
             cleanup = onCleanup(@() obj.finish(dialog));
         end
 
@@ -94,19 +98,20 @@ classdef SourceParseProgress < handle
     end
 
     methods (Access = private)
-        function dialog = open(obj, title, message)
-            % open Create the modal notification when the editor can show one.
+        function dialog = open(obj, title, message, parent)
+            % open Create the modal notification when its figure can show one.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceParseProgress
                 title (1, 1) string
                 message (1, 1) string
+                parent (1, 1) matlab.ui.Figure
             end
             arguments (Output)
                 dialog matlab.ui.dialog.ProgressDialog
             end
             dialog = matlab.ui.dialog.ProgressDialog.empty;
-            if ~isvalid(obj.Parent) || obj.Parent.Visible ~= "on" || ~isempty(obj.Dialog), return, end
-            dialog = uiprogressdlg(obj.Parent, "Title", title, "Message", message, ...
+            if ~isvalid(parent) || parent.Visible ~= "on" || ~isempty(obj.Dialog), return, end
+            dialog = uiprogressdlg(parent, "Title", title, "Message", message, ...
                 "Indeterminate", "on", "Cancelable", "off");
             obj.Dialog = dialog;
             notify(obj, "Started");

@@ -753,6 +753,61 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyEmpty(findall(0, "Type", "figure", "Tag", "yamada-editor"));
             clear cleanupFile
         end
+
+        % Guarantee: commands chosen while Close asks about unsaved work are refused and leave the document unchanged.
+        % Failure mode: Undo chosen while the decision is open changes the document the decision is about.
+        function commandsWaitWhileCloseAsksAboutUnsavedWork(testCase)
+            % commandsWaitWhileCloseAsksAboutUnsavedWork Refuse an edit chosen during the Close decision.
+
+            observed = containers.Map("KeyType", "char", "ValueType", "any");
+            service = lifecycleForTest(struct("UnsavedChoice", @() undoDuringDecision(observed)));
+            app = yamada(service, Visible="off");
+            cleanup = onCleanup(@() deleteIfValid(app));
+            observed("App") = app;
+            addPaletteComponent("Button");
+            testCase.assertEqual(app.Document.HistoryIndex, 1);
+
+            % Canceling the decision keeps the editor and the edit Undo tried to revert.
+            figure = editorFigure();
+            figure.CloseRequestFcn(figure, struct());
+            testCase.verifyTrue(isvalid(app));
+            testCase.verifyEqual(observed("HistoryIndex"), 1);
+            testCase.verifyTrue(contains(observed("Status"), "Close"));
+            testCase.verifyEqual(app.Document.HistoryIndex, 1);
+
+            % The claim ends with the decision, so the same command then runs.
+            invokeEditorMenu("Undo");
+            testCase.verifyEqual(app.Document.HistoryIndex, 0);
+            clear cleanup
+        end
+
+        % Guarantee: Close chosen while Save As waits for its target runs after the save completes.
+        % Failure mode: the editor is deleted while Save As still uses it, or the Close request is lost.
+        function closeChosenDuringSaveAsRunsAfterTheSave(testCase)
+            % closeChosenDuringSaveAsRunsAfterTheSave Defer Close requested from inside the Save As chooser.
+
+            target = string(tempname) + ".m";
+            cleanupFile = onCleanup(@() deleteTemporaryFile(target));
+            observed = containers.Map("KeyType", "char", "ValueType", "any");
+            service = lifecycleForTest(struct("SavePath", @() closeDuringChooser(observed, target), ...
+                "ConfirmMustNotRun", true));
+            app = yamada(service, Visible="off");
+            cleanup = onCleanup(@() deleteIfValid(app));
+            observed("App") = app;
+            addPaletteComponent("Button");
+
+            % The save completes first; the deferred Close then finds a clean document.
+            invokeEditorMenu("Save As...");
+            testCase.verifyTrue(observed("ValidDuringSave"));
+            testCase.verifyTrue(isfile(target));
+            deadline = tic;
+            while isvalid(app) && toc(deadline) < 10
+                pause(0.05);
+            end
+            testCase.verifyFalse(isvalid(app));
+            testCase.verifyEmpty(findall(0, "Type", "figure", "Tag", "yamada-editor"));
+            clear cleanup cleanupFile
+        end
     end
 end
 
@@ -884,6 +939,10 @@ end
 
 function [accepted, path] = selectedPath(path, accepted)
 % selectedPath Return the configured Save As selection result.
+%   A function handle stands for the user's actions while the chooser is open.
+if isa(path, "function_handle")
+    path = path();
+end
 path = string(path);
 accepted = logical(accepted);
 end
@@ -894,7 +953,12 @@ if options.ConfirmMustNotRun
     error("yamada:EditorLifecycleTest:UnexpectedConfirmation", ...
         "A clean document must not ask about unsaved changes.");
 end
-choice = string(options.UnsavedChoice);
+% A function handle stands for the user's actions while the decision is open.
+if isa(options.UnsavedChoice, "function_handle")
+    choice = string(options.UnsavedChoice());
+else
+    choice = string(options.UnsavedChoice);
+end
 end
 
 function writeForTest(path, source, lineEnding, succeeds)
@@ -903,6 +967,23 @@ if ~succeeds
     error("yamada:EditorLifecycleTest:WriteFailed", "Injected write failure.");
 end
 yamada.source.SourceWriter.write(path, source, lineEnding);
+end
+
+function choice = undoDuringDecision(observed)
+% undoDuringDecision Choose Undo while the unsaved-changes decision is open, then cancel it.
+invokeEditorMenu("Undo");
+app = observed("App");
+observed("HistoryIndex") = app.Document.HistoryIndex;
+observed("Status") = string(findall(editorFigure(), "Tag", "yamada-status").Text);
+choice = "Cancel";
+end
+
+function path = closeDuringChooser(observed, target)
+% closeDuringChooser Request Close while the Save As chooser is open, then choose the target.
+figure = editorFigure();
+figure.CloseRequestFcn(figure, struct());
+observed("ValidDuringSave") = isvalid(observed("App"));
+path = target;
 end
 
 function invokeEditorMenu(text)

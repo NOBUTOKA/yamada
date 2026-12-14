@@ -58,6 +58,22 @@ classdef (TestTags = {'dialog', 'inspector', 'ui'}) PropertyEditDialogTest < mat
             testCase.verifyFalse(isvalid(dialog));
             clear cleanup
         end
+
+        % Guarantee: Apply and close requests dispatched while a commit runs are ignored, and the dialog closes once after it.
+        % Failure mode: a repeated Apply commits the draft twice, or closing during the commit deletes the dialog its result needs.
+        function requestsDuringTheCommitAreIgnored(testCase)
+            % requestsDuringTheCommitAreIgnored Press Apply and close the window from inside the commit.
+            holder = containers.Map("KeyType", "char", "ValueType", "any");
+            [dialog, owner, cleanup] = showStub(@(~) repeatDuringCommit(holder));
+            holder("Dialog") = dialog;
+            field = findall(dialog, "Tag", "text-edit-dialog-stub-field");
+            field.Value = "Edited";
+            press(dialog, "text-edit-dialog-stub-apply");
+            testCase.verifySize(getappdata(owner, "commits"), [1 1]);
+            testCase.verifyTrue(holder("OpenDuringCommit"));
+            testCase.verifyFalse(isvalid(dialog));
+            clear cleanup
+        end
     end
 end
 
@@ -94,6 +110,22 @@ commits = getappdata(owner, "commits");
 commits{end + 1} = changes;
 setappdata(owner, "commits", commits);
 message = responseFcn(changes);
+end
+
+function message = repeatDuringCommit(holder)
+% repeatDuringCommit Press Apply and request close as a user could while the commit runs.
+arguments (Input)
+    holder (1, 1) containers.Map
+end
+arguments (Output)
+    message (1, 1) string
+end
+
+dialog = holder("Dialog");
+press(dialog, "text-edit-dialog-stub-apply");
+dialog.CloseRequestFcn(dialog, struct());
+holder("OpenDuringCommit") = isvalid(dialog);
+message = "";
 end
 
 function message = rejectFirst(changes)
