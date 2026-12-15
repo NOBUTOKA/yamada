@@ -1681,7 +1681,7 @@ classdef DocumentModel < handle
 
             % The body runs as one exclusive Undo transaction.
             yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
-                yamada.model.EditKind.Undo, @() obj.undoCore());
+                yamada.model.EditKind.Undo, @() yamada.model.operation.HistoryEdit.undo(obj));
         end
 
         function redo(obj)
@@ -1692,7 +1692,7 @@ classdef DocumentModel < handle
 
             % The body runs as one exclusive Redo transaction.
             yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
-                yamada.model.EditKind.Redo, @() obj.redoCore());
+                yamada.model.EditKind.Redo, @() yamada.model.operation.HistoryEdit.redo(obj));
         end
     end
 
@@ -2499,9 +2499,6 @@ classdef DocumentModel < handle
         end
     end
 
-    methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit})
-    end
-
     methods (Access = ?yamada.model.operation.SubtreeEdit)
         function edits = childReferenceDeletionEdits(obj, parent, child)
             % childReferenceDeletionEdits Retarget owned parent selections or remove their final reference.
@@ -2966,65 +2963,294 @@ classdef DocumentModel < handle
         end
     end
 
+    methods (Access = ?yamada.model.operation.HistoryEdit)
+        function assertHistorySource(obj, edit, forward)
+            % assertHistorySource Verify the current node before replaying any model history mutation.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            if ~isfield(edit, "SourceForward"), return, end
+            stateId = edit.SourceAfterId;
+            if forward, stateId = edit.SourceBeforeId; end
+            obj.CurrentSource.assertRevision(obj.CurrentSource.Revision, stateId);
+        end
+
+        function applyComponentHistory(obj, edit, forward)
+            % applyComponentHistory Replay one inserted subtree by splicing its primary source patch and deriving indexes.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            base = obj;
+            parentEdit = struct([]);
+            if isfield(edit, "ParentReferenceEdit"), parentEdit = edit.ParentReferenceEdit; end
+            if forward && ~isempty(parentEdit)
+                staged = yamada.source.SourcePatchBatch(base.CurrentText, parentEdit.Forward);
+                [base, ~] = base.editedSourceCandidate(staged.AfterText, staged.Edits, parentEdit.StateId);
+            end
+            if forward && ~isempty(edit.StagedEdit)
+                base = obj.structuralCandidate(); base.applySourceBatchHistory(edit.StagedEdit, true);
+            end
+            candidate = base.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
+            ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
+            adding = forward ~= (edit.Kind == "source-subtree-delete");
+            if adding
+                inserted = edit.Snapshot.materialize(); candidate.Components = [candidate.Components inserted];
+            else
+                candidate.Components = candidate.Components(~ismember(string({candidate.Components.Id}), ids));
+            end
+            if forward
+                children = edit.AfterChildren; edits = edit.ComponentForward; stateId = edit.SourceAfterId;
+            else
+                children = edit.BeforeChildren; edits = edit.ComponentInverse; stateId = edit.SourceBeforeId;
+                if ~isempty(edit.StagedEdit), stateId = edit.StagedEdit.SourceAfterId; end
+                if ~isempty(parentEdit), stateId = parentEdit.StateId; end
+            end
+            if isfield(edit, "BeforeOrder")
+                order = edit.BeforeOrder; if forward, order = edit.AfterOrder; end
+                [~, indices] = ismember(order, string({candidate.Components.Id})); candidate.Components = candidate.Components(indices);
+            end
+            parent.replaceChildren(children);
+            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
+            [candidate, state] = base.prepareComponentPublication(candidate, batch, names, stateId, obj);
+            if ~forward && ~isempty(edit.StagedEdit)
+                candidate.applySourceBatchHistory(edit.StagedEdit, false); state = candidate.CurrentSource;
+            end
+            if ~forward && ~isempty(parentEdit)
+                staged = yamada.source.SourcePatchBatch(candidate.CurrentText, parentEdit.Inverse);
+                [candidate, state] = candidate.editedSourceCandidate(staged.AfterText, staged.Edits, edit.SourceBeforeId);
+            end
+            if adding
+                obj.Components = [obj.Components edit.InsertedComponents];
+            else
+                obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids));
+            end
+            if isfield(edit, "BeforeOrder")
+                [~, indices] = ismember(order, string({obj.Components.Id})); obj.Components = obj.Components(indices);
+            end
+            parent = obj.getComponent(edit.ParentId);
+            parent.replaceChildren(children);
+            obj.publishParsedSource(state, candidate, true);
+            if ~isempty(parentEdit), obj.refreshChildReferenceIdentity(parent); end
+        end
+
+        function applyIdentifierHistory(obj, edit, forward)
+            % applyIdentifierHistory Replay primary token edits and derive locations without a whole-source parse.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            if ~isempty(edit.StagedEdit)
+                candidate = obj.structuralCandidate(); staged = edit.StagedEdit;
+                token = edit; token.StagedEdit = struct([]);
+                token.SourceForward = edit.IdentifierForward; token.SourceInverse = edit.IdentifierInverse;
+                token.SourceBeforeId = staged.SourceAfterId;
+                if forward, candidate.applySourceBatchHistory(staged, true); end
+                candidate.applyIdentifierHistory(token, forward);
+                if ~forward, candidate.applySourceBatchHistory(staged, false); end
+                owner = obj.getComponent(edit.ComponentId); owner.Name = candidate.getComponent(edit.ComponentId).Name;
+                candidate.validatePropertyCommit();
+                obj.publishParsedSource(candidate.CurrentSource, candidate, true); return
+            end
+            mappings = edit.After;
+            if forward
+                edits = edit.SourceForward; name = edit.NewName; stateId = edit.SourceAfterId;
+            else
+                edits = edit.SourceInverse; name = edit.OldName; stateId = edit.SourceBeforeId;
+                for index = 1:numel(mappings)
+                    old = mappings(index).OldName; mappings(index).OldName = mappings(index).NewName; mappings(index).NewName = old;
+                end
+            end
+            batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
+            analysis = obj.sourceAnalysis(); execution = analysis.executionIndex();
+            [analysis, ~] = analysis.withLiteralPatches(batch, omal.SourceStatement.empty, ...
+                [], [], zeros(size(execution.Counts)), execution, strings(1, 0), mappings);
+            obj.publishIdentifierPatch(batch, analysis, mappings, edit.ComponentId, name, stateId);
+        end
+
+        function applySourcePropertyHistory(obj, edit, forward)
+            % applySourcePropertyHistory Apply primary text edits and derive current settings, positions and indexes anew.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            previousContext = obj.evaluationContext();
+            carryValidation = obj.hasCurrentValidation(); previousDiagnostics = yamada.model.Diagnostic.empty;
+            if carryValidation, previousDiagnostics = obj.Validation.Diagnostics; end
+            [token, tracked] = previousContext.revisionToken();
+            if ~tracked, token = struct(); end
+            if forward
+                edits = edit.SourceForward;
+                identities = edit.SettingIdentities.Added;
+                stateId = edit.SourceAfterId;
+            else
+                edits = edit.SourceInverse;
+                identities = edit.SettingIdentities.Removed;
+                stateId = edit.SourceBeforeId;
+            end
+            owner = obj.getComponent(edit.ComponentId);
+            [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(edit.SettingIdentities.Targets, forward);
+            for target = edit.SettingIdentities.Targets(guarded)
+                expected = target.AfterId;
+                if forward, expected = target.BeforeId; end
+                if expected == 0, continue, end
+                entry = owner.getProperty(target.Path);
+                assert(~isempty(entry) && isfield(entry.Metadata, "SourceSettingId") && ...
+                    entry.Metadata.SourceSettingId == expected, ...
+                    "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
+            end
+            batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
+            placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
+            if forward, placements = edit.Insertions; end
+            removed = edit.SettingIdentities.Added;
+            if forward, removed = edit.SettingIdentities.Removed; end
+            [state, settings, factoryArguments, execution] = yamada.model.IndexedSettingEdit.prepare( ...
+                obj, obj.CurrentSource, owner, batch, changes, placements, [removed.Id], stateId);
+            settings = yamada.model.SourcePropertyHistory.restoreIdentities(settings, identities);
+            projection = obj.prepareSettingProjection(batch, execution, owner.Id);
+            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            updates = yamada.model.SourceLocationUpdate.empty;
+            for component = obj.Components
+                if component.Id == owner.Id, continue, end
+                update = yamada.model.SourceLocationUpdate(component, batch, ...
+                    struct("SettingId", {}, "Value", {}), execution, state.Analysis, ...
+                    obj.ownerSettingProjection(component, projection));
+                update.assertCurrent(component);
+                updates(end + 1) = update; %#ok<AGROW>
+            end
+            [creation, valid] = batch.mapSpan(owner.SourceSpans.Creation);
+            assert(valid);
+            [declaration, valid] = batch.mapSpan(owner.SourceSpans.Declaration);
+            assert(valid);
+            obj.publishSettingProjection(projection);
+            for update = updates, update.applyValidated(obj.getComponent(update.ComponentId)); end
+            owner.SourceSpans = struct("Declaration", declaration, "Creation", creation);
+            owner.synchronizeSourceSettings(settings, factoryArguments);
+            obj.Diagnostics = diagnostics;
+            obj.UnknownRegions = regions;
+            visits = find(execution.Trace.Order == state.Analysis.statementIndices(creation));
+            owner.Metadata.InitializationCreationSequence = execution.Creation(visits);
+            trace = execution.Trace;
+            obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
+                "Returns", trace.Returns, "Layout", state.Analysis.Layout);
+            obj.publishCurrentSource(state);
+            obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, ...
+                previousContext, updates, edit.ComponentId, string({edit.Changes.Path}), token);
+            changed = struct("ComponentId", {}, "Path", {});
+            for path = string({edit.Changes.Path}), changed(end + 1) = struct("ComponentId", edit.ComponentId, "Path", path); end %#ok<AGROW>
+            obj.carryHistoryValidation(previousContext, carryValidation, previousDiagnostics, batch, changed);
+        end
+
+        function applySourceBatchHistory(obj, edit, forward)
+            % applySourceBatchHistory Replay primary multi-owner edits and derive all positions from one maintained index.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            previousContext = obj.evaluationContext();
+            carryValidation = obj.hasCurrentValidation(); previousDiagnostics = yamada.model.Diagnostic.empty;
+            if carryValidation, previousDiagnostics = obj.Validation.Diagnostics; end
+            [token, tracked] = previousContext.revisionToken(); if ~tracked, token = struct(); end
+            if forward, edits = edit.SourceForward; stateId = edit.SourceAfterId;
+            else, edits = edit.SourceInverse; stateId = edit.SourceBeforeId; end
+            batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
+            specs = struct("ComponentId", {}, "Changes", {}, "Placements", {}, "RemovedIds", {});
+            for owned = edit.Owners
+                component = obj.getComponent(owned.ComponentId);
+                placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
+                if forward, placements = owned.Insertions; removed = owned.SettingIdentities.Removed;
+                else, removed = owned.SettingIdentities.Added; end
+                [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(owned.SettingIdentities.Targets, forward);
+                for target = owned.SettingIdentities.Targets(guarded)
+                    if forward, expected = target.BeforeId; else, expected = target.AfterId; end
+                    if expected > 0
+                        entry = component.getProperty(target.Path);
+                        assert(~isempty(entry) && isfield(entry.Metadata, "SourceSettingId") && entry.Metadata.SourceSettingId == expected, ...
+                            "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
+                    end
+                end
+                specs(end + 1) = struct("ComponentId", owned.ComponentId, "Changes", changes, ...
+                    "Placements", placements, "RemovedIds", [removed.Id]); %#ok<AGROW>
+            end
+            [state, bindings, execution] = yamada.model.IndexedSettingEdit.prepareMany( ...
+                obj, obj.CurrentSource, specs, batch, stateId);
+            ids = string({specs.ComponentId});
+            projection = obj.prepareSettingProjection(batch, execution, ids);
+            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            updates = yamada.model.SourceLocationUpdate.empty;
+            for component = obj.Components
+                if ismember(component.Id, ids), continue, end
+                update = yamada.model.SourceLocationUpdate(component, batch, ...
+                    struct("SettingId", {}, "Value", {}), execution, state.Analysis, obj.ownerSettingProjection(component, projection));
+                update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
+            end
+            % Prepare every changed owner's occurrence identities and spans before any publication.
+            spans = cell(1, numel(bindings));
+            for index = 1:numel(bindings)
+                owner = obj.getComponent(bindings(index).ComponentId); owned = edit.Owners(index);
+                if forward, identities = owned.SettingIdentities.Added; else, identities = owned.SettingIdentities.Removed; end
+                bindings(index).Settings = yamada.model.SourcePropertyHistory.restoreIdentities(bindings(index).Settings, identities);
+                [creation, valid] = batch.mapSpan(owner.SourceSpans.Creation); assert(valid);
+                [declaration, valid] = batch.mapSpan(owner.SourceSpans.Declaration); assert(valid);
+                spans{index} = struct("Declaration", declaration, "Creation", creation);
+            end
+            obj.publishSettingProjection(projection);
+            for update = updates, update.applyValidated(obj.getComponent(update.ComponentId)); end
+            for index = 1:numel(bindings)
+                binding = bindings(index); owner = obj.getComponent(binding.ComponentId);
+                owner.SourceSpans = spans{index};
+                owner.synchronizeSourceSettings(binding.Settings, binding.FactoryArguments);
+                visit = find(execution.Trace.Order == state.Analysis.statementIndices(spans{index}.Creation));
+                owner.Metadata.InitializationCreationSequence = execution.Creation(visit);
+            end
+            obj.Diagnostics = diagnostics; obj.UnknownRegions = regions;
+            trace = execution.Trace;
+            obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
+                "Returns", trace.Returns, "Layout", state.Analysis.Layout);
+            obj.publishCurrentSource(state);
+            obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
+                updates, ids, unique(string({edit.Changes.Path})), token);
+            obj.carryHistoryValidation(previousContext, carryValidation, previousDiagnostics, batch, edit.Changes);
+        end
+
+        function applyRecordedHistory(obj, edit, forward)
+            % applyRecordedHistory Replay a model history entry and restore the source it recorded.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            obj.SourcePublication = isfield(edit, "SourceForward");
+            cleanup = onCleanup(@() obj.endSourcePublication()); %#ok<NASGU>
+            obj.applyHistory(edit, forward);
+            obj.restoreHistorySource(edit, forward);
+        end
+
+        function stepHistory(obj, forward)
+            % stepHistory Move the history position after a replay and update the dirty state.
+            %   Redo stays conservatively dirty even when it revisits a save point.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                forward (1, 1) logical
+            end
+            if forward
+                obj.HistoryIndex = obj.HistoryIndex + 1;
+                obj.IsDirty = true;
+            else
+                obj.HistoryIndex = obj.HistoryIndex - 1;
+                obj.IsDirty = ~(obj.HasSavedHistoryCheckpoint && ...
+                    obj.HistoryIndex == obj.SavedHistoryIndex);
+            end
+        end
+    end
+
     methods (Access = private)
-        function undoCore(obj)
-            % undoCore Reverse the most recent document edit.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            if ~obj.canUndo()
-                error("yamada:DocumentModel:NoUndo", "There is no edit to undo.");
-            end
-            edit = obj.History{obj.HistoryIndex};
-            obj.assertHistorySource(edit, false);
-            if any(edit.Kind == ["source-subtree-insert", "source-subtree-delete"])
-                obj.applyComponentHistory(edit, false);
-            elseif edit.Kind == "rename" && isfield(edit, "IndexedRename")
-                obj.applyIdentifierHistory(edit, false);
-            elseif edit.Kind == "source-property"
-                obj.applySourcePropertyHistory(edit, false);
-            elseif edit.Kind == "source-property-batch"
-                obj.applySourceBatchHistory(edit, false);
-            else
-                obj.SourcePublication = isfield(edit, "SourceForward");
-                cleanup = onCleanup(@() obj.endSourcePublication());
-                obj.applyHistory(edit, false);
-                obj.restoreHistorySource(edit, false);
-            end
-            obj.HistoryIndex = obj.HistoryIndex - 1;
-            obj.IsDirty = ~(obj.HasSavedHistoryCheckpoint && ...
-                obj.HistoryIndex == obj.SavedHistoryIndex);
-        end
-
-        function redoCore(obj)
-            % redoCore Reapply the next edit in the document history.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            if ~obj.canRedo()
-                error("yamada:DocumentModel:NoRedo", "There is no edit to redo.");
-            end
-            edit = obj.History{obj.HistoryIndex + 1};
-            obj.assertHistorySource(edit, true);
-            if any(edit.Kind == ["source-subtree-insert", "source-subtree-delete"])
-                obj.applyComponentHistory(edit, true);
-            elseif edit.Kind == "rename" && isfield(edit, "IndexedRename")
-                obj.applyIdentifierHistory(edit, true);
-            elseif edit.Kind == "source-property"
-                obj.applySourcePropertyHistory(edit, true);
-            elseif edit.Kind == "source-property-batch"
-                obj.applySourceBatchHistory(edit, true);
-            else
-                obj.SourcePublication = isfield(edit, "SourceForward");
-                cleanup = onCleanup(@() obj.endSourcePublication());
-                obj.applyHistory(edit, true);
-                obj.restoreHistorySource(edit, true);
-            end
-            obj.HistoryIndex = obj.HistoryIndex + 1;
-            % Redo remains conservatively dirty even when it revisits a save point.
-            obj.IsDirty = true;
-        end
-
         function resetSourceInput(obj)
             % resetSourceInput Invalidate derived revisions after an explicit input replacement.
             arguments (Input)
@@ -3436,114 +3662,6 @@ classdef DocumentModel < handle
             end
         end
 
-        function applyComponentHistory(obj, edit, forward)
-            % applyComponentHistory Replay one inserted subtree by splicing its primary source patch and deriving indexes.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                edit (1, 1) struct
-                forward (1, 1) logical
-            end
-            base = obj;
-            parentEdit = struct([]);
-            if isfield(edit, "ParentReferenceEdit"), parentEdit = edit.ParentReferenceEdit; end
-            if forward && ~isempty(parentEdit)
-                staged = yamada.source.SourcePatchBatch(base.CurrentText, parentEdit.Forward);
-                [base, ~] = base.editedSourceCandidate(staged.AfterText, staged.Edits, parentEdit.StateId);
-            end
-            if forward && ~isempty(edit.StagedEdit)
-                base = obj.structuralCandidate(); base.applySourceBatchHistory(edit.StagedEdit, true);
-            end
-            candidate = base.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
-            ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
-            adding = forward ~= (edit.Kind == "source-subtree-delete");
-            if adding
-                inserted = edit.Snapshot.materialize(); candidate.Components = [candidate.Components inserted];
-            else
-                candidate.Components = candidate.Components(~ismember(string({candidate.Components.Id}), ids));
-            end
-            if forward
-                children = edit.AfterChildren; edits = edit.ComponentForward; stateId = edit.SourceAfterId;
-            else
-                children = edit.BeforeChildren; edits = edit.ComponentInverse; stateId = edit.SourceBeforeId;
-                if ~isempty(edit.StagedEdit), stateId = edit.StagedEdit.SourceAfterId; end
-                if ~isempty(parentEdit), stateId = parentEdit.StateId; end
-            end
-            if isfield(edit, "BeforeOrder")
-                order = edit.BeforeOrder; if forward, order = edit.AfterOrder; end
-                [~, indices] = ismember(order, string({candidate.Components.Id})); candidate.Components = candidate.Components(indices);
-            end
-            parent.replaceChildren(children);
-            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
-            [candidate, state] = base.prepareComponentPublication(candidate, batch, names, stateId, obj);
-            if ~forward && ~isempty(edit.StagedEdit)
-                candidate.applySourceBatchHistory(edit.StagedEdit, false); state = candidate.CurrentSource;
-            end
-            if ~forward && ~isempty(parentEdit)
-                staged = yamada.source.SourcePatchBatch(candidate.CurrentText, parentEdit.Inverse);
-                [candidate, state] = candidate.editedSourceCandidate(staged.AfterText, staged.Edits, edit.SourceBeforeId);
-            end
-            if adding
-                obj.Components = [obj.Components edit.InsertedComponents];
-            else
-                obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids));
-            end
-            if isfield(edit, "BeforeOrder")
-                [~, indices] = ismember(order, string({obj.Components.Id})); obj.Components = obj.Components(indices);
-            end
-            parent = obj.getComponent(edit.ParentId);
-            parent.replaceChildren(children);
-            obj.publishParsedSource(state, candidate, true);
-            if ~isempty(parentEdit), obj.refreshChildReferenceIdentity(parent); end
-        end
-
-        function applyIdentifierHistory(obj, edit, forward)
-            % applyIdentifierHistory Replay primary token edits and derive locations without a whole-source parse.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                edit (1, 1) struct
-                forward (1, 1) logical
-            end
-            if ~isempty(edit.StagedEdit)
-                candidate = obj.structuralCandidate(); staged = edit.StagedEdit;
-                token = edit; token.StagedEdit = struct([]);
-                token.SourceForward = edit.IdentifierForward; token.SourceInverse = edit.IdentifierInverse;
-                token.SourceBeforeId = staged.SourceAfterId;
-                if forward, candidate.applySourceBatchHistory(staged, true); end
-                candidate.applyIdentifierHistory(token, forward);
-                if ~forward, candidate.applySourceBatchHistory(staged, false); end
-                owner = obj.getComponent(edit.ComponentId); owner.Name = candidate.getComponent(edit.ComponentId).Name;
-                candidate.validatePropertyCommit();
-                obj.publishParsedSource(candidate.CurrentSource, candidate, true); return
-            end
-            mappings = edit.After;
-            if forward
-                edits = edit.SourceForward; name = edit.NewName; stateId = edit.SourceAfterId;
-            else
-                edits = edit.SourceInverse; name = edit.OldName; stateId = edit.SourceBeforeId;
-                for index = 1:numel(mappings)
-                    old = mappings(index).OldName; mappings(index).OldName = mappings(index).NewName; mappings(index).NewName = old;
-                end
-            end
-            batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            analysis = obj.sourceAnalysis(); execution = analysis.executionIndex();
-            [analysis, ~] = analysis.withLiteralPatches(batch, omal.SourceStatement.empty, ...
-                [], [], zeros(size(execution.Counts)), execution, strings(1, 0), mappings);
-            obj.publishIdentifierPatch(batch, analysis, mappings, edit.ComponentId, name, stateId);
-        end
-
-        function assertHistorySource(obj, edit, forward)
-            % assertHistorySource Verify the current node before replaying any model history mutation.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                edit (1, 1) struct
-                forward (1, 1) logical
-            end
-            if ~isfield(edit, "SourceForward"), return, end
-            stateId = edit.SourceAfterId;
-            if forward, stateId = edit.SourceBeforeId; end
-            obj.CurrentSource.assertRevision(obj.CurrentSource.Revision, stateId);
-        end
-
         function restoreHistorySource(obj, edit, forward)
             % restoreHistorySource Restore an already validated structural source patch after semantic history replay.
             arguments (Input)
@@ -3577,153 +3695,6 @@ classdef DocumentModel < handle
             else
                 obj.publishCallbackSource(state, candidate, callback.ComponentId);
             end
-        end
-
-        function applySourcePropertyHistory(obj, edit, forward)
-            % applySourcePropertyHistory Apply primary text edits and derive current settings, positions and indexes anew.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                edit (1, 1) struct
-                forward (1, 1) logical
-            end
-            previousContext = obj.evaluationContext();
-            carryValidation = obj.hasCurrentValidation(); previousDiagnostics = yamada.model.Diagnostic.empty;
-            if carryValidation, previousDiagnostics = obj.Validation.Diagnostics; end
-            [token, tracked] = previousContext.revisionToken();
-            if ~tracked, token = struct(); end
-            if forward
-                edits = edit.SourceForward;
-                identities = edit.SettingIdentities.Added;
-                stateId = edit.SourceAfterId;
-            else
-                edits = edit.SourceInverse;
-                identities = edit.SettingIdentities.Removed;
-                stateId = edit.SourceBeforeId;
-            end
-            owner = obj.getComponent(edit.ComponentId);
-            [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(edit.SettingIdentities.Targets, forward);
-            for target = edit.SettingIdentities.Targets(guarded)
-                expected = target.AfterId;
-                if forward, expected = target.BeforeId; end
-                if expected == 0, continue, end
-                entry = owner.getProperty(target.Path);
-                assert(~isempty(entry) && isfield(entry.Metadata, "SourceSettingId") && ...
-                    entry.Metadata.SourceSettingId == expected, ...
-                    "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
-            end
-            batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
-            if forward, placements = edit.Insertions; end
-            removed = edit.SettingIdentities.Added;
-            if forward, removed = edit.SettingIdentities.Removed; end
-            [state, settings, factoryArguments, execution] = yamada.model.IndexedSettingEdit.prepare( ...
-                obj, obj.CurrentSource, owner, batch, changes, placements, [removed.Id], stateId);
-            settings = yamada.model.SourcePropertyHistory.restoreIdentities(settings, identities);
-            projection = obj.prepareSettingProjection(batch, execution, owner.Id);
-            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
-            updates = yamada.model.SourceLocationUpdate.empty;
-            for component = obj.Components
-                if component.Id == owner.Id, continue, end
-                update = yamada.model.SourceLocationUpdate(component, batch, ...
-                    struct("SettingId", {}, "Value", {}), execution, state.Analysis, ...
-                    obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component);
-                updates(end + 1) = update; %#ok<AGROW>
-            end
-            [creation, valid] = batch.mapSpan(owner.SourceSpans.Creation);
-            assert(valid);
-            [declaration, valid] = batch.mapSpan(owner.SourceSpans.Declaration);
-            assert(valid);
-            obj.publishSettingProjection(projection);
-            for update = updates, update.applyValidated(obj.getComponent(update.ComponentId)); end
-            owner.SourceSpans = struct("Declaration", declaration, "Creation", creation);
-            owner.synchronizeSourceSettings(settings, factoryArguments);
-            obj.Diagnostics = diagnostics;
-            obj.UnknownRegions = regions;
-            visits = find(execution.Trace.Order == state.Analysis.statementIndices(creation));
-            owner.Metadata.InitializationCreationSequence = execution.Creation(visits);
-            trace = execution.Trace;
-            obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
-                "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.publishCurrentSource(state);
-            obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, ...
-                previousContext, updates, edit.ComponentId, string({edit.Changes.Path}), token);
-            changed = struct("ComponentId", {}, "Path", {});
-            for path = string({edit.Changes.Path}), changed(end + 1) = struct("ComponentId", edit.ComponentId, "Path", path); end %#ok<AGROW>
-            obj.carryHistoryValidation(previousContext, carryValidation, previousDiagnostics, batch, changed);
-        end
-
-        function applySourceBatchHistory(obj, edit, forward)
-            % applySourceBatchHistory Replay primary multi-owner edits and derive all positions from one maintained index.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                edit (1, 1) struct
-                forward (1, 1) logical
-            end
-            previousContext = obj.evaluationContext();
-            carryValidation = obj.hasCurrentValidation(); previousDiagnostics = yamada.model.Diagnostic.empty;
-            if carryValidation, previousDiagnostics = obj.Validation.Diagnostics; end
-            [token, tracked] = previousContext.revisionToken(); if ~tracked, token = struct(); end
-            if forward, edits = edit.SourceForward; stateId = edit.SourceAfterId;
-            else, edits = edit.SourceInverse; stateId = edit.SourceBeforeId; end
-            batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            specs = struct("ComponentId", {}, "Changes", {}, "Placements", {}, "RemovedIds", {});
-            for owned = edit.Owners
-                component = obj.getComponent(owned.ComponentId);
-                placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
-                if forward, placements = owned.Insertions; removed = owned.SettingIdentities.Removed;
-                else, removed = owned.SettingIdentities.Added; end
-                [changes, guarded] = yamada.model.SourcePropertyHistory.replayChanges(owned.SettingIdentities.Targets, forward);
-                for target = owned.SettingIdentities.Targets(guarded)
-                    if forward, expected = target.BeforeId; else, expected = target.AfterId; end
-                    if expected > 0
-                        entry = component.getProperty(target.Path);
-                        assert(~isempty(entry) && isfield(entry.Metadata, "SourceSettingId") && entry.Metadata.SourceSettingId == expected, ...
-                            "yamada:DocumentModel:StalePropertySetting", "History no longer owns the same value projection.");
-                    end
-                end
-                specs(end + 1) = struct("ComponentId", owned.ComponentId, "Changes", changes, ...
-                    "Placements", placements, "RemovedIds", [removed.Id]); %#ok<AGROW>
-            end
-            [state, bindings, execution] = yamada.model.IndexedSettingEdit.prepareMany( ...
-                obj, obj.CurrentSource, specs, batch, stateId);
-            ids = string({specs.ComponentId});
-            projection = obj.prepareSettingProjection(batch, execution, ids);
-            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
-            updates = yamada.model.SourceLocationUpdate.empty;
-            for component = obj.Components
-                if ismember(component.Id, ids), continue, end
-                update = yamada.model.SourceLocationUpdate(component, batch, ...
-                    struct("SettingId", {}, "Value", {}), execution, state.Analysis, obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
-            end
-            % Prepare every changed owner's occurrence identities and spans before any publication.
-            spans = cell(1, numel(bindings));
-            for index = 1:numel(bindings)
-                owner = obj.getComponent(bindings(index).ComponentId); owned = edit.Owners(index);
-                if forward, identities = owned.SettingIdentities.Added; else, identities = owned.SettingIdentities.Removed; end
-                bindings(index).Settings = yamada.model.SourcePropertyHistory.restoreIdentities(bindings(index).Settings, identities);
-                [creation, valid] = batch.mapSpan(owner.SourceSpans.Creation); assert(valid);
-                [declaration, valid] = batch.mapSpan(owner.SourceSpans.Declaration); assert(valid);
-                spans{index} = struct("Declaration", declaration, "Creation", creation);
-            end
-            obj.publishSettingProjection(projection);
-            for update = updates, update.applyValidated(obj.getComponent(update.ComponentId)); end
-            for index = 1:numel(bindings)
-                binding = bindings(index); owner = obj.getComponent(binding.ComponentId);
-                owner.SourceSpans = spans{index};
-                owner.synchronizeSourceSettings(binding.Settings, binding.FactoryArguments);
-                visit = find(execution.Trace.Order == state.Analysis.statementIndices(spans{index}.Creation));
-                owner.Metadata.InitializationCreationSequence = execution.Creation(visit);
-            end
-            obj.Diagnostics = diagnostics; obj.UnknownRegions = regions;
-            trace = execution.Trace;
-            obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
-                "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.publishCurrentSource(state);
-            obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
-                updates, ids, unique(string({edit.Changes.Path})), token);
-            obj.carryHistoryValidation(previousContext, carryValidation, previousDiagnostics, batch, edit.Changes);
         end
 
         function assertPropertySettingTarget(obj, component, change, forward)

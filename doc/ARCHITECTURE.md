@@ -153,6 +153,8 @@ This walk-through follows one value typed into the Inspector, for example a new 
 
 **Details**
 
+### Document state
+
 Setting `Components`, `ParentId`, or `Children` advances the structure revision itself, so a new structural mutator cannot forget it. The `getComponent` index is keyed by that revision and confirms the record's `Id`, so a stale index costs only a scan.
 
 `DocumentModel` owns:
@@ -163,15 +165,39 @@ Setting `Components`, `ParentId`, or `Children` advances the structure revision 
 - diagnostics, unknown source regions, and pending source edits; and
 - bounded Undo/Redo history with a saved-history checkpoint and the `IsDirty` flag.
 
+[`ComponentRecord`](../+yamada/+model/ComponentRecord.m) represents one component. Its ID is assigned at random by `ComponentRecord.newId` to every new, inserted, pasted, and parsed component, so no document content decides it and it never recurs in another document. The record also stores the member name, factory, declared type, creation arguments, parent and child IDs, origin, source spans, and ordered `PropertyEntry` objects.
+
+### Edit operations
+
 A public edit method validates its arguments, claims the document through `EditTransaction.run`, and calls the body of the operation. A body never calls another public edit method of the same document; Cut calls the copy and deletion bodies inside its own transaction. A listener woken during an edit, such as one following `ParseNotice`, therefore cannot change a half-finished edit. Candidates and shadow copies are separate documents with their own claims.
 
-Operation bodies move out of `DocumentModel` into stateless classes in [`+yamada/+model/+operation`](../+yamada/+model/+operation), one class per group of `EditKind` members. Each class derives from [`EditOperation`](../+yamada/+model/EditOperation.m) and implements its bodies as static methods that only the owning entry point's class may call. A body reads and changes the document only through `DocumentModel` methods open to `EditOperation`, or to that one operation class when no other group needs them. An operation keeps no state between calls. Bodies not yet moved remain private `DocumentModel` methods named with a `Core` suffix.
+Operation bodies live in stateless classes in [`+yamada/+model/+operation`](../+yamada/+model/+operation), one class per group of `EditKind` members. Each class derives from [`EditOperation`](../+yamada/+model/EditOperation.m) and implements its bodies as static methods that only the calling entry point's class may call. An operation keeps no state between calls.
+
+| Operation class | `EditKind` members | Entry point owners |
+|---|---|---|
+| `ComponentEdit` | RenameComponent, InsertComponent | `DocumentModel` |
+| `CallbackEdit` | EditCallback | `DocumentModel` |
+| `PropertyEdit` | SetProperties, EditAxes, EditGrid | `DocumentModel` |
+| `SubtreeEdit` | DeleteComponent, Copy, Cut, Paste, Reparent | `DocumentModel`, `ComponentClipboard` |
+| `HistoryEdit` | Undo, Redo | `DocumentModel` |
+
+`yamada.model.operation.CallbackEdit` is distinct from `yamada.model.CallbackEdit`, the callback intention a history entry records; source names the operation class in full.
+
+`ComponentClipboard` may call `SubtreeEdit.copy`, `remove`, and `paste`; only `DocumentModel` may call `reparent`. Cut is the body `ComponentClipboard.cutCore`, which calls the copy and removal bodies and then updates the clipboard.
+
+Operation classes read document state and use the methods of `ComponentRecord` and other model objects to edit individual records. `DocumentModel` owns changes to component membership, order, hierarchy links, source publication, history position, and the dirty state. It grants access to shared operations through `EditOperation` and restricts specialized methods to the operation classes that need them.
+
+`ComponentClipboard` owns the clipboard contents and paste count. It calls `SubtreeEdit` within the same transaction that updates the clipboard.
+
+### Transaction and rollback
 
 To save the state before an edit, `EditTransaction` captures a [`DocumentSnapshot`](../+yamada/+model/DocumentSnapshot.m) before the body runs. A capture that fails leaves the edit unexecuted. The snapshot holds the document fields, including the history with its save point, the setting store, and the clipboard contents. It also holds the original `ComponentRecord` and `PropertyEntry` handles with their field values: the live components and the removed records that history or pending edits keep for Redo. Each class that owns state implements its own `captureEditState` and `restoreEditState` pair, open only to `DocumentSnapshot`.
 
-To roll back a failed edit, `EditTransaction` restores the snapshot and rethrows the original error. Edit bodies therefore write no rollback of their own. The restore writes the captured values back into the original handles and records no history, so a view or history entry that holds a handle reads the restored values. It restores the setting store first, then entries, then records, and the document last. While it writes `Components`, the document skips its usual detach and rebind of records, because each record already has its captured binding. Evaluation, validation, and lookup caches are discarded and rebuilt on demand. Input and setting-store revisions only advance, so no result computed during the failed edit becomes current again. A source that was current at capture is current again after the restore. A restore that fails throws `yamada:EditTransaction:RestoreFailed` with both errors as causes and marks the document unrecoverable.
+To roll back a failed edit, `EditTransaction` restores the snapshot and rethrows the original error. Edit bodies therefore write no rollback of their own. The restore writes the captured values back into the original handles and records no history, so a view or history entry that holds a handle reads the restored values.
 
-[`ComponentRecord`](../+yamada/+model/ComponentRecord.m) represents one component. Its ID is assigned at random by `ComponentRecord.newId` to every new, inserted, pasted, and parsed component, so no document content decides it and it never recurs in another document. The record also stores the member name, factory, declared type, creation arguments, parent and child IDs, origin, source spans, and ordered `PropertyEntry` objects.
+The restore writes the setting store first, then entries, then records, then the document, and the clipboard last. While it writes `Components`, the document skips its usual detach and rebind of records, because each record already has its captured binding. Evaluation, validation, and lookup caches are discarded and rebuilt on demand.
+
+Input and setting-store revisions only advance, so no result computed during the failed edit becomes current again. A source that was current at capture is current again after the restore. A restore that fails throws `yamada:EditTransaction:RestoreFailed` with both errors as causes and marks the document unrecoverable.
 
 ### Property setting history
 
@@ -718,8 +744,9 @@ Copy, Cut, Paste, Delete, and Move act on a component and its descendants.
 | [`SubtreePlacementPlanner`](../+yamada/+model/SubtreePlacementPlanner.m) | Check construction style and destination; plan root placement in absolute and Grid parents |
 | [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) | Check static component references without evaluation |
 | `SubtreeSourceEdits` / `SubtreeReparentSourceEdits` | Remove or relocate owned declarations and initialization, keeping other source |
-| `DocumentModel` | Check the full candidate and commit records, links, order, placement, and source as one history entry |
-| [`ComponentClipboard`](../+yamada/+model/ComponentClipboard.m) | Hold a snapshot, updated only after Copy or Cut succeeds |
+| [`SubtreeEdit`](../+yamada/+model/+operation/SubtreeEdit.m) | Coordinate subtree capture, deletion, placement, insertion, and reparenting, check the full candidate, and prepare the corresponding history entry |
+| `DocumentModel` | Apply membership, hierarchy, and ordering changes, publish source, and record the edit in history |
+| [`ComponentClipboard`](../+yamada/+model/ComponentClipboard.m) | Hold the copied or cut subtree, updated only after Copy or Cut succeeds, and track repeated pastes |
 | `yamada`, Hierarchy, HTML overlay | Resolve command targets, show availability, and refresh views after success |
 
 ### Clipboard identity and lifetime
@@ -866,7 +893,7 @@ Targets come from immutable `CallbackMethodSignature` values compiled with the m
 
 **Details**
 
-`DocumentModel.applyCallbackAction` prepares immutable `CallbackEdit` records against `CurrentText`. `CallbackSourceEdits` owns registrations and handler templates and is used by every generation path:
+`DocumentModel.applyCallbackAction` delegates to `yamada.model.operation.CallbackEdit`, which prepares immutable `yamada.model.CallbackEdit` records against `CurrentText`. `CallbackSourceEdits` owns registrations and handler templates and is used by every generation path:
 
 - New three-input stubs use `@app.Handler`; eligible two-input and receiver-only methods use inert forwarding wrappers.
 - The default close binding is infrastructure: New creates a handler containing `delete(app)`, and Disconnect restores the fallback and keeps the method.

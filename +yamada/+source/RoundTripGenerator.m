@@ -220,7 +220,7 @@ classdef RoundTripGenerator
         end
     end
 
-    methods (Access = {?yamada.model.DocumentModel, ?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit})
+    methods (Access = {?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit})
         function edits = componentInsertionEdits(obj, document, components, fragments)
             % componentInsertionEdits Emit only new component syntax using the existing generation policies.
             arguments (Input)
