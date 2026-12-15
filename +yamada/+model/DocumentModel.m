@@ -2225,20 +2225,12 @@ classdef DocumentModel < handle
                 end
             end
 
-            % Record each change before applying it, so a failure reverses through the Undo path.
+            % Apply each change; the edit transaction restores a failure part-way.
             entries = yamada.model.PropertyEntry.empty;
-            partial = struct("Kind", "grid-layout-edit", "GridId", gridId, ...
-                "Changes", historyChanges([]));
-            try
-                for index = 1:numel(historyChanges)
-                    partial.Changes(end + 1) = historyChanges(index);
-                    component = obj.getComponent(historyChanges(index).ComponentId);
-                    entries(end + 1) = component.setProperty( ...
-                        historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
-                end
-            catch exception
-                obj.applyHistory(partial, false);
-                rethrow(exception)
+            for index = 1:numel(historyChanges)
+                component = obj.getComponent(historyChanges(index).ComponentId);
+                entries(end + 1) = component.setProperty( ...
+                    historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
             end
             obj.recordHistory(struct("Kind", "grid-layout-edit", ...
                 "GridId", gridId, "Changes", historyChanges));
@@ -2283,82 +2275,73 @@ classdef DocumentModel < handle
             end
             oldName = component.Name;
             if oldName == newName, return, end
-            previousText = obj.GeneratedText;
-            previousDiagnostics = obj.Diagnostics;
-            try
-                source = obj.CurrentText; diagnostics = obj.validatePropertyCommit();
-                analysis = obj.sourceAnalysis(); names = analysis.nameIndex();
-                if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                    error("yamada:DocumentModel:UnsafeComponentRename", "Resolve source generation errors before renaming.");
-                end
-                yamada.source.ComponentNameRewriter.validate(source, oldName, newName, names);
-                inherited = [string(properties("handle")); string(methods("handle"))];
-                if any(inherited == newName) || newName == obj.ClassName || ...
-                        any(string({obj.Components.Name}) == newName)
-                    error("yamada:DocumentModel:ComponentNameCollision", "The name '%s' is already reserved.", newName);
-                end
-                after = obj.updatedRenameMappings(struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {}), ...
-                    componentId, "property", oldName, newName);
-
-                % Only exclusively owned default handler names follow the component.
-                states = yamada.source.CallbackSourceAnalyzer.analyze(obj, componentId);
-                parentFactory = "";
-                if component.ParentId ~= "", parentFactory = obj.getComponent(component.ParentId).Factory; end
-                definitions = registry.getEffectiveCallbacks(component.Factory, parentFactory, component.CreationArguments);
-                members = names.Members;
-                code = names.Code;
-                identifiers = string(regexp(code, '[A-Za-z]\w*', 'match'));
-                used = [members, identifiers, newName, obj.ClassName, "createComponents", "delete", "figureDeleted"];
-                for state = states(:)'
-                    handler = state.HandlerName;
-                    if strlength(handler) == 0, continue, end
-                    if state.State ~= "editable"
-                        % Extra static calls may prevent deletion without preventing a rename.
-                        found = yamada.source.ComponentReference.statementOccurrences(analysis.Statements, ...
-                            analysis.methodReferences(handler), handler);
-                        handles = arrayfun(@(entry) entry.Handle && (~entry.Dotted || ...
-                            (entry.Owner == "app" && ~entry.OwnerQualified)), found);
-                        if ~any(members == handler) || nnz(handles) ~= 1 || ...
-                                ~yamada.source.ComponentNameRewriter.canRenameHandler(found, code, analysis.Layout.Methods)
-                            continue
-                        end
-                    end
-                    definition = definitions(string({definitions.Path}) == state.Name);
-                    stems = unique([yamada.source.ComponentNameRewriter.defaultHandler(oldName, state.Name, definition.HandlerSuffix), ...
-                        yamada.source.ComponentNameRewriter.defaultHandler(oldName, state.Name)], "stable");
-                    stem = "";
-                    for candidate = stems
-                        if handler == candidate || ~isempty(regexp(handler, "^" + candidate + "_(?:[2-9][0-9]*|1[0-9]+)$", 'once'))
-                            stem = candidate; break
-                        end
-                    end
-                    if stem == "", continue, end
-                    suffix = extractAfter(handler, strlength(stem));
-                    newStem = yamada.source.ComponentNameRewriter.defaultHandler(newName, state.Name, definition.HandlerSuffix);
-                    newHandler = newStem + suffix;
-                    number = 1;
-                    while any(used(used ~= handler) == newHandler) || any(inherited == newHandler)
-                        number = number + 1;
-                        newHandler = newStem + "_" + number;
-                    end
-                    used(used == handler) = newHandler;
-                    after = obj.updatedRenameMappings(after, componentId, "method", handler, newHandler);
-                end
-                declarations = struct("Name", {}, "Span", {});
-                if ~isempty(component.SourceSpans.Declaration)
-                    declarations = struct("Name", oldName, "Span", component.SourceSpans.Declaration);
-                end
-                [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations, analysis);
-                batch = yamada.source.SourcePatchBatch(source, edits);
-                execution = analysis.executionIndex();
-                [projected, ~] = analysis.withLiteralPatches(batch, omal.SourceStatement.empty, ...
-                    [], [], zeros(size(execution.Counts)), execution, strings(1, 0), after);
-            catch exception
-                component.Name = oldName;
-                obj.GeneratedText = previousText;
-                obj.Diagnostics = previousDiagnostics;
-                rethrow(exception)
+            source = obj.CurrentText; diagnostics = obj.validatePropertyCommit();
+            analysis = obj.sourceAnalysis(); names = analysis.nameIndex();
+            if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                error("yamada:DocumentModel:UnsafeComponentRename", "Resolve source generation errors before renaming.");
             end
+            yamada.source.ComponentNameRewriter.validate(source, oldName, newName, names);
+            inherited = [string(properties("handle")); string(methods("handle"))];
+            if any(inherited == newName) || newName == obj.ClassName || ...
+                    any(string({obj.Components.Name}) == newName)
+                error("yamada:DocumentModel:ComponentNameCollision", "The name '%s' is already reserved.", newName);
+            end
+            after = obj.updatedRenameMappings(struct("ComponentId", {}, "Kind", {}, "OldName", {}, "NewName", {}), ...
+                componentId, "property", oldName, newName);
+
+            % Only exclusively owned default handler names follow the component.
+            states = yamada.source.CallbackSourceAnalyzer.analyze(obj, componentId);
+            parentFactory = "";
+            if component.ParentId ~= "", parentFactory = obj.getComponent(component.ParentId).Factory; end
+            definitions = registry.getEffectiveCallbacks(component.Factory, parentFactory, component.CreationArguments);
+            members = names.Members;
+            code = names.Code;
+            identifiers = string(regexp(code, '[A-Za-z]\w*', 'match'));
+            used = [members, identifiers, newName, obj.ClassName, "createComponents", "delete", "figureDeleted"];
+            for state = states(:)'
+                handler = state.HandlerName;
+                if strlength(handler) == 0, continue, end
+                if state.State ~= "editable"
+                    % Extra static calls may prevent deletion without preventing a rename.
+                    found = yamada.source.ComponentReference.statementOccurrences(analysis.Statements, ...
+                        analysis.methodReferences(handler), handler);
+                    handles = arrayfun(@(entry) entry.Handle && (~entry.Dotted || ...
+                        (entry.Owner == "app" && ~entry.OwnerQualified)), found);
+                    if ~any(members == handler) || nnz(handles) ~= 1 || ...
+                            ~yamada.source.ComponentNameRewriter.canRenameHandler(found, code, analysis.Layout.Methods)
+                        continue
+                    end
+                end
+                definition = definitions(string({definitions.Path}) == state.Name);
+                stems = unique([yamada.source.ComponentNameRewriter.defaultHandler(oldName, state.Name, definition.HandlerSuffix), ...
+                    yamada.source.ComponentNameRewriter.defaultHandler(oldName, state.Name)], "stable");
+                stem = "";
+                for candidate = stems
+                    if handler == candidate || ~isempty(regexp(handler, "^" + candidate + "_(?:[2-9][0-9]*|1[0-9]+)$", 'once'))
+                        stem = candidate; break
+                    end
+                end
+                if stem == "", continue, end
+                suffix = extractAfter(handler, strlength(stem));
+                newStem = yamada.source.ComponentNameRewriter.defaultHandler(newName, state.Name, definition.HandlerSuffix);
+                newHandler = newStem + suffix;
+                number = 1;
+                while any(used(used ~= handler) == newHandler) || any(inherited == newHandler)
+                    number = number + 1;
+                    newHandler = newStem + "_" + number;
+                end
+                used(used == handler) = newHandler;
+                after = obj.updatedRenameMappings(after, componentId, "method", handler, newHandler);
+            end
+            declarations = struct("Name", {}, "Span", {});
+            if ~isempty(component.SourceSpans.Declaration)
+                declarations = struct("Name", oldName, "Span", component.SourceSpans.Declaration);
+            end
+            [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations, analysis);
+            batch = yamada.source.SourcePatchBatch(source, edits);
+            execution = analysis.executionIndex();
+            [projected, ~] = analysis.withLiteralPatches(batch, omal.SourceStatement.empty, ...
+                [], [], zeros(size(execution.Counts)), execution, strings(1, 0), after);
             sourceBefore = obj.CurrentSource;
             obj.publishIdentifierPatch(batch, projected, after, componentId, newName);
             edit = struct("Kind", "rename", "ComponentId", componentId, ...
@@ -2451,26 +2434,21 @@ classdef DocumentModel < handle
             % A bound callback edit patches only its own binding and method.
             if callbackOnly, scope = yamada.validation.FastPathScope.enter("callback"); end %#ok<NASGU>
             obj.CallbackEdits = after;
-            try
-                if callbackOnly
-                    [patches, diagnostics] = yamada.source.CallbackSourceEdits.build(obj);
-                else
-                    % Detached builders may still have primary values that need their own source edits.
-                    [~, diagnostics, patches] = yamada.source.RoundTripGenerator().generate(obj);
-                end
-                if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                    error("yamada:DocumentModel:UnsafeCallbackSource", "%s", strjoin(string({diagnostics.Message}), newline));
-                end
-                patches = yamada.source.CallbackSourceEdits.combineInsertions(patches);
-                patches = yamada.source.SourceFormatting.cleanDeletions(obj.CurrentText, patches);
-                batch = yamada.source.SourcePatchBatch(obj.CurrentText, patches);
-                callback = struct();
-                if callbackOnly, callback = struct("Context", previousContext, "ComponentId", componentId); end
-                [candidate, ~] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, "", callback);
-            catch exception
-                obj.CallbackEdits = before;
-                rethrow(exception)
+            if callbackOnly
+                [patches, diagnostics] = yamada.source.CallbackSourceEdits.build(obj);
+            else
+                % Detached builders may still have primary values that need their own source edits.
+                [~, diagnostics, patches] = yamada.source.RoundTripGenerator().generate(obj);
             end
+            if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                error("yamada:DocumentModel:UnsafeCallbackSource", "%s", strjoin(string({diagnostics.Message}), newline));
+            end
+            patches = yamada.source.CallbackSourceEdits.combineInsertions(patches);
+            patches = yamada.source.SourceFormatting.cleanDeletions(obj.CurrentText, patches);
+            batch = yamada.source.SourcePatchBatch(obj.CurrentText, patches);
+            callback = struct();
+            if callbackOnly, callback = struct("Context", previousContext, "ComponentId", componentId); end
+            [candidate, ~] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, "", callback);
             beforeSource = obj.CurrentSource;
             if callbackOnly
                 obj.publishCallbackSource(candidate.CurrentSource, candidate, componentId);
@@ -2835,26 +2813,13 @@ classdef DocumentModel < handle
                 obj.assertRequestedStates(states, requested);
             end
 
-            % Record each change before applying it, so a failure part-way through any change
-            % reverses through the same history path as Undo.
+            % Apply each change; the edit transaction restores a failure part-way.
             entries = yamada.model.PropertyEntry.empty;
-            partial = struct("Kind", "property-batch", "ComponentId", componentId, ...
-                "Changes", historyChanges([]));
-            try
-                for index = 1:numel(changes)
-                    % An unfinished change has no new setting to verify on reversal.
-                    recorded = historyChanges(index);
-                    recorded.TargetSettingId = 0;
-                    partial.Changes(end + 1) = recorded;
-                    if implied(index), component.removeProperty(historyChanges(index).Path); end
-                    entries(end + 1) = component.setProperty( ...
-                        historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
-                    historyChanges(index).TargetSettingId = obj.propertySettingId(entries(end));
-                    partial.Changes(end).TargetSettingId = historyChanges(index).TargetSettingId;
-                end
-            catch exception
-                obj.applyHistory(partial, false);
-                rethrow(exception)
+            for index = 1:numel(changes)
+                if implied(index), component.removeProperty(historyChanges(index).Path); end
+                entries(end + 1) = component.setProperty( ...
+                    historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
+                historyChanges(index).TargetSettingId = obj.propertySettingId(entries(end));
             end
             if ~isempty(historyChanges)
                 obj.recordHistory(struct("Kind", "property-batch", ...
@@ -4418,15 +4383,14 @@ classdef DocumentModel < handle
             if ~obj.SourcePublication && obj.SourceTracking
                 obj.ensureCurrentSource();
                 before = obj.CurrentSource;
-                try
-                    if strlength(preparedSource) > 0
-                        text = preparedSource; diagnostics = yamada.model.Diagnostic.empty;
-                    elseif isfield(edit, "SourceCandidateText") && strlength(edit.SourceCandidateText) > 0
-                        text = edit.SourceCandidateText;
-                        diagnostics = yamada.model.Diagnostic.empty;
-                    else
-                        [text, diagnostics, preparedEdits] = yamada.source.RoundTripGenerator().generate(obj);
-                    end
+                if strlength(preparedSource) > 0
+                    text = preparedSource; diagnostics = yamada.model.Diagnostic.empty;
+                elseif isfield(edit, "SourceCandidateText") && strlength(edit.SourceCandidateText) > 0
+                    text = edit.SourceCandidateText;
+                    diagnostics = yamada.model.Diagnostic.empty;
+                else
+                    [text, diagnostics, preparedEdits] = yamada.source.RoundTripGenerator().generate(obj);
+                end
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
                     error("yamada:DocumentModel:UnsafeSourceCommit", "%s", strjoin(string({diagnostics.Message}), newline));
                 end
@@ -4439,12 +4403,6 @@ classdef DocumentModel < handle
                     state = before.withBatch(batch, "", parsedCandidate.sourceAnalysis());
                 end
                 obj.publishParsedSource(state, parsedCandidate, true);
-                catch exception
-                    obj.SourcePublication = true;
-                    cleanup = onCleanup(@() obj.endSourcePublication());
-                    obj.applyHistory(edit, false);
-                    rethrow(exception)
-                end
                 edit.SourceForward = batch.Edits;
                 edit.SourceInverse = batch.InverseEdits;
                 edit.SourceBeforeId = before.StateId;
