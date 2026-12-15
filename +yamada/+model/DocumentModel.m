@@ -88,6 +88,18 @@ classdef DocumentModel < handle
         EditInProgress logical = false
     end
 
+    properties (SetAccess = private)
+        % RestoreFailure - Error of a failed edit whose restoration also failed, or empty.
+        %   A document with a restore failure may be inconsistent, so it rejects
+        %   further edits and saving.
+        RestoreFailure MException = MException.empty
+    end
+
+    properties (Access = private)
+        % A failed-edit restore writes captured collections without membership side effects.
+        RestoringEdit logical = false
+    end
+
     methods (Access = ?yamada.model.EditTransaction)
         function claimEdit(obj, kind)
             % claimEdit Mark the document as owned by one running edit transaction.
@@ -99,6 +111,7 @@ classdef DocumentModel < handle
                 error("yamada:EditTransaction:Busy", ...
                     "Cannot start %s while another edit of this document is in progress.", string(kind));
             end
+            obj.assertRecoverable();
             obj.EditInProgress = true;
         end
 
@@ -108,6 +121,155 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
             end
             obj.EditInProgress = false;
+        end
+
+        function markRestoreFailure(obj, exception)
+            % markRestoreFailure Stop further edits and saving after a failed restore.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                exception (1, 1) MException
+            end
+            obj.RestoreFailure = exception;
+        end
+    end
+
+    methods (Access = ?yamada.model.DocumentSnapshot)
+        function [state, records, entries] = captureEditState(obj)
+            % captureEditState Return document fields as values and every reachable mutable record.
+            %   records lists the live components and every record that history or
+            %   pending edits retain, such as removed components that Redo inserts
+            %   again. entries lists the property entries of those records. A
+            %   handle may appear more than once; restoring it twice is harmless.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                state (1, 1) struct
+                records yamada.model.ComponentRecord
+                entries yamada.model.PropertyEntry
+            end
+
+            % Owned values, including source, history, and save point.
+            state = struct();
+            for field = yamada.model.DocumentModel.editStateFields()
+                state.(field) = obj.(field);
+            end
+            state.InputClockRevision = uint64(0);
+            state.InputClockTracked = false;
+            if ~isempty(obj.InputClock)
+                state.InputClockRevision = obj.InputClock.Revision;
+                state.InputClockTracked = obj.InputClock.IsTracked;
+            end
+
+            % Mutable records that history and pending edits retain outside Components.
+            [records, entries] = yamada.model.DocumentModel.retainedHandles({obj.History, obj.PendingEdits});
+            records = [reshape(obj.Components, 1, []) records];
+            for record = records
+                entries = [entries reshape(record.Properties, 1, [])]; %#ok<AGROW>
+            end
+        end
+
+        function restoreEditState(obj, state, clock)
+            % restoreEditState Write captured document fields back and invalidate derived state.
+            %   Records and the setting store are restored before this call. clock
+            %   is the input clock the restored records use. The clocks only
+            %   advance, so no evaluation or validation result issued during the
+            %   failed edit becomes current again.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                state (1, 1) struct
+                clock yamada.model.InputChangeClock {mustBeScalarOrEmpty}
+            end
+
+            % Write collections without detaching or rebinding records restored above.
+            obj.RestoringEdit = true;
+            restoring = onCleanup(@() obj.endEditRestore()); %#ok<NASGU>
+            obj.InputClock = clock;
+            obj.StructureClock = state.StructureClock;
+            obj.SettingStore = state.SettingStore;
+            % OriginalText resets the current source, so it precedes CurrentSource.
+            obj.OriginalText = state.OriginalText;
+            for field = setdiff(yamada.model.DocumentModel.editStateFields(), ...
+                    ["OriginalText", "InputClock", "StructureClock", "SettingStore", ...
+                    "SourceInputRevision", "HasPublishedInputStamp"], "stable")
+                obj.(field) = state.(field);
+            end
+
+            % Derived caches are rebuilt from the restored state on demand.
+            obj.Evaluation = yamada.model.EvaluationContext.empty;
+            obj.CallbackPreparation = struct();
+            obj.PlanBaseline = yamada.model.EvaluationBaseline.empty;
+            obj.PlannedValidation = false;
+            obj.PlannedScope = struct();
+            obj.Validation = yamada.model.ValidationReuse.empty;
+            obj.ComponentLookup = dictionary(string([]), []);
+            obj.ComponentLookupRevision = intmax("uint64");
+            obj.SourcePublication = false;
+
+            % A source current at capture is current again; a stale one stays stale.
+            fresh = state.HasPublishedInputStamp && ~isempty(clock) && state.InputClockTracked && ...
+                state.SourceInputRevision == state.InputClockRevision;
+            obj.HasPublishedInputStamp = fresh;
+            obj.SourceInputRevision = state.SourceInputRevision;
+            if fresh, obj.SourceInputRevision = clock.Revision; end
+        end
+    end
+
+    methods (Access = private)
+        function endEditRestore(obj)
+            % endEditRestore Return collection writes to their ordinary membership handling.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            obj.RestoringEdit = false;
+        end
+    end
+
+    methods (Static, Access = private)
+        function fields = editStateFields()
+            % editStateFields Name the document fields that a failed-edit restore writes back.
+            %   Derived caches are absent: a restore invalidates them instead.
+            arguments (Output)
+                fields (1, :) string
+            end
+            fields = ["ClassName", "FilePath", "OriginalText", "GeneratedText", "Diagnostics", ...
+                "UnknownRegions", "PendingEdits", "Encoding", "LineEnding", "Metadata", ...
+                "History", "HistoryIndex", "HistoryLimit", "RootComponentId", "Components", ...
+                "CallbackEdits", "IsDirty", "SavedSource", "ParseNotice", "CurrentSource", ...
+                "SourceTracking", "SourceInputRevision", "HasPublishedInputStamp", ...
+                "SourceAnalysisData", "InputClock", "SavedHistoryIndex", ...
+                "HasSavedHistoryCheckpoint", "StructureClock", "SettingStore", "ShadowReplay"];
+        end
+
+        function [records, entries] = retainedHandles(value)
+            % retainedHandles Find component records and property entries inside nested structs and cells.
+            %   Value objects are not searched: their properties hold values only.
+            arguments (Input)
+                value
+            end
+            arguments (Output)
+                records yamada.model.ComponentRecord
+                entries yamada.model.PropertyEntry
+            end
+            records = yamada.model.ComponentRecord.empty(1, 0);
+            entries = yamada.model.PropertyEntry.empty(1, 0);
+            if isa(value, "yamada.model.ComponentRecord")
+                records = reshape(value, 1, []);
+            elseif isa(value, "yamada.model.PropertyEntry")
+                entries = reshape(value, 1, []);
+            elseif iscell(value)
+                for index = 1:numel(value)
+                    [found, owned] = yamada.model.DocumentModel.retainedHandles(value{index});
+                    records = [records found]; entries = [entries owned]; %#ok<AGROW>
+                end
+            elseif isstruct(value)
+                for index = 1:numel(value)
+                    for field = reshape(string(fieldnames(value)), 1, [])
+                        [found, owned] = yamada.model.DocumentModel.retainedHandles(value(index).(field));
+                        records = [records found]; entries = [entries owned]; %#ok<AGROW>
+                    end
+                end
+            end
         end
     end
 
@@ -951,6 +1113,13 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 value
             end
+            % A failed-edit restore has already restored each record's binding.
+            if obj.RestoringEdit
+                obj.Components = value;
+                if ~isempty(obj.StructureClock), obj.StructureClock.touch(); end
+                obj.noteInput();
+                return
+            end
             obj.detachRemovedSettings(value);
             obj.Components = value;
             obj.noteInputCollection(obj.Components);
@@ -1429,6 +1598,18 @@ classdef DocumentModel < handle
             obj.SavedHistoryIndex = obj.HistoryIndex;
             obj.HasSavedHistoryCheckpoint = true;
             obj.IsDirty = false;
+        end
+
+        function assertRecoverable(obj)
+            % assertRecoverable Reject use of a document whose failed edit could not be restored.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            if isempty(obj.RestoreFailure), return, end
+            exception = MException("yamada:EditTransaction:Unrecoverable", "%s", ...
+                "The document may be inconsistent after an edit failed and could not be undone. " + ...
+                "Reload the source to continue.");
+            throw(exception.addCause(obj.RestoreFailure));
         end
 
         function component = getComponent(obj, id)

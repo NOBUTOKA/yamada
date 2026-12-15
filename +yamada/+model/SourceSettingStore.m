@@ -201,6 +201,39 @@ classdef SourceSettingStore < handle
         end
     end
 
+    methods (Access = ?yamada.model.DocumentSnapshot)
+        function state = captureEditState(obj)
+            % captureEditState Return the records and every maintained index as values.
+            %   Slot numbers and occurrence IDs are kept together, so a restored
+            %   owner reads the same records through its captured slots.
+            arguments (Input)
+                obj (1, 1) yamada.model.SourceSettingStore
+            end
+            arguments (Output)
+                state (1, 1) struct
+            end
+            state = struct("Revision", obj.Revision, "Records", obj.Records, "NextId", obj.NextId, ...
+                "Owners", obj.Owners, "Active", obj.Active, "Ranges", {obj.Ranges}, ...
+                "SourceOrder", obj.SourceOrder, "SourceStarts", obj.SourceStarts, "ValueStarts", obj.ValueStarts);
+        end
+
+        function restoreEditState(obj, state)
+            % restoreEditState Return to captured records under a newer revision.
+            %   The revision only advances, so no owner reuses a value view that it
+            %   cached while the failed edit ran.
+            arguments (Input)
+                obj (1, 1) yamada.model.SourceSettingStore
+                state (1, 1) struct
+            end
+            for field = ["Records", "Owners", "Active", "Ranges", "SourceOrder", "SourceStarts", "ValueStarts"]
+                obj.(field) = state.(field);
+            end
+            % IDs issued during the failed edit are not issued again.
+            obj.NextId = max(obj.NextId, state.NextId);
+            obj.Revision = max(obj.Revision, state.Revision) + uint64(1);
+        end
+    end
+
     methods (Access = private)
         function reorder(obj)
             % reorder Maintain a source-order index after explicit insertion, removal or structural replacement.

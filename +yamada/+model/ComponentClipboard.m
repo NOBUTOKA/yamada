@@ -14,6 +14,32 @@ classdef ComponentClipboard < handle
         EditInProgress logical = false
     end
 
+    methods (Access = ?yamada.model.DocumentSnapshot)
+        function state = captureEditState(obj)
+            % captureEditState Return the contents, cut state, paste count, and position as one value.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+            end
+            arguments (Output)
+                state (1, 1) struct
+            end
+            state = struct("Snapshot", obj.Snapshot, "IsCut", obj.IsCut, ...
+                "PasteCount", obj.PasteCount, "MeasuredPosition", obj.MeasuredPosition);
+        end
+
+        function restoreEditState(obj, state)
+            % restoreEditState Return to captured contents as one unit.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentClipboard
+                state (1, 1) struct
+            end
+            obj.Snapshot = state.Snapshot;
+            obj.IsCut = state.IsCut;
+            obj.PasteCount = state.PasteCount;
+            obj.MeasuredPosition = state.MeasuredPosition;
+        end
+    end
+
     methods (Access = ?yamada.model.EditTransaction)
         function claimEdit(obj, kind)
             % claimEdit Mark the clipboard as owned by one running edit transaction.

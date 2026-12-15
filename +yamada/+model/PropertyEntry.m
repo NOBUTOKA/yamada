@@ -50,6 +50,43 @@ classdef PropertyEntry < handle
         end
     end
 
+    methods (Access = ?yamada.model.DocumentSnapshot)
+        function state = captureEditState(obj)
+            % captureEditState Return every field of this entry as values for a failed-edit restore.
+            arguments (Input)
+                obj (1, 1) yamada.model.PropertyEntry
+            end
+            arguments (Output)
+                state (1, 1) struct
+            end
+            state = obj.toStruct();
+            state.InputClock = obj.InputClock;
+        end
+
+        function restoreEditState(obj, state, clock)
+            % restoreEditState Write captured fields back without the literal setter's expression reset.
+            %   clock replaces the captured input clock when the transaction
+            %   replaced a clock that the failed edit disabled.
+            arguments (Input)
+                obj (1, 1) yamada.model.PropertyEntry
+                state (1, 1) struct
+                clock yamada.model.InputChangeClock {mustBeScalarOrEmpty}
+            end
+
+            % Attach the clock first so each write below advances the restored document's clock.
+            obj.InputClock = clock;
+            obj.Path = state.Path;
+            obj.ValueKind = state.ValueKind;
+            obj.LiteralValue = state.LiteralValue;
+            obj.SourceExpression = state.SourceExpression;
+            obj.IsEditable = state.IsEditable;
+            obj.Origin = state.Origin;
+            obj.SourceSpan = state.SourceSpan;
+            obj.Diagnostics = state.Diagnostics;
+            obj.Metadata = state.Metadata;
+        end
+    end
+
     methods (Static, Access = private)
         function same = sameLiteral(first, second)
             % sameLiteral Preserve literal classes and nested representations when suppressing redundant writes.
