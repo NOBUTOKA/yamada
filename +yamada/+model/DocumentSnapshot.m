@@ -11,6 +11,9 @@ classdef DocumentSnapshot
     %   Example (inside EditTransaction):
     %       before = yamada.model.DocumentSnapshot.capture(document, clipboard);
     %       before.restore();
+    %
+    %   Tests may also capture and restore directly, because no public
+    %   command can make an edit body fail after it has changed state.
 
     properties (SetAccess = private)
         % Document - Document whose state this snapshot holds.
@@ -29,7 +32,7 @@ classdef DocumentSnapshot
         ClipboardState struct = struct([])
     end
 
-    methods (Static, Access = ?yamada.model.EditTransaction)
+    methods (Static, Access = {?yamada.model.EditTransaction, ?matlab.unittest.TestCase})
         function obj = capture(document, clipboard)
             % capture Record the document, its records and entries, its setting store, and the clipboard.
             arguments (Input)
@@ -56,7 +59,7 @@ classdef DocumentSnapshot
         end
     end
 
-    methods (Access = ?yamada.model.EditTransaction)
+    methods (Access = {?yamada.model.EditTransaction, ?matlab.unittest.TestCase})
         function restore(obj)
             % restore Return every participant to its captured state.
             %   Records are restored before the document so that its collection
