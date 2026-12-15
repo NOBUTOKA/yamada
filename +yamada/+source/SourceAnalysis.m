@@ -885,7 +885,7 @@ classdef SourceAnalysis < handle
         end
     end
 
-    methods (Access = {?yamada.source.ComponentNameRewriter, ?yamada.source.CallbackSourceAnalyzer, ?yamada.model.DocumentModel})
+    methods (Access = {?yamada.source.ComponentNameRewriter, ?yamada.source.CallbackSourceAnalyzer, ?yamada.model.operation.ComponentEdit})
         function indices = methodReferences(obj, name)
             % methodReferences Return the statements whose text mentions the method NAME.
             %   The indices are candidates: ComponentReference.statementOccurrences

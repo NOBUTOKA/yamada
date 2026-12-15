@@ -1,0 +1,325 @@
+classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
+    % SubtreeEdit Implement the edits that copy, delete, insert, or move a subtree.
+    %   The static methods are the subtree bodies of the DeleteComponent,
+    %   Copy, Cut, Paste, and Reparent operations. yamada.model.DocumentModel
+    %   calls them for its own entry points, and yamada.model.ComponentClipboard
+    %   calls copy, remove, and paste inside the transaction of a clipboard
+    %   command, so Cut deletes and copies within one transaction.
+    %
+    %   Example (inside a ComponentClipboard method):
+    %       snapshot = yamada.model.operation.SubtreeEdit.copy(document, id);
+    %       yamada.model.operation.SubtreeEdit.remove(document, id);
+
+    methods (Static, Access = {?yamada.model.DocumentModel, ?yamada.model.ComponentClipboard})
+        function remove(document, id)
+            % remove Preflight and delete a complete subtree as one history step.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+            end
+
+            document.ensureCurrentSource();
+            if id == document.RootComponentId
+                error("yamada:DocumentModel:RootDeletion", "The root component cannot be deleted.");
+            end
+            snapshot = yamada.model.SubtreeSnapshot(document, id, false);
+            ids = string({snapshot.Records.Id});
+            removed = document.Components(ismember(string({document.Components.Id}), ids));
+            % Repair the surviving parent's owned child references in the same history entry.
+            root = document.getComponent(id); parent = document.getComponent(root.ParentId);
+            before = document.CurrentSource;
+            base = document; parentEdit = struct([]);
+            referenceEdits = document.childReferenceDeletionEdits(parent, root);
+            if ~isempty(referenceEdits)
+                referenceBatch = yamada.source.SourcePatchBatch(document.CurrentText, referenceEdits);
+                [base, referenceState] = document.editedSourceCandidate(referenceBatch.AfterText, referenceBatch.Edits);
+                parentEdit = struct("Forward", referenceBatch.Edits, "Inverse", referenceBatch.InverseEdits, ...
+                    "StateId", referenceState.StateId);
+            end
+            baseComponents = base.Components(ismember(string({base.Components.Id}), ids));
+            edits = yamada.source.SubtreeSourceEdits.deletion(baseComponents);
+            edits = yamada.source.SourceFormatting.completeLineDeletions(base.CurrentText, edits);
+            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
+            candidate = base.structuralCandidate();
+            beforeChildren = parent.Children; beforeOrder = string({document.Components.Id});
+            candidate.detachSubtree(ids, parent.Id, id);
+            [candidate, state] = base.prepareComponentPublication(candidate, batch, string({removed.Name}), "", document);
+            document.detachSubtree(ids, parent.Id, id);
+            document.publishParsedSource(state, candidate, true);
+            if ~isempty(parentEdit), document.refreshChildReferenceIdentity(parent); end
+            combined = batch;
+            if ~isempty(parentEdit), combined = document.sourceDifference(before.Text, state.Text); end
+            edit = struct("Kind", "source-subtree-delete", "ParentId", parent.Id, ...
+                "Snapshot", snapshot, "InsertedComponents", removed, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
+                "BeforeOrder", beforeOrder, "AfterOrder", string({document.Components.Id}), ...
+                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", struct([]), ...
+                "ParentReferenceEdit", parentEdit, ...
+                "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
+            document.recordPublishedEdit(edit);
+        end
+
+        function snapshot = copy(document, id)
+            % copy Capture the owned source fragments of a subtree for independent pastes.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+            end
+            arguments (Output)
+                snapshot (1, 1) yamada.model.SubtreeSnapshot
+            end
+            if id == document.RootComponentId
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "The document root cannot be copied.");
+            end
+            snapshot = yamada.model.SubtreeSnapshot(document, id, false);
+            % Copy reads the committed source; check every owned creation span before capturing.
+            if isempty(document.CurrentSource)
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Copy requires the current document source.");
+            end
+            for record = snapshot.Records
+                if isempty(record.SourceSpans.Creation)
+                    error("yamada:DocumentModel:UnsafeSubtreeCopy", "Every copied component needs its owned creation statement.");
+                end
+            end
+            root = document.getComponent(id);
+            parent = document.getComponent(root.ParentId);
+            position = [];
+            if parent.Factory ~= "uigridlayout" && ~root.isReleaseUnavailable()
+                states = document.getEffectivePropertyStates(id);
+                state = states(arrayfun(@(item) item.Definition.Path == "Position", states));
+                if isscalar(state) && state.Resolution.IsKnown, position = state.Resolution.EffectiveValue; end
+            end
+            snapshot = snapshot.withSourceFragments( ...
+                yamada.source.SubtreeSourceEdits.capture(document, snapshot), parent.Factory, position);
+        end
+
+        function component = paste(document, snapshot, parentId, measuredPosition, offset, preserveNames)
+            % paste Insert independently named component records as one undoable edit.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                snapshot (1, 1) yamada.model.SubtreeSnapshot
+                parentId (1, 1) string
+                measuredPosition double {mustBeFinite} = []
+                offset (1, 2) double {mustBeFinite} = [10 10]
+                preserveNames (1, 1) logical = false
+            end
+            arguments (Output)
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            % Paste inserts only fragments captured from committed source.
+            if isempty(snapshot.SourceFragments)
+                error("yamada:DocumentModel:UnsafeSubtreeCopy", "Paste requires a snapshot with copied source fragments.");
+            end
+            document.ensureCurrentSource();
+            [base, staged] = document.prepareStagedLiterals();
+            plan = yamada.model.SubtreePlacementPlanner.prepare(base, snapshot, parentId, ...
+                strings(1, 0), measuredPosition, offset);
+            candidate = base.structuralCandidate();
+            oldIds = string({snapshot.Records.Id});
+            newIds = strings(size(oldIds));
+            newNames = strings(size(oldIds));
+            usedNames = [string({document.Components.Name}), string({document.CallbackEdits.HandlerName}), ...
+                string(methods("handle"))', string(properties("handle"))', ...
+                document.ClassName, "createComponents", "delete", "figureDeleted"];
+            % Reserve identifiers in the effective source after pending deletions.
+            naming = base.sourceAnalysis().nameIndex();
+            usedNames = [usedNames, naming.Members(:)'];
+            % A Cut name stays reusable when only method bodies still mention it:
+            % those references are the author's code, not declared members.
+            if ~preserveNames
+                existingIdentifiers = string(regexp(naming.Code, '\w+', 'match'));
+                usedNames = [usedNames, unique(existingIdentifiers(:)')];
+            end
+            usedIds = string({document.Components.Id});
+            for index = 1:numel(oldIds)
+                newIds(index) = yamada.model.ComponentRecord.newId();
+                while any(usedIds == newIds(index)), newIds(index) = yamada.model.ComponentRecord.newId(); end
+                usedIds(end + 1) = newIds(index); %#ok<AGROW>
+                stem = snapshot.Records(index).Name;
+                if ~preserveNames, stem = stem + "Copy"; end
+                name = extractBefore(stem, min(strlength(stem), namelengthmax) + 1);
+                suffix = 1;
+                while any(usedNames == name)
+                    suffix = suffix + 1;
+                    suffixText = string(suffix);
+                    name = extractBefore(stem, min(strlength(stem), namelengthmax - strlength(suffixText)) + 1) + suffixText;
+                end
+                newNames(index) = name;
+                usedNames(end + 1) = name; %#ok<AGROW>
+            end
+
+            % Create fresh generated records; original source offsets never become edit targets.
+            inserted = yamada.model.ComponentRecord.empty;
+            for index = 1:numel(oldIds)
+                record = snapshot.Records(index);
+                fresh = yamada.model.ComponentRecord(newIds(index), newNames(index), record.Factory, record.DeclaredType, "generated");
+                % Components recover their settings from the inserted statements.
+                fresh.CreationArguments = record.CreationArguments;
+                fresh.Metadata = record.Metadata;
+                fresh.IsEditable = record.IsEditable;
+                destinationId = parentId;
+                if index > 1, destinationId = newIds(oldIds == record.ParentId); end
+                candidate.addComponent(fresh, destinationId);
+                inserted(end + 1) = fresh; %#ok<AGROW>
+            end
+            component = inserted(1);
+            for change = plan.Changes
+                if change.Remove, component.removeProperty(change.Path); else, component.setProperty(change.Path, change.Value); end
+            end
+            % Emit and recognize only the newly inserted component block.
+            document.ensureCurrentSource();
+            fragments = yamada.source.SubtreeSourceEdits.insertion(snapshot, candidate, newNames, parentId, plan.Changes);
+            edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, inserted, fragments);
+            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
+            [candidate, state] = base.prepareComponentPublication(candidate, batch, newNames, "", document);
+            frozen = yamada.model.SubtreeSnapshot(candidate, component.Id);
+            inserted = frozen.materialize(); component = inserted(1);
+            parent = document.getComponent(parentId); beforeChildren = parent.Children;
+            before = document.CurrentSource;
+            document.attachSubtree(inserted, parentId);
+            document.publishParsedSource(state, candidate, true);
+            combined = batch;
+            if ~isempty(staged), combined = document.sourceDifference(before.Text, state.Text); end
+            edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
+                "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
+                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", staged, ...
+                "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
+            document.recordPublishedEdit(edit);
+        end
+    end
+
+    methods (Static, Access = ?yamada.model.DocumentModel)
+        function reparent(document, id, parentId, measuredPosition, targetCell, targetPosition)
+            % reparent Move a complete subtree with stable identities and one history step.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                id (1, 1) string
+                parentId (1, 1) string
+                measuredPosition double {mustBeFinite} = []
+                targetCell double {mustBeFinite} = []
+                targetPosition double {mustBeFinite} = []
+            end
+
+            % Unexpanded execution cannot establish safe hierarchy or placement changes.
+            if yamada.model.PropertyStateResolver.hasUnresolvedExecution(document)
+                error("yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                    "Unresolved initialization effects prevent proving subtree relocation safety.");
+            end
+            % Resolve a side-effect-free placement plan before preparing candidate data.
+            snapshot = yamada.model.SubtreeSnapshot(document, id);
+            ids = string({snapshot.Records.Id});
+            try
+                plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parentId, ids, ...
+                    measuredPosition, [0 0], targetCell, targetPosition, true);
+            catch exception
+                error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", string(exception.message));
+            end
+            document.ensureCurrentSource();
+            root = document.getComponent(id);
+            sameParent = root.ParentId == parentId;
+            if sameParent && (~root.isReleaseUnavailable() || (isempty(targetCell) && isempty(targetPosition))), return, end
+            oldParent = document.getComponent(root.ParentId);
+            newParent = document.getComponent(parentId);
+            beforeParents = struct("Id", {oldParent.Id, newParent.Id}, ...
+                "Children", {oldParent.Children, newParent.Children});
+            beforeComponents = document.Components;
+            beforePending = document.PendingEdits;
+            candidate = document.structuralCandidate();
+            candidateRoot = candidate.getComponent(id);
+            candidateOldParent = candidate.getComponent(root.ParentId);
+            candidateNewParent = candidate.getComponent(parentId);
+            candidate.relinkSubtreeRoot(id, parentId);
+            for change = plan.Changes
+                if change.Remove
+                    candidateRoot.removeProperty(change.Path);
+                else
+                    existing = candidateRoot.getProperty(change.Path);
+                    if candidateRoot.isReleaseUnavailable() && ~isempty(existing)
+                        settings = candidateRoot.getSettings(change.Path);
+                        record = settings(end).toStruct();
+                        record.Location.IsEditable = true;
+                        existing.applySourceSetting(yamada.model.PropertySetting(record.Path, record.Value, record.Location));
+                    end
+                    candidateRoot.setProperty(change.Path, change.Value);
+                end
+            end
+
+            % Derive generation order from the complete changed hierarchy.
+            hierarchy = yamada.model.SubtreeSnapshot(candidate, candidate.RootComponentId);
+            orderedIds = string({hierarchy.Records.Id});
+            currentIds = string({candidate.Components.Id});
+            [~, indices] = ismember(orderedIds, currentIds);
+            candidate.reorderComponents(indices);
+            try
+                if sameParent
+                    % A move within one parent patches placement literals in place.
+                    sourcePatches = struct("Start", {}, "End", {}, "Text", {});
+                    for change = plan.Changes
+                        settings = root.getSettings(change.Path);
+                        if change.Remove || isempty(settings) || isempty(settings(end).ValueSpan)
+                            error("yamada:DocumentModel:UnsafeSubtreeEdit", "This move requires explicit owned placement literals.");
+                        end
+                        span = settings(end).ValueSpan;
+                        sourcePatches(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
+                            "Text", omal.LiteralEncoder.encode(change.Value)); %#ok<AGROW>
+                    end
+                    batch = yamada.source.SourcePatchBatch(document.CurrentText, sourcePatches);
+                    if batch.AfterText == document.CurrentText, return, end
+                    [placedDocument, ~] = candidate.editedSourceCandidate(batch.AfterText, sourcePatches);
+                elseif document.currentModelIsBound() && all(arrayfun(@yamada.model.SourceOwnership.hasSource, snapshot.Records))
+                    candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records);
+                    [sourcePatches, ~, placedDocument] = yamada.source.SubtreeReparentSourceEdits.build(candidate);
+                else
+                    candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records);
+                    [text, diagnostics, sourcePatches] = yamada.source.RoundTripGenerator().generate(candidate);
+                    if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                        error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
+                    end
+                    [placedDocument, ~] = candidate.editedSourceCandidate(text, sourcePatches);
+                end
+                if isempty(placedDocument)
+                    error("yamada:DocumentModel:UnsafeSubtreeEdit", "The relocation plan did not produce a source candidate.");
+                end
+            catch exception
+                error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", string(exception.message));
+            end
+            source = placedDocument.CurrentText; diagnostics = placedDocument.Diagnostics;
+            afterSnapshot = yamada.model.SubtreeSnapshot(placedDocument, id);
+            afterRoot = afterSnapshot.Records(1);
+            afterParents = struct("Id", {oldParent.Id, newParent.Id}, ...
+                "Children", {candidateOldParent.Children, candidateNewParent.Children});
+            currentIds = string({document.Components.Id});
+            [~, indices] = ismember(orderedIds, currentIds);
+            afterComponents = document.Components(indices);
+
+            % Apply only validated changes, retaining existing component handles.
+            document.applySubtreeReparentState(id, afterRoot, afterParents, afterComponents, candidate.PendingEdits);
+            document.GeneratedText = source;
+            document.Diagnostics = diagnostics;
+            document.recordHistory(struct("Kind", "subtree-reparent", "RootId", id, ...
+                "BeforeRoot", snapshot.Records(1), "AfterRoot", afterRoot, ...
+                "BeforeParents", beforeParents, "AfterParents", afterParents, ...
+                "BeforeComponents", beforeComponents, "AfterComponents", afterComponents, ...
+                "BeforePending", {beforePending}, "AfterPending", {candidate.PendingEdits}), source, placedDocument, sourcePatches);
+        end
+    end
+end
+%{
+Copyright (C) 2026 Nobuto Kaitoh
+
+This file is part of yamada.
+
+yamada is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+yamada is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with yamada. If not, see <https://www.gnu.org/licenses/>.
+%}
