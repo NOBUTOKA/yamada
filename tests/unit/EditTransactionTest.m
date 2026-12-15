@@ -2,6 +2,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
     % EditTransactionTest Verify that every user edit runs as one exclusive transaction.
     %   Each yamada.model.EditKind member has a public operation case, and an
     %   edit that arrives while another edit of the same document runs is refused.
+    %   A completed edit undone by its snapshot leaves every participant as before.
 
     properties (TestParameter)
         Kind = cellstr(string(enumeration("yamada.model.EditKind")))'
@@ -125,9 +126,182 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
                 end
             end
         end
+
+        % Guarantee: a snapshot captured before an edit of any kind and restored after it returns the source, components, property values, history with its save point and Redo branch, and clipboard to their state before the edit, and the same edit then succeeds.
+        % Failure mode: a field that an edit changes is missing from the snapshot or restored in the wrong order, so a failed edit leaves a changed model, history, save point, or clipboard behind.
+        % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
+        % changed state, so the test calls DocumentSnapshot.capture and restore directly around a completed real edit.
+        % It checks what a snapshot holds, not that EditTransaction uses it; failedBodyIsRestoredByTheTransaction checks
+        % that. The state this forces is one the product should never reach; the test exists because the architecture
+        % guarantees the state before the edit if it ever does. Approved by the maintainer.
+        function restoreReturnsEveryParticipantAfterAnEdit(testCase, Kind)
+            % restoreReturnsEveryParticipantAfterAnEdit Restore the snapshot after one completed edit of each kind.
+            [document, clipboard] = EditTransactionTest.preparedFixture();
+            [control, controlClipboard] = EditTransactionTest.preparedFixture();
+            button = document.getComponentByName("Button");
+            before = EditAssertions.capture(document);
+
+            % Complete the edit between capture and restore, as a body that throws at its end would.
+            snapshot = yamada.model.DocumentSnapshot.capture(document, clipboard);
+            EditTransactionTest.operate(Kind, document, clipboard);
+            snapshot.restore();
+
+            % The model and its original handles read the values before the edit.
+            EditAssertions.verifyUnchanged(testCase, document, before);
+            EditAssertions.verifySource(testCase, document);
+            testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Saved");
+
+            % The Redo branch and the save point behave as in an untouched document.
+            document.redo(); control.redo();
+            testCase.verifyEqual(document.CurrentText, control.CurrentText);
+            document.undo(); control.undo();
+            testCase.verifyEqual(document.IsDirty, control.IsDirty, "The save point was not restored.");
+
+            % The clipboard pastes the same contents at the same offset.
+            clipboard.paste(document, document.RootComponentId);
+            controlClipboard.paste(control, control.RootComponentId);
+            testCase.verifyEqual(document.CurrentText, control.CurrentText, "The clipboard was not restored.");
+            document.undo(); control.undo();
+
+            % The same edit then succeeds as it does on the untouched document.
+            EditTransactionTest.operate(Kind, document, clipboard);
+            EditTransactionTest.operate(Kind, control, controlClipboard);
+            testCase.verifyEqual(document.CurrentText, control.CurrentText);
+            EditAssertions.verifySource(testCase, document);
+        end
+
+        % Guarantee: when an edit body fails after changing state, the transaction rethrows its error, restores the document, its records, and the clipboard, and releases both claims; when the restore also fails, it reports both errors and the document refuses later edits and saving.
+        % Failure mode: the transaction captures after the body, skips the restore, leaves a claim, replaces the body's error, or lets a document that could not be restored be edited or saved again.
+        % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
+        % changed state, so the test passes EditTransaction.run a body of its own that changes records through their
+        % public setters and then throws, or deletes a captured record so that the restore fails. A body cannot call a
+        % public edit, which the claim refuses, so restoreReturnsEveryParticipantAfterAnEdit checks the snapshot's
+        % completeness instead. Approved by the maintainer.
+        function failedBodyIsRestoredByTheTransaction(testCase)
+            % failedBodyIsRestoredByTheTransaction Fail a body after it changes records, then fail a restore.
+            [document, clipboard] = EditTransactionTest.preparedFixture();
+            [control, controlClipboard] = EditTransactionTest.preparedFixture();
+            button = document.getComponentByName("Button");
+            before = EditAssertions.capture(document);
+
+            % The body changes a record and observes both claims before it throws.
+            refused = strings(1, 0);
+            testCase.verifyError(@() yamada.model.EditTransaction.run(document, clipboard, ...
+                yamada.model.EditKind.SetProperties, @changeThenFail), "EditTransactionTest:BodyFailed");
+            testCase.verifyEqual(refused, repmat("yamada:EditTransaction:Busy", 1, 2));
+
+            % The records, model, and clipboard read their values before the edit.
+            testCase.verifyEqual(button.Name, "Button");
+            testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Saved");
+            EditAssertions.verifyUnchanged(testCase, document, before);
+            EditAssertions.verifySource(testCase, document);
+            clipboard.paste(document, document.RootComponentId);
+            controlClipboard.paste(control, control.RootComponentId);
+            testCase.verifyEqual(document.CurrentText, control.CurrentText, "The clipboard was not restored.");
+
+            % A restore that cannot write a deleted record reports both errors and stops the document.
+            % The body runs without outputs, as a public edit without a result calls it.
+            label = document.getComponentByName("Label").Id;
+            failure = MException.empty;
+            try
+                yamada.model.EditTransaction.run(document, clipboard, yamada.model.EditKind.SetProperties, @deleteThenFail);
+            catch failure
+            end
+            testCase.assertNotEmpty(failure, "A failed restore was not reported.");
+            testCase.verifyEqual(string(failure.identifier), "yamada:EditTransaction:RestoreFailed");
+            testCase.verifyNumElements(failure.cause, 2);
+            causes = cellfun(@(cause) string(cause.identifier), failure.cause);
+            testCase.verifyTrue(any(causes == "EditTransactionTest:BodyFailed"), "The body's error was lost.");
+            testCase.verifyNotEmpty(document.RestoreFailure);
+            testCase.verifyError(@() document.setProperty(label, struct("Path", "Text", "Value", {"X"})), ...
+                "yamada:EditTransaction:Unrecoverable");
+            testCase.verifyError(@() yamada.model.SavedSourceCheckpoint(document, document.CurrentText, ...
+                fullfile(tempdir, "KindApp.m")), "yamada:EditTransaction:Unrecoverable");
+
+            function changeThenFail()
+                % changeThenFail Change a record, try to reenter both participants, and throw.
+                %   The clipboard is tried with the untouched document, so only its own claim can refuse it.
+                button.Name = "Broken";
+                button.setProperty("Text", "Broken");
+                controlButton = control.getComponentByName("Button").Id;
+                for attempt = {@() document.undo(), @() clipboard.copy(control, controlButton)}
+                    try
+                        attempt{1}();
+                    catch exception
+                        refused(end + 1) = string(exception.identifier); %#ok<AGROW>
+                    end
+                end
+                error("EditTransactionTest:BodyFailed", "The test body failed after changing state.");
+            end
+
+            function deleteThenFail()
+                % deleteThenFail Delete a captured record so that its restore throws, then throw.
+                delete(document.getComponentByName("Panel"));
+                error("EditTransactionTest:BodyFailed", "The test body failed after deleting a record.");
+            end
+        end
     end
 
     methods (Static, Access = private)
+        function [document, clipboard] = preparedFixture()
+            % preparedFixture Parse the fixture and give it a pasted copy, a save point, and a Redo branch above it.
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+                clipboard (1, 1) yamada.model.ComponentClipboard
+            end
+            [document, clipboard] = EditTransactionTest.fixture();
+            button = document.getComponentByName("Button");
+            clipboard.copy(document, button.Id);
+            clipboard.paste(document, document.RootComponentId);
+            document.setProperty(button.Id, struct("Path", "Text", "Value", {"Saved"}));
+            document.markSaved();
+            document.setProperty(button.Id, struct("Path", "Text", "Value", {"Branch"}));
+            document.undo();
+        end
+
+        function operate(kind, document, clipboard)
+            % operate Run the public operation of one edit kind on a prepared fixture.
+            arguments (Input)
+                kind (1, 1) string
+                document (1, 1) yamada.model.DocumentModel
+                clipboard (1, 1) yamada.model.ComponentClipboard
+            end
+            button = document.getComponentByName("Button").Id;
+            panel = document.getComponentByName("Panel").Id;
+            grid = document.getComponentByName("Grid").Id;
+            switch kind
+                case "SetProperties"
+                    document.setProperty(button, struct("Path", {"Text", "FontSize"}, "Value", {"Go", 20}));
+                case "EditAxes"
+                    document.editAxesInspector(document.getComponentByName("UIAxes").Id, "XAxis.TickLabelFormat", "%.2f", "set");
+                case "InsertComponent"
+                    document.insertComponent("uibutton", document.RootComponentId);
+                case "DeleteComponent"
+                    document.removeSubtree(panel);
+                case "RenameComponent"
+                    document.renameComponent(button, "GoButton");
+                case "Copy"
+                    clipboard.copy(document, panel);
+                case "Cut"
+                    clipboard.cut(document, panel);
+                case "Paste"
+                    clipboard.paste(document, document.RootComponentId);
+                case "Reparent"
+                    document.reparentSubtree(button, panel);
+                case "EditGrid"
+                    document.applyGridLayoutEdit(grid, struct("ComponentId", {grid, document.getComponentByName("Label").Id}, ...
+                        "Path", {"RowHeight", "Layout.Row"}, "Value", {{50, 60}, 2}));
+                case "EditCallback"
+                    document.applyCallbackAction(button, "ButtonPushedFcn", "New", "ButtonPushed");
+                case "Undo"
+                    document.undo();
+                case "Redo"
+                    document.redo();
+                otherwise
+                    error("EditTransactionTest:NoOperation", "EditKind ""%s"" has no operation case.", kind);
+            end
+        end
+
         function [document, clipboard] = fixture(axesStatements)
             % fixture Parse an app with one component of each kind the operation cases edit.
             arguments (Input)
