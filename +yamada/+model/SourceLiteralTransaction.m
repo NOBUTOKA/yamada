@@ -126,13 +126,13 @@ classdef SourceLiteralTransaction
             obj.Changes = changes;
             obj.Catalog = registry;
             if obj.NeedsDocumentValidation
-                obj.PreparedValidation = document.validateIndexedCandidate(obj.Settings, obj.FactoryArguments, ...
-                    obj.Updates, obj.AfterSource, obj.Diagnostics, obj.Regions, obj.Metadata, id, changes, obj.Batch);
+                % The document-dependent policies are checked on the applied document itself.
+                obj.PreparedValidation = struct("Ready", false, "Deferred", true);
             end
         end
 
         function result = validationResult(obj)
-            % validationResult Return independent validated states and diagnostics from the exact published candidate.
+            % validationResult Return the prepared validation, or a Deferred marker for checks on the applied document.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLiteralTransaction
             end

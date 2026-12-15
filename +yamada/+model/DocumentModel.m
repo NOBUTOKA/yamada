@@ -442,86 +442,6 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction})
-        function result = validateIndexedCandidate(obj, settings, factoryArguments, updates, state, diagnostics, regions, metadata, id, changes, batch)
-            % validateIndexedCandidate Validate document-dependent literal policies without reparsing their known source edits.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                settings yamada.model.PropertySetting
-                factoryArguments cell
-                updates yamada.model.SourceLocationUpdate
-                state (1, 1) yamada.model.CurrentSourceState
-                diagnostics yamada.model.Diagnostic
-                regions yamada.model.UnknownSourceRegion
-                metadata (1, 1) struct
-                id (1, 1) string
-                changes (1, :) struct
-                batch (1, 1) yamada.source.SourcePatchBatch
-            end
-            arguments (Output)
-                result (1, 1) struct
-            end
-            candidate = obj.structuralCandidate();
-            for update = updates, update.applyToCandidate(candidate.getComponent(update.ComponentId)); end
-            owner = candidate.getComponent(id);
-            owner.synchronizeSourceSettings(settings, factoryArguments);
-            candidate.Diagnostics = diagnostics; candidate.UnknownRegions = regions; candidate.Metadata = metadata;
-            candidate.publishCurrentSource(state);
-            diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), id, batch);
-            assert(~yamada.validation.ModelValidator.hasErrors(diagnostics), ...
-                "yamada:SourceLiteralTransaction:InvalidValue", "%s", strjoin(string({diagnostics.Message}), newline));
-            states = candidate.getEffectivePropertyStates(id);
-            definitions = [states.Definition]; resolutions = [states.Resolution];
-            for change = changes
-                target = resolutions(string({definitions.Path}) == string(change.Path));
-                assert(isscalar(target) && target.IsKnown && yamada.model.PropertyStateResolver.matchesRequested(target, change.Value), ...
-                    "yamada:SourceLiteralTransaction:WiderProof", "A dependent setting needs a complete proven final value.");
-            end
-            result = struct("Ready", true, "States", resolutions, "Definitions", definitions, ...
-                "StateDiagnostics", yamada.model.Diagnostic.empty, "Diagnostics", diagnostics, ...
-                "Plan", candidate.plannedResult());
-        end
-
-        function result = validateIndexedBatchCandidate(obj, bindings, updates, state, diagnostics, regions, metadata, specs, batch)
-            % validateIndexedBatchCandidate Validate the complete final multi-owner state without regenerating or parsing source.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                bindings (1, :) struct
-                updates yamada.model.SourceLocationUpdate
-                state (1, 1) yamada.model.CurrentSourceState
-                diagnostics yamada.model.Diagnostic
-                regions yamada.model.UnknownSourceRegion
-                metadata (1, 1) struct
-                specs (1, :) struct
-                batch (1, 1) yamada.source.SourcePatchBatch
-            end
-            arguments (Output)
-                result (1, 1) struct
-            end
-            candidate = obj.structuralCandidate();
-            for update = updates, update.applyToCandidate(candidate.getComponent(update.ComponentId)); end
-            for binding = bindings
-                candidate.getComponent(binding.ComponentId).synchronizeSourceSettings(binding.Settings, binding.FactoryArguments);
-            end
-            candidate.Diagnostics = diagnostics; candidate.UnknownRegions = regions; candidate.Metadata = metadata;
-            candidate.publishCurrentSource(state);
-            diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), string({specs.ComponentId}), batch);
-            assert(~yamada.validation.ModelValidator.hasErrors(diagnostics), ...
-                "yamada:SourceLiteralTransaction:InvalidValue", "%s", strjoin(string({diagnostics.Message}), newline));
-            owners = struct("ComponentId", {}, "Definitions", {}, "States", {});
-            for spec = specs
-                states = candidate.getEffectivePropertyStates(spec.ComponentId);
-                definitions = [states.Definition]; resolutions = [states.Resolution];
-                transaction = yamada.model.PropertyStateResolver.transaction(resolutions);
-                for change = spec.Changes, transaction = transaction.stage(string(change.Path), change.Value); end
-                message = yamada.validation.PropertyBatchValidator.validate(definitions, transaction);
-                assert(strlength(message) == 0, "yamada:SourceLiteralTransaction:InvalidValue", "%s", message);
-                obj.assertRequestedStates(states, spec.Changes);
-                owners(end + 1) = struct("ComponentId", spec.ComponentId, "Definitions", definitions, ...
-                    "States", resolutions); %#ok<AGROW>
-            end
-            result = struct("Diagnostics", diagnostics, "Owners", owners, "Plan", candidate.plannedResult());
-        end
-
         function result = preparePropertyValidation(obj, component, definitions, states, paths, batch)
             % preparePropertyValidation Complete a local candidate only from an exact fully validated baseline.
             arguments (Input)
@@ -2233,6 +2153,10 @@ classdef DocumentModel < handle
             end
             % Restated dependents belong to this edit's request, its invalidation and its history.
             changes = prepared.Changes;
+            validation = prepared.validationResult();
+            deferred = isfield(validation, "Deferred");
+            % Deferred checks compare against the accepted state before this edit.
+            if deferred, baseline = obj.planBaseline(); end
             prepared.applyModel(obj, before);
             obj.publishCurrentSource(prepared.AfterSource);
             [updates, token] = prepared.inputProjection();
@@ -2245,9 +2169,8 @@ classdef DocumentModel < handle
             if prepared.CanReuseEligibility
                 currentContext.inheritEligibility(previousContext);
             end
-            validation = prepared.validationResult();
-            if isfield(validation, "Plan")
-                obj.adoptPlannedResult(validation.Plan, currentContext);
+            if deferred
+                obj.validateAppliedLiterals(baseline, struct("ComponentId", id, "Changes", changes), prepared.Batch, false);
             elseif isfield(validation, "Proof") && obj.adoptValidationProof(validation.Proof, currentContext)
                 % The exact complete candidate already supplied every dependency-scoped state.
             elseif validation.Ready
@@ -2324,19 +2247,11 @@ classdef DocumentModel < handle
                 end
                 rethrow(exception)
             end
+            % Check the combined final state on the applied document against the accepted one.
+            baseline = obj.planBaseline();
             prepared.applyModel(obj, before);
             obj.publishCurrentSource(prepared.AfterSource);
-            validation = prepared.validationResult();
-            if isfield(validation, "Plan")
-                obj.adoptPlannedResult(validation.Plan);
-            elseif ~obj.adoptValidationProof(validation.Proof)
-                context = obj.evaluationContext();
-                for owner = validation.Owners
-                    context.remember("states:" + owner.ComponentId, struct("Definitions", owner.Definitions, ...
-                        "States", owner.States, "Diagnostics", yamada.model.Diagnostic.empty));
-                end
-                obj.Validation = yamada.model.ValidationReuse(obj, context, validation.Diagnostics);
-            end
+            obj.validateAppliedLiterals(baseline, rmfield(prepared.Specs, ["Placements", "RemovedIds"]), prepared.Batch, true);
             owners = struct("ComponentId", {}, "Changes", {}, "SettingIdentities", {}, "Insertions", {});
             for index = 1:numel(prepared.Specs)
                 spec = prepared.Specs(index); component = obj.getComponent(spec.ComponentId);
@@ -3456,6 +3371,53 @@ classdef DocumentModel < handle
                 context = obj.Evaluation;
                 if isempty(context), context = obj.evaluationContext(); end
                 previous = yamada.model.EvaluationBaseline(context);
+            end
+        end
+
+        function validateAppliedLiterals(obj, previous, specs, batch, validateSchemas)
+            % validateAppliedLiterals Check an applied literal edit and reject it before the edit commits.
+            %   The source of the applied edit is already published here.
+            %   The applied document is validated against the accepted
+            %   state before the edit, so no clone carries the result. A
+            %   rejection leaves restoring the document to the enclosing
+            %   yamada.model.EditTransaction, which does not retry the
+            %   request another way.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                previous (1, 1) yamada.model.EvaluationBaseline
+                specs (1, :) struct
+                batch (1, 1) yamada.source.SourcePatchBatch
+                validateSchemas (1, 1) logical
+            end
+
+            % Validate the changed owners and retain unrelated diagnostics and states.
+            diagnostics = obj.finishPlannedValidation(previous, string({specs.ComponentId}), batch);
+            if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                error("yamada:DocumentModel:UnsafePropertyEdit", "%s", strjoin(string({diagnostics.Message}), newline));
+            end
+
+            % Each requested value must hold as the effective final value.
+            for spec = specs
+                states = obj.getEffectivePropertyStates(spec.ComponentId);
+                if validateSchemas
+                    definitions = [states.Definition];
+                    transaction = yamada.model.PropertyStateResolver.transaction([states.Resolution]);
+                    for change = spec.Changes, transaction = transaction.stage(string(change.Path), change.Value); end
+                    message = yamada.validation.PropertyBatchValidator.validate(definitions, transaction);
+                    if strlength(message) > 0
+                        error("yamada:DocumentModel:UnsafePropertyEdit", "%s", message);
+                    end
+                    obj.assertRequestedStates(states, spec.Changes);
+                    continue
+                end
+                definitions = [states.Definition]; resolutions = [states.Resolution];
+                for change = spec.Changes
+                    target = resolutions(string({definitions.Path}) == string(change.Path));
+                    if ~(isscalar(target) && target.IsKnown && yamada.model.PropertyStateResolver.matchesRequested(target, change.Value))
+                        error("yamada:DocumentModel:UnsafePropertyEdit", ...
+                            "Requested property %s does not hold as its final value.", change.Path);
+                    end
+                end
             end
         end
 
