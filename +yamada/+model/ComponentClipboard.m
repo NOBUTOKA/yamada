@@ -187,7 +187,7 @@ classdef ComponentClipboard < handle
                 id (1, 1) string
                 measuredPosition double {mustBeFinite}
             end
-            snapshot = document.copySubtreeCore(id);
+            snapshot = yamada.model.operation.SubtreeEdit.copy(document, id);
             obj.Snapshot = snapshot;
             obj.IsCut = false;
             obj.PasteCount = 0;
@@ -202,8 +202,8 @@ classdef ComponentClipboard < handle
                 id (1, 1) string
                 measuredPosition double {mustBeFinite}
             end
-            snapshot = document.copySubtreeCore(id);
-            document.removeSubtreeCore(id);
+            snapshot = yamada.model.operation.SubtreeEdit.copy(document, id);
+            yamada.model.operation.SubtreeEdit.remove(document, id);
             obj.Snapshot = snapshot;
             obj.IsCut = true;
             obj.PasteCount = 0;
@@ -226,7 +226,7 @@ classdef ComponentClipboard < handle
             end
             parentId = obj.destination(document, targetId);
             if isempty(measuredPosition), measuredPosition = obj.MeasuredPosition; end
-            component = document.pasteSubtreeCore(obj.Snapshot, parentId, measuredPosition, ...
+            component = yamada.model.operation.SubtreeEdit.paste(document, obj.Snapshot, parentId, measuredPosition, ...
                 [10 10] * (obj.PasteCount + 1), obj.IsCut);
             obj.PasteCount = obj.PasteCount + 1;
         end
