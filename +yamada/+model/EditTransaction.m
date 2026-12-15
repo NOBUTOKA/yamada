@@ -13,6 +13,9 @@ classdef EditTransaction < handle
     %           yamada.model.ComponentClipboard.empty, ...
     %           yamada.model.EditKind.SetProperties, ...
     %           @() obj.setPropertyCore(componentId, changes));
+    %
+    %   Tests may also call run with a body of their own, because no public
+    %   command can make an edit body fail after it has changed state.
 
     properties (SetAccess = private)
         % Kind - Operation this transaction performs.
@@ -23,7 +26,7 @@ classdef EditTransaction < handle
         Clipboard yamada.model.ComponentClipboard = yamada.model.ComponentClipboard.empty
     end
 
-    methods (Static, Access = {?yamada.model.DocumentModel, ?yamada.model.ComponentClipboard})
+    methods (Static, Access = {?yamada.model.DocumentModel, ?yamada.model.ComponentClipboard, ?matlab.unittest.TestCase})
         function varargout = run(document, clipboard, kind, action)
             % run Execute an edit body once while its document and clipboard are claimed.
             %   The body is called with as many outputs as the caller requests,

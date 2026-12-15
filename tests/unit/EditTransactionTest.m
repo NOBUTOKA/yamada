@@ -127,13 +127,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             end
         end
 
-        % Guarantee: when an edit of any kind fails after changing state, the source, components, property values, history with its save point and Redo branch, and clipboard return to their state before the edit, and the same edit then succeeds.
+        % Guarantee: a snapshot captured before an edit of any kind and restored after it returns the source, components, property values, history with its save point and Redo branch, and clipboard to their state before the edit, and the same edit then succeeds.
         % Failure mode: a field that an edit changes is missing from the snapshot or restored in the wrong order, so a failed edit leaves a changed model, history, save point, or clipboard behind.
         % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
-        % changed state, so the test completes a real edit between DocumentSnapshot.capture and restore, the two calls
-        % that EditTransaction makes around a body that throws. The state this forces is one the product should never
-        % reach; the test exists because the architecture guarantees the state before the edit if it ever does.
-        % Approved by the maintainer.
+        % changed state, so the test calls DocumentSnapshot.capture and restore directly around a completed real edit.
+        % It checks what a snapshot holds, not that EditTransaction uses it; failedBodyIsRestoredByTheTransaction checks
+        % that. The state this forces is one the product should never reach; the test exists because the architecture
+        % guarantees the state before the edit if it ever does. Approved by the maintainer.
         function restoreReturnsEveryParticipantAfterAnEdit(testCase, Kind)
             % restoreReturnsEveryParticipantAfterAnEdit Restore the snapshot after one completed edit of each kind.
             [document, clipboard] = EditTransactionTest.preparedFixture();
@@ -168,6 +168,77 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             EditTransactionTest.operate(Kind, control, controlClipboard);
             testCase.verifyEqual(document.CurrentText, control.CurrentText);
             EditAssertions.verifySource(testCase, document);
+        end
+
+        % Guarantee: when an edit body fails after changing state, the transaction rethrows its error, restores the document, its records, and the clipboard, and releases both claims; when the restore also fails, it reports both errors and the document refuses later edits and saving.
+        % Failure mode: the transaction captures after the body, skips the restore, leaves a claim, replaces the body's error, or lets a document that could not be restored be edited or saved again.
+        % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
+        % changed state, so the test passes EditTransaction.run a body of its own that changes records through their
+        % public setters and then throws, or deletes a captured record so that the restore fails. A body cannot call a
+        % public edit, which the claim refuses, so restoreReturnsEveryParticipantAfterAnEdit checks the snapshot's
+        % completeness instead. Approved by the maintainer.
+        function failedBodyIsRestoredByTheTransaction(testCase)
+            % failedBodyIsRestoredByTheTransaction Fail a body after it changes records, then fail a restore.
+            [document, clipboard] = EditTransactionTest.preparedFixture();
+            [control, controlClipboard] = EditTransactionTest.preparedFixture();
+            button = document.getComponentByName("Button");
+            before = EditAssertions.capture(document);
+
+            % The body changes a record and observes both claims before it throws.
+            refused = strings(1, 0);
+            testCase.verifyError(@() yamada.model.EditTransaction.run(document, clipboard, ...
+                yamada.model.EditKind.SetProperties, @changeThenFail), "EditTransactionTest:BodyFailed");
+            testCase.verifyEqual(refused, repmat("yamada:EditTransaction:Busy", 1, 2));
+
+            % The records, model, and clipboard read their values before the edit.
+            testCase.verifyEqual(button.Name, "Button");
+            testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Saved");
+            EditAssertions.verifyUnchanged(testCase, document, before);
+            EditAssertions.verifySource(testCase, document);
+            clipboard.paste(document, document.RootComponentId);
+            controlClipboard.paste(control, control.RootComponentId);
+            testCase.verifyEqual(document.CurrentText, control.CurrentText, "The clipboard was not restored.");
+
+            % A restore that cannot write a deleted record reports both errors and stops the document.
+            % The body runs without outputs, as a public edit without a result calls it.
+            label = document.getComponentByName("Label").Id;
+            failure = MException.empty;
+            try
+                yamada.model.EditTransaction.run(document, clipboard, yamada.model.EditKind.SetProperties, @deleteThenFail);
+            catch failure
+            end
+            testCase.assertNotEmpty(failure, "A failed restore was not reported.");
+            testCase.verifyEqual(string(failure.identifier), "yamada:EditTransaction:RestoreFailed");
+            testCase.verifyNumElements(failure.cause, 2);
+            causes = cellfun(@(cause) string(cause.identifier), failure.cause);
+            testCase.verifyTrue(any(causes == "EditTransactionTest:BodyFailed"), "The body's error was lost.");
+            testCase.verifyNotEmpty(document.RestoreFailure);
+            testCase.verifyError(@() document.setProperty(label, struct("Path", "Text", "Value", {"X"})), ...
+                "yamada:EditTransaction:Unrecoverable");
+            testCase.verifyError(@() yamada.model.SavedSourceCheckpoint(document, document.CurrentText, ...
+                fullfile(tempdir, "KindApp.m")), "yamada:EditTransaction:Unrecoverable");
+
+            function changeThenFail()
+                % changeThenFail Change a record, try to reenter both participants, and throw.
+                %   The clipboard is tried with the untouched document, so only its own claim can refuse it.
+                button.Name = "Broken";
+                button.setProperty("Text", "Broken");
+                controlButton = control.getComponentByName("Button").Id;
+                for attempt = {@() document.undo(), @() clipboard.copy(control, controlButton)}
+                    try
+                        attempt{1}();
+                    catch exception
+                        refused(end + 1) = string(exception.identifier); %#ok<AGROW>
+                    end
+                end
+                error("EditTransactionTest:BodyFailed", "The test body failed after changing state.");
+            end
+
+            function deleteThenFail()
+                % deleteThenFail Delete a captured record so that its restore throws, then throw.
+                delete(document.getComponentByName("Panel"));
+                error("EditTransactionTest:BodyFailed", "The test body failed after deleting a record.");
+            end
         end
     end
 
