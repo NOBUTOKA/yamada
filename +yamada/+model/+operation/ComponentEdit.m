@@ -196,15 +196,23 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
                 component.setProperty("Position", yamada.model.operation.ComponentEdit.nextAbsolutePosition(parent, definition.DefaultSize));
             end
             [base, staged] = document.prepareStagedLiterals();
-            candidate = base.structuralCandidate(); candidate.addComponent(component, parentId);
-            edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, component);
-            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
-            [candidate, state] = base.prepareComponentPublication(candidate, batch, component.Name, "", document);
-            frozen = yamada.model.SubtreeSnapshot(candidate, component.Id, false);
-            inserted = frozen.materialize(); component = inserted(1);
             before = document.CurrentSource; beforeChildren = parent.Children;
-            document.addComponentAt(component, parentId, numel(document.Components) + 1);
-            document.publishParsedSource(state, candidate, true);
+            if isempty(staged)
+                % Without staged builder values, the record is added to the live document and checked there.
+                [state, batch] = document.publishAppliedComponentPatches(component.Name, strings(1, 0), ...
+                    @() yamada.model.operation.ComponentEdit.attached(document, component, parentId));
+                frozen = yamada.model.SubtreeSnapshot(document, component.Id, false);
+                inserted = component;
+            else
+                candidate = base.structuralCandidate(); candidate.addComponent(component, parentId);
+                edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, component);
+                batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
+                [candidate, state] = base.prepareComponentPublication(candidate, batch, component.Name, "", document);
+                frozen = yamada.model.SubtreeSnapshot(candidate, component.Id, false);
+                inserted = frozen.materialize(); component = inserted(1);
+                document.addComponentAt(component, parentId, numel(document.Components) + 1);
+                document.publishParsedSource(state, candidate, true);
+            end
             combined = batch;
             if ~isempty(staged), combined = document.sourceDifference(before.Text, state.Text); end
             edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
@@ -217,6 +225,21 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
     end
 
     methods (Static, Access = private)
+        function batch = attached(document, component, parentId)
+            % attached Add an inserted record to the live document and emit its source block.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                parentId (1, 1) string
+            end
+            arguments (Output)
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            document.addComponentAt(component, parentId, numel(document.Components) + 1);
+            edits = yamada.source.RoundTripGenerator().componentInsertionEdits(document, component);
+            batch = yamada.source.SourcePatchBatch(document.CurrentText, edits);
+        end
+
         function mappings = updatedRenameMappings(mappings, componentId, kind, oldName, newName)
             % updatedRenameMappings Retarget all historical aliases without cascading source edits.
             arguments (Input)

@@ -66,7 +66,7 @@ These words have a narrower meaning here than in general MATLAB use, and each ke
 | Mode | A MATLAB property such as `XLimMode` whose `auto` or `manual` value decides whether its partner property is computed or kept. |
 | Batch | The set of property changes one command submits together. It is validated as a whole and becomes one Undo step. |
 | Candidate | A trial copy of the document or source with an edit applied. It is validated before anything reaches the live document. |
-| Publish | Replace the live document's source and state with an accepted candidate's. |
+| Publish | Make an accepted edit's source and state the live document's, from a candidate or from the edit applied to the live document. |
 | Patch | An exact text replacement at a source span. History stores each edit's forward and inverse patches. |
 | Full path, fast path | The full path regenerates, reparses, and validates the whole source. A fast path updates only what known patches change, and must give the same result. |
 | Proof | The recorded result of a full check, reused by a fast path only while every input it depended on is unchanged. |
@@ -730,10 +730,11 @@ Copy, Cut, Paste, Delete, and Move act on a component and its descendants.
 
 **Conditions to preserve**
 
-- Structural edits prepare owned source patches and history before changing the live document.
+- Structural edits change only owned source and record history only after the edited document is validated.
 - Paste and Move plan placement against the live destination. Delete and Cut take removal ranges from existing bindings and repair the parent's owned selection in the same transaction.
-- The candidate never shares mutable component handles with the live document. It reads the accepted evaluation state only through the read-only `EvaluationBaseline` and owns its own `EvaluationContext`. It shares the published `SourceAnalysis` and the registry, and a published analysis rejects changes to its cached execution events.
-- Only a candidate whose patched source binds successfully produces a history record, clipboard update, and selection change. A failure changes nothing: document, diagnostics, source, history, clipboard, and selection stay as they were.
+- Insert and Paste without staged literals, and a Delete or Cut that needs no parent repair, change the live membership first and then rebase, bind, and check it there against the accepted state, without a cloned candidate. A failed check rejects the command, and `EditTransaction` restores the document; the command is not retried on another route. Move, staged literals, and a parent repair keep the cloned candidate.
+- A candidate never shares mutable component handles with the live document. It reads the accepted evaluation state only through the read-only `EvaluationBaseline` and owns its own `EvaluationContext`. It shares the published `SourceAnalysis` and the registry, and a published analysis rejects changes to its cached execution events.
+- Only an edit whose patched source binds and validates produces a history record, clipboard update, and selection change. A failure changes nothing: document, diagnostics, source, history, clipboard, and selection stay as they were.
 - Commands recheck the current document even when availability was computed earlier.
 
 **Details**
@@ -744,7 +745,7 @@ Copy, Cut, Paste, Delete, and Move act on a component and its descendants.
 | [`SubtreePlacementPlanner`](../+yamada/+model/SubtreePlacementPlanner.m) | Check construction style and destination; plan root placement in absolute and Grid parents |
 | [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) | Check static component references without evaluation |
 | `SubtreeSourceEdits` / `SubtreeReparentSourceEdits` | Remove or relocate owned declarations and initialization, keeping other source |
-| [`SubtreeEdit`](../+yamada/+model/+operation/SubtreeEdit.m) | Coordinate subtree capture, deletion, placement, insertion, and reparenting, check the full candidate, and prepare the corresponding history entry |
+| [`SubtreeEdit`](../+yamada/+model/+operation/SubtreeEdit.m) | Coordinate subtree capture, deletion, placement, insertion, and reparenting, check the edited document or its full candidate, and prepare the corresponding history entry |
 | `DocumentModel` | Apply membership, hierarchy, and ordering changes, publish source, and record the edit in history |
 | [`ComponentClipboard`](../+yamada/+model/ComponentClipboard.m) | Hold the copied or cut subtree, updated only after Copy or Cut succeeds, and track repeated pastes |
 | `yamada`, Hierarchy, HTML overlay | Resolve command targets, show availability, and refresh views after success |
@@ -1101,19 +1102,19 @@ Editor commands update the source and the model locally from known patches inste
 **Conditions to preserve**
 
 - Undo/Redo apply the inverse and forward patches through the same source indexes.
-- Editor commands publish only an exact, current candidate. A missing proof rejects publication rather than silently reparsing the whole source.
+- Editor commands publish only an exact, current, validated result. A missing proof rejects publication rather than silently reparsing the whole source.
 - User history keeps primary source patches and semantic edits, never a candidate document or a transient full source.
 - Property Undo/Redo derive state from the patches, reuse only unaffected dependency scopes, and keep the full validation baseline after checking the changed scope. Derived state and positions are never stored in history.
 - A validation proof carried to the live document must match its catalog revision, components, values, and source positions, and never makes candidate objects live. Stale or untracked inputs take the normal validation route.
 
 **Details**
 
-`recordHistory` and `publishParsedSource` enforce the candidate check. `DocumentValidationProof` is the carried proof; it maps references onto live IDs.
+`recordHistory` and `publishParsedSource` enforce the candidate check; a structural edit applied to the live document asserts its current validation before `recordPublishedEdit`. `DocumentValidationProof` is the carried proof; it maps references onto live IDs.
 
 - Literal replacements and insertions use `SourceLiteralTransaction` and `IndexedSettingEdit`, which derive settings, statements, method membership, and execution events from the known edits.
 - A literal edit whose policies read other owners or the document is applied to the live document first and then checked there against the accepted state, without a cloned candidate. A failed check rejects the request, and `EditTransaction` restores the document; the request is not retried on another route.
 - `SourceLocationUpdate` is the common writer of surviving positions; statement code offsets are relative to their statement.
-- Structural commands prepare validated candidates from the loaded lexical, scope, and call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only inserted callback methods, and keeps established call expansions and opaque boundaries.
+- Structural commands bind their patches from the loaded lexical, scope, and call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only inserted callback methods, and keeps established call expansions and opaque boundaries.
 - Insertion, Delete, Cut, callbacks, and moves publish their exact patches and bindings without reparsing the class.
 - `DocumentValidationProof` carries validated definitions, states, and diagnostics across exact publication, indexed candidates, and confirmed saves.
 
@@ -1126,7 +1127,7 @@ Editor commands update the source and the model locally from known patches inste
 - A numeric ID alone does not identify a setting across documents or Reload. Snapshot reuse also checks source provenance, and candidates map their references back to the owning document. Imported IDs are reserved before detached additions get new ones.
 - Initializer event order is separate from physical order. It covers creation, assignments, method calls and returns, certainty, and opaque boundaries. A statement inserted after a call runs after the call returns, not inside it.
 - Source text, statement-local offsets, method membership, and provenance are independent values.
-- Paste publishes independent copies of validated candidate records; a candidate's component or property handle never becomes a second live owner.
+- Paste adds fresh copies of the snapshot records; a snapshot's or candidate's component or property handle never becomes a second live owner.
 - `PropertySetting` is a value class. A bound `ComponentRecord.Settings` is a revision-guarded derived view; detached components and snapshots keep independent values.
 - History never stores complete `Settings` arrays, position updates, execution numbering, or derived indexes. These are derived from the primary patches, never separate history entries.
 - All freshness checks come before publication. Constructor argument order follows physical source order, independent of IDs and execution order.
@@ -1253,7 +1254,7 @@ Editor edits carry a known footprint through binding and publication. `Evaluatio
   - A handler rename uses one choice of targets both to check and to rewrite, so `handler(app)` follows it and `handler(app.Button)` blocks it.
   - A handler's declaration is the name token the class layout records for each method header. An output or local function with the handler's name is another use and blocks the rename.
   - Move ignores dynamic code outside the moved statements and refuses only when it cannot find the parent argument or a known reference would run before its target exists.
-- Declaration insertions go after complete line terminators, keeping CRLF intact. The candidate is validated before live publication, and a missing or stale proof is rejected.
+- Declaration insertions go after complete line terminators, keeping CRLF intact. Paste is validated before it is recorded, on the applied live document or on its candidate, and a missing or stale proof is rejected.
 - Undo/Redo derives spans, settings, and indexes through the same local paths. Save As may reparse and rebase patches; later paste and rename replay stays local.
 - Direct model-builder literal writes are bound through local transactions first and are never mistaken for published source. Construction, Open, Reload, and saved checkpoints keep their full-load duties.
 
