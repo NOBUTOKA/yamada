@@ -2847,6 +2847,69 @@ classdef DocumentModel < handle
             assert(candidate.hasCurrentValidation(), ...
                 "yamada:DocumentModel:InvalidPreparedSource", "The emitted component block must retain its accepted input checks.");
         end
+
+        function [state, batch] = publishAppliedComponentPatches(obj, names, removed, applyMembership)
+            % publishAppliedComponentPatches Apply a membership change to the live document, then rebase and validate it.
+            %   applyMembership changes this document's components and
+            %   hierarchy and returns the source batch of the change. The
+            %   batch is then published, and the edit
+            %   is checked against the evaluation baseline taken before the
+            %   change, so no cloned candidate carries the result. A
+            %   rejection leaves restoring the document to the enclosing
+            %   yamada.model.EditTransaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                names (1, :) string
+                removed (1, :) string
+                applyMembership (1, 1) function_handle
+            end
+            arguments (Output)
+                state (1, 1) yamada.model.CurrentSourceState
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+
+            % Capture the accepted state before the membership change.
+            previous = obj.planBaseline();
+            batch = applyMembership();
+            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+
+            % Prepare every surviving owner's rebased location before writing any of them.
+            [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, obj);
+            execution = analysis.executionIndex();
+            state = obj.CurrentSource.withBatch(batch, "", analysis);
+            % Inserted owners have no source statements yet; binding gives them their settings.
+            inserted = string({obj.Components(ismember(string({obj.Components.Name}), names)).Id});
+            projection = obj.prepareSettingProjection(batch, execution, [removed inserted]);
+            updates = yamada.model.SourceLocationUpdate.empty;
+            for component = obj.Components
+                if ismember(component.Name, names), continue, end
+                update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
+                    execution, analysis, obj.ownerSettingProjection(component, projection));
+                update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
+            end
+
+            % Publish the rebased locations, the emitted statements and the source.
+            obj.publishSettingProjection(projection);
+            for update = updates, update.applyValidated(obj.getComponent(update.ComponentId)); end
+            obj.bindInsertedComponents(additions, names, analysis, state, obj);
+            if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
+                obj.verifyAxesCallOwnership(batch.AfterText);
+            end
+            obj.Diagnostics = diagnostics; obj.UnknownRegions = regions;
+            trace = execution.Trace;
+            obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
+                "Returns", trace.Returns, "Layout", analysis.Layout);
+            yamada.model.SourceEffectSummary.refresh(obj);
+            obj.publishCurrentSource(state);
+
+            % Check the changed owners against the state accepted before the edit.
+            diagnostics = obj.finishPlannedValidation(previous, unique([inserted removed], "stable"), batch);
+            if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
+            end
+            assert(obj.hasCurrentValidation(), ...
+                "yamada:DocumentModel:InvalidPreparedSource", "The emitted component block must retain its accepted input checks.");
+        end
     end
 
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit})
