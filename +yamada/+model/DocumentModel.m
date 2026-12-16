@@ -958,38 +958,6 @@ classdef DocumentModel < handle
             obj.ClassName = className;
         end
 
-        function addComponent(obj, component, parentId)
-            % addComponent Add a component and update its ordered parent link.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                component (1, 1) yamada.model.ComponentRecord
-                parentId string = ""
-            end
-
-            % Reject duplicate identities before mutating either record.
-            if ~isempty(obj.getComponent(component.Id))
-                error("yamada:DocumentModel:DuplicateId", ...
-                    "Component ID ""%s"" already exists.", component.Id);
-            end
-            % Resolve and update both sides of an optional parent relation.
-            if strlength(parentId) > 0
-                parent = obj.getComponent(parentId);
-                if isempty(parent)
-                    error("yamada:DocumentModel:UnknownParent", ...
-                        "Parent component ID ""%s"" does not exist.", parentId);
-                end
-                component.ParentId = parentId;
-                parent.addChild(component.Id);
-            end
-
-            % Append in generation order and identify the first root component.
-            obj.Components(end + 1) = component;
-            if strlength(component.ParentId) == 0 && ...
-                    strlength(obj.RootComponentId) == 0
-                obj.RootComponentId = component.Id;
-            end
-        end
-
         function component = insertComponent(obj, factory, parentId, creationArguments, axesAttachment)
             % insertComponent Create and insert one registry-approved component variant.
             arguments (Input)
@@ -1613,6 +1581,43 @@ classdef DocumentModel < handle
             % The body runs as one exclusive Redo transaction.
             yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
                 yamada.model.EditKind.Redo, @() yamada.model.operation.HistoryEdit.redo(obj));
+        end
+    end
+
+    methods (Access = {?yamada.model.NewAppFactory, ?yamada.source.AppSourceParser, ...
+            ?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
+        % Only document builders and commands add records, so a published
+        % document never gains a component its source does not create.
+        function addComponent(obj, component, parentId)
+            % addComponent Add a component and update its ordered parent link.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                parentId string = ""
+            end
+
+            % Reject duplicate identities before mutating either record.
+            if ~isempty(obj.getComponent(component.Id))
+                error("yamada:DocumentModel:DuplicateId", ...
+                    "Component ID ""%s"" already exists.", component.Id);
+            end
+            % Resolve and update both sides of an optional parent relation.
+            if strlength(parentId) > 0
+                parent = obj.getComponent(parentId);
+                if isempty(parent)
+                    error("yamada:DocumentModel:UnknownParent", ...
+                        "Parent component ID ""%s"" does not exist.", parentId);
+                end
+                component.ParentId = parentId;
+                parent.addChild(component.Id);
+            end
+
+            % Append in generation order and identify the first root component.
+            obj.Components(end + 1) = component;
+            if strlength(component.ParentId) == 0 && ...
+                    strlength(obj.RootComponentId) == 0
+                obj.RootComponentId = component.Id;
+            end
         end
     end
 
@@ -3921,7 +3926,7 @@ classdef DocumentModel < handle
             if isfield(change, "OldEntry") && ~isempty(change.OldEntry)
                 % A superseded call-implied value returns to its read-only call binding.
                 component.removeProperty(change.Path);
-                component.restoreProperty(change.OldEntry);
+                component.restoreProperties(change.OldEntry, Merge=true);
             elseif change.HadOldValue
                 component.setProperty(change.Path, change.OldValue);
             else

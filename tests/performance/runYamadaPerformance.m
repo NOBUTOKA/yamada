@@ -343,6 +343,17 @@ if isprop(editor, "Editable"), editable = editable && string(editor.Editable) ==
 if ~editable && strlength(string(editor.Tooltip)) > 0, reason = string(editor.Tooltip); end
 end
 
+function assign(document, component, path, value)
+% assign Set one fixture value through the property command so the source records it.
+arguments (Input)
+    document (1, 1) yamada.model.DocumentModel
+    component (1, 1) yamada.model.ComponentRecord
+    path (1, 1) string
+    value
+end
+document.setProperty(component.Id, struct("Path", path, "Value", {value}));
+end
+
 function fixture = makeFixture(projectRoot, registry, options)
 % makeFixture Generate matched layouts or use a preserved product fixture.
 arguments (Input)
@@ -365,14 +376,14 @@ parentId = document.RootComponentId;
 if options.Case == "nestedgrid"
     for depth = 1:options.NestedDepth - 1
         outer = document.insertComponent("uigridlayout", parentId);
-        outer.setProperty("RowHeight", {"1x"});
-        outer.setProperty("ColumnWidth", {"1x"});
+        assign(document, outer, "RowHeight", {"1x"});
+        assign(document, outer, "ColumnWidth", {"1x"});
         if depth > 1
-            outer.setProperty("Layout.Row", 1);
-            outer.setProperty("Layout.Column", 1);
+            assign(document, outer, "Layout.Row", 1);
+            assign(document, outer, "Layout.Column", 1);
         end
         if depth == options.NestedDepth - 1
-            outer.setProperty("ColumnWidth", {"1x", "1x", "1x"});
+            assign(document, outer, "ColumnWidth", {"1x", "1x", "1x"});
         end
         parentId = outer.Id;
     end
@@ -381,28 +392,28 @@ perGroup = ceil(options.ComponentCount / 3);
 for group = 1:3
     panel = document.insertComponent("uipanel", parentId);
     if options.Case == "nestedgrid"
-        panel.setProperty("Layout.Row", 1);
-        panel.setProperty("Layout.Column", group);
+        assign(document, panel, "Layout.Row", 1);
+        assign(document, panel, "Layout.Column", group);
     else
-        panel.setProperty("Position", [10 + (group - 1) * 205, 30, 195, 400]);
+        assign(document, panel, "Position", [10 + (group - 1) * 205, 30, 195, 400]);
     end
     target = panel.Id;
     if options.Case ~= "absolute"
         grid = document.insertComponent("uigridlayout", target);
-        grid.setProperty("RowHeight", repmat({"1x"}, 1, ceil(perGroup / 2)));
-        grid.setProperty("ColumnWidth", {"1x", "1x"});
+        assign(document, grid, "RowHeight", repmat({"1x"}, 1, ceil(perGroup / 2)));
+        assign(document, grid, "ColumnWidth", {"1x", "1x"});
         target = grid.Id;
     end
     for index = 1:perGroup
         number = (group - 1) * perGroup + index;
         if number > options.ComponentCount, break, end
         label = document.insertComponent("uilabel", target);
-        label.setProperty("Text", "Label " + number);
+        assign(document, label, "Text", "Label " + number);
         if options.Case == "absolute"
-            label.setProperty("Position", [10 + 80 * mod(index - 1, 2), 300 - 25 * floor((index - 1) / 2), 75, 22]);
+            assign(document, label, "Position", [10 + 80 * mod(index - 1, 2), 300 - 25 * floor((index - 1) / 2), 75, 22]);
         else
-            label.setProperty("Layout.Row", 1 + floor((index - 1) / 2));
-            label.setProperty("Layout.Column", 1 + mod(index - 1, 2));
+            assign(document, label, "Layout.Row", 1 + floor((index - 1) / 2));
+            assign(document, label, "Layout.Column", 1 + mod(index - 1, 2));
         end
     end
 end

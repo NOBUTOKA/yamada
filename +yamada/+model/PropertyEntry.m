@@ -136,6 +136,71 @@ classdef PropertyEntry < handle
         end
     end
 
+    methods (Access = {?yamada.model.ComponentRecord, ?yamada.model.PropertyApplicationPlanner, ?yamada.model.SourceLocationUpdate, ...
+            ?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
+        % A source occurrence is projected only by the classes that bind source.
+        function applySourceSetting(obj, setting)
+            % applySourceSetting Project one original occurrence into the editable value view.
+            arguments (Input)
+                obj (1, 1) yamada.model.PropertyEntry
+                setting (1, 1) yamada.model.PropertySetting
+            end
+
+            % Compute the final projection before publishing only changed fields.
+            kind = setting.ValueKind;
+            value = setting.LiteralValue;
+            expression = setting.SourceExpression;
+            if ~setting.IsEditable && kind == "literal"
+                kind = "expression";
+                expression = omal.LiteralEncoder.encode(value);
+                value = [];
+            end
+            if obj.ValueKind ~= kind, obj.ValueKind = kind; end
+            if ~yamada.model.PropertyEntry.sameLiteral(obj.LiteralValue, value), obj.LiteralValue = value; end
+            if obj.SourceExpression ~= expression, obj.SourceExpression = expression; end
+            if obj.IsEditable ~= setting.IsEditable, obj.IsEditable = setting.IsEditable; end
+            if ~isequaln(obj.SourceSpan, setting.SourceSpan), obj.SourceSpan = setting.SourceSpan; end
+            metadata = obj.Metadata;
+            metadata.SourceSettingId = setting.Id;
+            metadata.SettingMethod = setting.Method;
+            metadata.SettingSyntax = setting.Syntax;
+            metadata.ValueSpan = setting.ValueSpan;
+            metadata.SourceSnapshotId = setting.SourceSnapshotId;
+            if ~isequaln(obj.Metadata, metadata), obj.Metadata = metadata; end
+        end
+    end
+
+    methods (Access = {?yamada.model.ComponentRecord, ?yamada.model.PropertyApplicationPlanner, ?matlab.unittest.TestCase})
+        % Value writes reach an entry only through its owning record or a
+        % detached preview entry, never directly on a published document.
+        function setLiteral(obj, value)
+            % setLiteral Replace this entry with a safely representable value.
+            arguments (Input)
+                obj (1, 1) yamada.model.PropertyEntry
+                value
+            end
+
+            % Clear any prior source expression when the literal is edited.
+            obj.ValueKind = "literal";
+            obj.LiteralValue = value;
+            obj.SourceExpression = "";
+        end
+
+        function setSourceExpression(obj, expression)
+            % setSourceExpression Retain an unevaluated expression as read-only.
+            arguments (Input)
+                obj (1, 1) yamada.model.PropertyEntry
+                expression string
+            end
+
+            % Source expressions must never be treated as editable literals.
+            obj.ValueKind = "expression";
+            obj.LiteralValue = [];
+            obj.SourceExpression = expression;
+            obj.IsEditable = false;
+        end
+    end
+
     methods
         function set.Path(obj, value)
             % set.Path Track assignments that affect semantic evaluation inputs.
@@ -232,36 +297,6 @@ classdef PropertyEntry < handle
                 "Metadata", obj.Metadata, "Diagnostics", obj.Diagnostics);
         end
 
-        function applySourceSetting(obj, setting)
-            % applySourceSetting Project one original occurrence into the editable value view.
-            arguments (Input)
-                obj (1, 1) yamada.model.PropertyEntry
-                setting (1, 1) yamada.model.PropertySetting
-            end
-
-            % Compute the final projection before publishing only changed fields.
-            kind = setting.ValueKind;
-            value = setting.LiteralValue;
-            expression = setting.SourceExpression;
-            if ~setting.IsEditable && kind == "literal"
-                kind = "expression";
-                expression = omal.LiteralEncoder.encode(value);
-                value = [];
-            end
-            if obj.ValueKind ~= kind, obj.ValueKind = kind; end
-            if ~yamada.model.PropertyEntry.sameLiteral(obj.LiteralValue, value), obj.LiteralValue = value; end
-            if obj.SourceExpression ~= expression, obj.SourceExpression = expression; end
-            if obj.IsEditable ~= setting.IsEditable, obj.IsEditable = setting.IsEditable; end
-            if ~isequaln(obj.SourceSpan, setting.SourceSpan), obj.SourceSpan = setting.SourceSpan; end
-            metadata = obj.Metadata;
-            metadata.SourceSettingId = setting.Id;
-            metadata.SettingMethod = setting.Method;
-            metadata.SettingSyntax = setting.Syntax;
-            metadata.ValueSpan = setting.ValueSpan;
-            metadata.SourceSnapshotId = setting.SourceSnapshotId;
-            if ~isequaln(obj.Metadata, metadata), obj.Metadata = metadata; end
-        end
-
         function obj = PropertyEntry(path, value, origin)
             % PropertyEntry Create a literal component property entry.
             arguments (Input)
@@ -283,33 +318,6 @@ classdef PropertyEntry < handle
             obj.ValueKind = "literal";
             obj.LiteralValue = value;
             obj.Origin = origin;
-        end
-
-        function setLiteral(obj, value)
-            % setLiteral Replace this entry with a safely representable value.
-            arguments (Input)
-                obj (1, 1) yamada.model.PropertyEntry
-                value
-            end
-
-            % Clear any prior source expression when the literal is edited.
-            obj.ValueKind = "literal";
-            obj.LiteralValue = value;
-            obj.SourceExpression = "";
-        end
-
-        function setSourceExpression(obj, expression)
-            % setSourceExpression Retain an unevaluated expression as read-only.
-            arguments (Input)
-                obj (1, 1) yamada.model.PropertyEntry
-                expression string
-            end
-
-            % Source expressions must never be treated as editable literals.
-            obj.ValueKind = "expression";
-            obj.LiteralValue = [];
-            obj.SourceExpression = expression;
-            obj.IsEditable = false;
         end
     end
 end

@@ -8,7 +8,7 @@ classdef ComponentRecord < handle
     %       label = yamada.model.ComponentRecord( ...
     %           "label-1", "StatusLabel", "uilabel", ...
     %           "matlab.ui.control.Label", "generated");
-    %       label.setProperty("Text", "Ready");
+    %       text = label.getProperty("Text");
 
     properties (SetAccess = private)
         % Id - Stable identity used for hierarchy and source associations.
@@ -443,25 +443,6 @@ classdef ComponentRecord < handle
             end
         end
 
-        function entry = restoreProperty(obj, record)
-            % restoreProperty Restore one captured value and binding without replacing unrelated handles.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRecord
-                record (1, 1) struct
-            end
-            arguments (Output)
-                entry (1, 1) yamada.model.PropertyEntry
-            end
-
-            entry = yamada.model.PropertyEntry(record.Path, record.LiteralValue, record.Origin);
-            if record.ValueKind == "expression", entry.setSourceExpression(record.SourceExpression); end
-            entry.SourceSpan = record.SourceSpan;
-            entry.Metadata = record.Metadata;
-            entry.Diagnostics = record.Diagnostics;
-            index = find(string({obj.Properties.Path}) == record.Path, 1);
-            if isempty(index), obj.Properties(end + 1) = entry; else, obj.Properties(index) = entry; end
-        end
-
         function factoryArguments = get.CreationArguments(obj)
             % get.CreationArguments Project constructor values without a second mutable source owner.
             arguments (Input)
@@ -499,6 +480,127 @@ classdef ComponentRecord < handle
             obj.CreationArgumentData = values;
         end
 
+        function settings = getSettings(obj, path)
+            % getSettings Return a property's original occurrences with the last at the end.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRecord
+                path (1, 1) string
+            end
+            arguments (Output)
+                settings yamada.model.PropertySetting
+            end
+
+            values = obj.Settings;
+            settings = values(string({values.Path}) == path);
+        end
+
+        function obj = ComponentRecord(id, name, factory, declaredType, origin)
+            % ComponentRecord Create an extensible intermediate component record.
+            arguments (Input)
+                id string = ""
+                name string = ""
+                factory string = ""
+                declaredType string = ""
+                origin string = "generated"
+            end
+            arguments (Output)
+                obj (1, 1) yamada.model.ComponentRecord
+            end
+
+            % Preserve property defaults for the no-input constructor.
+            if nargin == 0
+                return
+            end
+
+            % Store identity and source-origin fields in the shared string form.
+            obj.Id = id;
+            obj.Name = name;
+            obj.Factory = factory;
+            obj.DeclaredType = declaredType;
+            obj.Origin = origin;
+        end
+
+        function entry = getProperty(obj, path)
+            % getProperty Find a property entry by path, or return empty.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRecord
+                path string
+            end
+            arguments (Output)
+                entry yamada.model.PropertyEntry
+            end
+
+            % Preserve insertion order while performing the path lookup.
+            entry = yamada.model.PropertyEntry.empty;
+            for index = 1:numel(obj.Properties)
+                candidate = obj.Properties(index);
+                if candidate.Path == path
+                    entry = candidate;
+                    return
+                end
+            end
+        end
+    end
+
+    methods (Access = {?yamada.model.DocumentModel, ?yamada.model.SourceLiteralTransaction, ?yamada.model.SubtreeSnapshot, ?matlab.unittest.TestCase})
+        % Snapshot restoration rebuilds records that a command or history step owns.
+        function restoreProperties(obj, records, options)
+            % restoreProperties Replace property handles from independent snapshot records.
+            %   By default the records replace the whole collection. With Merge, each
+            %   record replaces only the entry at its path, so the handles of other
+            %   properties survive.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRecord
+                records struct
+                options.Merge (1, 1) logical = false
+            end
+
+            % Build every replacement before updating the live collection.
+            entries = yamada.model.PropertyEntry.empty;
+            for record = records
+                entry = yamada.model.PropertyEntry(record.Path, record.LiteralValue, record.Origin);
+                if record.ValueKind == "expression"
+                    entry.setSourceExpression(record.SourceExpression);
+                elseif record.ValueKind ~= "literal"
+                    error("yamada:ComponentRecord:InvalidSnapshot", "Unsupported property storage kind.");
+                end
+                entry.SourceSpan = record.SourceSpan;
+                entry.Metadata = record.Metadata;
+                entry.Diagnostics = record.Diagnostics;
+                entries(end + 1) = entry; %#ok<AGROW>
+            end
+            if ~options.Merge
+                obj.Properties = entries;
+                return
+            end
+
+            % Replace or append one path at a time, keeping unrelated handles.
+            properties = obj.Properties;
+            for entry = entries
+                index = find(string({properties.Path}) == entry.Path, 1);
+                if isempty(index), properties(end + 1) = entry; else, properties(index) = entry; end %#ok<AGROW>
+            end
+            obj.Properties = properties;
+        end
+
+        function restoreSettings(obj, records)
+            % restoreSettings Restore immutable source occurrences without changing pending values.
+            arguments (Input)
+                obj (1, 1) yamada.model.ComponentRecord
+                records struct
+            end
+
+            settings = yamada.model.PropertySetting.empty;
+            for record = records
+                settings(end + 1) = yamada.model.PropertySetting( ...
+                    record.Path, record.Value, record.Location); %#ok<AGROW>
+            end
+            obj.Settings = settings;
+        end
+    end
+
+    methods (Access = {?yamada.model.DocumentModel, ?yamada.source.AppSourceParser, ?matlab.unittest.TestCase})
+        % Parsed occurrences enter a record only while its source is read.
         function recordSetting(obj, setting)
             % recordSetting Append a parsed occurrence and refresh the current value projection.
             arguments (Input)
@@ -520,7 +622,10 @@ classdef ComponentRecord < handle
             end
             entry.applySourceSetting(setting);
         end
+    end
 
+    methods (Access = {?yamada.model.DocumentModel, ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction, ?matlab.unittest.TestCase})
+        % Source bindings are published only after the new source text is validated.
         function synchronizeSourceSettings(obj, settings, factoryArguments)
             % synchronizeSourceSettings Publish validated current source bindings while retaining live property handles.
             arguments (Input)
@@ -551,86 +656,13 @@ classdef ComponentRecord < handle
                 end
             end
         end
+    end
 
-        function settings = getSettings(obj, path)
-            % getSettings Return a property's original occurrences with the last at the end.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRecord
-                path (1, 1) string
-            end
-            arguments (Output)
-                settings yamada.model.PropertySetting
-            end
-
-            values = obj.Settings;
-            settings = values(string({values.Path}) == path);
-        end
-
-        function restoreSettings(obj, records)
-            % restoreSettings Restore immutable source occurrences without changing pending values.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRecord
-                records struct
-            end
-
-            settings = yamada.model.PropertySetting.empty;
-            for record = records
-                settings(end + 1) = yamada.model.PropertySetting( ...
-                    record.Path, record.Value, record.Location); %#ok<AGROW>
-            end
-            obj.Settings = settings;
-        end
-
-        function obj = ComponentRecord(id, name, factory, declaredType, origin)
-            % ComponentRecord Create an extensible intermediate component record.
-            arguments (Input)
-                id string = ""
-                name string = ""
-                factory string = ""
-                declaredType string = ""
-                origin string = "generated"
-            end
-            arguments (Output)
-                obj (1, 1) yamada.model.ComponentRecord
-            end
-
-            % Preserve property defaults for the no-input constructor.
-            if nargin == 0
-                return
-            end
-
-            % Store identity and source-origin fields in the shared string form.
-            obj.Id = id;
-            obj.Name = name;
-            obj.Factory = factory;
-            obj.DeclaredType = declaredType;
-            obj.Origin = origin;
-        end
-
-        function restoreProperties(obj, records)
-            % restoreProperties Replace property handles from independent snapshot records.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRecord
-                records struct
-            end
-
-            % Build the complete replacement before updating the live collection.
-            entries = yamada.model.PropertyEntry.empty;
-            for record = records
-                entry = yamada.model.PropertyEntry(record.Path, record.LiteralValue, record.Origin);
-                if record.ValueKind == "expression"
-                    entry.setSourceExpression(record.SourceExpression);
-                elseif record.ValueKind ~= "literal"
-                    error("yamada:ComponentRecord:InvalidSnapshot", "Unsupported property storage kind.");
-                end
-                entry.SourceSpan = record.SourceSpan;
-                entry.Metadata = record.Metadata;
-                entry.Diagnostics = record.Diagnostics;
-                entries(end + 1) = entry; %#ok<AGROW>
-            end
-            obj.Properties = entries;
-        end
-
+    methods (Access = {?yamada.model.DocumentModel, ?yamada.model.NewAppFactory, ?yamada.model.SourceLiteralTransaction, ...
+            ?yamada.model.operation.ComponentEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit, ...
+            ?matlab.unittest.TestCase})
+        % Value writes belong to commands and source binding; a direct write to
+        % a published document would leave its source behind.
         function entry = setProperty(obj, path, value)
             % setProperty Add or update an editable property by its full path.
             arguments (Input)
@@ -660,27 +692,6 @@ classdef ComponentRecord < handle
                         "Property ""%s"" is source-backed and read-only.", path);
                 end
                 entry.setLiteral(value);
-            end
-        end
-
-        function entry = getProperty(obj, path)
-            % getProperty Find a property entry by path, or return empty.
-            arguments (Input)
-                obj (1, 1) yamada.model.ComponentRecord
-                path string
-            end
-            arguments (Output)
-                entry yamada.model.PropertyEntry
-            end
-
-            % Preserve insertion order while performing the path lookup.
-            entry = yamada.model.PropertyEntry.empty;
-            for index = 1:numel(obj.Properties)
-                candidate = obj.Properties(index);
-                if candidate.Path == path
-                    entry = candidate;
-                    return
-                end
             end
         end
 
