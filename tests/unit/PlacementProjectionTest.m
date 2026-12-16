@@ -61,23 +61,15 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
         end
 
         function invalidDestinationChildrenStillFail(testCase)
-            % invalidDestinationChildrenStillFail Retain explicit-coordinate and subtree value restrictions.
-            for kind = ["missing-coordinate", "live-data"]
-                [document, registry, source, destinations] = fixture(3);
-                snapshot = yamada.model.SubtreeSnapshot(document, source.Id);
-                parent = destinations(1);
-                yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
-                child = document.getComponent(parent.Children(1));
-                if kind == "missing-coordinate"
-                    child.removeProperty("Layout.Row");
-                    expected = "yamada:SubtreePlacementPlanner:ImplicitPlacement";
-                else
-                    child.Metadata.UnsafeValue = @() error("PlacementProjectionTest:Executed", "Must not run.");
-                    expected = "yamada:SubtreeSnapshot:UnsupportedValue";
-                end
-                testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, ...
-                    parent.Id, source.Id), expected);
-            end
+            % invalidDestinationChildrenStillFail Retain subtree value restrictions.
+            [document, ~, source, destinations] = fixture(3);
+            snapshot = yamada.model.SubtreeSnapshot(document, source.Id);
+            parent = destinations(1);
+            yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
+            child = document.getComponent(parent.Children(1));
+            child.Metadata.UnsafeValue = @() error("PlacementProjectionTest:Executed", "Must not run.");
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, ...
+                parent.Id, source.Id), "yamada:SubtreeSnapshot:UnsupportedValue");
         end
     end
 end

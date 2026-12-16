@@ -91,7 +91,7 @@ classdef (TestTags = {'ui', 'preview', 'callback'}) CallbackPreviewUpdateTest < 
             subject = document.getComponentByName("Subject");
             document.applyCallbackAction(subject.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, subject.Id, "ButtonPushedFcn"));
             testCase.verifyTrue(renderer.acknowledgeCallbackChanges(document));
-            subject.setProperty("Text", "After callback");
+            document.setProperty(subject.Id, struct("Path", "Text", "Value", {"After callback"}));
             testCase.verifyFalse(renderer.acknowledgeCallbackChanges(document));
             testCase.verifyTrue(renderer.synchronize(document, handles, yamada.ui.RefreshRequest("properties", subject.Id, "Text")));
             testCase.verifyEqual(string(handles(subject.Id).Text), "After callback");

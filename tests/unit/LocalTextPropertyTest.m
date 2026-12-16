@@ -98,7 +98,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
         end
 
         function oldPlansAndHistoryRemainIndependent(testCase)
-            % oldPlansAndHistoryRemainIndependent Keep previous versions and public copies stable after text edits.
+            % oldPlansAndHistoryRemainIndependent Keep previous plan versions stable after text edits.
             % Guarantee and failure mode: shared with textRepresentationsRetainExactLiteralValues.
             [document, first] = testCase.fixture("nested");
             document.setProperty(first.Id, struct("Path", "Text", "Value", {"One"}));
@@ -108,8 +108,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) LocalTextPropertyTest < ma
                 yamada.model.PropertyTransaction.singleChange("Text", "Two"));
             document.validatePropertyCommit();
             testCase.verifyEqual(old.Component.getProperty("Text").LiteralValue, "One");
-            copy = yamada.source.PropertySourcePlan.combined(document, first);
-            copy.Component.setProperty("Text", "External mutation");
             copy = yamada.source.PropertySourcePlan.combined(document, first);
             testCase.verifyEqual(copy.Component.getProperty("Text").LiteralValue, "Two");
             document.undo();

@@ -173,10 +173,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
         % Guarantee: when an edit body fails after changing state, the transaction rethrows its error, restores the document, its records, and the clipboard, and releases both claims; when the restore also fails, it reports both errors and the document refuses later edits and saving.
         % Failure mode: the transaction captures after the body, skips the restore, leaves a claim, replaces the body's error, or lets a document that could not be restored be edited or saved again.
         % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
-        % changed state, so the test passes EditTransaction.run a body of its own that changes records through their
-        % public setters and then throws, or deletes a captured record so that the restore fails. A body cannot call a
-        % public edit, which the claim refuses, so restoreReturnsEveryParticipantAfterAnEdit checks the snapshot's
-        % completeness instead. Approved by the maintainer.
+        % changed state, so the test passes EditTransaction.run a body of its own that changes records through the
+        % record setters open to tests and then throws, or deletes a captured record so that the restore fails. A body
+        % cannot call a public edit, which the claim refuses, so restoreReturnsEveryParticipantAfterAnEdit checks the
+        % snapshot's completeness instead. Approved by the maintainer.
         function failedBodyIsRestoredByTheTransaction(testCase)
             % failedBodyIsRestoredByTheTransaction Fail a body after it changes records, then fail a restore.
             [document, clipboard] = EditTransactionTest.preparedFixture();

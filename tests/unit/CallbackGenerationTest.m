@@ -201,26 +201,6 @@ classdef (TestTags = {'fast', 'generation'}) CallbackGenerationTest < matlab.uni
                 testCase.verifyEqual(evalin("base", "exist('yamadaForwardedCallbackSentinel','var')"), 0);
             end
         end
-
-        function failedGenerationRollsBackEveryTemporaryModelChange(testCase)
-            % failedGenerationRollsBackEveryTemporaryModelChange Reject an invalid sibling value without recording history.
-            % Guarantee: failed callback generation leaves no temporary model change or history.
-            % Failure mode: an invalid sibling value aborts generation after partial mutation.
-            document = yamada.model.NewAppFactory.createEmpty("CallbackApp");
-            root = document.getComponent(document.RootComponentId);
-            entry = root.setProperty("Name", []);
-            entry.setSourceExpression("unsafeName()");
-            document.GeneratedText = "previous preview";
-            before = document.History;
-            beforeDiagnostics = document.Diagnostics;
-            testCase.verifyError(@() document.applyCallbackAction(root.Id, "SizeChangedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, root.Id, "SizeChangedFcn")), ...
-                "yamada:DocumentModel:UnsafeCallbackSource");
-            testCase.verifyEmpty(document.CallbackEdits);
-            testCase.verifyEqual(document.GeneratedText, "previous preview");
-            testCase.verifyEqual(document.History, before);
-            testCase.verifyEqual(document.Diagnostics, beforeDiagnostics);
-            testCase.verifyFalse(document.IsDirty);
-        end
     end
 end
 

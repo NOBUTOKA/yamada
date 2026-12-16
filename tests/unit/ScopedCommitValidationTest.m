@@ -39,15 +39,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
 
         function pendingScopesRejectChangedInputs(testCase)
             % pendingScopesRejectChangedInputs Never reuse a pending scope after another document or catalog write.
-            for kind = ["entry", "metadata", "history"]
+            for kind = ["command", "metadata", "history"]
                 registry = yamada.model.ComponentRegistry.current();
                 [document, names] = makeFixture(registry, "nested");
                 document.validatePropertyCommit();
                 target = document.getComponentByName(names(1));
                 document.setProperty(target.Id, struct("Path", "Tooltip", "Value", {"Pending"}));
                 switch kind
-                    case "entry"
-                        document.getComponentByName(names(end)).setProperty("Value", 3);
+                    case "command"
+                        other = document.getComponentByName(names(end));
+                        document.setProperty(other.Id, struct("Path", "Value", "Value", {3}));
                     case "metadata"
                         document.Metadata.OtherWriter = true;
                     case "history"

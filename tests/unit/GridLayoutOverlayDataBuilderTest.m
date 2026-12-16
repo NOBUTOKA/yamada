@@ -73,7 +73,7 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             [again, ~] = builder.cacheInputs(document, grid.Id);
             testCase.verifyEqual(again, before);
             testCase.verifyEqual(first.getProperty("Layout.Row").LiteralValue, 1);
-            second.setProperty("Layout.Row", 1);
+            document.setProperty(second.Id, struct("Path", "Layout.Row", "Value", {1}));
             [moved, ~] = builder.cacheInputs(document, grid.Id);
             testCase.verifyNotEqual(moved, before);
             second.IsEditable = false;
@@ -139,7 +139,10 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             ready = builder.build(document, handles, panel, grid.Id, first.Id, 2, true);
             testCase.verifyTrue(ready.geometryAvailable);
             testCase.verifyFalse(ready.geometryPending);
-            grid.getProperty("RowHeight").setSourceExpression("unresolvedTracks");
+
+            % Tracks that source sets by an expression stay locked without being reported as pending.
+            [document, handles, panel, grid, first, ~, cleanup] = testCase.renderSource("unresolvedTracks", "{60, 70}");
+            testCase.addTeardown(@() delete(cleanup));
             opaque = builder.build(document, handles, panel, grid.Id, first.Id, 3, true);
             testCase.verifyFalse(opaque.geometryAvailable);
             testCase.verifyFalse(opaque.geometryPending);
@@ -173,20 +176,15 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
         function sharesAxisStatesWhilePreservingOpaqueTrackRejection(testCase)
             % sharesAxisStatesWhilePreservingOpaqueTrackRejection Read each grid once and keep expression-backed axes locked.
             % Guarantee and failure mode: shared with distinguishesPendingNativeGeometryFromSourceAmbiguity.
-            [document, handles, panel, grid, ~, second, cleanup, registry] = ...
-                testCase.renderGrid([40 50], [60 70]);
-            testCase.addTeardown(@() delete(cleanup));
             builder = yamada.ui.GridLayoutOverlayDataBuilder();
-            baseline = builder.build(document, handles, panel, grid.Id, second.Id, 7);
+            tracks = ["{40, 50}", "{60, 70}"];
             for opaqueCount = 0:2
-                if opaqueCount > 0
-                    paths = ["RowHeight", "ColumnWidth"];
-                    entry = grid.getProperty(paths(opaqueCount));
-                    entry.setSourceExpression("unresolvedTracks");
-                end
+                tracks(1:opaqueCount) = "unresolvedTracks";
+                [document, handles, panel, grid, ~, second, cleanup] = testCase.renderSource(tracks(1), tracks(2));
+                testCase.addTeardown(@() delete(cleanup));
                 actual = builder.build(document, handles, panel, grid.Id, second.Id, 7, true);
                 if opaqueCount == 0
-                    testCase.verifyEqual(actual, baseline);
+                    testCase.verifyEqual(actual, builder.build(document, handles, panel, grid.Id, second.Id, 7));
                 else
                     testCase.verifyFalse(actual.geometryAvailable);
                     testCase.verifySubstring(actual.readOnlyReason, "source-backed");
@@ -514,6 +512,48 @@ classdef (TestTags = {'gridOverlay', 'preview'}) GridLayoutOverlayDataBuilderTes
             renderer = yamada.ui.PreviewRenderer();
             [handles, diagnostics] = renderer.render(document, panel);
             testCase.verifyEmpty(diagnostics);
+            GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));
+        end
+    end
+
+    methods (Access = private)
+        function [document, handles, panel, grid, first, second, cleanup] = renderSource(testCase, rowHeight, columnWidth)
+            % renderSource Render the renderGrid layout parsed from source whose tracks are the given source text.
+            %   The fixture is source text only and its class is never executed.
+            arguments (Input)
+                testCase (1, 1) GridLayoutOverlayDataBuilderTest
+                rowHeight (1, 1) string
+                columnWidth (1, 1) string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+                handles dictionary
+                panel (1, 1) matlab.ui.container.Panel
+                grid (1, 1) yamada.model.ComponentRecord
+                first (1, 1) yamada.model.ComponentRecord
+                second (1, 1) yamada.model.ComponentRecord
+                cleanup (1, 1) onCleanup
+            end
+
+            % Parse the same grid, spacing, and placements that renderGrid sets through commands.
+            source = strjoin(["classdef GridOverlayApp < handle", "properties", "UIFigure", "Grid", "First", "Second", "end", ...
+                "methods", "function app = GridOverlayApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
+                "app.Grid = uigridlayout(app.UIFigure);", "app.Grid.RowHeight = " + rowHeight + ";", ...
+                "app.Grid.ColumnWidth = " + columnWidth + ";", "app.Grid.RowSpacing = 8;", ...
+                "app.Grid.ColumnSpacing = 9;", "app.Grid.Padding = [5 6 7 8];", ...
+                "app.First = uilabel(app.Grid);", "app.Second = uilabel(app.Grid);", ...
+                "app.Second.Layout.Row = 2;", "app.Second.Layout.Column = 2;", "end", "end", "end"], sprintf("\r\n"));
+            document = yamada.source.AppSourceParser.parseText(source);
+            grid = document.getComponentByName("Grid");
+            first = document.getComponentByName("First");
+            second = document.getComponentByName("Second");
+
+            % Render in a visible editor figure so native layout settles.
+            figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 800 600]);
+            cleanup = onCleanup(@() GridLayoutOverlayDataBuilderTest.deleteIfValid(figure));
+            panel = uipanel(figure, "Position", [1 1 760 560]);
+            handles = yamada.ui.PreviewRenderer().render(document, panel);
             GridLayoutOverlayDataBuilderTest.waitForLayout(handles(grid.Id));
         end
     end

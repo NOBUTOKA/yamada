@@ -89,8 +89,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             % candidateDoesNotShareComponentOrPropertyHandles Isolate speculative changes from the real document.
             % Guarantee: speculative deletion candidates do not share handles with the document.
             % Failure mode: a rejected candidate mutates the real document through a shared handle.
+            %   Delete with a parent repair and Move edit a cloned candidate before publishing.
             [document, ~, panel] = SubtreeDeletionTest.fixture();
-            panel.setProperty("Title", "Before");
+            document.setProperty(panel.Id, struct("Path", "Title", "Value", {"Before"}));
             candidate = document.structuralCandidate();
             copy = candidate.getComponent(panel.Id);
             copy.setProperty("Title", "After");

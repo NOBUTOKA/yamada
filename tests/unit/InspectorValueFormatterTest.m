@@ -19,8 +19,14 @@ classdef (TestTags = {'fast', 'inspector'}) InspectorValueFormatterTest < matlab
             % preservesSourceExpression Display source-backed values without evaluation.
 
             % Preserve the parser's source text as the existing inspector contract.
-            entry = yamada.model.PropertyEntry();
-            entry.setSourceExpression("app.updateTheme");
+            source = strjoin(["classdef ExpressionFixture < handle", "properties", "UIFigure", "Label", "end", ...
+                "methods", "function app = ExpressionFixture", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
+                "app.Label = uilabel(app.UIFigure);", "app.Label.Text = app.updateTheme;", ...
+                "end", "end", "end"], sprintf("\r\n"));
+            document = yamada.source.AppSourceParser.parseText(source);
+            entry = document.getComponentByName("Label").getProperty("Text");
+            testCase.assertEqual(entry.ValueKind, "expression");
             text = yamada.ui.InspectorValueFormatter.format(entry);
             testCase.verifyEqual(text, "app.updateTheme");
         end

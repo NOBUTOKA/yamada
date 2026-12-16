@@ -43,6 +43,8 @@ classdef (TestTags = {'preview', 'ui'}) NumericPreviewReuseTest < matlab.unittes
 
         % Guarantee: reuse applies only when the control was configured from identical inputs and is still alive.
         % Failure mode: a Limits, format, or parent change, or a deleted handle, is reused and Preview shows a wrongly configured or invalid control.
+        %   Reached when Preview refreshes once after property commands that changed a constraint and the Value. The tests
+        %   write those values directly, so the refresh sees both changes without intermediate source publications.
         function constraintFormatAndParentChangesFallBack(testCase)
             % constraintFormatAndParentChangesFallBack Never reuse a widget configured from different inputs.
             for kind = ["limits", "format", "parent"]

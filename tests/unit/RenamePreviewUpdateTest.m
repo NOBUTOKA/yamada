@@ -95,7 +95,7 @@ classdef (TestTags = {'ui', 'preview', 'rename'}) RenamePreviewUpdateTest < matl
                 document.renameComponent(subject.Id, "RenamedSubject");
                 switch change
                     case "property"
-                        subject.setProperty("Text", "Unrelated visual change");
+                        document.setProperty(subject.Id, struct("Path", "Text", "Value", {"Unrelated visual change"}));
                     case "structure"
                         document.insertComponent("uilabel", document.RootComponentId);
                     case "source"

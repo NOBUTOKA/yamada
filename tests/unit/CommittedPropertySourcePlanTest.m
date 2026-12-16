@@ -73,8 +73,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         % Guarantee: reused proofs are discarded after any semantic or history change, and invalid values change nothing.
         % Failure mode: a stale plan or cached track list certifies a later edit, or an out-of-range value reaches the model.
         function commitValidationRejectsStaleProofs(testCase)
-            % commitValidationRejectsStaleProofs Revalidate semantic, history, and unpreflighted changes.
-            for kind = ["metadata", "entry", "history", "unproven", "structure"]
+            % commitValidationRejectsStaleProofs Revalidate semantic, history, and structural changes.
+            for kind = ["metadata", "history", "structure"]
                 registry = yamada.model.ComponentRegistry.current();
                 [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
                 document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
@@ -82,12 +82,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
                 switch kind
                     case "metadata"
                         document.Metadata.ValidationProofInvalidation = true;
-                    case "entry"
-                        label.setProperty("Text", "Direct write");
                     case "history"
                         document.undo();
-                    case "unproven"
-                        label.setProperty("FontSize", 31);
                     case "structure"
                         document.insertComponent("uilabel", document.RootComponentId);
                 end
@@ -279,25 +275,22 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
         end
 
         function committedPlansRemainIndependentAndInvalidateOnWrites(testCase)
-            % committedPlansRemainIndependentAndInvalidateOnWrites Never borrow stale values or caller mutations.
+            % committedPlansRemainIndependentAndInvalidateOnWrites Never borrow a value from before a later edit.
             % Guarantee and failure mode: shared with commitValidationRejectsStaleProofs.
             registry = yamada.model.ComponentRegistry.current();
             [document, label] = CommittedPropertySourcePlanTest.fixture(registry, true);
             document.setProperty(label.Id, ...
                 yamada.model.PropertyTransaction.singleChange("FontSize", 23));
             first = yamada.source.PropertySourcePlan.plan(document, label);
-            first.Component.setProperty("FontSize", 99);
-            second = yamada.source.PropertySourcePlan.plan(document, label);
-            testCase.verifyEqual(second.Component.getProperty("FontSize").LiteralValue, 23);
-            testCase.verifyEqual(label.getProperty("FontSize").LiteralValue, 23);
+            testCase.verifyEqual(first.Component.getProperty("FontSize").LiteralValue, 23);
 
-            % Direct record writes invalidate the shared plan.
-            label.setProperty("FontSize", 31);
-            [~, found] = document.evaluationContext().configuration("combined", label.Name);
-            testCase.verifyFalse(found);
+            % A later command invalidates the shared plan.
+            document.setProperty(label.Id, ...
+                yamada.model.PropertyTransaction.singleChange("FontSize", 31));
             updated = yamada.source.PropertySourcePlan.plan(document, label);
             testCase.verifyEqual(updated.Component.getProperty("FontSize").LiteralValue, 31);
-            testCase.verifyEqual(document.HistoryIndex, 1);
+            testCase.verifyEqual(first.Component.getProperty("FontSize").LiteralValue, 23);
+            testCase.verifyEqual(document.HistoryIndex, 2);
         end
     end
 

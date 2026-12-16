@@ -187,6 +187,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
         % Failure mode: a cache lets one candidate mutate another, survives a source change, or upgrades an opaque value to editable.
         function candidatesShareDerivedInputButNotComponentValues(testCase)
             % candidatesShareDerivedInputButNotComponentValues Keep shared analysis independent of mutable records.
+            %   A property command writes its cloned candidate while sharing the published analysis.
             document = yamada.source.AppSourceParser.parseText(analysisSource());
             context = document.evaluationContext();
             analysis = document.sourceAnalysis();

@@ -15,15 +15,16 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
     end
 
     methods (Test)
-        % Guarantee: insertion plans are private, place source where the model assumes, and leave nothing on rejection.
+        % Guarantee: insertion plans follow later writes, place source where the model assumes, and leave nothing on rejection.
         % Failure mode: generated source and modeled state use different slots, or a rejected insertion leaves history.
-        function cachedPlansRemainIndependentAndInvalidateOnDirectChange(testCase)
-            % cachedPlansRemainIndependentAndInvalidateOnDirectChange Keep shared proofs private and exact.
+        %   A property command plans its insertions on its candidate after writing the requested values. These tests
+        %   write those values directly to plan each placement without the rest of the command.
+        function cachedPlansInvalidateOnLaterWrites(testCase)
+            % cachedPlansInvalidateOnLaterWrites Reuse an exact plan until a later write changes the value.
             [document, component] = testCase.fixture("app.Control = uidropdown(app.UIFigure);");
             component.setProperty("Tooltip", "first");
             first = yamada.source.PropertyInsertionPlanner.plan(document, component);
             source = first.Edits;
-            first.Component.setProperty("Tooltip", "private mutation");
             second = yamada.source.PropertyInsertionPlanner.plan(document, component);
             testCase.verifyEqual(second.Edits, source);
             testCase.verifyEqual(string(second.Component.getProperty("Tooltip").LiteralValue), "first");

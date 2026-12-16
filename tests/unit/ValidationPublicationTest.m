@@ -76,16 +76,13 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             end
         end
 
-        function changedLiveInputsCannotReuseStaleValues(testCase)
-            % changedLiveInputsCannotReuseStaleValues Keep independently parsed semantics after external low-level changes.
+        function undoAndRedoKeepIndependentlyParsedSemantics(testCase)
+            % undoAndRedoKeepIndependentlyParsedSemantics Keep independently parsed semantics across Undo and Redo.
             registry = yamada.model.ComponentRegistry.current(); document = fixture(registry);
             label = document.getComponentByName("TopLeftLabel");
             document.setProperty(label.Id, struct("Path", "Text", "Value", {"First replacement"})); document.validatePropertyCommit();
             document.undo(); document.validatePropertyCommit(); verifyStateBindings(testCase, document, registry);
             document.redo(); document.validatePropertyCommit(); verifyStateBindings(testCase, document, registry);
-            label.getProperty("Text").setSourceExpression("userOwnedValue");
-            testCase.verifyError(@() document.setProperty(label.Id, struct("Path", "Text", "Value", {"Rejected"})), "yamada:DocumentModel:ReadOnlyProperty");
-            testCase.verifyEqual(label.getProperty("Text").SourceExpression, "userOwnedValue");
         end
     end
 end

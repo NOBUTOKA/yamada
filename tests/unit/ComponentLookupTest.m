@@ -1,10 +1,10 @@
 classdef (TestTags = {'fast', 'model'}) ComponentLookupTest < matlab.unittest.TestCase
     % ComponentLookupTest Verify read-only identity reuse under every collection mutation.
-    %   Lookup preserves mutable record visibility and independent documents
-    %   without retaining stale matches or misses.
+    %   Lookup preserves mutable record visibility without retaining stale
+    %   matches or misses.
     methods (Test)
         % Guarantee: cached component lookups always return the current record, and reads never count as semantic mutations.
-        % Failure mode: the lookup index survives insertion, removal, rename, Undo, or Redo and returns a stale record or another document's component, or reads bump the input revision.
+        % Failure mode: the lookup index survives insertion, removal, rename, Undo, or Redo and returns a stale record, or reads bump the input revision.
         function repeatedReadsKeepIdentityAndInputRevision(testCase)
             % repeatedReadsKeepIdentityAndInputRevision Return current records without semantic mutations.
             document = yamada.model.DocumentModel("LookupFixture");
@@ -25,19 +25,16 @@ classdef (TestTags = {'fast', 'model'}) ComponentLookupTest < matlab.unittest.Te
             testCase.verifyEqual(after, before);
         end
 
-        function renamedRecordsAndDocumentsRemainIndependent(testCase)
-            % renamedRecordsAndDocumentsRemainIndependent Store indices rather than stale objects or names.
-            firstDocument = yamada.model.DocumentModel("FirstLookupFixture");
-            secondDocument = yamada.model.DocumentModel("SecondLookupFixture");
-            first = ComponentLookupTest.record("shared", "First");
-            second = ComponentLookupTest.record("shared", "Second");
-            firstDocument.addComponent(first);
-            secondDocument.addComponent(second);
-            testCase.verifyEqual(firstDocument.getComponent("shared"), first);
-            testCase.verifyEqual(secondDocument.getComponent("shared"), second);
-            first.Name = "Changed";
-            testCase.verifyEqual(firstDocument.getComponent("shared").Name, "Changed");
-            testCase.verifyEqual(secondDocument.getComponent("shared").Name, "Second");
+        function renamedRecordsRemainCurrent(testCase)
+            % renamedRecordsRemainCurrent Store indices rather than stale objects or names.
+            document = yamada.model.NewAppFactory.createEmpty("RenameLookupFixture");
+            label = document.insertComponent("uilabel", document.RootComponentId);
+            previous = label.Name;
+            testCase.verifyEqual(document.getComponentByName(previous), label);
+            document.renameComponent(label.Id, "Changed");
+            testCase.verifyEqual(document.getComponent(label.Id).Name, "Changed");
+            testCase.verifyEqual(document.getComponentByName("Changed"), label);
+            testCase.verifyEmpty(document.getComponentByName(previous));
         end
 
         function structuralHistoryReturnsTheCurrentCollection(testCase)

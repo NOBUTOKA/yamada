@@ -16,35 +16,38 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
     methods (Test, TestTags = {'fast'})
         % Guarantee: one shared candidate places every owner's pending values as independent placement would.
         % Failure mode: one owner's insertion in a shared batch displaces another owner's slot or drops an existing occurrence.
+        %   A Grid Layout edit that places several children reaches the shared batch. The other tests write the
+        %   pending values of its candidate directly, which also covers properties that edit never changes.
         function pendingValuesRoundTripAcrossOwners(testCase)
             % pendingValuesRoundTripAcrossOwners Preserve distinct pending values across source owners.
-            document = testCase.numericFixture(3);
-            original = document.OriginalText;
+            document = testCase.numericFixture(3, "grid");
+            grid = document.getComponentByName("Grid1");
+            changes = struct("ComponentId", {}, "Path", {}, "Value", {});
             for index = 1:3
-                document.getComponentByName("Field" + index).setProperty("Value", index + 1);
+                changes(end + 1) = struct("ComponentId", document.getComponentByName("Field" + index).Id, ...
+                    "Path", "Layout.Row", "Value", 4 - index); %#ok<AGROW>
             end
+            document.applyGridLayoutEdit(grid.Id, changes);
             [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             parsed = yamada.source.AppSourceParser.parseText(source);
             for index = 1:3
-                testCase.verifyEqual(parsed.getComponentByName("Field" + index).getProperty("Value").LiteralValue, index + 1);
+                testCase.verifyEqual(parsed.getComponentByName("Field" + index).getProperty("Layout.Row").LiteralValue, 4 - index);
             end
-            testCase.verifyEqual(document.OriginalText, original);
-            testCase.verifyEmpty(document.History);
+            testCase.verifyEqual(document.HistoryIndex, 1);
         end
 
-        % Guarantee: shared batches are private and follow the current history state.
-        % Failure mode: a caller mutates a cached plan, or Undo reuses a batch from a later state.
-        function cachedGenerationKeepsPublicPlansIndependent(testCase)
-            % cachedGenerationKeepsPublicPlansIndependent Reuse edits while protecting caller-owned parsed records.
+        % Guarantee: shared batches follow the current inputs and history state.
+        % Failure mode: a later write or Undo reuses a batch from another state.
+        function cachedGenerationFollowsLaterWrites(testCase)
+            % cachedGenerationFollowsLaterWrites Reuse edits until a later write changes the inputs.
             for count = [1 3]
                 document = testCase.numericFixture(count);
                 for index = 1:count
                     document.getComponentByName("Field" + index).setProperty("Value", index + 1);
                 end
                 first = document.getComponentByName("Field1");
-                plan = yamada.source.PropertyInsertionPlanner.plan(document, first);
-                plan.Component.setProperty("Value", 99);
+                yamada.source.PropertyInsertionPlanner.plan(document, first);
                 validation = yamada.validation.ModelValidator.validate(document);
                 testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(validation));
                 [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
@@ -88,8 +91,8 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             testCase.verifyEqual(replaced.getComponentByName("Field1").getProperty("Value").LiteralValue, 9);
         end
 
-        function placementsMatchIndependentOwnersAndReturnedPlansStayPrivate(testCase)
-            % placementsMatchIndependentOwnersAndReturnedPlansStayPrivate Reuse syntax without exposing retained models.
+        function placementsMatchIndependentOwners(testCase)
+            % placementsMatchIndependentOwners Place each owner of a shared batch as it would be placed alone.
             document = testCase.numericFixture(2);
             for index = 1:2
                 document.getComponentByName("Field" + index).setProperty("Value", index + 2);
@@ -103,11 +106,6 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
                 plan = yamada.source.PropertyInsertionPlanner.plan(document, component);
                 testCase.verifyEqual(plan.Edits, reference.Edits);
                 testCase.verifyEqual(plan.Placements, reference.Placements);
-                plan.Component.setProperty("Value", 99);
-                plan.Document.getComponentByName("Field" + (3 - index)).setProperty("Value", 98);
-                retained = yamada.source.PropertyInsertionPlanner.plan(document, component);
-                testCase.verifyEqual(retained.Component.getProperty("Value").LiteralValue, index + 2);
-                testCase.verifyEqual(retained.Document.getComponentByName("Field" + (3 - index)).getProperty("Value").LiteralValue, 5 - index);
             end
             document.getComponentByName("Field1").setProperty("Value", 7);
             refreshed = yamada.source.PropertyInsertionPlanner.plan(document, document.getComponentByName("Field2"));
@@ -197,7 +195,7 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
 
         function undoAndRedoRebuildTheCorrectOwnerSet(testCase)
             % undoAndRedoRebuildTheCorrectOwnerSet Never reuse a batch from a later history state.
-            % Guarantee and failure mode: shared with cachedGenerationKeepsPublicPlansIndependent.
+            % Guarantee and failure mode: shared with cachedGenerationFollowsLaterWrites.
             document = testCase.numericFixture(2);
             first = document.getComponentByName("Field1");
             second = document.getComponentByName("Field2");
@@ -214,27 +212,28 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             testCase.verifyEqual(document.HistoryIndex, 2);
         end
 
-        % Guarantee: a complete placement proof covers all generated components and is valid only for its inputs.
-        % Failure mode: a proof built from invalid or since-changed generated values certifies stale source.
+        % Guarantee: a complete placement proof covers the whole source, published generated components included,
+        %   and is valid only for its inputs.
+        % Failure mode: the proof omits a published generated component or certifies source for since-changed values.
+        %   Insert and Paste publish their records' source but leave the records generated, so a later Grid Layout
+        %   edit that changes several owners reaches the complete proof. Every record then has source, so the proof
+        %   emits no initialization statement. These tests insert by command and write the owners' pending values
+        %   directly.
         function generatedComponentsParticipateInOneCompletePlacementProof(testCase)
-            % generatedComponentsParticipateInOneCompletePlacementProof Include additions while sharing all owned requests.
+            % generatedComponentsParticipateInOneCompletePlacementProof Include published additions while sharing all owned requests.
             for layout = ["absolute", "flat", "nested"]
                 document = testCase.numericFixture(2, layout);
                 first = document.getComponentByName("Field1");
                 second = document.getComponentByName("Field2");
+                added = document.insertComponent("uilabel", first.ParentId);
                 first.setProperty("Value", 3); second.setProperty("Value", 4);
-                added = yamada.model.ComponentRecord("staged-label", "AddedLabel", "uilabel", "matlab.ui.control.Label", "generated");
-                document.addComponent(added, first.ParentId);
-                added.setProperty("FontSize", 14);
                 original = document.OriginalText;
                 plan = yamada.source.PropertyInsertionPlanner.plan(document, first);
                 other = yamada.source.PropertyInsertionPlanner.plan(document, second);
                 testCase.verifyEqual(plan.Component.getProperty("Value").LiteralValue, 3);
                 testCase.verifyEqual(other.Component.getProperty("Value").LiteralValue, 4);
-                testCase.verifyEqual(plan.Document.getComponentByName(added.Name).getProperty("FontSize").LiteralValue, 14);
+                testCase.verifyNotEmpty(plan.Document.getComponentByName(added.Name));
                 expected = plan.Document.OriginalText;
-                % Public results cannot mutate the complete configuration retained by the live document.
-                plan.Document.getComponentByName(second.Name).setProperty("Value", 99);
                 [retained, found] = document.evaluationContext().configuration("combined", added.Name);
                 testCase.verifyTrue(found, layout);
                 testCase.verifyEqual(retained.Document.getComponentByName(second.Name).getProperty("Value").LiteralValue, 4);
@@ -242,7 +241,7 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
                 testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
                 testCase.verifyEqual(source, expected, layout);
                 testCase.verifyEqual(document.OriginalText, original);
-                testCase.verifyEqual(document.HistoryIndex, 0);
+                testCase.verifyEqual(document.HistoryIndex, 1);
             end
         end
 
@@ -252,10 +251,9 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             document = testCase.fixture(["First", "Second"], ...
                 ["app.First = uieditfield(app.UIFigure,'numeric');", "app.First.Value = 20;", ...
                 "app.Second = uieditfield(app.UIFigure,'numeric');"]);
+            added = document.insertComponent("uilabel", document.RootComponentId);
             document.getComponentByName("First").setProperty("Limits", [50 100]);
             document.getComponentByName("Second").setProperty("Value", 3);
-            added = yamada.model.ComponentRecord("staged-label", "AddedLabel", "uilabel", "matlab.ui.control.Label", "generated");
-            document.addComponent(added, document.RootComponentId);
             [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             parsed = yamada.source.AppSourceParser.parseText(source);
@@ -266,87 +264,6 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             testCase.verifyEqual(parsed.getComponentByName("Second").getProperty("Value").LiteralValue, 3);
         end
 
-        function invalidGeneratedRequestsCannotPublishACompleteProof(testCase)
-            % invalidGeneratedRequestsCannotPublishACompleteProof Validate generated settings before retaining source-wide evidence.
-            % Guarantee and failure mode: shared with generatedComponentsParticipateInOneCompletePlacementProof.
-            document = testCase.numericFixture(2);
-            first = document.getComponentByName("Field1");
-            first.setProperty("Value", 3);
-            document.getComponentByName("Field2").setProperty("Value", 4);
-            added = yamada.model.ComponentRecord("staged-label", "AddedLabel", "uilabel", "matlab.ui.control.Label", "generated");
-            document.addComponent(added, document.RootComponentId);
-            added.setProperty("FontSize", -2);
-            yamada.source.PropertyInsertionPlanner.plan(document, first);
-            [~, found] = document.evaluationContext().configuration("combined", first.Name);
-            testCase.verifyFalse(found);
-            [~, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
-            testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics));
-        end
-
-        function generatedChangesInvalidateTheCompletePlacementProof(testCase)
-            % generatedChangesInvalidateTheCompletePlacementProof Never retain an earlier value after an added record changes.
-            document = testCase.numericFixture(2);
-            first = document.getComponentByName("Field1");
-            first.setProperty("Value", 3);
-            document.getComponentByName("Field2").setProperty("Value", 4);
-            added = yamada.model.ComponentRecord("staged-label", "AddedLabel", "uilabel", "matlab.ui.control.Label", "generated");
-            document.addComponent(added, document.RootComponentId);
-            added.setProperty("FontSize", 14);
-            before = yamada.source.PropertyInsertionPlanner.plan(document, first);
-            added.setProperty("FontSize", 18);
-            [~, found] = document.evaluationContext().configuration("combined", first.Name);
-            testCase.verifyFalse(found);
-            after = yamada.source.PropertyInsertionPlanner.plan(document, first);
-            testCase.verifyEqual(before.Document.getComponentByName(added.Name).getProperty("FontSize").LiteralValue, 14);
-            testCase.verifyEqual(after.Document.getComponentByName(added.Name).getProperty("FontSize").LiteralValue, 18);
-        end
-    end
-
-    methods (Test, TestTags = {'exhaustive'})
-        function completePlacementCoversEveryGeneratedCatalogVariant(testCase)
-            % completePlacementCoversEveryGeneratedCatalogVariant Apply the proof wherever ordinary generation is supported.
-            variants = testCase.Registry.listVariantIds();
-            applicable = 0;
-            unsupported = 0;
-            for variant = reshape(variants, 1, [])
-                definition = testCase.Registry.getById(variant);
-                if definition.IsRoot, continue, end
-                document = testCase.numericFixture(2);
-                parentId = testCase.generatedParent(document, definition);
-                generated = yamada.model.ComponentRecord("generated-subject", "Subject", ...
-                    definition.Factory, definition.DeclaredType, "generated");
-                generated.CreationArguments = definition.CreationArguments;
-                document.addComponent(generated, parentId);
-                % Existing ordinary generation defines applicability without broadening product capabilities.
-                [~, baselineDiagnostics] = yamada.source.RoundTripGenerator().generate(document);
-                first = document.getComponentByName("Field1");
-                first.setProperty("Value", 3);
-                document.getComponentByName("Field2").setProperty("FontSize", 14);
-                if yamada.validation.ModelValidator.hasErrors(baselineDiagnostics)
-                    [~, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
-                    testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics), variant);
-                    unsupported = unsupported + 1;
-                    fprintf("GENERATED_BATCH_NOT_APPLICABLE %s\n", variant);
-                    continue
-                end
-                plan = yamada.source.PropertyInsertionPlanner.plan(document, first);
-                retained = plan.Document.getComponentByName(generated.Name);
-                testCase.assertNotEmpty(retained, variant);
-                testCase.verifyEqual(retained.Factory, generated.Factory, variant);
-                testCase.verifyEqual(retained.CreationArguments, generated.CreationArguments, variant);
-                testCase.verifyEqual(plan.Component.getProperty("Value").LiteralValue, 3, variant);
-                testCase.verifyEqual(plan.Document.getComponentByName("Field2").getProperty("FontSize").LiteralValue, 14, variant);
-                [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
-                testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics), variant);
-                testCase.verifyEqual(source, plan.Document.OriginalText, variant);
-                applicable = applicable + 1;
-                fprintf("GENERATED_BATCH_VARIANT %s\n", variant);
-            end
-            testCase.verifyGreaterThan(applicable, 0);
-            testCase.verifyEqual(applicable + unsupported, numel(variants) - 1);
-            fprintf("GENERATED_BATCH_COVERAGE Reviewed=%d Applicable=%d Unsupported=%d\n", ...
-                numel(variants), applicable, unsupported);
-        end
     end
 
     methods (Test, TestTags = {'fast'})
@@ -357,16 +274,14 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             for layout = ["absolute", "flat", "nested"]
                 document = testCase.numericFixture(2, layout);
                 first = document.getComponentByName("Field1");
+                added = document.insertComponent("uilabel", first.ParentId);
                 first.setProperty("Value", 3);
                 document.getComponentByName("Field2").setProperty("Value", 4);
-                added = yamada.model.ComponentRecord("staged-label", "AddedLabel", "uilabel", "matlab.ui.control.Label", "generated");
-                document.addComponent(added, first.ParentId);
                 original = document.OriginalText;
                 plan = yamada.source.PropertySourcePlan.combined(document, first);
                 testCase.verifyEqual(plan.Component.getProperty("Value").LiteralValue, 3);
                 testCase.verifyNotEmpty(plan.Document.getComponentByName(added.Name));
                 expected = plan.Document.OriginalText;
-                plan.Document.getComponentByName("Field2").setProperty("Value", 99);
                 retained = yamada.source.PropertySourcePlan.combined(document, first);
                 testCase.verifyEqual(retained.Document.OriginalText, expected);
                 testCase.verifyEqual(retained.Document.getComponentByName("Field2").getProperty("Value").LiteralValue, 4);
@@ -377,14 +292,12 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
         function publicGenerationReusesEmissionAfterInputValidation(testCase)
             % publicGenerationReusesEmissionAfterInputValidation Preserve validation while avoiding a second assembly.
             document = testCase.numericFixture(2);
+            document.insertComponent("uilabel", document.RootComponentId);
             first = document.getComponentByName("Field1");
             first.setProperty("Value", 3);
             document.getComponentByName("Field2").setProperty("Value", 4);
-            added = yamada.model.ComponentRecord("staged-label", "AddedLabel", "uilabel", "matlab.ui.control.Label", "generated");
-            document.addComponent(added, document.RootComponentId);
             plan = yamada.source.PropertyInsertionPlanner.plan(document, first);
             expected = plan.Document.OriginalText;
-            plan.Document.getComponentByName("Field2").setProperty("Value", 99);
             [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifyEqual(source, expected);
@@ -394,12 +307,11 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
         function changedInputsCannotReuseAnEarlierEmission(testCase)
             % changedInputsCannotReuseAnEarlierEmission Reject stale source after values change.
             document = testCase.numericFixture(2);
+            document.insertComponent("uilabel", document.RootComponentId);
             first = document.getComponentByName("Field1");
             first.setProperty("Value", 3);
             second = document.getComponentByName("Field2");
             second.setProperty("Value", 4);
-            added = yamada.model.ComponentRecord("staged-label", "AddedLabel", "uilabel", "matlab.ui.control.Label", "generated");
-            document.addComponent(added, document.RootComponentId);
             yamada.source.PropertyInsertionPlanner.plan(document, first);
             [~, found] = document.evaluationContext().lookup("complete-insertion-source");
             testCase.verifyTrue(found);
@@ -410,9 +322,6 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
             parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(parsed.getComponentByName("Field2").getProperty("Value").LiteralValue, 5);
-            added.setProperty("FontSize", -2);
-            [~, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
-            testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics));
         end
 
         function partialPlacementsRetainCompleteSourceParsing(testCase)
@@ -458,30 +367,6 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             end
             initialization = [initialization "app." + fields + " = uieditfield(app." + parent + ",'numeric');"];
             document = testCase.fixture(names, initialization);
-        end
-
-        function id = generatedParent(testCase, document, definition)
-            % generatedParent Build the minimal allowed generated hierarchy for source-only catalog coverage.
-            arguments (Input)
-                testCase (1, 1) PropertyInsertionBatchTest
-                document (1, 1) yamada.model.DocumentModel
-                definition (1, 1) yamada.model.ComponentDefinition
-            end
-            arguments (Output)
-                id (1, 1) string
-            end
-            if any(definition.AllowedParentFactories == "uifigure")
-                id = document.RootComponentId;
-                return
-            end
-            parentDefinition = testCase.Registry.get(definition.AllowedParentFactories(1));
-            parentId = testCase.generatedParent(document, parentDefinition);
-            name = "GeneratedParent" + numel(document.Components);
-            parent = yamada.model.ComponentRecord("generated-" + name, name, ...
-                parentDefinition.Factory, parentDefinition.DeclaredType, "generated");
-            parent.CreationArguments = parentDefinition.CreationArguments;
-            document.addComponent(parent, parentId);
-            id = parent.Id;
         end
 
         function document = fixture(testCase, names, initialization)

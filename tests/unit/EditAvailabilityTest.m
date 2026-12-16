@@ -108,24 +108,24 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
         end
 
         function generatedSelectedTabReferencesConstrainLaterEdits(testCase)
-            % generatedSelectedTabReferencesConstrainLaterEdits Keep editor-generated internal links valid.
+            % generatedSelectedTabReferencesConstrainLaterEdits Keep source SelectedTab links valid.
             % Guarantee and failure mode: shared with fullGridIsRejectedAtPaste.
             registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("GeneratedReferenceFixture");
-            right = yamada.model.ComponentRecord("right", "Right", "uipanel", "matlab.ui.container.Panel", "generated");
-            right.setProperty("Position", [10 10 300 200]);
-            document.addComponent(right, document.RootComponentId);
-            group = yamada.model.ComponentRecord("group", "Group", "uitabgroup", "matlab.ui.container.TabGroup", "generated");
-            group.setProperty("Position", [10 10 200 150]);
-            document.addComponent(group, document.RootComponentId);
-            tab = yamada.model.ComponentRecord("tab", "Selected", "uitab", "matlab.ui.container.Tab", "generated");
-            document.addComponent(tab, group.Id);
-            entry = group.setProperty("SelectedTab", []);
-            entry.setSourceExpression("app.Selected");
-            entry.Metadata.SubtreeReferenceId = tab.Id;
-            second = yamada.model.ComponentRecord("second-group", "SecondGroup", "uitabgroup", "matlab.ui.container.TabGroup", "generated");
-            second.setProperty("Position", [10 10 200 150]);
-            document.addComponent(second, right.Id);
+            source = strjoin(["classdef ReferenceFixture < handle", "properties", ...
+                "UIFigure matlab.ui.Figure", "Right matlab.ui.container.Panel", ...
+                "Group matlab.ui.container.TabGroup", "Selected matlab.ui.container.Tab", ...
+                "SecondGroup matlab.ui.container.TabGroup", "end", ...
+                "methods", "function app = ReferenceFixture", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
+                "app.Right = uipanel(app.UIFigure);", "app.Right.Position = [10 10 300 200];", ...
+                "app.Group = uitabgroup(app.UIFigure);", "app.Group.Position = [10 10 200 150];", ...
+                "app.Selected = uitab(app.Group);", "app.Group.SelectedTab = app.Selected;", ...
+                "app.SecondGroup = uitabgroup(app.Right);", "app.SecondGroup.Position = [10 10 200 150];", ...
+                "end", "end", "end"], sprintf("\r\n"));
+            document = yamada.source.AppSourceParser.parseText(source);
+            group = document.getComponentByName("Group");
+            tab = document.getComponentByName("Selected");
+            second = document.getComponentByName("SecondGroup");
             testCase.verifyFalse(EditAvailabilityTest.movable(document, tab.Id, second.Id, registry));
             testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, tab.Id).Enabled);
             testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, group.Id).Enabled);

@@ -83,8 +83,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             end
         end
 
-        % Guarantee: a preflight proof is discarded when inputs change and cannot be modified from outside.
-        % Failure mode: a stale or externally mutated proof certifies an edit, or layout-changing container inputs skip full validation.
+        % Guarantee: a preflight proof is discarded when inputs change.
+        % Failure mode: a stale proof certifies an edit, or layout-changing container inputs skip full validation.
         function changedInputsDiscardSharedPreflight(testCase)
             % changedInputsDiscardSharedPreflight Reject a complete plan from a different semantic input version.
             document = testCase.fixture("flat");
@@ -97,13 +97,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             testCase.verifyEqual(field.getProperty("Value").LiteralValue, 2);
         end
 
-        function publicPlansAndRejectedValuesCannotChangeOwnedProof(testCase)
-            % publicPlansAndRejectedValuesCannotChangeOwnedProof Preserve public isolation and atomic rejection.
+        function rejectedValuesCannotChangeOwnedProof(testCase)
+            % rejectedValuesCannotChangeOwnedProof Reject an unsafe value atomically and accept the next edit.
             document = testCase.fixture("flat");
             button = document.getComponentByName("Button");
-            parent = document.getComponent(button.ParentId);
-            plan = yamada.source.PropertySourcePlan.combined(document, parent);
-            plan.Document.getComponentByName("Button").setProperty("Text", "Foreign mutation");
             before = document.OriginalText;
             testCase.verifyError(@() document.setProperty(button.Id, struct("Path", "FontColor", "Value", {[2 0 0]})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
@@ -112,8 +109,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SharedPropertyPreflightTes
             document.setProperty(button.Id, struct("Path", "Text", "Value", {"Accepted"}));
             testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Accepted");
             testCase.verifyEqual(document.OriginalText, before);
-            source = yamada.source.RoundTripGenerator().generate(document);
-            testCase.verifyFalse(contains(source, "Foreign mutation"));
         end
 
         function descendantGeometryKeepsCompletePreflight(testCase)

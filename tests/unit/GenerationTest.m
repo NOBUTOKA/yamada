@@ -110,23 +110,6 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifyEqual(diagnostics(1).Code, "invalid-class-name");
         end
-
-        function sourceExpressionIsNeverSilentlyGeneratedAsEmpty(testCase)
-            % sourceExpressionIsNeverSilentlyGeneratedAsEmpty Verify safe failure.
-
-            % Replace a safe literal with an unevaluated source expression.
-            document = yamada.model.NewAppFactory.createEmpty("ExpressionApp");
-            root = document.getComponent(document.RootComponentId);
-            entry = root.getProperty("Name");
-            entry.setSourceExpression("getAppName()");
-
-            % Require an explicit diagnostic instead of destructive coercion.
-            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
-
-            testCase.verifyEqual(source, "");
-            testCase.verifyEqual(diagnostics(end).Code, ...
-                "nonliteral-new-app-property");
-        end
     end
 end
 

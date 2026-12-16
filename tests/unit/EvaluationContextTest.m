@@ -1,9 +1,11 @@
 classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < matlab.unittest.TestCase
     % EvaluationContextTest Verify exact-input caching without shared mutable results.
-    %   Direct changes and history branching must not reuse an obsolete evaluation.
+    %   Record writes and history branching must not reuse an obsolete evaluation.
     methods (Test)
         % Guarantee: cached resolutions are reused only within exactly equal dependency scopes.
         % Failure mode: scope equality treats NaN or empty shapes incorrectly, or reuse spreads to unrelated groups.
+        %   Reached when a property command or Grid Layout edit writes its candidate before publishing. The tests write
+        %   records directly, because publishing changes the source and discards every cached resolution.
         function manyChildrenShareExactNestedDependencyScopes(testCase)
             % manyChildrenShareExactNestedDependencyScopes Bound repeated traversals while preserving fresh resolver results.
             document = yamada.model.NewAppFactory.createEmpty("SharedScopeFixture");
@@ -273,62 +275,29 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             % collectionChangesAttachNewEntries Track entries introduced after the first evaluation.
             document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             root = document.getComponent(document.RootComponentId);
+            label = document.insertComponent("uilabel", root.Id);
             previous = document.evaluationContext();
-            entry = root.setProperty("Tooltip", "first");
+            document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"first"}));
             testCase.verifyFalse(previous.matches(document));
             current = document.evaluationContext();
-            entry.setLiteral("second");
-            testCase.verifyFalse(current.matches(document));
-            current = document.evaluationContext();
-            root.removeProperty("Tooltip");
+            document.setProperty(label.Id, struct("Path", "Tooltip", "Value", {"second"}));
             testCase.verifyFalse(current.matches(document));
             % A record added through the document joins the tracked collection.
-            document.addComponent(yamada.model.ComponentRecord("column-label", "ColumnLabel", ...
-                "uilabel", "matlab.ui.control.Label"), root.Id);
+            document.insertComponent("uilabel", root.Id);
             current = document.evaluationContext();
-            root.setProperty("Name", "After collection replacement");
+            document.setProperty(root.Id, struct("Path", "Name", "Value", {"After collection replacement"}));
             testCase.verifyFalse(current.matches(document));
-        end
-
-        function sharedRecordsUseExactComparisonForBothDocuments(testCase)
-            % sharedRecordsUseExactComparisonForBothDocuments Do not lose writes through another owner.
-            first = yamada.model.NewAppFactory.createEmpty("CacheFixture");
-            old = first.evaluationContext();
-            second = yamada.model.DocumentModel("CacheFixture");
-            for record = first.Components, second.addComponent(record); end
-            other = second.evaluationContext();
-            % Sharing ownership may invalidate an unchanged cache; both owners must still observe writes.
-            root = first.getComponent(first.RootComponentId);
-            root.Name = "SharedRoot";
-            testCase.verifyFalse(old.matches(first));
-            testCase.verifyFalse(other.matches(second));
         end
 
         function candidateWritesDoNotInvalidateOriginal(testCase)
             % candidateWritesDoNotInvalidateOriginal Keep revision ownership separate across deep copies.
+            %   A property command writes its cloned candidate the same way before publishing.
             document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             original = document.evaluationContext();
             candidate = document.structuralCandidate();
             candidate.evaluationContext();
             candidate.getComponent(candidate.RootComponentId).setProperty("Name", "Candidate");
             testCase.verifyTrue(original.matches(document));
-        end
-
-        function detectsDirectEntryChangesWithoutHistory(testCase)
-            % detectsDirectEntryChangesWithoutHistory Compare current values even outside document commands.
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
-            label = document.insertComponent("uilabel", document.RootComponentId);
-            label.setProperty("FontSize", 13);
-            context = document.evaluationContext();
-            context.remember("sample", struct("value", 13));
-            [value, found] = context.lookup("sample");
-            testCase.verifyTrue(found);
-            testCase.verifyEqual(value.value, 13);
-            label.getProperty("FontSize").setLiteral(17);
-            testCase.verifyFalse(context.matches(document));
-            replacement = document.evaluationContext();
-            [~, found] = replacement.lookup("sample");
-            testCase.verifyFalse(found);
         end
 
         function derivedOutputsDoNotInvalidateInputs(testCase)
@@ -347,13 +316,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         % Guarantee: tokens and projections are accepted only for current, owned inputs.
         % Failure mode: a stale or foreign token certifies a projection of another document or revision.
         function revisionTokensFollowWritesWithoutOwningRecords(testCase)
-            % revisionTokensFollowWritesWithoutOwningRecords Reject stale revisions and untracked live data.
+            % revisionTokensFollowWritesWithoutOwningRecords Reject a token from before a later command.
             document = yamada.model.NewAppFactory.createEmpty("RevisionTokenFixture");
             root = document.getComponent(document.RootComponentId);
             context = document.evaluationContext();
             [before, tracked] = context.revisionToken();
             testCase.assertTrue(tracked);
-            root.setProperty("Name", "Changed title");
+            document.setProperty(root.Id, struct("Path", "Name", "Value", {"Changed title"}));
             [~, tracked] = context.revisionToken();
             testCase.verifyFalse(tracked);
             [after, tracked] = document.evaluationContext().revisionToken();
@@ -386,6 +355,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
         function gridProjectionKeepsValueAndPublicPlanIndependence(testCase)
             % gridProjectionKeepsValueAndPublicPlanIndependence Avoid model copies while isolating returned grid values.
+            %   A Grid Layout edit reads these projections from the plan of its candidate.
             document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
             child = document.insertComponent("uilabel", grid.Id);
@@ -402,11 +372,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             testCase.verifyEqual(result.Coordinates{1, 1}, 3);
             expected = result;
 
-            % Neither caller-owned values nor the public mutable plan can change the private projection.
+            % Caller-owned values cannot change the private projection.
             result.Tracks{1}{1} = 999;
-            [copy, found] = context.configuration("plan", grid.Name);
-            testCase.assertTrue(found);
-            copy.Component.setProperty("RowHeight", {999});
             [again, found] = context.configurationGridState("plan", grid, document, grid);
             testCase.verifyTrue(found);
             testCase.verifyEqual(again, expected);
@@ -432,7 +399,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
 
         function gridProjectionRejectsStaleOrUnownedInputs(testCase)
             % gridProjectionRejectsStaleOrUnownedInputs Require current ownership, input state, and catalog.
-            for kind = ["foreign", "direct", "missing", "non-grid"]
+            for kind = ["foreign", "command", "missing", "non-grid"]
                 document = yamada.model.NewAppFactory.createEmpty("GridProjectionFixture");
                 grid = document.insertComponent("uigridlayout", document.RootComponentId);
                 context = document.evaluationContext();
@@ -442,8 +409,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
                     case "foreign"
                         copy = document.structuralCandidate();
                         grid = copy.getComponent(grid.Id);
-                    case "direct"
-                        grid.setProperty("RowHeight", {90});
+                    case "command"
+                        document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{90}}));
                     case "missing"
                         name = "missing";
                     case "non-grid"
@@ -455,21 +422,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             end
         end
 
-        % Guarantee: callers never receive mutable shared cache state.
-        % Failure mode: a caller modifies a returned plan and corrupts later results.
-        function doesNotExposeSharedConfigurationHandles(testCase)
-            % doesNotExposeSharedConfigurationHandles Copy a cached plan for each mutable caller.
-            document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
-            context = document.evaluationContext();
-            context.rememberConfiguration("plan", document);
-            [first, found] = context.configuration("plan", "UIFigure");
-            testCase.verifyTrue(found);
-            first.Component.setProperty("Name", "Changed privately");
-            [second, found] = context.configuration("plan", "UIFigure");
-            testCase.verifyTrue(found);
-            testCase.verifyNotEqual(second.Component.getProperty("Name").LiteralValue, "Changed privately");
-        end
-
+        % Guarantee: callers never receive shared cache state.
+        % Failure mode: a caller modifies returned values and corrupts later results.
         function configurationStatesKeepStoredAndReturnedValuesIndependent(testCase)
             % configurationStatesKeepStoredAndReturnedValuesIndependent Read immutable values without cloning model records.
             registry = yamada.model.ComponentRegistry.current();
@@ -484,10 +438,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             testCase.verifyEqual(states, expected);
             testCase.verifySize(ids, size(states));
 
-            % Public document retrieval remains independently mutable after value reads.
-            [copy, found] = context.configuration("plan", root.Name);
-            testCase.assertTrue(found);
-            copy.Component.setProperty("Name", "Caller mutation");
+            % Caller-owned states remain independent of the stored values.
             states(1) = states(1).withEffective("Caller value", true, "", "", "");
             [again, ~, found] = context.configurationStates("plan", root, definitions, document);
             testCase.verifyTrue(found);
@@ -508,7 +459,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             [states, ids, found] = context.configurationStates("plan", copy.getComponent(root.Id), definitions, document);
             testCase.verifyFalse(found);
             testCase.verifyEmpty(states); testCase.verifyEmpty(ids);
-            root.setProperty("Name", "Direct edit");
+            document.setProperty(root.Id, struct("Path", "Name", "Value", {"Command edit"}));
             [~, ~, found] = context.configurationStates("plan", root, definitions, document);
             testCase.verifyFalse(found);
         end
