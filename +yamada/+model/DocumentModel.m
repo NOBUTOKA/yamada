@@ -1628,10 +1628,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
             end
             obj.SourceTracking = true;
-            if ~isempty(obj.CurrentSource)
-                obj.discardUnownedReadOnlyInputs();
-                return
-            end
+            if ~isempty(obj.CurrentSource), return, end
             if strlength(obj.OriginalText) > 0
                 obj.CurrentSource = yamada.model.CurrentSourceState(obj.OriginalText, obj.sourceAnalysis());
             else
@@ -3232,25 +3229,6 @@ classdef DocumentModel < handle
                 error("yamada:DocumentModel:UnsafeInitialSource", "%s", strjoin(string({diagnostics.Message}), newline));
             end
             obj.publishParsedSource(state, candidate, true);
-        end
-
-        function discardUnownedReadOnlyInputs(obj)
-            % discardUnownedReadOnlyInputs Omit legacy builder requests that never owned writable source.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            registry = yamada.model.ComponentRegistry.current();
-            for component = obj.Components
-                if component.isReleaseUnavailable() || ~registry.contains(component.Factory), continue, end
-                for entry = component.Properties
-                    if entry.Origin ~= "generated" || ~isempty(entry.SourceSpan), continue, end
-                    settings = component.getSettings(entry.Path);
-                    if any(string({settings.Method}) ~= "generated"), continue, end
-                    if registry.isReadOnlyProperty(component.Factory, entry.Path, component.CreationArguments)
-                        component.removeProperty(entry.Path);
-                    end
-                end
-            end
         end
 
         function ready = hasCurrentValidation(obj)
