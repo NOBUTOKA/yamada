@@ -88,7 +88,8 @@ classdef NewAppGenerator
                     lines(end + 1) = "            " + yamada.source.CallbackSourceEdits.defaultClose(component.Name); %#ok<AGROW>
                 end
 
-                % Encode only safe literals while retaining property paths.
+                % Encode only safe literals while retaining property paths. New-app records hold only the
+                % factory's literals, since the first command publishes source before it writes any value.
                 entries = yamada.model.PropertyApplicationPlanner.forComponent( ...
                     component, document);
                 for propertyIndex = 1:numel(entries)
@@ -104,16 +105,6 @@ classdef NewAppGenerator
                         continue
                     end
                     if isfield(entry.Metadata, "SubtreeReferenceId"), continue, end
-                    if entry.ValueKind ~= "literal"
-                        diagnostics(end + 1) = yamada.model.Diagnostic( ...
-                            "nonliteral-new-app-property", "error", ...
-                            sprintf("Property ""%s"" is not a literal and " + ...
-                            "cannot be emitted by the new-app generator.", entry.Path), ...
-                            component.Id, entry.SourceSpan); %#ok<AGROW>
-                        source = "";
-                        document.Diagnostics = diagnostics;
-                        return
-                    end
                     try
                         valueText = omal.LiteralEncoder.encode(entry.LiteralValue);
                     catch exception
