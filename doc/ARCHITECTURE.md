@@ -142,7 +142,7 @@ This walk-through follows one value typed into the Inspector, for example a new 
 
 - [`DocumentModel`](../+yamada/+model/DocumentModel.m) is the authoritative state for new and parsed applications. Parent relationships use stable model IDs, not Preview handles or hierarchy nodes.
 - A supported [`PropertyEntry`](../+yamada/+model/PropertyEntry.m) value is either an editable literal or a read-only source expression that keeps its exact text. Document state stays separate from catalog capabilities.
-- `DocumentModel` owns the Undo/Redo history and makes each edit all-or-nothing. A batch is checked before mutation and becomes one history entry. A parsed deletion keeps enough intent for Undo to restore the source.
+- `DocumentModel` owns the Undo/Redo history and makes each edit all-or-nothing. A batch becomes one history entry; its requests are parsed and planned against the unchanged document before any change is applied. A parsed deletion keeps enough intent for Undo to restore the source.
 - A failed edit returns the source and every state related to it to what they were immediately before the edit: components and property values, pending source edits, the setting store, Undo/Redo history with its save point and `IsDirty`, and the clipboard. The failed edit leaves no history entry.
 - If that rollback cannot be completed, the document refuses further edits and saving with `yamada:EditTransaction:Unrecoverable` until the source is reloaded.
 - Every public edit of a document, and every clipboard Copy, Cut, and Paste, runs as one [`EditTransaction`](../+yamada/+model/EditTransaction.m) named by an [`EditKind`](../+yamada/+model/EditKind.m) member. While it runs, the document and the clipboard refuse any other edit with `yamada:EditTransaction:Busy`.
@@ -1111,6 +1111,7 @@ Editor commands update the source and the model locally from known patches inste
 `recordHistory` and `publishParsedSource` enforce the candidate check. `DocumentValidationProof` is the carried proof; it maps references onto live IDs.
 
 - Literal replacements and insertions use `SourceLiteralTransaction` and `IndexedSettingEdit`, which derive settings, statements, method membership, and execution events from the known edits.
+- A literal edit whose policies read other owners or the document is applied to the live document first and then checked there against the accepted state, without a cloned candidate. A failed check rejects the request, and `EditTransaction` restores the document; the request is not retried on another route.
 - `SourceLocationUpdate` is the common writer of surviving positions; statement code offsets are relative to their statement.
 - Structural commands prepare validated candidates from the loaded lexical, scope, and call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only inserted callback methods, and keeps established call expansions and opaque boundaries.
 - Insertion, Delete, Cut, callbacks, and moves publish their exact patches and bindings without reparsing the class.
@@ -1181,7 +1182,7 @@ When several parsed owners need new settings alongside generated components, the
 
 - Exact inputs and the catalog revision determine the evaluation context; without a proof, the normal placement search and validation run.
 - Public `PropertyInsertionPlanner.plan` results keep independent documents and records, even after generation reused their edits. Proof reuse covers every eligible owner and setting without allowlists.
-- `DocumentModel` accepts property requests before live mutation. Validation preserves ownership, intermediate-state rules, and the requested result: a valid final value cannot hide an invalid earlier assignment or a later overwrite. Rejected requests change nothing.
+- `DocumentModel` accepts a property request only after it validates the result, on a cloned candidate or on the applied live document. Validation preserves ownership, intermediate-state rules, and the requested result: a valid final value cannot hide an invalid earlier assignment or a later overwrite. Rejected requests change nothing: an edit applied to the live document is rolled back.
 - The resolver supplies independent values; consumers never expose shared candidate records or mix offsets from different snapshots.
 - Insertion validation checks values and setter order for the component and its necessary hierarchy context, including the parent subtree when siblings may change. Structural checks stay document-wide. Effects of arbitrary user code are outside the proof.
 - Pending scopes cannot justify another proof until consumed; source, history, external writes, or catalog changes invalidate them.

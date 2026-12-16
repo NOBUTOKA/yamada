@@ -1,7 +1,7 @@
 classdef SourceLiteralBatchTransaction
     % SourceLiteralBatchTransaction Prepare one indexed atomic literal patch spanning multiple component owners.
-    %   Syntax planning uses the original source for every owner. Final document
-    %   input constraints are checked once after values and positions have been projected.
+    %   Syntax planning uses the original source for every owner. DocumentModel
+    %   checks the final document input constraints once on the applied document.
     properties (SetAccess = private)
         % Batch - Exact primary forward and inverse source edits.
         Batch yamada.source.SourcePatchBatch
@@ -24,7 +24,6 @@ classdef SourceLiteralBatchTransaction
         Diagnostics yamada.model.Diagnostic
         Regions yamada.model.UnknownSourceRegion
         Metadata struct
-        Validation struct
     end
     methods
         function obj = SourceLiteralBatchTransaction(document, source, changes)
@@ -69,19 +68,6 @@ classdef SourceLiteralBatchTransaction
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", obj.AfterSource.Analysis.Layout);
-            obj.Validation = document.validateIndexedBatchCandidate(obj.Bindings, obj.Updates, ...
-                obj.AfterSource, obj.Diagnostics, obj.Regions, obj.Metadata, obj.Specs, obj.Batch);
-        end
-
-        function result = validationResult(obj)
-            % validationResult Return independent final diagnostics and effective values for publication.
-            arguments (Input)
-                obj (1, 1) yamada.model.SourceLiteralBatchTransaction
-            end
-            arguments (Output)
-                result (1, 1) struct
-            end
-            result = obj.Validation;
         end
 
         function applyModel(obj, document, source)
@@ -104,7 +90,7 @@ classdef SourceLiteralBatchTransaction
             for binding = obj.Bindings
                 document.getComponent(binding.ComponentId).synchronizeSourceSettings(binding.Settings, binding.FactoryArguments);
             end
-            document.Diagnostics = obj.Validation.Diagnostics;
+            document.Diagnostics = obj.Diagnostics;
             document.UnknownRegions = obj.Regions; document.Metadata = obj.Metadata;
         end
     end
