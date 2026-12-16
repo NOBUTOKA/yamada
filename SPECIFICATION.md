@@ -51,6 +51,7 @@ An app can be opened on an older supported release when the bundled catalogs rec
 
 - Select a Grid Layout or one of its children to show its row and column settings buttons. Buttons along the figure boundary appear in the dark margin outside the UIFigure.
 - A row or column can be `fit`, a fixed pixel size, or a flexible `x` weight.
+- A component added from the palette to a Grid Layout is placed at row 1, column 1 with explicit `Layout.Row` and `Layout.Column` values, even when that cell is occupied. It does not search for a free cell or add rows or columns.
 - Rows and columns can be inserted or deleted when the result for every affected child is certain.
 - Drag a direct child to another cell, or resize its row and column span. The Property Inspector sets exact `Layout.Row` and `Layout.Column` values.
 - `RowSpacing`, `ColumnSpacing`, `Padding`, `BackgroundColor`, `Visible`, and `Scrollable` are edited in the Property Inspector. `Padding` uses MATLAB's order `[left bottom right top]`.
