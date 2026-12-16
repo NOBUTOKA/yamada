@@ -64,8 +64,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             % fullGridIsRejectedAtPaste Keep the command available and check available cells at execution.
             [document, registry, ~, right, leaf] = EditAvailabilityTest.fixture(false);
             grid = document.insertComponent("uigridlayout", right.Id);
-            grid.setProperty("RowHeight", {"1x"});
-            grid.setProperty("ColumnWidth", {"1x"});
+            setFixtureValues(document, grid, "RowHeight", {"1x"});
+            setFixtureValues(document, grid, "ColumnWidth", {"1x"});
             clipboard = yamada.model.ComponentClipboard();
             clipboard.copy(document, leaf.Id);
             testCase.verifyTrue(clipboard.availability("Paste", document, grid.Id).Enabled);

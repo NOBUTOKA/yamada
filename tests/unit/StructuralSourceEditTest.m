@@ -246,28 +246,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             testCase.verifyEqual(document.getComponent(pasted.Id), pasted);
         end
 
-        function stagedRenameAndSaveRestoreEarlierHistory(testCase)
-            % stagedRenameAndSaveRestoreEarlierHistory Keep direct builder writes in the command that publishes them.
-            % Guarantee and failure mode: shared with renameReservationsFollowHistoryAndKeepLiteralText.
-            [document, registry] = fixture();
-            owner = document.insertComponent("uilabel", document.RootComponentId);
-            originalId = owner.Id; before = document.CurrentText;
-            owner.setProperty("Text", "A direct builder value"); owner.setProperty("Tooltip", "Another direct value");
-            document.renameComponent(owner.Id, "BuilderRenamedLabel");
-            verifyBindings(testCase, document, registry);
-            document.ClassName = "SavedBuilderRename";
-            source = yamada.source.RoundTripGenerator().generate(document);
-            source = yamada.source.AppClassIdentityRewriter.rewrite(source, document.ClassName);
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, document.ClassName + ".m");
-            document.confirmSavedSource(checkpoint); saved = document.CurrentText;
-            document.undo(); verifyBindings(testCase, document, registry);
-            testCase.verifyEmpty(owner.getProperty("Tooltip"));
-            document.undo(); testCase.verifyEmpty(document.getComponent(originalId));
-            document.redo(); document.redo(); verifyBindings(testCase, document, registry);
-            testCase.verifyEqual(document.CurrentText, saved);
-            testCase.verifyNotEqual(document.CurrentText, before);
-        end
-
     end
 end
 

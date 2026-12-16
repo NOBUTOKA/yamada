@@ -145,7 +145,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             % Guarantee and failure mode: shared with invalidIdentityGraphsKeepConservativeScopeBehavior.
             document = yamada.model.NewAppFactory.createEmpty("CandidateGridFixture");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            grid.setProperty("RowHeight", {"1x", "1x"});
+            setFixtureValues(document, grid, "RowHeight", {"1x", "1x"});
             label = document.insertComponent("uilabel", grid.Id);
             document.getEffectivePropertyStates(label.Id);
             candidate = document.structuralCandidate();

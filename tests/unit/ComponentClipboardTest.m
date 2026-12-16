@@ -277,8 +277,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentClipboardTest < m
             clipboard.copy(document, leaf.Id);
             testCase.verifyEqual(clipboard.destination(document, leaf.Id), leaf.ParentId);
             grid = document.insertComponent("uigridlayout", right.Id);
-            grid.setProperty("RowHeight", {"1x"});
-            grid.setProperty("ColumnWidth", {"1x"});
+            setFixtureValues(document, grid, "RowHeight", {"1x"});
+            setFixtureValues(document, grid, "ColumnWidth", {"1x"});
             document.insertComponent("uilabel", grid.Id);
             before = document.Components;
             history = document.HistoryIndex;

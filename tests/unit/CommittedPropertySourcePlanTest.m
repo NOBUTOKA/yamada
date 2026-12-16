@@ -315,13 +315,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
             end
             document = yamada.model.NewAppFactory.createEmpty("SharedGridFixture");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            grid.setProperty("RowHeight", repmat({"1x"}, 1, count));
-            grid.setProperty("ColumnWidth", {"1x"});
+            setFixtureValues(document, grid, "RowHeight", repmat({"1x"}, 1, count));
+            setFixtureValues(document, grid, "ColumnWidth", {"1x"});
             children = yamada.model.ComponentRecord.empty;
             for index = 1:count
                 child = document.insertComponent("uilabel", grid.Id);
-                child.setProperty("Layout.Row", index);
-                child.setProperty("Layout.Column", 1);
+                setFixtureValues(document, child, "Layout.Row", index);
+                setFixtureValues(document, child, "Layout.Column", 1);
                 children(end + 1) = child; %#ok<AGROW>
             end
             names = string({children.Name});

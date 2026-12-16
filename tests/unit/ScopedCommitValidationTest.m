@@ -88,16 +88,16 @@ depth = double(layout ~= "absolute");
 if layout == "nested", depth = 4; end
 for index = 1:depth
     grid = document.insertComponent("uigridlayout", parent);
-    grid.setProperty("RowHeight", repmat({"1x"}, 1, 12));
-    grid.setProperty("ColumnWidth", {"1x"});
+    setFixtureValues(document, grid, "RowHeight", repmat({"1x"}, 1, 12));
+    setFixtureValues(document, grid, "ColumnWidth", {"1x"});
     parent = grid.Id;
 end
 names = strings(1, 0);
 for index = 1:12
     component = document.insertComponent("uieditfield", parent, {"numeric"});
     if depth > 0
-        component.setProperty("Layout.Row", index);
-        component.setProperty("Layout.Column", 1);
+        setFixtureValues(document, component, "Layout.Row", index);
+        setFixtureValues(document, component, "Layout.Column", 1);
     end
     names(end + 1) = component.Name; %#ok<AGROW>
 end

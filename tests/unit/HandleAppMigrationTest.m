@@ -74,7 +74,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
             [document, registry] = testCase.runtimeDocument();
             button = document.insertComponent("uibutton", document.RootComponentId);
             tag = document.ClassName + "-button";
-            button.setProperty("Tag", tag);
+            setFixtureValues(document, button, "Tag", tag);
             document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
             source = yamada.source.NewAppGenerator().generate(document);
             source = replace(source, "% Add callback behavior here.", ...
@@ -241,7 +241,7 @@ classdef (TestTags = {'generation', 'parser', 'lifecycle'}) HandleAppMigrationTe
             registry = yamada.model.ComponentRegistry.current();
             name = "HandleApp" + erase(string(java.util.UUID.randomUUID()), "-");
             document = yamada.model.NewAppFactory.createEmpty(name);
-            document.getComponent(document.RootComponentId).setProperty("Visible", "off");
+            setFixtureValues(document, document.getComponent(document.RootComponentId), "Visible", "off");
         end
 
         function app = instantiate(testCase, document, source)

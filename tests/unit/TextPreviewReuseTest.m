@@ -68,18 +68,16 @@ classdef (TestTags = {'preview', 'ui'}) TextPreviewReuseTest < matlab.unittest.T
             parent = document.RootComponentId;
             if layout == "nested"
                 outer = document.insertComponent("uigridlayout", parent);
-                outer.setProperty("RowHeight", {"1x"});
-                outer.setProperty("ColumnWidth", {"1x"});
+                setFixtureValues(document, outer, "RowHeight", {"1x"}, "ColumnWidth", {"1x"});
                 parent = outer.Id;
             end
             if layout ~= "absolute"
                 grid = document.insertComponent("uigridlayout", parent);
-                grid.setProperty("RowHeight", {"fit", "1x"});
-                grid.setProperty("ColumnWidth", {"1x"});
+                setFixtureValues(document, grid, "RowHeight", {"fit", "1x"}, "ColumnWidth", {"1x"});
                 parent = grid.Id;
             end
             label = document.insertComponent("uilabel", parent);
-            label.setProperty("Text", "Original");
+            setFixtureValues(document, label, "Text", "Original");
             name = label.Name;
             source = yamada.source.NewAppGenerator().generate(document);
             document = yamada.source.AppSourceParser.parseText(source);

@@ -1748,36 +1748,6 @@ classdef DocumentModel < handle
             obj.adoptValidationProof(parsed.captureValidationProof());
         end
 
-        function [candidate, staged] = prepareStagedLiterals(obj)
-            % prepareStagedLiterals Prepare direct builder writes locally without publishing a partial command.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            candidate = obj; staged = struct([]);
-            if obj.currentModelIsBound(), return, end
-            candidate = obj.structuralCandidate();
-            candidate.inputStamp(); obj.inputStamp();
-            candidate.SettingStore.reserveAfter(obj.SettingStore);
-            changes = struct("ComponentId", {}, "Path", {}, "Value", {});
-            for component = obj.Components
-                other = candidate.getComponent(component.Id);
-                settings = other.Settings(string({other.Settings.Method}) ~= "generated");
-                other.synchronizeSourceSettings(settings, other.CreationArguments);
-                for entry = component.Properties
-                    if entry.ValueKind ~= "literal", continue, end
-                    previous = other.getProperty(entry.Path);
-                    if isempty(previous) || previous.ValueKind ~= "literal" || ~isequaln(previous.LiteralValue, entry.LiteralValue)
-                        changes(end + 1) = struct("ComponentId", component.Id, "Path", entry.Path, "Value", {entry.LiteralValue}); %#ok<AGROW>
-                    end
-                end
-            end
-            if isempty(changes), return, end
-            assert(candidate.tryImmediatePropertyBatch(changes), ...
-                "yamada:DocumentModel:UnpublishedSourceChanges", "Direct builder values need a supported local literal binding before this command.");
-            candidate.validatePropertyCommit();
-            staged = candidate.History{end};
-        end
-
         function recordPublishedEdit(obj, edit)
             % recordPublishedEdit Record an edit whose source the operation has already published.
             %   The history step keeps the source patches in edit instead of
@@ -2516,17 +2486,6 @@ classdef DocumentModel < handle
             obj.PendingEdits = pending;
         end
 
-        function attachSubtree(obj, inserted, parentId)
-            % attachSubtree Append materialized subtree records and link their root to a parent.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                inserted (1, :) yamada.model.ComponentRecord
-                parentId (1, 1) string
-            end
-            parent = obj.getComponent(parentId);
-            obj.Components = [obj.Components inserted]; parent.addChild(inserted(1).Id);
-        end
-
         function detachSubtree(obj, ids, parentId, rootId)
             % detachSubtree Remove subtree records and unlink their root from its parent.
             arguments (Input)
@@ -2919,7 +2878,7 @@ classdef DocumentModel < handle
 
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit})
         function result = currentModelIsBound(obj)
-            % currentModelIsBound Keep staged builder changes out of the already-published literal fast path.
+            % currentModelIsBound Keep model changes that the source does not yet record out of the published literal fast path.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
@@ -2974,9 +2933,6 @@ classdef DocumentModel < handle
                 staged = yamada.source.SourcePatchBatch(base.CurrentText, parentEdit.Forward);
                 [base, ~] = base.editedSourceCandidate(staged.AfterText, staged.Edits, parentEdit.StateId);
             end
-            if forward && ~isempty(edit.StagedEdit)
-                base = obj.structuralCandidate(); base.applySourceBatchHistory(edit.StagedEdit, true);
-            end
             candidate = base.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
             ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
             adding = forward ~= (edit.Kind == "source-subtree-delete");
@@ -2989,7 +2945,6 @@ classdef DocumentModel < handle
                 children = edit.AfterChildren; edits = edit.ComponentForward; stateId = edit.SourceAfterId;
             else
                 children = edit.BeforeChildren; edits = edit.ComponentInverse; stateId = edit.SourceBeforeId;
-                if ~isempty(edit.StagedEdit), stateId = edit.StagedEdit.SourceAfterId; end
                 if ~isempty(parentEdit), stateId = parentEdit.StateId; end
             end
             if isfield(edit, "BeforeOrder")
@@ -2999,9 +2954,6 @@ classdef DocumentModel < handle
             parent.replaceChildren(children);
             batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
             [candidate, state] = base.prepareComponentPublication(candidate, batch, names, stateId, obj);
-            if ~forward && ~isempty(edit.StagedEdit)
-                candidate.applySourceBatchHistory(edit.StagedEdit, false); state = candidate.CurrentSource;
-            end
             if ~forward && ~isempty(parentEdit)
                 staged = yamada.source.SourcePatchBatch(candidate.CurrentText, parentEdit.Inverse);
                 [candidate, state] = candidate.editedSourceCandidate(staged.AfterText, staged.Edits, edit.SourceBeforeId);
@@ -3026,18 +2978,6 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 edit (1, 1) struct
                 forward (1, 1) logical
-            end
-            if ~isempty(edit.StagedEdit)
-                candidate = obj.structuralCandidate(); staged = edit.StagedEdit;
-                token = edit; token.StagedEdit = struct([]);
-                token.SourceForward = edit.IdentifierForward; token.SourceInverse = edit.IdentifierInverse;
-                token.SourceBeforeId = staged.SourceAfterId;
-                if forward, candidate.applySourceBatchHistory(staged, true); end
-                candidate.applyIdentifierHistory(token, forward);
-                if ~forward, candidate.applySourceBatchHistory(staged, false); end
-                owner = obj.getComponent(edit.ComponentId); owner.Name = candidate.getComponent(edit.ComponentId).Name;
-                candidate.validatePropertyCommit();
-                obj.publishParsedSource(candidate.CurrentSource, candidate, true); return
             end
             mappings = edit.After;
             if forward

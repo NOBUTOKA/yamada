@@ -53,29 +53,8 @@ classdef SourceHistoryRebaser
                             edit.Owners(ownerIndex).Insertions, mappings{cursor});
                     end
                 end
-                if any(edit.Kind == ["source-subtree-insert", "source-subtree-delete"]) || (edit.Kind == "rename" && isfield(edit, "IndexedRename"))
-                    forwardField = "ComponentForward"; inverseField = "ComponentInverse";
-                    if edit.Kind == "rename", forwardField = "IdentifierForward"; inverseField = "IdentifierInverse"; end
-                    if isempty(edit.StagedEdit)
-                        edit.(forwardField) = transition.Edits; edit.(inverseField) = transition.InverseEdits;
-                    else
-                        staged = edit.StagedEdit;
-                        middle = yamada.source.SourcePatchBatch(sources(cursor), staged.SourceForward).AfterText;
-                        renamedMiddle = yamada.source.AppClassIdentityRewriter.rewrite(middle, className);
-                        middleMap = yamada.model.SourceHistoryRebaser.lineChanges(middle, renamedMiddle);
-                        stagedBatch = yamada.model.SourceHistoryRebaser.transition(staged, sources(cursor), ...
-                            renamed(cursor), renamedMiddle, mappings{cursor}, middleMap);
-                        staged.SourceForward = stagedBatch.Edits; staged.SourceInverse = stagedBatch.InverseEdits;
-                        for ownerIndex = 1:numel(staged.Owners)
-                            staged.Owners(ownerIndex).Insertions = yamada.model.SourceHistoryRebaser.mapInsertions( ...
-                                staged.Owners(ownerIndex).Insertions, mappings{cursor});
-                        end
-                        component = struct("SourceForward", edit.(forwardField));
-                        componentBatch = yamada.model.SourceHistoryRebaser.transition(component, middle, ...
-                            renamedMiddle, renamed(cursor + 1), middleMap, mappings{cursor + 1});
-                        edit.(forwardField) = componentBatch.Edits; edit.(inverseField) = componentBatch.InverseEdits;
-                        edit.StagedEdit = staged;
-                    end
+                if any(edit.Kind == ["source-subtree-insert", "source-subtree-delete"])
+                    edit.ComponentForward = transition.Edits; edit.ComponentInverse = transition.InverseEdits;
                 end
                 history{cursor} = edit;
             end

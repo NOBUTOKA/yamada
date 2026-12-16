@@ -10,12 +10,12 @@ classdef (TestTags = {'ui', 'model', 'generation', 'preview'}) ButtonSelectionRu
             % Failure mode: generated assignments run before the parent finishes layout, so MATLAB overwrites the copied Position.
             className = "OwnedAncestor" + erase(string(java.util.UUID.randomUUID()), "-");
             original = yamada.model.NewAppFactory.createEmpty(className);
-            original.getComponent(original.RootComponentId).setProperty("Visible", "off");
+            setFixtureValues(original, original.getComponent(original.RootComponentId), "Visible", "off");
             left = original.insertComponent("uipanel", original.RootComponentId);
-            left.setProperty("Position", [20 20 100 80]);
+            setFixtureValues(original, left, "Position", [20 20 100 80]);
             original.insertComponent("uilabel", left.Id);
             right = original.insertComponent("uipanel", original.RootComponentId);
-            right.setProperty("Position", [200 20 300 200]);
+            setFixtureValues(original, right, "Position", [200 20 300 200]);
             source = yamada.source.NewAppGenerator().generate(original);
             document = yamada.source.AppSourceParser.parseText(source);
             left = document.getComponentByName(left.Name);
@@ -23,7 +23,7 @@ classdef (TestTags = {'ui', 'model', 'generation', 'preview'}) ButtonSelectionRu
             snapshot = document.copySubtree(left.Id);
             pasted = document.pasteSubtree(snapshot, right.Id);
             tag = className + "-pasted";
-            pasted.setProperty("Tag", tag);
+            setFixtureValues(document, pasted, "Tag", tag);
             source = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyLessThan(strfind(source, "app." + right.Name + ".Position ="), ...
                 strfind(source, "app." + pasted.Name + " = uipanel"));
