@@ -1,13 +1,27 @@
 classdef NewAppFactory
     % NewAppFactory Create registry-backed intermediate models for new apps.
     %   This static factory is responsible for initializing a document and its
-    %   root UIFigure with safe editable defaults. It does not generate or save
-    %   MATLAB source.
+    %   root UIFigure with safe editable defaults. create also publishes the
+    %   document's initial source, so an editor receives a published document;
+    %   createEmpty leaves the model unpublished for callers that add
+    %   components before the first source is generated. Neither saves source.
     %
     %   Example:
-    %       document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
+    %       document = yamada.model.NewAppFactory.create("ExampleApp");
 
     methods (Static)
+        function document = create(className)
+            % create Create a new document whose initial source is already published.
+            arguments (Input)
+                className string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            document = yamada.model.NewAppFactory.createEmpty(className);
+            document.initializeSource();
+        end
+
         function document = createEmpty(className)
             % createEmpty Create a new document with one editable UIFigure root.
             arguments (Input)

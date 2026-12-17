@@ -25,15 +25,37 @@ classdef ComponentRecord < handle
         Properties yamada.model.PropertyEntry = yamada.model.PropertyEntry.empty
     end
 
-    properties
+    % Each property below names the classes that write it. Parsers, factories,
+    % and operations write a record before it joins a document; once attached,
+    % only the document and the source publication steps change it, so no
+    % holder of a record can rename or rebind it outside an edit.
+
+    properties (SetAccess = {?yamada.model.DocumentModel, ?matlab.unittest.TestCase})
         % Name - Editable MATLAB property name for the component.
         Name string = ""
+    end
+
+    properties (SetAccess = {?yamada.model.DocumentModel, ?yamada.source.AppSourceParser, ...
+            ?yamada.model.SubtreeSnapshot, ?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
         % IsEditable - Whether the component can be changed by the editor.
         IsEditable logical = true
+    end
+
+    properties (SetAccess = ?yamada.model.SubtreeSnapshot)
         % Diagnostics - Diagnostics currently associated with this component.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
+    end
+
+    properties (SetAccess = {?yamada.model.DocumentModel, ?yamada.source.AppSourceParser, ...
+            ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLocationUpdate, ...
+            ?yamada.model.SubtreeSnapshot, ?matlab.unittest.TestCase})
         % SourceSpans - Named source locations retained from parsed code.
         SourceSpans struct = struct("Declaration", omal.SourceSpan.empty, "Creation", omal.SourceSpan.empty)
+    end
+
+    properties (SetAccess = {?yamada.model.DocumentModel, ?yamada.source.AppSourceParser, ...
+            ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLocationUpdate, ...
+            ?yamada.model.SubtreeSnapshot, ?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
         % Metadata - Extensible component-specific data not interpreted by the model.
         Metadata struct = struct()
     end
@@ -50,7 +72,9 @@ classdef ComponentRecord < handle
         Settings yamada.model.PropertySetting
     end
 
-    properties (Dependent)
+    properties (Dependent, SetAccess = {?yamada.source.AppSourceParser, ?yamada.model.NewAppFactory, ...
+            ?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit, ...
+            ?yamada.model.SourceLiteralTransaction, ?yamada.model.SubtreeSnapshot, ?matlab.unittest.TestCase})
         % CreationArguments - Factory arguments projected from source settings and requested values.
         CreationArguments cell
     end

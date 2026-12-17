@@ -19,13 +19,23 @@ classdef PropertyEntry < handle
         Origin string = "generated"
     end
 
-    properties
+    % Only the owning record, its document, and source relocation change these
+    % after the entry is created.
+    properties (SetAccess = {?yamada.model.ComponentRecord, ?yamada.model.SourceLocationUpdate})
         % SourceSpan - Optional omal.SourceSpan for the source assignment.
         SourceSpan omal.SourceSpan = omal.SourceSpan.empty
+    end
+
+    properties (SetAccess = {?yamada.model.ComponentRecord, ?yamada.model.DocumentModel, ...
+            ?yamada.model.SourceLocationUpdate, ?matlab.unittest.TestCase})
+        % Metadata - Extensible property data not interpreted by the core model.
+        %   The document links a pasted reference to its copied target.
+        Metadata struct = struct()
+    end
+
+    properties (SetAccess = ?yamada.model.ComponentRecord)
         % Diagnostics - Diagnostics associated with this property value.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
-        % Metadata - Extensible property data not interpreted by the core model.
-        Metadata struct = struct()
     end
 
     properties (Access = private)

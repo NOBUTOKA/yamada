@@ -1,7 +1,8 @@
 classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matlab.unittest.TestCase
     % EditTransactionTest Verify that every user edit runs as one exclusive transaction.
     %   Each yamada.model.EditKind member has a public operation case, and an
-    %   edit that arrives while another edit of the same document runs is refused.
+    %   edit that arrives while another edit or a save confirmation of the same
+    %   document runs is refused.
     %   A completed edit undone by its snapshot leaves every participant as before.
 
     properties (TestParameter)
@@ -127,6 +128,42 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             end
         end
 
+        % Guarantee: an edit that arrives while a save confirmation of the same document runs is refused, and the confirmation completes with the document published.
+        % Failure mode: a listener woken by the reparse of a Save As under a new class name changes the document between the confirmation's checks and its writes.
+        function reentrantEditIsRefusedWhileASaveIsConfirmed(testCase)
+            % reentrantEditIsRefusedWhileASaveIsConfirmed Reenter from the parse notification of a renaming save confirmation.
+            document = EditTransactionTest.fixture();
+            button = document.getComponentByName("Button");
+            renamed = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, "RenamedKindApp");
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, renamed, fullfile(tempdir, "RenamedKindApp.m"));
+            identifiers = strings(1, 0);
+            listener = addlistener(document.ParseNotice, "Started", @(~, ~) reenter()); %#ok<NASGU>
+            document.confirmSavedSource(checkpoint);
+            testCase.assertNotEmpty(identifiers);
+            testCase.verifyEqual(unique(identifiers), "yamada:EditTransaction:Busy");
+            testCase.verifyEqual(document.ClassName, "RenamedKindApp");
+            testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Run");
+            testCase.verifyFalse(document.IsDirty);
+            testCase.verifyTrue(document.hasPublishedModel());
+            EditAssertions.verifySource(testCase, document);
+
+            % The released document accepts the next edit.
+            clear listener
+            document.setProperty(button.Id, struct("Path", "Text", "Value", {"Next"}));
+            testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Next");
+            EditAssertions.verifySource(testCase, document);
+
+            function reenter()
+                % reenter Attempt a property edit and record how it was refused.
+                try
+                    document.setProperty(button.Id, struct("Path", "Text", "Value", {"Reentered"}));
+                    identifiers(end + 1) = "accepted"; %#ok<AGROW>
+                catch exception
+                    identifiers(end + 1) = string(exception.identifier); %#ok<AGROW>
+                end
+            end
+        end
+
         % Guarantee: a snapshot captured before an edit of any kind and restored after it returns the source, components, property values, history with its save point and Redo branch, and clipboard to their state before the edit, and the same edit then succeeds.
         % Failure mode: a field that an edit changes is missing from the snapshot or restored in the wrong order, so a failed edit leaves a changed model, history, save point, or clipboard behind.
         % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
@@ -170,11 +207,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             EditAssertions.verifySource(testCase, document);
         end
 
-        % Guarantee: when an edit body fails after changing state, the transaction rethrows its error, restores the document, its records, and the clipboard, and releases both claims; when the restore also fails, it reports both errors and the document refuses later edits and saving.
-        % Failure mode: the transaction captures after the body, skips the restore, leaves a claim, replaces the body's error, or lets a document that could not be restored be edited or saved again.
+        % Guarantee: when an edit body fails after changing state, or returns leaving a published document without its matching source, the transaction rethrows the error, restores the document, its records, and the clipboard, and releases both claims; while the body runs, the document refuses another edit and a save confirmation; when the restore also fails, it reports both errors and the document refuses later edits and saving.
+        % Failure mode: the transaction captures after the body, skips the restore, leaves a claim, replaces the body's error, accepts an unpublished result, lets a save confirmation rewrite the document mid-edit, or lets a document that could not be restored be edited or saved again.
         % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
         % changed state, so the test passes EditTransaction.run a body of its own that changes records through the
-        % record setters open to tests and then throws, or deletes a captured record so that the restore fails. A body
+        % record setters open to tests and then throws or returns, or deletes a captured record so that the restore fails. A body
         % cannot call a public edit, which the claim refuses, so restoreReturnsEveryParticipantAfterAnEdit checks the
         % snapshot's completeness instead. Approved by the maintainer.
         function failedBodyIsRestoredByTheTransaction(testCase)
@@ -184,11 +221,12 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             button = document.getComponentByName("Button");
             before = EditAssertions.capture(document);
 
-            % The body changes a record and observes both claims before it throws.
+            % The body changes a record and observes both claims and the save confirmation before it throws.
+            checkpoint = yamada.model.SavedSourceCheckpoint(document, document.CurrentText, fullfile(tempdir, "KindApp.m"));
             refused = strings(1, 0);
             testCase.verifyError(@() yamada.model.EditTransaction.run(document, clipboard, ...
                 yamada.model.EditKind.SetProperties, @changeThenFail), "EditTransactionTest:BodyFailed");
-            testCase.verifyEqual(refused, repmat("yamada:EditTransaction:Busy", 1, 2));
+            testCase.verifyEqual(refused, repmat("yamada:EditTransaction:Busy", 1, 3));
 
             % The records, model, and clipboard read their values before the edit.
             testCase.verifyEqual(button.Name, "Button");
@@ -198,6 +236,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             clipboard.paste(document, document.RootComponentId);
             controlClipboard.paste(control, control.RootComponentId);
             testCase.verifyEqual(document.CurrentText, control.CurrentText, "The clipboard was not restored.");
+
+            % A body that returns after changing a record without publishing its source is refused and restored.
+            testCase.assertTrue(document.hasPublishedModel());
+            published = EditAssertions.capture(document);
+            testCase.verifyError(@() yamada.model.EditTransaction.run(document, clipboard, ...
+                yamada.model.EditKind.SetProperties, @changeWithoutPublishing), "yamada:EditTransaction:UnpublishedResult");
+            testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Saved");
+            testCase.verifyTrue(document.hasPublishedModel());
+            EditAssertions.verifyUnchanged(testCase, document, published);
 
             % A restore that cannot write a deleted record reports both errors and stops the document.
             % The body runs without outputs, as a public edit without a result calls it.
@@ -217,6 +264,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
                 "yamada:EditTransaction:Unrecoverable");
             testCase.verifyError(@() yamada.model.SavedSourceCheckpoint(document, document.CurrentText, ...
                 fullfile(tempdir, "KindApp.m")), "yamada:EditTransaction:Unrecoverable");
+            testCase.verifyError(@() document.confirmSavedSource(checkpoint), "yamada:EditTransaction:Unrecoverable");
 
             function changeThenFail()
                 % changeThenFail Change a record, try to reenter both participants, and throw.
@@ -224,7 +272,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
                 button.Name = "Broken";
                 button.setProperty("Text", "Broken");
                 controlButton = control.getComponentByName("Button").Id;
-                for attempt = {@() document.undo(), @() clipboard.copy(control, controlButton)}
+                for attempt = {@() document.undo(), @() clipboard.copy(control, controlButton), @() document.confirmSavedSource(checkpoint)}
                     try
                         attempt{1}();
                     catch exception
@@ -232,6 +280,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
                     end
                 end
                 error("EditTransactionTest:BodyFailed", "The test body failed after changing state.");
+            end
+
+            function changeWithoutPublishing()
+                % changeWithoutPublishing Change a record value and return without publishing source.
+                button.setProperty("Text", "Unpublished");
             end
 
             function deleteThenFail()

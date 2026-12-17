@@ -450,7 +450,7 @@ classdef yamada < handle
             if ~accepted
                 return
             end
-            document = yamada.model.NewAppFactory.createEmpty(className);
+            document = yamada.model.NewAppFactory.create(className);
             app.replaceDocument(document, "Created new document " + className);
         end
 
@@ -547,7 +547,7 @@ classdef yamada < handle
             end
 
             % The initial shell document does not need a replacement confirmation.
-            document = yamada.model.NewAppFactory.createEmpty(className);
+            document = yamada.model.NewAppFactory.create(className);
             app.swapDocument(document, "Created new document " + className);
         end
 
@@ -592,7 +592,6 @@ classdef yamada < handle
                 status (1, 1) string
             end
 
-            document.initializeSource();
             app.closeCallbackDialog();
             app.clearInspector();
             app.Document = document;
@@ -667,7 +666,7 @@ classdef yamada < handle
                 if applied
                     app.restorePreviewTabSelections();
                     if ~isempty(diagnostics)
-                        app.Document.Diagnostics = [app.Document.Diagnostics diagnostics];
+                        app.Document.addPresentationDiagnostics(diagnostics);
                         app.refreshDiagnostics(app.Document.Diagnostics);
                     end
                 end
@@ -706,7 +705,7 @@ classdef yamada < handle
             if ~applied
                 app.refreshPreview();
             else
-                if ~isempty(diagnostics), app.Document.Diagnostics = [app.Document.Diagnostics diagnostics]; end
+                if ~isempty(diagnostics), app.Document.addPresentationDiagnostics(diagnostics); end
                 % Scoped reconstruction retains the overlay but may replace tab-native handles.
                 app.restorePreviewTabSelections();
             end
@@ -1565,7 +1564,7 @@ classdef yamada < handle
             app.restorePreviewTabSelections();
             app.createInteractionOverlay();
             if ~isempty(diagnostics)
-                app.Document.Diagnostics = [app.Document.Diagnostics diagnostics];
+                app.Document.addPresentationDiagnostics(diagnostics);
                 app.refreshDiagnostics(app.Document.Diagnostics);
             end
         end
@@ -4540,11 +4539,10 @@ classdef yamada < handle
                 diagnostics yamada.model.Diagnostic
             end
 
-            % All editor commands publish current source before the save/output boundary.
+            % Shown documents start published and every editor command publishes its source.
             if strlength(targetClassName) == 0
                 targetClassName = app.Document.ClassName;
             end
-            app.Document.initializeSource();
             source = app.Document.CurrentText;
             diagnostics = app.Document.validatePropertyCommit();
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
@@ -4554,8 +4552,7 @@ classdef yamada < handle
                 source, targetClassName);
             diagnostics = [diagnostics renameDiagnostics];
             if updatePreview
-                app.Document.GeneratedText = source;
-                app.Document.Diagnostics = diagnostics;
+                app.Document.presentOutput(source, diagnostics);
             end
         end
 
@@ -4662,7 +4659,7 @@ classdef yamada < handle
                 app.setStatus("File written, but the document changed while saving: " + string(exception.message));
                 return
             end
-            app.Document.Diagnostics = diagnostics;
+            app.Document.presentOutput(string.empty, diagnostics);
             app.SavedSourceText = source;
             app.DismissedExternalSourceText = string.empty;
             app.SavePathConfirmed = true;

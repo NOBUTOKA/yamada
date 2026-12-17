@@ -7,34 +7,83 @@ classdef DocumentModel < handle
     %   Example:
     %       document = yamada.model.DocumentModel("ExampleApp");
 
-    properties
+    % Each property below names the classes that write it. A parser or factory
+    % writes a document before any editor receives it; an edit writes it only
+    % while publishing; a planner writes only its own detached candidate.
+
+    properties (SetAccess = ?matlab.unittest.TestCase)
         % ClassName - MATLAB class name represented by this document.
+        %   Only construction and a confirmed save assign it.
         ClassName string = ""
+        % HistoryLimit - Maximum number of retained undoable operations.
+        HistoryLimit double = 100
+    end
+
+    properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.ui.PreviewRenderer, ?matlab.unittest.TestCase})
         % FilePath - Optional path of the source file represented by the document.
+        %   The preview copies it into its detached configuration documents.
         FilePath string = ""
+    end
+
+    properties (SetAccess = {?yamada.source.AppSourceParser, ?matlab.unittest.TestCase})
         % OriginalText - Exact source snapshot supplied to the parser.
         OriginalText string = ""
+    end
+
+    properties (SetAccess = ?yamada.source.AppSourceParser)
+        % Encoding - Encoding preserved for opened source or used for new output.
+        Encoding string = "UTF-8"
+    end
+
+    properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.model.NewAppFactory, ?matlab.unittest.TestCase})
+        % LineEnding - Convention preserved for opened source or used for new output.
+        LineEnding string = "CRLF"
+    end
+
+    properties (SetAccess = {?yamada.source.RoundTripGenerator, ?yamada.source.NewAppGenerator, ...
+            ?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
         % GeneratedText - Latest generated or rewritten source preview.
+        %   It is presentation data that no edit or check reads; the editor
+        %   shows its own output through presentOutput.
         GeneratedText string = ""
+    end
+
+    properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.source.RoundTripGenerator, ...
+            ?yamada.source.NewAppGenerator, ?yamada.validation.ModelValidator, ?yamada.model.operation.SubtreeEdit, ...
+            ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction, ?matlab.unittest.TestCase})
         % Diagnostics - Current document-level diagnostics.
+        %   Validation keeps the findings of owners outside its scope, but no
+        %   edit is accepted or rejected from them; the editor adds its own
+        %   through presentOutput and addPresentationDiagnostics.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
+    end
+
+    properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.model.SourceLiteralTransaction, ...
+            ?yamada.model.SourceLiteralBatchTransaction})
         % UnknownRegions - Preserved source regions the editor does not interpret.
         UnknownRegions yamada.model.UnknownSourceRegion = ...
             yamada.model.UnknownSourceRegion.empty
+    end
+
+    properties (SetAccess = {?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
         % PendingEdits - Structured edits awaiting source application.
+        %   A move adds its request to a detached candidate before planning it.
         PendingEdits cell = {}
-        % Encoding - Encoding preserved for opened source or used for new output.
-        Encoding string = "UTF-8"
-        % LineEnding - Convention preserved for opened source or used for new output.
-        LineEnding string = "CRLF"
+    end
+
+    properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.model.SourceEffectSummary, ...
+            ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction, ...
+            ?yamada.source.PropertySourcePlan, ?yamada.source.PropertyInsertionPlanner, ?matlab.unittest.TestCase})
         % Metadata - Extensible document data not interpreted by the core model.
+        %   Source planners mark only their detached candidates.
         Metadata struct = struct()
+    end
+
+    properties (SetAccess = private)
         % History - Reversible editor operations, ordered from oldest to newest.
         History cell = {}
         % HistoryIndex - Number of operations currently applied in History.
         HistoryIndex double = 0
-        % HistoryLimit - Maximum number of retained undoable operations.
-        HistoryLimit double = 100
     end
 
     properties (Dependent, SetAccess = private)
@@ -88,7 +137,7 @@ classdef DocumentModel < handle
         ComponentLookupRevision uint64 = intmax("uint64")
         StructureClock yamada.model.InputChangeClock = yamada.model.InputChangeClock.empty
         SettingStore yamada.model.SourceSettingStore = yamada.model.SourceSettingStore.empty
-        % An edit transaction claims the document while its body runs.
+        % An edit transaction or a save confirmation claims the document while it runs.
         EditInProgress logical = false
     end
 
@@ -113,7 +162,7 @@ classdef DocumentModel < handle
             end
             if obj.EditInProgress
                 error("yamada:EditTransaction:Busy", ...
-                    "Cannot start %s while another edit of this document is in progress.", string(kind));
+                    "Cannot start %s while another edit or a save confirmation of this document is in progress.", string(kind));
             end
             obj.assertRecoverable();
             obj.EditInProgress = true;
@@ -220,6 +269,33 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
+        function adoptSavedSource(obj, checkpoint)
+            % adoptSavedSource Rebase the source to the saved class name and advance the saved history position.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
+            end
+
+            % Validate before committing metadata or advancing the saved history position.
+            checkpoint.assertCurrent(obj);
+            if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
+                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
+                    obj.HistoryIndex, checkpoint.ClassName);
+                batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
+                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
+                obj.History = history;
+            end
+            obj.SavedSource = checkpoint;
+            obj.ClassName = checkpoint.ClassName;
+            obj.FilePath = checkpoint.FilePath;
+            obj.GeneratedText = checkpoint.SourceText;
+            obj.markSaved();
+            if ~isempty(obj.CurrentSource)
+                obj.publishCurrentSource(obj.CurrentSource);
+                obj.adoptValidationProof(checkpoint.validationProof());
+            end
+        end
+
         function endEditRestore(obj)
             % endEditRestore Return collection writes to their ordinary membership handling.
             arguments (Input)
@@ -303,7 +379,7 @@ classdef DocumentModel < handle
         end
     end
 
-    methods
+    methods (Access = {?yamada.model.IndexedSettingEdit, ?yamada.model.SourceSettingRebinder})
         function settings = canonicalizeSettings(obj, settings)
             % canonicalizeSettings Reserve identities in the live document's canonical address space.
             arguments (Input)
@@ -315,6 +391,57 @@ classdef DocumentModel < handle
             end
             obj.inputStamp();
             for index = 1:numel(settings), settings(index) = obj.SettingStore.canonicalize(settings(index)); end
+        end
+    end
+
+    methods (Access = {?yamada.model.NewAppFactory, ?yamada.source.AppSourceParser})
+        function initializeSource(obj)
+            % initializeSource Publish the canonical current source of a constructed document.
+            %   The new-app factory and the file loader call it before an editor
+            %   receives the document, so every edited document starts published.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            obj.ensureCurrentSource();
+        end
+    end
+
+    methods (Access = {?yamada.model.NewAppFactory, ?yamada.source.AppSourceParser, ?matlab.unittest.TestCase})
+        function markSaved(obj)
+            % markSaved Record the current history position as a confirmed save point.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+
+            % Saving makes the exact current history position clean until a later edit.
+            obj.SavedHistoryIndex = obj.HistoryIndex;
+            obj.HasSavedHistoryCheckpoint = true;
+            obj.IsDirty = false;
+        end
+    end
+
+    methods (Access = {?yamada, ?matlab.unittest.TestCase})
+        function presentOutput(obj, source, diagnostics)
+            % presentOutput Show editor output and its findings without changing the edited state.
+            %   The source and diagnostics are presentation data: no edit or
+            %   check reads GeneratedText, and diagnostics never accept or
+            %   reject an edit. Pass an empty source to keep the shown output.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                source string {mustBeScalarOrEmpty}
+                diagnostics yamada.model.Diagnostic
+            end
+            if ~isempty(source), obj.GeneratedText = source; end
+            obj.Diagnostics = diagnostics;
+        end
+
+        function addPresentationDiagnostics(obj, diagnostics)
+            % addPresentationDiagnostics Append findings of a derived view such as the preview.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                diagnostics yamada.model.Diagnostic
+            end
+            obj.Diagnostics = [obj.Diagnostics diagnostics];
         end
     end
 
@@ -747,14 +874,6 @@ classdef DocumentModel < handle
             end
             result = obj.HasPublishedInputStamp && ~isempty(obj.CurrentSource) && ~isempty(obj.InputClock) && obj.InputClock.IsTracked && ...
                 obj.InputClock.Revision == obj.SourceInputRevision;
-        end
-
-        function initializeSource(obj)
-            % initializeSource Establish the canonical current source before presenting a new document to the UI.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            obj.ensureCurrentSource();
         end
 
         function text = get.CurrentText(obj)
@@ -1243,36 +1362,22 @@ classdef DocumentModel < handle
                 checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
             end
 
-            % Validate before committing metadata or advancing the saved history position.
-            checkpoint.assertCurrent(obj);
-            if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
-                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
-                    obj.HistoryIndex, checkpoint.ClassName);
-                batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
-                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
-                obj.History = history;
-            end
-            obj.SavedSource = checkpoint;
-            obj.ClassName = checkpoint.ClassName;
-            obj.FilePath = checkpoint.FilePath;
-            obj.GeneratedText = checkpoint.SourceText;
-            obj.markSaved();
-            if ~isempty(obj.CurrentSource)
-                obj.publishCurrentSource(obj.CurrentSource);
-                obj.adoptValidationProof(checkpoint.validationProof());
-            end
-        end
-
-        function markSaved(obj)
-            % markSaved Record the current history position as a confirmed save point.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
+            % A save never interleaves with an edit or touches a document a failed restore left inconsistent.
+            obj.assertRecoverable();
+            if obj.EditInProgress
+                error("yamada:EditTransaction:Busy", "%s", ...
+                    "Cannot confirm a save while an edit or another save confirmation of this document is in progress.");
             end
 
-            % Saving makes the exact current history position clean until a later edit.
-            obj.SavedHistoryIndex = obj.HistoryIndex;
-            obj.HasSavedHistoryCheckpoint = true;
-            obj.IsDirty = false;
+            % Claim the document, because a listener woken by the reparse below must not start an edit.
+            obj.EditInProgress = true;
+            try
+                obj.adoptSavedSource(checkpoint);
+            catch exception
+                obj.EditInProgress = false;
+                rethrow(exception);
+            end
+            obj.EditInProgress = false;
         end
 
         function assertRecoverable(obj)
@@ -2456,7 +2561,10 @@ classdef DocumentModel < handle
             % This runs after the edit is applied, so an unrecognized target drops the identity.
             tab = yamada.model.SubtreeReferencePolicy.findTarget(obj, parent, "SelectedTab", selection.SourceExpression);
             if ~isempty(tab), metadata.SubtreeReferenceId = tab.Id; end
+            published = obj.hasPublishedModel();
             selection.Metadata = metadata;
+            % The identity is read from the source just published, so the document stays published.
+            if published, obj.SourceInputRevision = obj.InputClock.Revision; end
         end
 
         function applySubtreeReparentState(obj, id, rootState, parentStates, components, pending)

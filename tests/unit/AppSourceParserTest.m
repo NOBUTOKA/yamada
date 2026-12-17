@@ -205,8 +205,8 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             end
         end
 
-        % Guarantee: supported source forms parse into the shared model.
-        % Failure mode: a supported fixture, continuation, or large real source no longer parses.
+        % Guarantee: supported source forms parse into the shared model, and a file that loads without errors is already published.
+        % Failure mode: a supported fixture, continuation, or large real source no longer parses, or an opened document reaches the editor with a model its source does not record.
         function parsesSimpleCalculatorFixtureIntoSharedModel(testCase)
             % parsesSimpleCalculatorFixtureIntoSharedModel Parse supported fixture.
 
@@ -223,6 +223,7 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
             testCase.verifyEqual(document.LineEnding, "CRLF");
             testCase.verifyEqual(numel(document.Components), 11);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
+            testCase.verifyTrue(document.hasPublishedModel(), "An opened document must start published.");
 
             root = document.getComponentByName("UIFigure");
             grid = document.getComponentByName("GridLayout");

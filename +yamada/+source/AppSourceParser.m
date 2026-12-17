@@ -76,6 +76,9 @@ classdef AppSourceParser
                     "", omal.SourceSpan.empty);
             end
             document.Diagnostics = diagnostics;
+
+            % A loaded file reaches the editor published, like a new document.
+            if ~yamada.validation.ModelValidator.hasErrors(diagnostics), document.initializeSource(); end
         end
 
         function [document, diagnostics] = parseText(source, filePath, propertyNames, runningRelease)

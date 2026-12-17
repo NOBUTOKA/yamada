@@ -8,6 +8,10 @@ classdef EditTransaction < handle
     %   change an unfinished edit. The object exists only while run executes;
     %   neither the document nor the clipboard keeps a reference to it.
     %
+    %   A body that leaves a published document without its matching source
+    %   fails with yamada:EditTransaction:UnpublishedResult and is restored, so
+    %   every edit boundary of a published document is again published.
+    %
     %   Example (inside a DocumentModel method):
     %       entries = yamada.model.EditTransaction.run(obj, ...
     %           yamada.model.ComponentClipboard.empty, ...
@@ -48,9 +52,17 @@ classdef EditTransaction < handle
             before = yamada.model.DocumentSnapshot.capture(document, clipboard);
 
             % Run the body exactly once. Its own cleanups finish before the
-            % restore, and the claim is held until the restore ends.
+            % restore, and the claim is held until the restore ends. A document
+            % that starts published must end published, so no later reader or
+            % edit receives a model the source does not record; the check reads
+            % two revisions and never scans the document.
+            published = document.hasPublishedModel();
             try
                 [varargout{1:nargout}] = action();
+                if published && ~document.hasPublishedModel()
+                    error("yamada:EditTransaction:UnpublishedResult", "%s", ...
+                        "The " + string(kind) + " edit changed the document without publishing the matching source.");
+                end
             catch original
                 yamada.model.EditTransaction.restoreAfter(before, original);
                 rethrow(original)
