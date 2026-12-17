@@ -137,7 +137,7 @@ classdef DocumentModel < handle
         ComponentLookupRevision uint64 = intmax("uint64")
         StructureClock yamada.model.InputChangeClock = yamada.model.InputChangeClock.empty
         SettingStore yamada.model.SourceSettingStore = yamada.model.SourceSettingStore.empty
-        % An edit transaction claims the document while its body runs.
+        % An edit transaction or a save confirmation claims the document while it runs.
         EditInProgress logical = false
     end
 
@@ -162,7 +162,7 @@ classdef DocumentModel < handle
             end
             if obj.EditInProgress
                 error("yamada:EditTransaction:Busy", ...
-                    "Cannot start %s while another edit of this document is in progress.", string(kind));
+                    "Cannot start %s while another edit or a save confirmation of this document is in progress.", string(kind));
             end
             obj.assertRecoverable();
             obj.EditInProgress = true;
@@ -269,6 +269,33 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
+        function adoptSavedSource(obj, checkpoint)
+            % adoptSavedSource Rebase the source to the saved class name and advance the saved history position.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
+            end
+
+            % Validate before committing metadata or advancing the saved history position.
+            checkpoint.assertCurrent(obj);
+            if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
+                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
+                    obj.HistoryIndex, checkpoint.ClassName);
+                batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
+                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
+                obj.History = history;
+            end
+            obj.SavedSource = checkpoint;
+            obj.ClassName = checkpoint.ClassName;
+            obj.FilePath = checkpoint.FilePath;
+            obj.GeneratedText = checkpoint.SourceText;
+            obj.markSaved();
+            if ~isempty(obj.CurrentSource)
+                obj.publishCurrentSource(obj.CurrentSource);
+                obj.adoptValidationProof(checkpoint.validationProof());
+            end
+        end
+
         function endEditRestore(obj)
             % endEditRestore Return collection writes to their ordinary membership handling.
             arguments (Input)
@@ -1335,24 +1362,22 @@ classdef DocumentModel < handle
                 checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
             end
 
-            % Validate before committing metadata or advancing the saved history position.
-            checkpoint.assertCurrent(obj);
-            if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
-                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
-                    obj.HistoryIndex, checkpoint.ClassName);
-                batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
-                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
-                obj.History = history;
+            % A save never interleaves with an edit or touches a document a failed restore left inconsistent.
+            obj.assertRecoverable();
+            if obj.EditInProgress
+                error("yamada:EditTransaction:Busy", "%s", ...
+                    "Cannot confirm a save while an edit or another save confirmation of this document is in progress.");
             end
-            obj.SavedSource = checkpoint;
-            obj.ClassName = checkpoint.ClassName;
-            obj.FilePath = checkpoint.FilePath;
-            obj.GeneratedText = checkpoint.SourceText;
-            obj.markSaved();
-            if ~isempty(obj.CurrentSource)
-                obj.publishCurrentSource(obj.CurrentSource);
-                obj.adoptValidationProof(checkpoint.validationProof());
+
+            % Claim the document, because a listener woken by the reparse below must not start an edit.
+            obj.EditInProgress = true;
+            try
+                obj.adoptSavedSource(checkpoint);
+            catch exception
+                obj.EditInProgress = false;
+                rethrow(exception);
             end
+            obj.EditInProgress = false;
         end
 
         function assertRecoverable(obj)

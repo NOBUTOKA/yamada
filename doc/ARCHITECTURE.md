@@ -1342,6 +1342,7 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 
 - `SavedSourceCheckpoint` verifies the component set, parent links, and known effective states before writing. Unknown values stay unknown.
 - Only after a successful write does `DocumentModel.confirmSavedSource` attach the checkpoint and advance the saved history position. Text, history identity, catalog and input context, identities, and known values guard the save; no second source is generated.
+- `confirmSavedSource` rejects a document while an edit or another save confirmation is running, or after a failed restore, before it changes anything. It claims the document while it runs, so a listener woken by its reparse cannot start an edit.
 - `OriginalText` serves the original side of Diff, not current offsets. `CurrentSourceState` keeps a publication revision separate from the history `StateId`.
 - Save As rebases class identity, history patches, and setting ranges across Undo/Redo without adding an Undo step. Output normalization keeps its own saved positions and never replaces the working source.
 
