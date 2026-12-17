@@ -367,6 +367,32 @@ classdef DocumentModel < handle
         end
     end
 
+    methods (Access = {?yamada.model.NewAppFactory, ?yamada.source.AppSourceParser})
+        function initializeSource(obj)
+            % initializeSource Publish the canonical current source of a constructed document.
+            %   The new-app factory and the file loader call it before an editor
+            %   receives the document, so every edited document starts published.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            obj.ensureCurrentSource();
+        end
+    end
+
+    methods (Access = {?yamada.model.NewAppFactory, ?yamada.source.AppSourceParser, ?matlab.unittest.TestCase})
+        function markSaved(obj)
+            % markSaved Record the current history position as a confirmed save point.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+
+            % Saving makes the exact current history position clean until a later edit.
+            obj.SavedHistoryIndex = obj.HistoryIndex;
+            obj.HasSavedHistoryCheckpoint = true;
+            obj.IsDirty = false;
+        end
+    end
+
     methods (Access = {?yamada, ?matlab.unittest.TestCase})
         function presentOutput(obj, source, diagnostics)
             % presentOutput Show editor output and its findings without changing the edited state.
@@ -821,14 +847,6 @@ classdef DocumentModel < handle
             end
             result = obj.HasPublishedInputStamp && ~isempty(obj.CurrentSource) && ~isempty(obj.InputClock) && obj.InputClock.IsTracked && ...
                 obj.InputClock.Revision == obj.SourceInputRevision;
-        end
-
-        function initializeSource(obj)
-            % initializeSource Establish the canonical current source before presenting a new document to the UI.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            obj.ensureCurrentSource();
         end
 
         function text = get.CurrentText(obj)
@@ -1335,18 +1353,6 @@ classdef DocumentModel < handle
                 obj.publishCurrentSource(obj.CurrentSource);
                 obj.adoptValidationProof(checkpoint.validationProof());
             end
-        end
-
-        function markSaved(obj)
-            % markSaved Record the current history position as a confirmed save point.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-
-            % Saving makes the exact current history position clean until a later edit.
-            obj.SavedHistoryIndex = obj.HistoryIndex;
-            obj.HasSavedHistoryCheckpoint = true;
-            obj.IsDirty = false;
         end
 
         function assertRecoverable(obj)

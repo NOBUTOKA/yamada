@@ -450,7 +450,7 @@ classdef yamada < handle
             if ~accepted
                 return
             end
-            document = yamada.model.NewAppFactory.createEmpty(className);
+            document = yamada.model.NewAppFactory.create(className);
             app.replaceDocument(document, "Created new document " + className);
         end
 
@@ -547,7 +547,7 @@ classdef yamada < handle
             end
 
             % The initial shell document does not need a replacement confirmation.
-            document = yamada.model.NewAppFactory.createEmpty(className);
+            document = yamada.model.NewAppFactory.create(className);
             app.swapDocument(document, "Created new document " + className);
         end
 
@@ -592,7 +592,6 @@ classdef yamada < handle
                 status (1, 1) string
             end
 
-            document.initializeSource();
             app.closeCallbackDialog();
             app.clearInspector();
             app.Document = document;
@@ -4540,11 +4539,10 @@ classdef yamada < handle
                 diagnostics yamada.model.Diagnostic
             end
 
-            % All editor commands publish current source before the save/output boundary.
+            % Shown documents start published and every editor command publishes its source.
             if strlength(targetClassName) == 0
                 targetClassName = app.Document.ClassName;
             end
-            app.Document.initializeSource();
             source = app.Document.CurrentText;
             diagnostics = app.Document.validatePropertyCommit();
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)

@@ -127,14 +127,32 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             testCase.verifyEmpty(label.getProperty("Text"));
         end
 
+        % Guarantee: a new document reaches the editor with its initial source published, and an insertion keeps it published.
+        % Failure mode: New shows a document whose source is still empty, so Save writes nothing or the first command publishes source the user did not request.
+        function newDocumentStartsPublished(testCase)
+            % newDocumentStartsPublished Create a document as the editor does and edit it once.
+            document = yamada.model.NewAppFactory.create("ExampleApp");
+            testCase.verifyTrue(document.hasPublishedModel());
+            testCase.verifySubstring(document.CurrentText, "classdef ExampleApp < handle");
+            testCase.verifyFalse(document.IsDirty);
+            EditAssertions.verifySource(testCase, document);
+
+            % The first command starts from that source and publishes its own result.
+            initial = document.CurrentText;
+            document.insertComponent("uilabel", document.RootComponentId);
+            testCase.verifyTrue(document.hasPublishedModel());
+            testCase.verifyEqual(document.HistoryIndex, 1);
+            document.undo();
+            testCase.verifyEqual(document.CurrentText, initial);
+        end
+
         % Guarantee: Undo of insertion or deletion restores the exact pending intention.
         % Failure mode: undoing an insertion records a deletion of parsed source, or undoing a deletion loses it.
         function insertionUndoRemovesWithoutDeletionIntent(testCase)
             % insertionUndoRemovesWithoutDeletionIntent Verify generated undo semantics.
 
             % Undoing a new component must not create a source deletion request.
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
-            document.initializeSource();
+            document = yamada.model.NewAppFactory.create("ExampleApp");
             before = EditAssertions.capture(document);
             label = document.insertComponent("uilabel", ...
                 document.RootComponentId);

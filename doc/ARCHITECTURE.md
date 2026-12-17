@@ -423,6 +423,7 @@ Successful loads are remembered in memory, one per catalog folder, keyed by a SH
 **Conditions to preserve**
 
 - `NewAppFactory.createEmpty` creates a `DocumentModel` with one generated root `uifigure`.
+- The editor creates documents with `NewAppFactory.create`, which also publishes the initial generated source. `createEmpty` returns an unpublished model for callers that add components before the first source is generated.
 
 **Details**
 
@@ -442,6 +443,7 @@ Palette insertion asks the registry for the selected variant and allowed parent,
   - [`SourceBlocks`](../external/omal/+omal/SourceBlocks.m) alone reads block nesting, names, and attribute lists; [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone interprets them as class members.
   - [`PropertyDeclarationSyntax`](../external/omal/+omal/PropertyDeclarationSyntax.m) alone reads one property declaration.
 - A class whose layout is not valid is refused with a `method-layout-unresolved` diagnostic, so readers of a maintained layout can assert `Layout.Valid`.
+- `parseFile` publishes the current source of a file that loads without errors, so the editor receives every opened or reloaded document already published.
 
 **Details**
 
