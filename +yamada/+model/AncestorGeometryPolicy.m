@@ -8,14 +8,13 @@ classdef AncestorGeometryPolicy
     end
 
     methods (Static)
-        function [offset, sequence] = creationAnchor(document)
+        function offset = creationAnchor(document)
             % creationAnchor Place new blocks after proven geometry of existing ancestors.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
                 offset (1, 1) double
-                sequence (1, 1) double
             end
             parsed = document.Components(arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
             visits = arrayfun(@(item) item.Metadata.InitializationCreationSequence, parsed);

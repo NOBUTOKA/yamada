@@ -62,7 +62,8 @@ classdef RoundTripGenerator
                 context = document.evaluationContext();
                 [emitted, found] = context.lookup("complete-insertion-source");
                 if found && context.matches(document)
-                    source = emitted;
+                    source = emitted.Text;
+                    edits = emitted.Edits;
                     document.GeneratedText = source;
                     document.Diagnostics = diagnostics;
                     return
@@ -92,12 +93,9 @@ classdef RoundTripGenerator
             end
 
             % Relocate source-owned subtree initialization before ordinary property rewrites.
-            relocationAnchor = 0;
             try
                 [relocations, movedIds] = yamada.source.SubtreeReparentSourceEdits.build(document);
                 edits = [edits relocations];
-                insertion = relocations([relocations.Start] > [relocations.End]);
-                if ~isempty(insertion), relocationAnchor = max([insertion.End]); end
             catch exception
                 diagnostics(end + 1) = yamada.model.Diagnostic("unsafe-subtree-reparent", ...
                     "error", string(exception.message));
@@ -190,15 +188,12 @@ classdef RoundTripGenerator
                 end
             end
 
-            % Add generated components only beside a parsed declaration/init section.
-            generated = document.Components(~arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
-            if ~isempty(generated)
-                [additionEdits, diagnostic] = obj.additionEdits(source, document, generated, relocationAnchor, ~isempty(movedIds));
-                if ~isempty(diagnostic)
-                    diagnostics(end + 1) = diagnostic;
-                else
-                    edits = [edits additionEdits];
-                end
+            % Insert and Paste emit and bind every component they add within their own edit,
+            % so a component without source here is a broken document; never drop it silently.
+            unbound = document.Components(~arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
+            if ~isempty(unbound)
+                diagnostics(end + 1) = obj.error("unbound-component", unbound(1), ...
+                    "The component has no source statements to update.");
             end
             [callbackEdits, callbackDiagnostics] = yamada.source.CallbackSourceEdits.build(document);
             diagnostics = [diagnostics(:)' callbackDiagnostics(:)'];
@@ -233,7 +228,7 @@ classdef RoundTripGenerator
                 edits struct
             end
             source = document.CurrentText;
-            [edits, diagnostics] = obj.additionEdits(source, document, components, 0, false, fragments);
+            [edits, diagnostics] = obj.additionEdits(source, document, components, fragments);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
             end
@@ -284,15 +279,13 @@ classdef RoundTripGenerator
     end
 
     methods (Access = private)
-        function [edits, diagnostic] = additionEdits(obj, source, document, components, relocationAnchor, initializationEmitted, fragments)
-            % additionEdits Append generated declarations and initialization safely.
+        function [edits, diagnostic] = additionEdits(obj, source, document, components, fragments)
+            % additionEdits Append the declarations and initialization of inserted or pasted components safely.
             arguments (Input)
                 obj (1, 1) yamada.source.RoundTripGenerator
                 source (1, 1) string
                 document (1, 1) yamada.model.DocumentModel
                 components yamada.model.ComponentRecord
-                relocationAnchor (1, 1) double {mustBeNonnegative, mustBeInteger} = 0
-                initializationEmitted (1, 1) logical = false
                 fragments (1, :) string = strings(1, 0)
             end
             arguments (Output)
@@ -318,14 +311,11 @@ classdef RoundTripGenerator
                 return
             end
             declarationOffset = max([declarationSpans.EndOffset]);
-            creationOffset = max([creationSpans.EndOffset relocationAnchor]);
-            if ~initializationEmitted
-                try
-                    creationOffset = yamada.model.AncestorGeometryPolicy.creationAnchor(document);
-                catch exception
-                    diagnostic = yamada.model.Diagnostic("ambiguous-component-insertion", "error", string(exception.message));
-                    return
-                end
+            try
+                creationOffset = yamada.model.AncestorGeometryPolicy.creationAnchor(document);
+            catch exception
+                diagnostic = yamada.model.Diagnostic("ambiguous-component-insertion", "error", string(exception.message));
+                return
             end
             eol = obj.lineEnding(document);
             declarationsText = "";
@@ -342,7 +332,8 @@ classdef RoundTripGenerator
                 end
                 declarationsText = declarationsText + eol + obj.indent(source, declarationOffset) + ...
                     component.Name + " " + component.DeclaredType;
-                if initializationEmitted || ~isempty(fragments), continue, end
+                % Pasted components bring their own initialization fragments.
+                if ~isempty(fragments), continue, end
                 arguments = "app." + parent.Name;
                 for argumentIndex = 1:numel(component.CreationArguments)
                     arguments = arguments + ", " + omal.LiteralEncoder.encode( ...
@@ -363,12 +354,8 @@ classdef RoundTripGenerator
                     if obj.Registry.isReadOnlyProperty(component.Factory, entry.Path, component.CreationArguments)
                         continue
                     end
+                    % Insert sets only literal placement values on the records it adds.
                     if isfield(entry.Metadata, "SubtreeReferenceId"), continue, end
-                    if entry.ValueKind ~= "literal"
-                        diagnostic = obj.error("nonliteral-component-insertion", component, ...
-                            "Generated component has a nonliteral property.");
-                        return
-                    end
                     assignment = eol + obj.indent(source, creationOffset) + ...
                         obj.assignmentText(component, entry, source, creationOffset);
                     if yamada.model.ButtonSelectionPolicy.deferValue(component, entry.Path)
@@ -382,7 +369,7 @@ classdef RoundTripGenerator
             if ~isempty(fragments)
                 prefix = eol + obj.indent(source, creationOffset);
                 creationText = prefix + strjoin(fragments, prefix);
-            elseif ~initializationEmitted
+            else
                 try
                     references = yamada.model.SubtreeReferencePolicy.assignments(document, components);
                     for reference = references

@@ -3741,8 +3741,7 @@ classdef DocumentModel < handle
                 return
             end
             callback = struct();
-            if edit.Kind == "callback" && isfield(edit, "ComponentId") && ...
-                    (~isfield(edit, "CallbackOnly") || edit.CallbackOnly)
+            if edit.Kind == "callback" && isfield(edit, "ComponentId")
                 callback = struct("Context", obj.Evaluation, "ComponentId", edit.ComponentId);
             end
             [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, callback);

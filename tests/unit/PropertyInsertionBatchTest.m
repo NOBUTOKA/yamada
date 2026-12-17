@@ -2,6 +2,10 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
     % PropertyInsertionBatchTest Verify shared candidate evaluation across pending source owners.
     %   All fixtures are synthetic handle-based text and are never executed. Candidate
     %   sharing must preserve source ownership, setting order and caller isolation.
+    %   Several owners hold pending values together inside a Grid Layout edit whose immediate
+    %   path cannot prove the change locally and falls back to whole-source generation. Whether
+    %   an input source makes that path fall back depends on its shape, so most tests write the
+    %   owners' pending values through the record setters instead of reproducing the fallback.
     properties (Access = private)
         Registry yamada.model.ComponentRegistry
     end
@@ -212,13 +216,11 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             testCase.verifyEqual(document.HistoryIndex, 2);
         end
 
-        % Guarantee: a complete placement proof covers the whole source, published generated components included,
-        %   and is valid only for its inputs.
-        % Failure mode: the proof omits a published generated component or certifies source for since-changed values.
-        %   Insert and Paste publish their records' source but leave the records generated, so a later Grid Layout
-        %   edit that changes several owners reaches the complete proof. Every record then has source, so the proof
-        %   emits no initialization statement. These tests insert by command and write the owners' pending values
-        %   directly.
+        % Guarantee: a batch of several owners validates and records the complete emitted source, components that
+        %   Insert added included, and the record is valid only for its inputs.
+        % Failure mode: the proof omits an inserted component, records a partial placement plan, returns reused
+        %   source without the edits that produce it, or certifies source for since-changed values. Insert and Paste publish their records' source, so the proof emits no
+        %   initialization statement. These tests insert by command.
         function generatedComponentsParticipateInOneCompletePlacementProof(testCase)
             % generatedComponentsParticipateInOneCompletePlacementProof Include published additions while sharing all owned requests.
             for layout = ["absolute", "flat", "nested"]
@@ -324,16 +326,21 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             testCase.verifyEqual(parsed.getComponentByName("Field2").getProperty("Value").LiteralValue, 5);
         end
 
-        function partialPlacementsRetainCompleteSourceParsing(testCase)
-            % partialPlacementsRetainCompleteSourceParsing Never treat a partial placement plan as verified emission.
+        function batchRecordsOnlyTheCompleteEmission(testCase)
+            % batchRecordsOnlyTheCompleteEmission Record the complete emitted source, never a partial placement plan.
             % Guarantee and failure mode: shared with generatedComponentsParticipateInOneCompletePlacementProof.
             document = testCase.numericFixture(2);
             first = document.getComponentByName("Field1");
             first.setProperty("Value", 3);
             document.getComponentByName("Field2").setProperty("Value", 4);
             yamada.source.PropertyInsertionPlanner.plan(document, first);
-            [~, found] = document.evaluationContext().lookup("complete-insertion-source");
-            testCase.verifyFalse(found);
+            [emitted, found] = document.evaluationContext().lookup("complete-insertion-source");
+            testCase.assertTrue(found);
+            [source, diagnostics, edits] = yamada.source.RoundTripGenerator().generate(document);
+            testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
+            testCase.verifyEqual(emitted.Text, source);
+            % Publication applies the returned edits, so the reused emission must carry them.
+            testCase.verifyEqual(yamada.source.SourcePatchBatch(document.CurrentText, edits).AfterText, source);
             plan = yamada.source.PropertySourcePlan.combined(document, first);
             testCase.verifyEqual(plan.Component.getProperty("Value").LiteralValue, 3);
             testCase.verifyEqual(plan.Document.getComponentByName("Field2").getProperty("Value").LiteralValue, 4);

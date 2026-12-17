@@ -929,6 +929,7 @@ Targets come from immutable `CallbackMethodSignature` values compiled with the m
 - A successful callback command publishes the exact resulting source and bindings and stores forward and inverse patches in history. `CurrentText` and positions advance together, so later commands never replay pending changes.
 - Original binding ownership stays available for Undo/Redo and stale-source rejection. Preparation uses the maintained indexes; a missing proof is rejected rather than falling back to whole-source parsing.
 - The original input never runs, and preserved expressions never reach Safe Preview.
+- A callback command requires a bound document, in which the source records every model value and no request is pending. Every published document is bound, so the command patches only its own binding and handler and never regenerates other values.
 
 **Details**
 
@@ -1213,7 +1214,7 @@ A complete matching configuration proves owned occurrences across components and
 
 **Details**
 
-When several parsed owners need new settings alongside generated components, the planner tentatively places them all and emits the complete source before validating it once. A friend-only method of `RoundTripGenerator` receives these temporary plans. A batch that validates the complete source may keep that string in the evaluation context; the planner reparses it and matches every pending literal before keeping a `combined` configuration.
+When several owners need new settings, the planner tentatively places them all and emits the complete formatted source before validating it once, so the proof covers the exact text that generation publishes. A friend-only method of `RoundTripGenerator` receives these temporary plans. A batch that validates the complete source keeps that text, with the edits that produce it, in the evaluation context, so a later generation of the same inputs returns both; the planner reparses the text and matches every pending literal before keeping a `combined` configuration.
 
 ### Insertion proof and validation scope
 
@@ -1317,6 +1318,7 @@ Paste emits new declarations and the copied fragments in execution order, rewrit
 - A new document uses the same source transactions as an opened one. Constructor values and later assignments of the same property keep distinct identities.
 - The candidate must pass complete model and value validation before handles and source are published. Generation reads `CurrentText`.
 - New components need unambiguous declaration and creation anchors. Edits are rejected when spans are missing, deletion ownership is ambiguous, or edits overlap.
+- Only Insert and Paste emit new components, through `RoundTripGenerator.componentInsertionEdits`, and they bind them before their edit ends. `RoundTripGenerator.generate` therefore emits no component itself: it rejects a component without source statements with `unbound-component` rather than leaving it out of the source.
 - Catalog editability controls which changes are allowed, not whether existing source is removed. Restricted or unresolved setter access keeps original assignments, constructor arguments, and callback registrations. Only an explicit, validated source edit may remove them.
 - New generated initialization omits catalog read-only properties.
 

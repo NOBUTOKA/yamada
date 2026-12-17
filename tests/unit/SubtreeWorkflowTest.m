@@ -35,17 +35,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             panel = original.insertComponent("uipanel", original.RootComponentId);
             newer = original.insertComponent("uicolorpicker", panel.Id);
             original.insertComponent("uibutton", panel.Id);
+            % A context menu cannot be inserted, so the source declares and creates it beside the picker.
             definition = yamada.model.ComponentRegistry.current().get("uicontextmenu");
-            menu = yamada.model.ComponentRecord("menu", "Menu", definition.Factory, definition.DeclaredType, "generated");
-            original.addComponent(menu, original.RootComponentId);
-            source = yamada.source.NewAppGenerator().generate(original);
+            root = original.getComponent(original.RootComponentId);
+            source = original.CurrentText;
+            declaration = regexp(source, "\n([ \t]*)" + newer.Name + " [^\n]*\n", "tokens", "once");
+            testCase.assertNotEmpty(declaration);
+            source = regexprep(source, "(\n[ \t]*" + newer.Name + " [^\n]*\n)", ...
+                "$1" + declaration{1} + "Menu " + definition.DeclaredType + newline, "once");
             creation = regexp(source, "app\." + newer.Name + " = uicolorpicker\([^\n]*\n", "match", "once");
             testCase.assertNotEmpty(creation);
-            reference = "app." + newer.Name + ".ContextMenu = app." + menu.Name + ";";
-            source = replace(source, creation, creation + "            " + reference + newline);
+            reference = "app." + newer.Name + ".ContextMenu = app.Menu;";
+            source = replace(source, creation, creation + "            app.Menu = uicontextmenu(app." + root.Name + ");" + ...
+                newline + "            " + reference + newline);
             registry = useCatalogRelease(testCase, "R2023a");
             testCase.assertFalse(registry.contains("uicolorpicker"), "R2023a must lack the newer component.");
             document = yamada.source.AppSourceParser.parseText(source);
+            testCase.assertNotEmpty(document.getComponentByName("Menu"), "The context menu fixture was not parsed.");
             panel = document.getComponentByName(panel.Name);
 
             % Copy the container and paste it beside the original.
@@ -65,7 +71,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeWorkflowTest < matl
             testCase.verifyTrue(reopenedPicker.isReleaseUnavailable());
             testCase.verifyEqual(reopenedPicker.ParentId, reopened.getComponentByName(pasted.Name).Id);
             testCase.verifyEqual(numel(regexp(document.GeneratedText, "uicolorpicker\(", "match")), 2);
-            testCase.verifySubstring(document.GeneratedText, "app." + picker.Name + ".ContextMenu = app." + menu.Name + ";");
+            testCase.verifySubstring(document.GeneratedText, "app." + picker.Name + ".ContextMenu = app.Menu;");
         end
 
         function detachedChildSurvivesDeletionOfOriginalParent(testCase)
