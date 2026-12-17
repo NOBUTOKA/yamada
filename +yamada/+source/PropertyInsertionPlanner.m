@@ -255,12 +255,10 @@ classdef PropertyInsertionPlanner
             owners = document.Components(arrayfun(@(record) ...
                 yamada.source.PropertyInsertionPlanner.needsPlan(document, record), document.Components));
             if numel(owners) < 2, return, end
-            edits = yamada.source.PropertyInsertionPlanner.replacements(document);
             for owner = reshape(owners, 1, [])
                 tentative = yamada.source.PropertyInsertionPlanner.evaluate(document, owner, function_handle.empty, true);
                 plans(end + 1) = struct("ComponentId", owner.Id, ...
                     "Edits", tentative.Edits, "Placements", tentative.Placements); %#ok<AGROW>
-                edits = [edits tentative.Edits]; %#ok<AGROW>
             end
             % Emit the complete formatted output once, so the proof covers the exact text that
             % generation publishes and a later generation of the same inputs can reuse it.
