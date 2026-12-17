@@ -463,97 +463,7 @@ classdef SourceAnalysis < handle
                 statistics.ScannedCharacters = strlength(batch.AfterText);
                 return
             end
-            % Keep one complete neighboring statement on both sides as lexical guards.
-            windows = zeros(0, 2);
-            for edit = batch.Edits
-                touched = find(obj.StatementStarts <= edit.End + 1 & obj.StatementEnds >= edit.Start - 1);
-                if isempty(touched)
-                    touched = [find(obj.StatementEnds < edit.Start, 1, "last"), ...
-                        find(obj.StatementStarts > edit.End, 1)];
-                end
-                first = max(1, min(touched) - 1);
-                % An attached body is read only after its header, so start at the header.
-                while first > 1 && obj.Statements(first).Attached
-                    first = first - 1;
-                end
-                last = min(numel(obj.Statements), max(touched) + 1);
-                windows(end + 1, :) = [min(obj.StatementStarts(first), edit.Start), ...
-                    max(obj.StatementEnds(last), edit.End)]; %#ok<AGROW>
-            end
-            windows = sortrows(windows, 1);
-            merged = windows(1, :);
-            for index = 2:size(windows, 1)
-                if windows(index, 1) <= merged(end, 2) + 1
-                    merged(end, 2) = max(merged(end, 2), windows(index, 2));
-                else
-                    merged(end + 1, :) = windows(index, :); %#ok<AGROW>
-                end
-            end
-            statements = omal.SourceStatement.empty;
-            removed = false(size(obj.Statements));
-            for index = 1:size(merged, 1)
-                first = merged(index, 1);
-                last = merged(index, 2);
-                removed = removed | (obj.StatementStarts <= last & obj.StatementEnds >= first);
-                [startBoundary, startValid] = batch.mapBoundary(first - 1, "left");
-                [endBoundary, endValid] = batch.mapBoundary(last, "right");
-                assert(startValid && endValid);
-                if startBoundary == endBoundary, continue, end
-                fragment = extractBetween(batch.AfterText, startBoundary + 1, endBoundary);
-                % Read the window in the blocks open where it starts, as the whole source would.
-                context = obj.blocksAt(first);
-                scanned = omal.MatlabLexicalScanner.splitStatements(fragment, context);
-                % Owned edits add or remove whole blocks, so the blocks open after the
-                % window are those the retained statement after it recorded.
-                following = find(obj.StatementStarts > last, 1);
-                if ~isempty(following)
-                    after = context;
-                    if ~isempty(scanned), after = scanned(end).blocksAfter(); end
-                    assert(isequal(after, obj.Statements(following).Blocks), "yamada:SourceAnalysis:StructuralPatch", ...
-                        "A local rescan must leave the blocks after it unchanged.");
-                end
-                statistics.ScannedCharacters = statistics.ScannedCharacters + strlength(fragment);
-                for statement = scanned
-                    span = statement.Span;
-                    statements(end + 1) = statement.withSpan(omal.SourceSpan( ...
-                        span.StartOffset + startBoundary, span.EndOffset + startBoundary)); %#ok<AGROW>
-                end
-            end
-            % Transform the maintained ranges once, then check only the lexical guard window.
-            [mapped, mappedValid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, obj.Statements));
-            local = true;
-            for index = find(removed)
-                old = obj.Statements(index);
-                changed = false;
-                for edit = batch.Edits
-                    changed = changed || (edit.End >= edit.Start && ...
-                        old.Span.StartOffset <= edit.End && old.Span.EndOffset >= edit.Start) || ...
-                        (edit.End < edit.Start && edit.Start > old.Span.StartOffset && edit.Start <= old.Span.EndOffset);
-                end
-                if changed, continue, end
-                matches = [];
-                if mappedValid(index) && ~isempty(statements)
-                    spans = [statements.Span];
-                    span = mapped{index};
-                    matches = find([spans.StartOffset] == span.StartOffset & [spans.EndOffset] == span.EndOffset);
-                end
-                if numel(matches) ~= 1 && editorOwned && ~isempty(old.CodeOffsets)
-                    [code, survived] = batch.mapSpan(omal.SourceSpan(old.CodeOffsets(1), old.CodeOffsets(end)));
-                    if survived
-                        matches = find(arrayfun(@(item) ~isempty(item.CodeOffsets) && ...
-                            item.CodeOffsets(1) == code.StartOffset && item.CodeOffsets(end) == code.EndOffset, statements));
-                    end
-                end
-                if numel(matches) ~= 1 || statements(matches).Text ~= old.Text || ...
-                        statements(matches).Attached ~= old.Attached
-                    local = false;
-                    break
-                end
-            end
-            retained = ~removed;
-            assert(all(mappedValid(retained)));
-            statements = [statements obj.Statements(retained).withSpans(mapped(retained))];
-            statistics.ReusedStatements = nnz(retained);
+            [statements, origin, rescanned, local, statistics] = obj.rescanStatements(batch, editorOwned);
             if ~local
                 assert(~editorOwned, "yamada:EditorSourceProjection:InvalidBoundary", "Editor patches must preserve neighboring statements.");
                 analysis = yamada.source.SourceAnalysis(batch.AfterText);
@@ -562,14 +472,8 @@ classdef SourceAnalysis < handle
                 statistics.ReusedStatements = 0;
                 return
             end
-            % Record which earlier statement each retained statement was, for the reference index.
-            origin = [zeros(1, numel(statements) - nnz(retained)) find(retained)];
-            if ~isempty(statements)
-                spans = [statements.Span];
-                [~, order] = sort([spans.StartOffset]);
-                statements = statements(order);
-                origin = origin(order);
-            end
+            % The reference index follows only statements outside the rescanned windows.
+            origin(rescanned) = 0;
             analysis = yamada.source.SourceAnalysis();
             analysis.Source = batch.AfterText;
             analysis.Statements = statements;
@@ -803,6 +707,167 @@ classdef SourceAnalysis < handle
     end
 
     methods (Access = private)
+        function [statements, origin, rescanned, local, statistics] = rescanStatements(obj, batch, editorOwned)
+            % rescanStatements Read the windows around each edit with omal and relocate every other statement.
+            %   A window extends to one complete neighboring statement on both sides, and back to the
+            %   header of an attached body. ORIGIN gives, for each returned statement, the earlier
+            %   statement it repeats unchanged, or 0 for a statement that the edits changed or added.
+            %   RESCANNED marks the statements read from a window. LOCAL is false when a neighbor in a
+            %   window no longer reads as before; the caller then decides how to proceed.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                batch (1, 1) yamada.source.SourcePatchBatch
+                editorOwned (1, 1) logical
+            end
+            arguments (Output)
+                statements omal.SourceStatement
+                origin (1, :) double
+                rescanned (1, :) logical
+                local (1, 1) logical
+                statistics (1, 1) struct
+            end
+            statistics = struct("ScannedCharacters", 0, "ReusedStatements", 0, "FullScan", false);
+            if isempty(batch.Edits)
+                statements = obj.Statements; origin = 1:numel(statements);
+                rescanned = false(1, numel(statements)); local = true;
+                statistics.ReusedStatements = numel(statements);
+                return
+            end
+            % Keep one complete neighboring statement on both sides as lexical guards.
+            windows = zeros(0, 2);
+            for edit = batch.Edits
+                touched = find(obj.StatementStarts <= edit.End + 1 & obj.StatementEnds >= edit.Start - 1);
+                if isempty(touched)
+                    touched = [find(obj.StatementEnds < edit.Start, 1, "last"), ...
+                        find(obj.StatementStarts > edit.End, 1)];
+                end
+                first = max(1, min(touched) - 1);
+                % An attached body is read only after its header, so start at the header.
+                while first > 1 && obj.Statements(first).Attached
+                    first = first - 1;
+                end
+                last = min(numel(obj.Statements), max(touched) + 1);
+                windows(end + 1, :) = [min(obj.StatementStarts(first), edit.Start), ...
+                    max(obj.StatementEnds(last), edit.End)]; %#ok<AGROW>
+            end
+            windows = sortrows(windows, 1);
+            merged = windows(1, :);
+            for index = 2:size(windows, 1)
+                if windows(index, 1) <= merged(end, 2) + 1
+                    merged(end, 2) = max(merged(end, 2), windows(index, 2));
+                else
+                    merged(end + 1, :) = windows(index, :); %#ok<AGROW>
+                end
+            end
+            statements = omal.SourceStatement.empty;
+            removed = false(size(obj.Statements));
+            for index = 1:size(merged, 1)
+                first = merged(index, 1);
+                last = merged(index, 2);
+                removed = removed | (obj.StatementStarts <= last & obj.StatementEnds >= first);
+                [startBoundary, startValid] = batch.mapBoundary(first - 1, "left");
+                [endBoundary, endValid] = batch.mapBoundary(last, "right");
+                assert(startValid && endValid);
+                if startBoundary == endBoundary, continue, end
+                fragment = extractBetween(batch.AfterText, startBoundary + 1, endBoundary);
+                % Read the window in the blocks open where it starts, as the whole source would.
+                context = obj.blocksAt(first);
+                scanned = omal.MatlabLexicalScanner.splitStatements(fragment, context);
+                % Owned edits add or remove whole blocks, so the blocks open after the
+                % window are those the retained statement after it recorded.
+                following = find(obj.StatementStarts > last, 1);
+                if ~isempty(following)
+                    after = context;
+                    if ~isempty(scanned), after = scanned(end).blocksAfter(); end
+                    assert(isequal(after, obj.Statements(following).Blocks), "yamada:SourceAnalysis:StructuralPatch", ...
+                        "A local rescan must leave the blocks after it unchanged.");
+                end
+                statistics.ScannedCharacters = statistics.ScannedCharacters + strlength(fragment);
+                for statement = scanned
+                    span = statement.Span;
+                    statements(end + 1) = statement.withSpan(omal.SourceSpan( ...
+                        span.StartOffset + startBoundary, span.EndOffset + startBoundary)); %#ok<AGROW>
+                end
+            end
+            % Transform the maintained ranges once, then check only the lexical guard window.
+            [mapped, mappedValid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, obj.Statements));
+            local = true;
+            origin = zeros(1, numel(statements));
+            for index = find(removed)
+                old = obj.Statements(index);
+                changed = false;
+                for edit = batch.Edits
+                    changed = changed || (edit.End >= edit.Start && ...
+                        old.Span.StartOffset <= edit.End && old.Span.EndOffset >= edit.Start) || ...
+                        (edit.End < edit.Start && edit.Start > old.Span.StartOffset && edit.Start <= old.Span.EndOffset);
+                end
+                if changed, continue, end
+                matches = [];
+                if mappedValid(index) && ~isempty(statements)
+                    spans = [statements.Span];
+                    span = mapped{index};
+                    matches = find([spans.StartOffset] == span.StartOffset & [spans.EndOffset] == span.EndOffset);
+                end
+                if numel(matches) ~= 1 && editorOwned && ~isempty(old.CodeOffsets)
+                    [code, survived] = batch.mapSpan(omal.SourceSpan(old.CodeOffsets(1), old.CodeOffsets(end)));
+                    if survived
+                        matches = find(arrayfun(@(item) ~isempty(item.CodeOffsets) && ...
+                            item.CodeOffsets(1) == code.StartOffset && item.CodeOffsets(end) == code.EndOffset, statements));
+                    end
+                end
+                if numel(matches) ~= 1 || statements(matches).Text ~= old.Text || ...
+                        statements(matches).Attached ~= old.Attached
+                    local = false;
+                    break
+                end
+                origin(matches) = index;
+            end
+            retained = ~removed;
+            assert(all(mappedValid(retained)));
+            rescanned = [true(1, numel(statements)) false(1, nnz(retained))];
+            origin = [origin find(retained)];
+            statements = [statements obj.Statements(retained).withSpans(mapped(retained))];
+            statistics.ReusedStatements = nnz(retained);
+            if ~isempty(statements)
+                spans = [statements.Span];
+                [~, order] = sort([spans.StartOffset]);
+                statements = statements(order);
+                origin = origin(order);
+                rescanned = rescanned(order);
+            end
+        end
+
+        function [anchor, indent] = insertionTrivia(obj, index, lines)
+            % insertionTrivia Read where a following statement is inserted and the indentation of one statement.
+            %   The anchor is the statement's end, extended to the end of its line when only spaces
+            %   or a comment follow. LINES holds the newline offsets of the source, framed by 0 and
+            %   its length plus one.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                index (1, 1) double {mustBePositive, mustBeInteger}
+                lines (1, :) double
+            end
+            arguments (Output)
+                anchor (1, 1) double
+                indent (1, 1) string
+            end
+            source = char(obj.Source); statement = obj.Statements(index);
+            ending = statement.Span.EndOffset;
+            % A statement without a terminator ends at its line, so its span can include the CR.
+            if source(ending) == char(13), ending = ending - 1; end
+            following = lines(find(lines > ending, 1));
+            last = following - 1;
+            if last > ending && source(last) == char(13), last = last - 1; end
+            suffix = string(source(ending + 1:last));
+            if ~isempty(regexp(suffix, '^\s*(%[^\r\n]*)?$', 'once')), ending = last; end
+            anchor = ending;
+            beginning = lines(find(lines < statement.Span.StartOffset, 1, 'last'));
+            prefix = string(source(beginning + 1:statement.Span.StartOffset - 1));
+            indent = "";
+            leading = regexp(char(prefix), '^[ \t]*', 'match', 'once');
+            if ~isempty(leading), indent = string(leading); end
+        end
+
         function compileStatementFacts(obj, previous, batch)
             % compileStatementFacts Classify opaque boundaries and record insertion trivia once while reading source.
             arguments (Input)
@@ -835,19 +900,7 @@ classdef SourceAnalysis < handle
                 facts.ComponentName(index) = yamada.source.SourceFormatting.statementOwner(code, inferred(index));
                 local = regexp(code, '^[A-Za-z]\w*\s*=\s*(.*)$', 'tokens', 'once');
                 if ~isempty(local), [~, facts.SafeLocal(index)] = omal.MatlabLiteralParser.parse(string(local{1})); end
-                ending = statement.Span.EndOffset;
-                % A statement without a terminator ends at its line, so its span can include the CR.
-                if source(ending) == char(13), ending = ending - 1; end
-                following = lines(find(lines > ending, 1));
-                last = following - 1;
-                if last > ending && source(last) == char(13), last = last - 1; end
-                suffix = string(source(ending + 1:last));
-                if ~isempty(regexp(suffix, '^\s*(%[^\r\n]*)?$', 'once')), ending = last; end
-                facts.AnchorOffset(index) = ending;
-                beginning = lines(find(lines < statement.Span.StartOffset, 1, 'last'));
-                prefix = string(source(beginning + 1:statement.Span.StartOffset - 1));
-                indent = regexp(char(prefix), '^[ \t]*', 'match', 'once');
-                if ~isempty(indent), facts.Indent(index) = string(indent); end
+                [facts.AnchorOffset(index), facts.Indent(index)] = obj.insertionTrivia(index, lines);
             end
             obj.Facts = facts;
         end
