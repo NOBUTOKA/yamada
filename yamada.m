@@ -667,7 +667,7 @@ classdef yamada < handle
                 if applied
                     app.restorePreviewTabSelections();
                     if ~isempty(diagnostics)
-                        app.Document.Diagnostics = [app.Document.Diagnostics diagnostics];
+                        app.Document.addPresentationDiagnostics(diagnostics);
                         app.refreshDiagnostics(app.Document.Diagnostics);
                     end
                 end
@@ -706,7 +706,7 @@ classdef yamada < handle
             if ~applied
                 app.refreshPreview();
             else
-                if ~isempty(diagnostics), app.Document.Diagnostics = [app.Document.Diagnostics diagnostics]; end
+                if ~isempty(diagnostics), app.Document.addPresentationDiagnostics(diagnostics); end
                 % Scoped reconstruction retains the overlay but may replace tab-native handles.
                 app.restorePreviewTabSelections();
             end
@@ -1565,7 +1565,7 @@ classdef yamada < handle
             app.restorePreviewTabSelections();
             app.createInteractionOverlay();
             if ~isempty(diagnostics)
-                app.Document.Diagnostics = [app.Document.Diagnostics diagnostics];
+                app.Document.addPresentationDiagnostics(diagnostics);
                 app.refreshDiagnostics(app.Document.Diagnostics);
             end
         end
@@ -4554,8 +4554,7 @@ classdef yamada < handle
                 source, targetClassName);
             diagnostics = [diagnostics renameDiagnostics];
             if updatePreview
-                app.Document.GeneratedText = source;
-                app.Document.Diagnostics = diagnostics;
+                app.Document.presentOutput(source, diagnostics);
             end
         end
 
@@ -4662,7 +4661,7 @@ classdef yamada < handle
                 app.setStatus("File written, but the document changed while saving: " + string(exception.message));
                 return
             end
-            app.Document.Diagnostics = diagnostics;
+            app.Document.presentOutput(string.empty, diagnostics);
             app.SavedSourceText = source;
             app.DismissedExternalSourceText = string.empty;
             app.SavePathConfirmed = true;
