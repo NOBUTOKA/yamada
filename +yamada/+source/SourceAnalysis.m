@@ -870,11 +870,19 @@ classdef SourceAnalysis < handle
             if ~isempty(previous)
                 mapping = yamada.source.EditorSourceProjection.statementMap(previous, obj, batch);
                 [anchors, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, previous.Facts.AnchorOffset));
+                % The indentation of a statement lies before it on its line, outside its text,
+                % so a statement whose line start an edit reaches is read again.
+                before = char(previous.Source); breaks = [0 find(before == newline)];
+                lineStarts = breaks(discretize(previous.StatementStarts, [breaks numel(before) + 1]));
+                prefixEdited = false(size(lineStarts));
+                for edit = batch.Edits
+                    prefixEdited = prefixEdited | (edit.Start <= previous.StatementStarts & edit.End >= lineStarts);
+                end
                 for old = find(mapping > 0 & valid)
                     current = mapping(old);
                     % A rewritten value token keeps a target the parser inferred for its call.
                     inferred(current) = previous.Facts.ComponentName(old);
-                    if previous.Statements(old).Text ~= obj.Statements(current).Text, continue, end
+                    if prefixEdited(old) || previous.Statements(old).Text ~= obj.Statements(current).Text, continue, end
                     for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
                         facts.(field)(current) = previous.Facts.(field)(old);
                     end
