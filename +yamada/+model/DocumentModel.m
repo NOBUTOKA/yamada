@@ -2561,7 +2561,10 @@ classdef DocumentModel < handle
             % This runs after the edit is applied, so an unrecognized target drops the identity.
             tab = yamada.model.SubtreeReferencePolicy.findTarget(obj, parent, "SelectedTab", selection.SourceExpression);
             if ~isempty(tab), metadata.SubtreeReferenceId = tab.Id; end
+            published = obj.hasPublishedModel();
             selection.Metadata = metadata;
+            % The identity is read from the source just published, so the document stays published.
+            if published, obj.SourceInputRevision = obj.InputClock.Revision; end
         end
 
         function applySubtreeReparentState(obj, id, rootState, parentStates, components, pending)
