@@ -113,11 +113,13 @@ classdef SourceAnalysis < handle
         end
 
         function [analysis, execution, mapping, addedPositions] = withLiteralPatches(obj, batch, additions, anchors, removed, constructorDelta, execution, addedOwner, mappings, addedKinds, addedCounts)
-            % withLiteralPatches Apply editor-owned literal patches without rescanning or rediscovering source ownership.
+            % withLiteralPatches Apply editor-owned literal patches, rescanning only their statements, without rediscovering ownership.
+            %   ADDITIONS gives the planned range of each added statement in the edited source;
+            %   the statements themselves are read from that source.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 batch (1, 1) yamada.source.SourcePatchBatch
-                additions omal.SourceStatement
+                additions omal.SourceSpan
                 anchors double
                 removed double
                 constructorDelta double
@@ -134,53 +136,41 @@ classdef SourceAnalysis < handle
                 addedPositions double
             end
             batch.apply(obj.Source);
-            [ranges, valid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, obj.Statements));
+            % Owned edits stay inside one kept statement, or remove or add whole statements, so no
+            % edit crosses the boundary of a statement that survives.
             keep = true(size(obj.Statements)); keep(removed) = false;
-            assert(all(valid(keep)), "yamada:SourceLiteralTransaction:WiderProof", "An owned edit removed another statement.");
-            original = find(keep);
-            statements = obj.Statements(keep).withSpans(ranges(keep));
             edits = batch.Edits;
-            shifts = [0 cumsum(strlength(string({edits.Text})) - ([edits.End] - [edits.Start] + 1))];
-            % Locate touched intervals numerically before accessing any statement payload.
-            changed = false(size(obj.Statements));
-            for edit = edits
-                if edit.End >= edit.Start
-                    changed = changed | (obj.StatementStarts <= edit.End & obj.StatementEnds >= edit.Start);
-                else
-                    changed = changed | (obj.StatementStarts < edit.Start & obj.StatementEnds >= edit.Start);
-                end
+            for edit = edits([edits.End] >= [edits.Start])
+                owner = find(keep & obj.StatementStarts <= edit.End & obj.StatementEnds >= edit.Start);
+                assert(isempty(owner) || (isscalar(owner) && edit.Start >= obj.StatementStarts(owner) && ...
+                    edit.End <= obj.StatementEnds(owner)), "yamada:SourceLiteralTransaction:WiderProof", ...
+                    "An owned edit must stay inside one statement.");
             end
-            for position = find(changed(original))
-                old = obj.Statements(original(position));
-                touched = find(([edits.End] >= [edits.Start] & [edits.Start] <= old.Span.EndOffset & [edits.End] >= old.Span.StartOffset) | ...
-                    ([edits.End] < [edits.Start] & [edits.Start] > old.Span.StartOffset & [edits.Start] <= old.Span.EndOffset));
-                touched = touched([edits(touched).Start] > old.Span.StartOffset | [edits(touched).End] >= [edits(touched).Start]);
-                if isempty(touched), continue, end
-                text = char(old.Text); offsets = old.CodeOffsets; mapped = offsets;
-                for edit = edits
-                    mapped = mapped + (strlength(edit.Text) - (edit.End - edit.Start + 1)) * (offsets > edit.End);
-                end
-                for which = fliplr(touched)
-                    edit = edits(which);
-                    assert(edit.Start >= old.Span.StartOffset && (edit.End < old.Span.EndOffset || (~isempty(mappings) && edit.End == old.Span.EndOffset)), ...
-                        "yamada:SourceLiteralTransaction:WiderProof", "Literal ownership must exclude structural delimiters.");
-                    first = find(offsets >= edit.Start, 1);
-                    if isempty(first), first = numel(offsets) + 1; end
-                    last = find(offsets <= edit.End, 1, "last");
-                    if isempty(last) || last < first, last = first - 1; end
-                    inserted = char(edit.Text);
-                    text = [text(1:first - 1) inserted text(last + 1:end)];
-                    points = edit.Start + shifts(which) + (0:numel(inserted) - 1);
-                    mapped = [mapped(1:first - 1) points mapped(last + 1:end)];
-                    offsets = [offsets(1:first - 1) repmat(edit.Start, 1, numel(inserted)) offsets(last + 1:end)];
-                end
-                statements(position) = old.withText(string(text), ranges{original(position)}, mapped);
+            % Read the edited statements and their neighbors again, as a full scan would.
+            [statements, tags, rescanned, local] = obj.rescanStatements(batch, true);
+            assert(local, "yamada:SourceLiteralTransaction:WiderProof", "An owned edit changed a neighboring statement.");
+            % Pair each statement read anew with the kept statement it edits or the planned addition,
+            % in source order, so the known owners, events and settings carry over.
+            edited = setdiff(find(keep), tags(tags > 0));
+            starts = zeros(1, numel(edited));
+            for index = 1:numel(edited)
+                [boundary, valid] = batch.mapBoundary(obj.StatementStarts(edited(index)) - 1, "right");
+                assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "An owned edit replaced the start of a statement.");
+                starts(index) = boundary + 1;
             end
-            tags = [original -(1:numel(additions))];
-            parents = [original anchors];
-            statements = [statements additions];
-            spans = [statements.Span]; [~, order] = sort([spans.StartOffset]);
-            statements = statements(order); tags = tags(order); parents = parents(order);
+            addedStarts = reshape(arrayfun(@(item) item.StartOffset, additions), 1, []);
+            addedEnds = reshape(arrayfun(@(item) item.EndOffset, additions), 1, []);
+            [expected, order] = sort([starts addedStarts]);
+            expectedTags = [edited -(1:numel(additions))]; expectedTags = expectedTags(order);
+            fresh = find(tags == 0);
+            freshStarts = reshape(arrayfun(@(item) item.Span.StartOffset, statements(fresh)), 1, []);
+            freshEnds = reshape(arrayfun(@(item) item.Span.EndOffset, statements(fresh)), 1, []);
+            planned = expectedTags < 0;
+            assert(numel(fresh) == numel(expected) && isequal(freshStarts, expected) && ...
+                isequal(freshEnds(planned), addedEnds(-expectedTags(planned))), ...
+                "yamada:SourceLiteralTransaction:WiderProof", "The edited source does not read as the planned statements.");
+            tags(fresh) = expectedTags;
+            parents = tags; parents(tags < 0) = anchors(-tags(tags < 0));
             mapping = zeros(1, numel(obj.Statements)); mapping(tags(tags > 0)) = find(tags > 0);
             addedPositions = zeros(1, numel(additions));
             addedPositions(-tags(tags < 0)) = find(tags < 0);
@@ -266,27 +256,23 @@ classdef SourceAnalysis < handle
             for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
                 facts.(field) = facts.(field)(parents);
             end
+            % Anchors outside the rescanned windows move with their unchanged statements.
             [anchorSpans, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.Facts.AnchorOffset));
-            offsets = NaN(size(obj.Facts.AnchorOffset));
-            for index = find(valid), offsets(index) = anchorSpans{index}.StartOffset; end
-            % A rename can replace the last token of a statement, such as a name-only
-            % declaration; an anchor at the statement's end stays at its new end.
-            for position = find(tags > 0)
-                index = tags(position);
-                gap = obj.Statements(index).Span.EndOffset - obj.Facts.AnchorOffset(index);
-                if ~valid(index) && any(gap == [0 1])
-                    offsets(index) = statements(position).Span.EndOffset - gap;
-                    valid(index) = true;
-                end
+            facts.AnchorOffset = zeros(1, numel(statements));
+            for position = find(~rescanned)
+                assert(valid(tags(position)));
+                facts.AnchorOffset(position) = anchorSpans{tags(position)}.StartOffset;
             end
-            assert(all(valid(keep)));
-            facts.AnchorOffset = offsets(parents);
+            % Edited, added and neighboring statements take their insertion trivia from the edited source.
+            text = char(batch.AfterText); lines = [0 find(text == newline) numel(text) + 1];
+            for position = find(rescanned)
+                [facts.AnchorOffset(position), facts.Indent(position)] = analysis.insertionTrivia(position, lines);
+            end
             assert(numel(addedOwner) == numel(addedPositions));
             for additionIndex = 1:numel(addedPositions)
                 position = addedPositions(additionIndex);
                 facts.Structural(position) = false; facts.SafeLocal(position) = false;
                 facts.ComponentName(position) = addedOwner(additionIndex);
-                facts.AnchorOffset(position) = statements(position).Span.EndOffset;
             end
             beforeNames = facts.ComponentName;
             for rename = mappings
@@ -305,7 +291,7 @@ classdef SourceAnalysis < handle
             analysis.indexStatements(); analysis.Trace = trace; analysis.HasTrace = true;
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
-                arrayfun(@(item) item.Span.StartOffset, additions(addedKinds == "creation"))]);
+                arrayfun(@(item) item.StartOffset, additions(addedKinds == "creation"))]);
             analysis.Execution = execution;
             analysis.projectMethodReferences(obj, mapping);
         end
@@ -414,7 +400,9 @@ classdef SourceAnalysis < handle
                     return
                 end
             end
-            [analysis, projected, mapping, addedPositions] = obj.withLiteralPatches(batch, additions, anchors, unique(removed), ...
+            addedSpans = omal.SourceSpan.empty;
+            if ~isempty(additions), addedSpans = [additions.Span]; end
+            [analysis, projected, mapping, addedPositions] = obj.withLiteralPatches(batch, addedSpans, anchors, unique(removed), ...
                 zeros(size(execution.Counts)), execution, owners, struct("OldName", {}, "NewName", {}), kinds, counts);
             if relocating
                 % Publication needs creation owners in the candidate's component order.

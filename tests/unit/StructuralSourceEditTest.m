@@ -201,6 +201,43 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             for index = 1:3, document.redo(); verifyBindings(testCase, document, registry); end
         end
 
+        % Guarantee: a value edit at the end of a statement without a terminator keeps every later position, so
+        %   the next added setting follows the whole new value, with LF and CRLF line endings alike.
+        % Failure mode: a one-character value grows and the statement's insertion position stays at its first
+        %   character, so the next setting splits the value and Save, Undo, and Redo replay the broken text.
+        function unterminatedValueEditKeepsLaterInsertions(testCase)
+            % unterminatedValueEditKeepsLaterInsertions Lengthen a final one-digit value, add a setting, then save and replay.
+            [document, registry] = fixture();
+            crlf = string(sprintf("\r\n"));
+            text = "app.TopLeftLabel.Text = ""Top left"";";
+            for ending = [crlf, string(newline)]
+                source = replace(replace(document.CurrentText, crlf, newline), newline, ending);
+                source = replace(source, text, text + ending + "            app.TopLeftLabel.FontSize = 9");
+                edited = yamada.source.AppSourceParser.parseText(source);
+                label = edited.getComponentByName("TopLeftLabel");
+                edited.setProperty(label.Id, struct("Path", "FontSize", "Value", 14));
+                edited.setProperty(label.Id, struct("Path", "Tooltip", "Value", "Hi"));
+                verifyBindings(testCase, edited, registry);
+                reference = yamada.source.AppSourceParser.parseText(edited.CurrentText).getComponentByName("TopLeftLabel");
+                testCase.verifyEqual(reference.getProperty("FontSize").LiteralValue, 14);
+                testCase.verifyEqual(reference.getProperty("Tooltip").LiteralValue, "Hi");
+
+                % Save under a new class name, then replay both edits backwards and forwards.
+                savedClass = "SavedUnterminatedValue";
+                saved = yamada.source.AppClassIdentityRewriter.rewrite(edited.CurrentText, savedClass);
+                edited.confirmSavedSource(yamada.model.SavedSourceCheckpoint(edited, saved, savedClass + ".m"));
+                testCase.verifyEqual(edited.ClassName, savedClass);
+                final = edited.CurrentText;
+                edited.undo(); verifyBindings(testCase, edited, registry);
+                edited.undo(); verifyBindings(testCase, edited, registry);
+                testCase.verifyEqual(edited.CurrentText, yamada.source.AppClassIdentityRewriter.rewrite(source, savedClass));
+                testCase.verifyEqual(label.getProperty("FontSize").LiteralValue, 9);
+                testCase.verifyEmpty(label.getProperty("Tooltip"));
+                edited.redo(); edited.redo(); verifyBindings(testCase, edited, registry);
+                testCase.verifyEqual(edited.CurrentText, final);
+            end
+        end
+
         % Guarantee: name reservations and class identity follow history, without altering literals.
         % Failure mode: Undo frees a name still used in source, or Save As changes restored values.
         function renameReservationsFollowHistoryAndKeepLiteralText(testCase)

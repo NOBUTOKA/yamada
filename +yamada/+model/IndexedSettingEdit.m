@@ -49,7 +49,7 @@ classdef IndexedSettingEdit
             analysis = source.Analysis;
             execution = yamada.model.SourceSettingRebinder.executionSequences(document, source, ...
                 yamada.source.SourcePatchBatch(source.Text));
-            additions = omal.SourceStatement.empty;
+            additions = omal.SourceSpan.empty;
             anchors = zeros(1, 0); removedStatements = zeros(1, 0);
             constructorDelta = zeros(size(execution.Trace.Order));
             addedOwners = strings(1, 0); addedCounts = zeros(1, 0);
@@ -122,7 +122,7 @@ classdef IndexedSettingEdit
                             constructorDelta(visit) = constructorDelta(visit) + numel(placement.Setting);
                             continue
                         end
-                        additions(end + 1) = placement.Statement; %#ok<AGROW>
+                        additions(end + 1) = placement.Statement.Span; %#ok<AGROW>
                         addedOwners(end + 1) = sourceName; %#ok<AGROW>
                         addedCounts(end + 1) = numel(placement.Setting); %#ok<AGROW>
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
@@ -153,8 +153,7 @@ classdef IndexedSettingEdit
                         addedCounts(end + 1) = 1; %#ok<AGROW>
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
                         assert(isscalar(anchor), "yamada:SourceLiteralTransaction:WiderProof", "Insertion has no retained statement anchor.");
-                        additions(end + 1) = omal.SourceStatement(raw, location.SourceSpan, first + (0:strlength(raw) - 1), ...
-                            analysis.Statements(anchor).blocksAfter(), 0, true); %#ok<AGROW>
+                        additions(end + 1) = location.SourceSpan; %#ok<AGROW>
                         anchors(end + 1) = anchor; %#ok<AGROW>
                     elseif placement.Method == "functionCall"
                         % A reviewed call form owns its argument and records its implied effects.
@@ -176,8 +175,7 @@ classdef IndexedSettingEdit
                         addedCounts(end + 1) = numel(created); %#ok<AGROW>
                         [anchor, ~] = analysis.statementNeighbors(placement.Offset);
                         assert(isscalar(anchor), "yamada:SourceLiteralTransaction:WiderProof", "Insertion has no retained statement anchor.");
-                        additions(end + 1) = omal.SourceStatement(raw, sourceSpan, first + (0:strlength(raw) - 1), ...
-                            analysis.Statements(anchor).blocksAfter(), 0, true); %#ok<AGROW>
+                        additions(end + 1) = sourceSpan; %#ok<AGROW>
                         anchors(end + 1) = anchor; %#ok<AGROW>
                         continue
                     else

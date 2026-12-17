@@ -3095,7 +3095,7 @@ classdef DocumentModel < handle
             end
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
             analysis = obj.sourceAnalysis(); execution = analysis.executionIndex();
-            [analysis, ~] = analysis.withLiteralPatches(batch, omal.SourceStatement.empty, ...
+            [analysis, ~] = analysis.withLiteralPatches(batch, omal.SourceSpan.empty, ...
                 [], [], zeros(size(execution.Counts)), execution, strings(1, 0), mappings);
             obj.publishIdentifierPatch(batch, analysis, mappings, edit.ComponentId, name, stateId);
         end
