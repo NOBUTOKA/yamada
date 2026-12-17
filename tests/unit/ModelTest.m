@@ -153,14 +153,9 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % geometryValidationRejectsUnsafeLiterals Verify canvas geometry checks.
 
             % Negative size and invalid grid coordinates must block generation safely.
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
-            label = document.insertComponent("uilabel", ...
-                document.RootComponentId);
-            grid = document.insertComponent("uigridlayout", ...
-                document.RootComponentId);
-            gridLabel = document.insertComponent("uilabel", grid.Id);
-            label.setProperty("Position", [10 10 -1 30]);
-            gridLabel.setProperty("Layout.Row", [0 2]);
+            document = ModelTest.parsedApp(["app.Label = uilabel(app.UIFigure);", ...
+                "app.Label.Position = [10 10 -1 30];", "app.Grid = uigridlayout(app.UIFigure);", ...
+                "app.GridLabel = uilabel(app.Grid);", "app.GridLabel.Layout.Row = [0 2];"]);
             diagnostics = yamada.validation.ModelValidator.validate(document);
 
             testCase.verifyTrue(any([diagnostics.Code] == "invalid-position"));
@@ -216,9 +211,8 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function geometryValidationRejectsInvalidGridTrackLists(testCase)
             % geometryValidationRejectsInvalidGridTrackLists Reject literals the public GridLayout setter rejects.
 
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
-            grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            grid.setProperty("RowHeight", {'auto'});
+            document = ModelTest.parsedApp(["app.Grid = uigridlayout(app.UIFigure);", ...
+                "app.Grid.RowHeight = {'auto'};"]);
 
             diagnostics = yamada.validation.ModelValidator.validate(document);
 
@@ -269,11 +263,10 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
         function gridLayoutEditsRejectReadOnlyTargetsBeforeMutation(testCase)
             % gridLayoutEditsRejectReadOnlyTargetsBeforeMutation Avoid partial changes around source expressions.
 
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
-            grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            label = document.insertComponent("uilabel", grid.Id);
-            readOnly = label.getProperty("Layout.Row");
-            readOnly.setSourceExpression("currentRow");
+            document = ModelTest.parsedApp(["app.Grid = uigridlayout(app.UIFigure);", ...
+                "app.Label = uilabel(app.Grid);", "app.Label.Layout.Row = currentRow;"]);
+            grid = document.getComponentByName("Grid");
+            label = document.getComponentByName("Label");
             historyIndex = document.HistoryIndex;
             captured = EditAssertions.capture(document);
             changes = struct( ...
@@ -371,12 +364,9 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             % modelValidationUsesTheInspectorPropertySchema Reject catalog-invalid values outside the Inspector.
             % Guarantee and failure mode: shared with geometryValidationRejectsUnsafeLiterals.
 
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
-            definition = registry.get("uidatepicker");
-            picker = yamada.model.ComponentRecord("picker", "Picker", "uidatepicker", definition.DeclaredType);
-            document.addComponent(picker, document.RootComponentId);
-            picker.setProperty("Limits", [datetime(2024, 12, 31) datetime(2024, 1, 1)]);
+            document = ModelTest.parsedApp(["app.Picker = uidatepicker(app.UIFigure);", ...
+                "app.Picker.Limits = [datetime(2024, 12, 31) datetime(2024, 1, 1)];"]);
+            picker = document.getComponentByName("Picker");
 
             diagnostics = yamada.validation.ModelValidator.validate(document);
 
@@ -474,6 +464,26 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             testCase.verifyFalse(trimmed.IsDirty);
         end
 
+    end
+
+    methods (Static, Access = private)
+        function document = parsedApp(lines)
+            % parsedApp Parse a synthetic app whose initializer holds the given lines.
+            %   The fixture is source text only and is never executed.
+            arguments (Input)
+                lines (1, :) string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            created = regexp(lines, "^app\.(\w+) = ", "tokens", "once");
+            names = unique(string([created{:}]), "stable");
+            source = strjoin(["classdef ExampleApp < handle", "properties", "UIFigure", names, "end", ...
+                "methods", "function app = ExampleApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", lines, ...
+                "end", "end", "end"], sprintf("\r\n"));
+            document = yamada.source.AppSourceParser.parseText(source);
+        end
     end
 end
 

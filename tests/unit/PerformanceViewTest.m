@@ -123,12 +123,9 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             % Failure mode: the fast path reads geometry before native fit tracks settle.
             document = yamada.model.NewAppFactory.createEmpty("FitFixture");
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            grid.setProperty("RowHeight", {"fit", "1x"});
-            grid.setProperty("ColumnWidth", {"1x"});
+            setFixtureValues(document, grid, "RowHeight", {"fit", "1x"}, "ColumnWidth", {"1x"});
             label = document.insertComponent("uilabel", grid.Id);
-            label.setProperty("Text", "Fit growth");
-            label.setProperty("Layout.Row", 1);
-            label.setProperty("Layout.Column", 1);
+            setFixtureValues(document, label, "Text", "Fit growth", "Layout.Row", 1, "Layout.Column", 1);
             figure = yamada.ui.createEditorFigure("Visible", "on", "Position", [100 100 900 500]);
             cleanup = onCleanup(@() delete(figure));
             first = uipanel(figure, "Position", [1 1 440 480]);
@@ -137,7 +134,7 @@ classdef (TestTags = {'preview', 'inspector', 'ui'}) PerformanceViewTest < matla
             handles = renderer.render(document, first);
             waitForFitLayout(handles(label.Id));
             previous = handles(label.Id).Position;
-            label.setProperty("FontSize", 32);
+            document.setProperty(label.Id, struct("Path", "FontSize", "Value", {32}));
             [applied, diagnostics, geometry] = renderer.synchronize(document, handles, ...
                 yamada.ui.RefreshRequest("properties", label.Id, "FontSize"));
             testCase.verifyTrue(applied);

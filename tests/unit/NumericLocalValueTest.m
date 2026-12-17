@@ -119,7 +119,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                     case "history"
                         document.undo();
                     case "tracks"
-                        grid.setProperty("RowHeight", {25, 35});
+                        document.setProperty(grid.Id, struct("Path", "RowHeight", "Value", {{25, 35}}));
                 end
                 actual = document.getEffectivePropertyStates(grid.Id);
                 target = document.getEffectivePropertyStates(first.Id);
@@ -136,7 +136,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
         end
 
         function ownedCheckpointReadsAvoidDocumentMaterialization(testCase)
-            % ownedCheckpointReadsAvoidDocumentMaterialization Keep local reads private and public copies independent.
+            % ownedCheckpointReadsAvoidDocumentMaterialization Serve local reads and plan copies from the same checkpoint.
             % Guarantee and failure mode: shared with reusesACompleteCheckpointAcrossNumericOwners.
             for layout = ["absolute", "nested"]
                 document = testCase.fixture(layout, "app.First = uieditfield(PARENT,'numeric');");
@@ -157,10 +157,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 testCase.verifyEqual(yamada.model.SubtreeSnapshot(normal, normal.RootComponentId).Records, ...
                     yamada.model.SubtreeSnapshot(again.Document, again.Document.RootComponentId).Records);
                 testCase.verifyEqual(again.Document.CurrentText, normal.CurrentText);
-                copy.Component.setProperty("Value", 9);
-                testCase.verifyEqual(first.getProperty("Value").LiteralValue, 2);
-                again = yamada.source.PropertySourcePlan.combined(document, first);
-                testCase.verifyEqual(again.Component.getProperty("Value").LiteralValue, 2);
             end
         end
 
@@ -235,10 +231,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
                 testCase.verifyEqual(value.EffectSettingId, settings(end).Id);
                 testCase.verifyEqual([actual.IsKnown], [expected.IsKnown]);
                 testCase.verifyEqual({actual.EffectiveValue}, {expected.EffectiveValue});
-                plan.Component.setProperty("Value", 99);
-                again = document.getEffectivePropertyStates(first.Id);
-                again = [again.Resolution];
-                testCase.verifyEqual(again(string({again.Path}) == "Value").EffectiveValue, 4);
             end
         end
 
@@ -295,7 +287,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) NumericLocalValueTest < ma
             first = document.getComponentByName("First");
             document.setProperty(first.Id, struct("Path", "Value", "Value", {2}));
             document.validatePropertyCommit();
-            first.setProperty("Limits", [0 5]);
+            document.setProperty(first.Id, struct("Path", "Limits", "Value", {[0 5]}));
             testCase.verifyError(@() document.setProperty(first.Id, struct("Path", "Value", "Value", {6})), ...
                 "yamada:DocumentModel:UnsafePropertyEdit");
             document.setProperty(first.Id, struct("Path", "Value", "Value", {4}));

@@ -140,6 +140,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
             % subtreeSnapshotsRetainHistoryAndIndependentRequestedValues Copy source occurrences without live handles.
             % Guarantee: snapshots copy every setting occurrence with its identity, without live handles.
             % Failure mode: Paste keeps only the last occurrence or aliases a live setting.
+            %   Paste materializes the snapshot and later property commands edit the copy.
 
             source = testCase.fixture([ ...
                 "app.StatusLabel = uilabel(app.UIFigure, Text=""First"");", ...

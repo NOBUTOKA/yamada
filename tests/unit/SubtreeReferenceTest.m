@@ -116,7 +116,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             source = replace(original.OriginalText, "app." + group.Name + " = uitabgroup(app.UIFigure", ...
                 "app . " + group.Name + " = uitabgroup(app. ... parent" + newline + "            UIFigure");
             dynamic = "            alias = app;" + newline + "            probe = app.('" + group.Name + "');" + newline;
-            source = replace(source, "            if isvalid(app), delete(app); end", dynamic + "            if isvalid(app), delete(app); end");
+            source = replace(source, "app.Button.ContextMenu = app.Menu;", "app.Button.ContextMenu = app.Menu;" + newline + dynamic);
             testCase.assertSubstring(source, "... parent");
             testCase.assertSubstring(source, "alias = app;");
             document = yamada.source.AppSourceParser.parseText(source);
@@ -157,31 +157,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
                 menu (1, 1) yamada.model.ComponentRecord
             end
             registry = yamada.model.ComponentRegistry.current();
-            original = yamada.model.NewAppFactory.createEmpty("ReferenceApp");
-            group = yamada.model.ComponentRecord("group", "Group", "uitabgroup", "matlab.ui.container.TabGroup", "generated");
-            group.setProperty("Position", [10 10 300 200]);
-            original.addComponent(group, original.RootComponentId);
-            first = yamada.model.ComponentRecord("first-tab", "FirstTab", "uitab", "matlab.ui.container.Tab", "generated");
-            original.addComponent(first, group.Id);
-            second = yamada.model.ComponentRecord("second-tab", "SecondTab", "uitab", "matlab.ui.container.Tab", "generated");
-            original.addComponent(second, group.Id);
-            entry = group.setProperty("SelectedTab", []);
-            entry.setSourceExpression("app.SecondTab");
-            entry.Metadata.SubtreeReferenceId = second.Id;
-            definition = registry.get("uicontextmenu");
-            menu = yamada.model.ComponentRecord("menu", "Menu", definition.Factory, definition.DeclaredType, "generated");
-            original.addComponent(menu, original.RootComponentId);
-            button = yamada.model.ComponentRecord("button", "Button", "uibutton", "matlab.ui.control.Button", "generated");
-            button.setProperty("Position", [10 10 100 22]);
-            original.addComponent(button, original.RootComponentId);
-            entry = button.setProperty("ContextMenu", []);
-            entry.setSourceExpression("app.Menu");
-            entry.Metadata.SubtreeReferenceId = menu.Id;
-            source = yamada.source.NewAppGenerator().generate(original);
+            source = strjoin(["classdef ReferenceApp < handle", "properties", ...
+                "UIFigure matlab.ui.Figure", "Group matlab.ui.container.TabGroup", ...
+                "FirstTab matlab.ui.container.Tab", "SecondTab matlab.ui.container.Tab", ...
+                "Menu matlab.ui.container.ContextMenu", "Button matlab.ui.control.Button", "end", ...
+                "methods", "function app = ReferenceApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
+                "app.Group = uitabgroup(app.UIFigure);", "app.Group.Position = [10 10 300 200];", ...
+                "app.FirstTab = uitab(app.Group);", "app.SecondTab = uitab(app.Group);", ...
+                "app.Group.SelectedTab = app.SecondTab;", "app.Menu = uicontextmenu(app.UIFigure);", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Button.Position = [10 10 100 22];", ...
+                "app.Button.ContextMenu = app.Menu;", "end", "end", "end"], sprintf("\r\n"));
             document = yamada.source.AppSourceParser.parseText(source);
-            group = document.getComponentByName(group.Name);
-            button = document.getComponentByName(button.Name);
-            menu = document.getComponentByName(menu.Name);
+            group = document.getComponentByName("Group");
+            button = document.getComponentByName("Button");
+            menu = document.getComponentByName("Menu");
         end
     end
 end

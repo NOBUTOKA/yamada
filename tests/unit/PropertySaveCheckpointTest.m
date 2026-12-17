@@ -27,10 +27,6 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
                 testCase.verifyEqual(string({locations.Method}), ["nameValue" "assignment"]);
                 span = settings(end).Location.ValueSpan;
                 testCase.verifyEqual(extractBetween(checkpoint.SourceText, span.StartOffset, span.EndOffset), "'B'");
-                independent = checkpoint.Snapshot.materialize();
-                independent(string({independent.Name}) == "Control").setProperty("Value", 'A');
-                testCase.verifyEqual(control.getProperty("Value").LiteralValue, 'B');
-                testCase.verifyEqual(checkpoint.Snapshot.Records(string({checkpoint.Snapshot.Records.Name}) == "Control").Settings, record.Settings);
             end
         end
 

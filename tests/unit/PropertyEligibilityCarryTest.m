@@ -66,21 +66,21 @@ document = yamada.model.NewAppFactory.createEmpty("EligibilityCarryFixture");
 left = document.insertComponent("uipanel", document.RootComponentId);
 right = document.insertComponent("uipanel", document.RootComponentId);
 destination = document.insertComponent("uigridlayout", right.Id);
-destination.setProperty("RowHeight", {"1x", "1x"});
-destination.setProperty("ColumnWidth", {"1x", "1x"});
+setFixtureValues(document, destination, "RowHeight", {"1x", "1x"});
+setFixtureValues(document, destination, "ColumnWidth", {"1x", "1x"});
 parent = left.Id;
 for index = 1:depth
     grid = document.insertComponent("uigridlayout", parent);
-    grid.setProperty("RowHeight", {"1x", "1x"});
-    grid.setProperty("ColumnWidth", {"1x", "1x"});
+    setFixtureValues(document, grid, "RowHeight", {"1x", "1x"});
+    setFixtureValues(document, grid, "ColumnWidth", {"1x", "1x"});
     parent = grid.Id;
 end
 source = document.insertComponent("uilabel", parent);
 if depth > 0
-    source.setProperty("Layout.Row", 1);
-    source.setProperty("Layout.Column", 1);
+    setFixtureValues(document, source, "Layout.Row", 1);
+    setFixtureValues(document, source, "Layout.Column", 1);
 else
-    source.setProperty("Position", [10 10 80 22]);
+    setFixtureValues(document, source, "Position", [10 10 80 22]);
 end
 name = source.Name;
 text = yamada.source.NewAppGenerator().generate(document);

@@ -84,13 +84,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
             registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("FastPathScopeFixture");
             absolute = document.insertComponent("uilabel", document.RootComponentId);
-            absolute.setProperty("Position", [10 10 80 22]);
+            setFixtureValues(document, absolute, "Position", [10 10 80 22]);
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
-            grid.setProperty("RowHeight", {"fit", "1x"});
-            grid.setProperty("ColumnWidth", {"1x"});
+            setFixtureValues(document, grid, "RowHeight", {"fit", "1x"});
+            setFixtureValues(document, grid, "ColumnWidth", {"1x"});
             nested = document.insertComponent("uilabel", grid.Id);
-            nested.setProperty("Layout.Row", 1);
-            nested.setProperty("Layout.Column", 1);
+            setFixtureValues(document, nested, "Layout.Row", 1);
+            setFixtureValues(document, nested, "Layout.Column", 1);
             pushed = document.insertComponent("uibutton", document.RootComponentId);
             names = [absolute.Name, nested.Name, pushed.Name];
             text = yamada.source.NewAppGenerator().generate(document);

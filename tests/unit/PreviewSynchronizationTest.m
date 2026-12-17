@@ -51,8 +51,8 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
             testCase.verifyFalse(geometry);
             reference = yamada.ui.PreviewRenderer().render(document, right);
             testCase.verifyEqual(handles(owner.Id).FontSize, reference(owner.Id).FontSize);
-            document.getComponent(document.RootComponentId).setProperty("Color", [0.2 0.3 0.4]);
-            owner.setProperty("FontSize", 23);
+            document.setProperty(document.RootComponentId, struct("Path", "Color", "Value", {[0.2 0.3 0.4]}));
+            document.setProperty(owner.Id, struct("Path", "FontSize", "Value", {23}));
             testCase.verifyFalse(renderer.synchronize(document, handles, ...
                 yamada.ui.RefreshRequest("properties", owner.Id, "FontSize")));
         end
@@ -123,6 +123,8 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
     methods (Test)
         % Guarantee: coupled native properties update as one resolved batch.
         % Failure mode: applying Limits and Value one at a time passes through an invalid native state and errors or clamps.
+        %   Reached when a property command or Grid Layout edit changes several values before one Preview refresh. The tests
+        %   write the values directly to combine owners and paths that one command would not change together.
         function movesDisjointRangesAndItemsAsResolvedBatches(testCase)
             % movesDisjointRangesAndItemsAsResolvedBatches Preserve final values through otherwise invalid intermediate states.
             registry = yamada.model.ComponentRegistry.current();
@@ -221,6 +223,8 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
 
         % Guarantee: incremental updates handle assets, reflow, grid placement, and root size like a fresh render.
         % Failure mode: old native content stays, or child geometry compounds earlier native resizing.
+        %   Reached when a property command or Grid Layout edit changes its values before the Preview refresh. The tests
+        %   write the values directly so a single refresh sees each transition.
         function adaptsAssetsAndClearsExistingNativeContent(testCase)
             % adaptsAssetsAndClearsExistingNativeContent Share catalog adaptation between full and incremental rendering.
             registry = yamada.model.ComponentRegistry.current();

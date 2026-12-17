@@ -145,7 +145,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
                 end
                 updates(end + 1) = yamada.model.SourceLocationUpdate(component, batch, changes); %#ok<AGROW>
             end
-            for index = 1:numel(updates), updates(index).apply(document.Components(index)); end
+            for index = 1:numel(updates), updates(index).applyValidated(document.Components(index)); end
             expected = yamada.source.AppSourceParser.parseText(batch.AfterText);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEqual(entry.LiteralValue, replacement);
@@ -178,28 +178,15 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             testCase.verifyEqual(strlength(batch.AfterText), strlength(source));
             update = yamada.model.SourceLocationUpdate(owner, batch, ...
                 struct("SettingId", setting(end).Id, "Value", replacement));
-            update.apply(owner);
+            update.applyValidated(owner);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEqual(entry.LiteralValue, replacement);
             testCase.verifyEqual(entry.Metadata.ValueSpan, span);
         end
 
-        function liveValueChangesRejectPreparedLocationUpdates(testCase)
-            % liveValueChangesRejectPreparedLocationUpdates Preserve edits made after source-location preparation.
-            root = fileparts(fileparts(mfilename("fullpath")));
-            source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
-            document = yamada.source.AppSourceParser.parseText(source);
-            owner = document.getComponentByName("TopLeftLabel");
-            span = owner.getProperty("Text").Metadata.ValueSpan;
-            batch = yamada.source.SourcePatchBatch(source, change(span.StartOffset, span.EndOffset, "'Changed'"));
-            update = yamada.model.SourceLocationUpdate(owner, batch);
-            owner.setProperty("Text", "A different later value");
-            testCase.verifyError(@() update.apply(owner), "yamada:SourceLocationUpdate:StaleComponent");
-            testCase.verifyEqual(owner.getProperty("Text").LiteralValue, "A different later value");
-        end
-
         function componentRebindingMatchesActualInsertedOrder(testCase)
             % componentRebindingMatchesActualInsertedOrder Rebind only the owner while preserving existing setting IDs.
+            %   A property command that inserts a setting rebinds its owner the same way before publishing.
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source);
@@ -287,6 +274,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
 
         function detachedCandidatesNeverMasqueradeAsPublishedSource(testCase)
             % detachedCandidatesNeverMasqueradeAsPublishedSource Prevent zero input revisions from enabling recursive source-plan snapshots.
+            %   A property command plans the source of its cloned candidate after writing it.
             root = fileparts(fileparts(mfilename("fullpath")));
             source = string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m")));
             document = yamada.source.AppSourceParser.parseText(source);

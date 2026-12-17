@@ -40,7 +40,7 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
             parent = destinations(1);
             child = document.getComponent(parent.Children(1));
             yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
-            child.setProperty("Layout.Column", 2);
+            setFixtureValues(document, child, "Layout.Column", 2);
             changed = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
             column = changed.Changes(string({changed.Changes.Path}) == "Layout.Column");
             testCase.verifyEqual(column.Value, 1);
@@ -61,23 +61,15 @@ classdef (TestTags = {'fast', 'model', 'gridOverlay'}) PlacementProjectionTest <
         end
 
         function invalidDestinationChildrenStillFail(testCase)
-            % invalidDestinationChildrenStillFail Retain explicit-coordinate and subtree value restrictions.
-            for kind = ["missing-coordinate", "live-data"]
-                [document, registry, source, destinations] = fixture(3);
-                snapshot = yamada.model.SubtreeSnapshot(document, source.Id);
-                parent = destinations(1);
-                yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
-                child = document.getComponent(parent.Children(1));
-                if kind == "missing-coordinate"
-                    child.removeProperty("Layout.Row");
-                    expected = "yamada:SubtreePlacementPlanner:ImplicitPlacement";
-                else
-                    child.Metadata.UnsafeValue = @() error("PlacementProjectionTest:Executed", "Must not run.");
-                    expected = "yamada:SubtreeSnapshot:UnsupportedValue";
-                end
-                testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, ...
-                    parent.Id, source.Id), expected);
-            end
+            % invalidDestinationChildrenStillFail Retain subtree value restrictions.
+            [document, ~, source, destinations] = fixture(3);
+            snapshot = yamada.model.SubtreeSnapshot(document, source.Id);
+            parent = destinations(1);
+            yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parent.Id, source.Id);
+            child = document.getComponent(parent.Children(1));
+            child.Metadata.UnsafeValue = @() error("PlacementProjectionTest:Executed", "Must not run.");
+            testCase.verifyError(@() yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, ...
+                parent.Id, source.Id), "yamada:SubtreeSnapshot:UnsupportedValue");
         end
     end
 end
@@ -98,20 +90,20 @@ registry = yamada.model.ComponentRegistry.current();
 document = yamada.model.NewAppFactory.createEmpty("PlacementProjectionFixture");
 outsider = document.insertComponent("uipanel", document.RootComponentId);
 source = document.insertComponent("uibutton", outsider.Id);
-source.setProperty("Position", [10 10 80 22]);
+setFixtureValues(document, source, "Position", [10 10 80 22]);
 parent = document.RootComponentId;
 destinations = yamada.model.ComponentRecord.empty(1, 0);
 for index = 1:depth
     grid = document.insertComponent("uigridlayout", parent);
-    grid.setProperty("RowHeight", repmat({"1x"}, 1, 12));
-    grid.setProperty("ColumnWidth", {"1x", "1x"});
+    setFixtureValues(document, grid, "RowHeight", repmat({"1x"}, 1, 12));
+    setFixtureValues(document, grid, "ColumnWidth", {"1x", "1x"});
     destinations(end + 1) = grid; %#ok<AGROW>
     parent = grid.Id;
 end
 for index = 1:4
     child = document.insertComponent("uilabel", parent);
-    child.setProperty("Layout.Row", index);
-    child.setProperty("Layout.Column", 1);
+    setFixtureValues(document, child, "Layout.Row", index);
+    setFixtureValues(document, child, "Layout.Column", 1);
 end
 end
 

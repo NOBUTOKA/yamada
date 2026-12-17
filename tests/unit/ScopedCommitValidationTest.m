@@ -39,15 +39,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
 
         function pendingScopesRejectChangedInputs(testCase)
             % pendingScopesRejectChangedInputs Never reuse a pending scope after another document or catalog write.
-            for kind = ["entry", "metadata", "history"]
+            for kind = ["command", "metadata", "history"]
                 registry = yamada.model.ComponentRegistry.current();
                 [document, names] = makeFixture(registry, "nested");
                 document.validatePropertyCommit();
                 target = document.getComponentByName(names(1));
                 document.setProperty(target.Id, struct("Path", "Tooltip", "Value", {"Pending"}));
                 switch kind
-                    case "entry"
-                        document.getComponentByName(names(end)).setProperty("Value", 3);
+                    case "command"
+                        other = document.getComponentByName(names(end));
+                        document.setProperty(other.Id, struct("Path", "Value", "Value", {3}));
                     case "metadata"
                         document.Metadata.OtherWriter = true;
                     case "history"
@@ -88,16 +89,16 @@ depth = double(layout ~= "absolute");
 if layout == "nested", depth = 4; end
 for index = 1:depth
     grid = document.insertComponent("uigridlayout", parent);
-    grid.setProperty("RowHeight", repmat({"1x"}, 1, 12));
-    grid.setProperty("ColumnWidth", {"1x"});
+    setFixtureValues(document, grid, "RowHeight", repmat({"1x"}, 1, 12));
+    setFixtureValues(document, grid, "ColumnWidth", {"1x"});
     parent = grid.Id;
 end
 names = strings(1, 0);
 for index = 1:12
     component = document.insertComponent("uieditfield", parent, {"numeric"});
     if depth > 0
-        component.setProperty("Layout.Row", index);
-        component.setProperty("Layout.Column", 1);
+        setFixtureValues(document, component, "Layout.Row", index);
+        setFixtureValues(document, component, "Layout.Column", 1);
     end
     names(end + 1) = component.Name; %#ok<AGROW>
 end

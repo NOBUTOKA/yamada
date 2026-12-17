@@ -59,7 +59,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 "Snapshot", snapshot, "InsertedComponents", removed, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
                 "BeforeOrder", beforeOrder, "AfterOrder", string({document.Components.Id}), ...
                 "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", struct([]), ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, ...
                 "ParentReferenceEdit", parentEdit, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
@@ -117,11 +117,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 error("yamada:DocumentModel:UnsafeSubtreeCopy", "Paste requires a snapshot with copied source fragments.");
             end
             document.ensureCurrentSource();
-            [base, staged] = document.prepareStagedLiterals();
-            plan = yamada.model.SubtreePlacementPlanner.prepare(base, snapshot, parentId, ...
+            plan = yamada.model.SubtreePlacementPlanner.prepare(document, snapshot, parentId, ...
                 strings(1, 0), measuredPosition, offset);
-            % Without staged builder values, the records are added to the live document and checked there.
-            direct = isempty(staged);
             oldIds = string({snapshot.Records.Id});
             newIds = strings(size(oldIds));
             newNames = strings(size(oldIds));
@@ -129,7 +126,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 string(methods("handle"))', string(properties("handle"))', ...
                 document.ClassName, "createComponents", "delete", "figureDeleted"];
             % Reserve identifiers in the effective source after pending deletions.
-            naming = base.sourceAnalysis().nameIndex();
+            naming = document.sourceAnalysis().nameIndex();
             usedNames = [usedNames, naming.Members(:)'];
             % A Cut name stays reusable when only method bodies still mention it:
             % those references are the author's code, not declared members.
@@ -155,31 +152,19 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 usedNames(end + 1) = name; %#ok<AGROW>
             end
 
-            % Create fresh generated records; original source offsets never become edit targets.
+            % Create fresh generated records in the live document and check them there;
+            % original source offsets never become edit targets.
             parent = document.getComponent(parentId); beforeChildren = parent.Children;
             before = document.CurrentSource;
-            if direct
-                [state, batch] = document.publishAppliedComponentPatches(newNames, strings(1, 0), ...
-                    @() yamada.model.operation.SubtreeEdit.attachedCopies(document, snapshot, plan, parentId, newIds, newNames));
-                frozen = yamada.model.SubtreeSnapshot(document, newIds(1));
-                inserted = document.Components(ismember(string({document.Components.Id}), newIds));
-                [~, order] = ismember(newIds, string({inserted.Id})); inserted = inserted(order); component = inserted(1);
-            else
-                candidate = base.structuralCandidate();
-                document.ensureCurrentSource();
-                batch = yamada.model.operation.SubtreeEdit.attachedCopies(candidate, snapshot, plan, parentId, newIds, newNames);
-                [candidate, state] = base.prepareComponentPublication(candidate, batch, newNames, "", document);
-                frozen = yamada.model.SubtreeSnapshot(candidate, newIds(1));
-                inserted = frozen.materialize(); component = inserted(1);
-                document.attachSubtree(inserted, parentId);
-                document.publishParsedSource(state, candidate, true);
-            end
-            combined = batch;
-            if ~isempty(staged), combined = document.sourceDifference(before.Text, state.Text); end
+            [~, batch] = document.publishAppliedComponentPatches(newNames, strings(1, 0), ...
+                @() yamada.model.operation.SubtreeEdit.attachedCopies(document, snapshot, plan, parentId, newIds, newNames));
+            frozen = yamada.model.SubtreeSnapshot(document, newIds(1));
+            inserted = document.Components(ismember(string({document.Components.Id}), newIds));
+            [~, order] = ismember(newIds, string({inserted.Id})); inserted = inserted(order); component = inserted(1);
             edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
                 "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
-                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", staged, ...
+                "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
         end

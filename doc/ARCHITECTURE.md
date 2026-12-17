@@ -148,6 +148,7 @@ This walk-through follows one value typed into the Inspector, for example a new 
 - Every public edit of a document, and every clipboard Copy, Cut, and Paste, runs as one [`EditTransaction`](../+yamada/+model/EditTransaction.m) named by an [`EditKind`](../+yamada/+model/EditKind.m) member. While it runs, the document and the clipboard refuse any other edit with `yamada:EditTransaction:Busy`.
 - Overlay move and resize gestures commit `Position` through the same batch path as Inspector rows and dialogs, so they get the same validation.
 - Only `DocumentModel` changes component membership, order, and hierarchy links. `ComponentRecord.ParentId`, `addChild`, `removeChild`, and `replaceChildren` are restricted to the document and to the builders that link detached records.
+- Value and source-binding writes are restricted to the document, its operation classes, the parser, the new-app builder, and tests, which use them to set up model states for focused checks. They are `ComponentRecord.setProperty`, `removeProperty`, `restoreProperties`, `restoreSettings`, `recordSetting`, and `synchronizeSourceSettings`, `PropertyEntry.setLiteral`, `setSourceExpression`, and `applySourceSetting`, `DocumentModel.addComponent`, and the publication steps `SourceLiteralTransaction.applyModel`, `SourceLiteralBatchTransaction.applyModel`, and `SourceLocationUpdate.applyValidated`. A published document therefore changes only through a command that publishes the matching source, and no later command has to carry an unpublished value.
 - Every change of component membership, order, or hierarchy advances the document's structure revision. Value edits do not.
 - A cached component lookup never returns a wrong record, even when its index is stale.
 
@@ -732,7 +733,7 @@ Copy, Cut, Paste, Delete, and Move act on a component and its descendants.
 
 - Structural edits change only owned source and record history only after the edited document is validated.
 - Paste and Move plan placement against the live destination. Delete and Cut take removal ranges from existing bindings and repair the parent's owned selection in the same transaction.
-- Insert and Paste without staged literals, and a Delete or Cut that needs no parent repair, change the live membership first and then rebase, bind, and check it there against the accepted state, without a cloned candidate. A failed check rejects the command, and `EditTransaction` restores the document; the command is not retried on another route. Move, staged literals, and a parent repair keep the cloned candidate.
+- Insert and Paste, and a Delete or Cut that needs no parent repair, change the live membership first and then rebase, bind, and check it there against the accepted state, without a cloned candidate. A failed check rejects the command, and `EditTransaction` restores the document; the command is not retried on another route. Move and a parent repair keep the cloned candidate.
 - A candidate never shares mutable component handles with the live document. It reads the accepted evaluation state only through the read-only `EvaluationBaseline` and owns its own `EvaluationContext`. It shares the published `SourceAnalysis` and the registry, and a published analysis rejects changes to its cached execution events.
 - Only an edit whose patched source binds and validates produces a history record, clipboard update, and selection change. A failure changes nothing: document, diagnostics, source, history, clipboard, and selection stay as they were.
 - Commands recheck the current document even when availability was computed earlier.
@@ -766,7 +767,6 @@ The snapshot holds independent record data and the owned initialization fragment
 - Copy, Cut, and Delete use the same non-root selection rule. Paste checks clipboard and selection for availability, and resolves destination, free space, and names when run.
 - Copy reads the committed source. Every editor command publishes its source through `publishCurrentSource`, so ordinary edits are always in the text Copy reads.
 - Copy fails before the clipboard changes, and Cut before deleting, when there is no current source or a record has no owned creation span. Paste rejects a snapshot without fragments.
-- A Copy right after a direct model mutation that bypassed an editor command is unsupported and not detected.
 - Deletion removes owned declaration and initialization spans. The ledger's `metadata.referencesDirectChild` becomes `ComponentDefinition.ReferencesDirectChild`, and at commit the surviving parent's owned selection is retargeted or removed in the same history entry.
 
 ### Subtree placement
@@ -1256,7 +1256,6 @@ Editor edits carry a known footprint through binding and publication. `Evaluatio
   - Move ignores dynamic code outside the moved statements and refuses only when it cannot find the parent argument or a known reference would run before its target exists.
 - Declaration insertions go after complete line terminators, keeping CRLF intact. Paste is validated before it is recorded, on the applied live document or on its candidate, and a missing or stale proof is rejected.
 - Undo/Redo derives spans, settings, and indexes through the same local paths. Save As may reparse and rebase patches; later paste and rename replay stays local.
-- Direct model-builder literal writes are bound through local transactions first and are never mistaken for published source. Construction, Open, Reload, and saved checkpoints keep their full-load duties.
 
 **Details**
 

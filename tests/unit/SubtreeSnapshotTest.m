@@ -18,21 +18,26 @@ classdef (TestTags = {'fast', 'model'}) SubtreeSnapshotTest < matlab.unittest.Te
             % remainsIndependentAfterOriginalEdits Keep nested values and source expressions frozen.
             % Guarantee: a snapshot is a deep copy of names, nested metadata, and source expressions.
             % Failure mode: edits to the original after Copy change what Paste produces.
-            [document, panel, ~, leaf] = SubtreeSnapshotTest.fixture();
-            leaf.setProperty("Text", "Before");
-            expression = leaf.setProperty("UserData", []);
-            expression.setSourceExpression("app.SomeValue");
-            leaf.Metadata = struct("Nested", {{struct("Value", "Before")}});
+            source = strjoin(["classdef SnapshotApp < handle", "properties", "UIFigure", "Panel", "Nested", "Leaf", "end", ...
+                "methods", "function app = SnapshotApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
+                "app.Panel = uipanel(app.UIFigure);", "app.Nested = uipanel(app.Panel);", ...
+                "app.Leaf = uilabel(app.Nested);", "app.Leaf.Text = ""Before"";", "app.Leaf.UserData = app.SomeValue;", ...
+                "end", "end", "end"], sprintf("\r\n"));
+            document = yamada.source.AppSourceParser.parseText(source);
+            panel = document.getComponentByName("Panel");
+            leaf = document.getComponentByName("Leaf");
+            leaf.Metadata.Nested = {struct("Value", "Before")};
             snapshot = yamada.model.SubtreeSnapshot(document, panel.Id);
-            leaf.setProperty("Text", "After");
-            expression.setSourceExpression("app.OtherValue");
+            document.setProperty(leaf.Id, struct("Path", "Text", "Value", {"After"}));
+            document.renameComponent(leaf.Id, "Renamed");
             leaf.Metadata.Nested{1}.Value = "After";
-            leaf.Name = "Renamed";
             record = snapshot.Records(3);
-            testCase.verifyNotEqual(record.Name, leaf.Name);
+            paths = string({record.Properties.Path});
+            testCase.verifyEqual(record.Name, "Leaf");
             testCase.verifyEqual(record.Metadata.Nested{1}.Value, "Before");
-            testCase.verifyEqual(record.Properties(end).SourceExpression, "app.SomeValue");
-            testCase.verifyEqual(record.Properties(end - 1).LiteralValue, "Before");
+            testCase.verifyEqual(record.Properties(paths == "UserData").SourceExpression, "app.SomeValue");
+            testCase.verifyEqual(record.Properties(paths == "Text").LiteralValue, "Before");
         end
 
         % Guarantee: capture fails, without changing the document, on a missing root or an aliasing payload.

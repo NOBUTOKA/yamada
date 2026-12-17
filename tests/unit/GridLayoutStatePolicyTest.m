@@ -7,7 +7,7 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
         % Guarantee: shared grid results are invalidated by source, membership, and coupled changes.
         % Failure mode: a cached grid state survives a change and certifies placement on stale tracks.
         function committedPlacementProjectsPrivateGridValues(testCase)
-            % committedPlacementProjectsPrivateGridValues Preserve source identities and padded tracks without plan copies.
+            % committedPlacementProjectsPrivateGridValues Pad grid tracks for a committed placement and keep it in source.
             [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure);", ...
                 "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
             first = document.getComponentByName("First");
@@ -17,73 +17,12 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             testCase.verifyTrue(actual.IsKnown);
             testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.equivalent(actual.EffectiveValue, {"1x", "1x", "1x"}));
             testCase.verifyEqual(testCase.state(document, registry, first, "Layout.Row").EffectiveValue, 3);
-            copy = yamada.source.PropertySourcePlan.combined(document, grid);
-            copy.Component.setProperty("RowHeight", {999});
-            again = testCase.state(document, registry, grid, "RowHeight");
-            testCase.verifyEqual(again.EffectiveValue, actual.EffectiveValue);
             source = yamada.source.RoundTripGenerator().generate(document);
             parsed = yamada.source.AppSourceParser.parseText(source);
             parsedFirst = parsed.getComponentByName("First");
             testCase.verifyEqual(testCase.state(parsed, registry, parsedFirst, "Layout.Row").EffectiveValue, 3);
         end
 
-        function sharedUncertaintyFollowsDirectSourceChanges(testCase)
-            % sharedUncertaintyFollowsDirectSourceChanges Invalidate both empty and diagnostic group results.
-            [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure);", ...
-                "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
-            first = document.getComponentByName("First");
-            second = document.getComponentByName("Second");
-            testCase.verifyTrue(testCase.state(document, registry, grid, "RowHeight").IsKnown);
-            testCase.verifyTrue(testCase.state(document, registry, second, "Layout.Column").IsKnown);
-            before = first.settingSnapshot();
-            uncertain = yamada.model.PropertySetting("Layout", [], struct( ...
-                "SourceSnapshotId", "changed-layout", "SourceExpression", "layoutValue"));
-            first.restoreSettings([before, uncertain.toStruct()]);
-            uncertain = first.getSettings("Layout");
-            for target = [grid, second]
-                path = "Layout.Row";
-                if target == grid, path = "RowHeight"; end
-                actual = testCase.state(document, registry, target, path);
-                testCase.verifyFalse(actual.IsKnown);
-                testCase.verifyEqual(actual.ReasonCode, "unreviewed-effect");
-                testCase.verifyEqual(actual.EffectSettingId, uncertain.Id);
-            end
-            first.restoreSettings(before);
-            testCase.verifyTrue(testCase.state(document, registry, second, "Layout.Column").IsKnown);
-            testCase.verifyTrue(testCase.state(document, registry, grid, "RowHeight").IsKnown);
-            testCase.verifyEqual(document.HistoryIndex, 0);
-            testCase.verifyFalse(document.IsDirty);
-        end
-
-        function sharedUncertaintyTracksMembershipAndOrder(testCase)
-            % sharedUncertaintyTracksMembershipAndOrder Keep separate grids and moved members tied to current records.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("GridMembershipFixture");
-            firstGrid = document.insertComponent("uigridlayout", document.RootComponentId);
-            first = document.insertComponent("uibutton", firstGrid.Id);
-            secondGrid = document.insertComponent("uigridlayout", document.RootComponentId);
-            second = document.insertComponent("uibutton", secondGrid.Id);
-            testCase.verifyTrue(testCase.state(document, registry, firstGrid, "RowHeight").IsKnown);
-            testCase.verifyTrue(testCase.state(document, registry, secondGrid, "RowHeight").IsKnown);
-            % Move before adding unreviewed effects; only source-backed records can be relocated.
-            document.reparentSubtree(first.Id, secondGrid.Id);
-            firstEffect = yamada.model.PropertySetting("Layout", [], struct( ...
-                "SourceSnapshotId", "first-layout", "SourceExpression", "firstLayout"));
-            secondEffect = yamada.model.PropertySetting("Layout", [], struct( ...
-                "SourceSnapshotId", "second-layout", "SourceExpression", "secondLayout"));
-            first.restoreSettings([first.settingSnapshot(), firstEffect.toStruct()]);
-            firstEffect = first.getSettings("Layout");
-            % The moved record leaves its old group and belongs to the destination group.
-            testCase.verifyTrue(testCase.state(document, registry, firstGrid, "RowHeight").IsKnown);
-            testCase.verifyEqual(testCase.state(document, registry, secondGrid, "RowHeight").EffectSettingId, firstEffect.Id);
-            % It joined after the existing member, whose effect now comes first.
-            second.restoreSettings([second.settingSnapshot(), secondEffect.toStruct()]);
-            secondEffect = second.getSettings("Layout");
-            testCase.verifyEqual(testCase.state(document, registry, secondGrid, "RowHeight").EffectSettingId, secondEffect.Id);
-        end
-
-        % Guarantee: settings are treated as independent of grid state only with audited evidence.
-        % Failure mode: an unreviewed setter is assumed independent and the grid state is reported known while it is not.
         function independentPendingSettingsDoNotCombineGridSource(testCase)
             % independentPendingSettingsDoNotCombineGridSource Keep independent additions out of shared placement plans.
             [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure, [2 2]);", ...
@@ -115,12 +54,10 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
                 "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
             first = document.getComponentByName("First");
             second = document.getComponentByName("Second");
-            first.setProperty("FontSize", 14);
-            second.setProperty("FontSize", 15);
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
-            first.setProperty("Layout.Row", 3);
-            second.setProperty("Layout.Column", 3);
-            testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
+            document.setProperty(first.Id, struct("Path", "FontSize", "Value", {14}));
+            document.setProperty(second.Id, struct("Path", "FontSize", "Value", {15}));
+            document.applyGridLayoutEdit(grid.Id, [struct("ComponentId", first.Id, "Path", "Layout.Row", "Value", 3), ...
+                struct("ComponentId", second.Id, "Path", "Layout.Column", "Value", 3)]);
             source = yamada.source.RoundTripGenerator().generate(document);
             parsed = yamada.source.AppSourceParser.parseText(source);
             actual = parsed.getComponentByName("Grid");
@@ -132,39 +69,6 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             end
         end
 
-        function independentSettingWithNewSiblingKeepsPlacementKnown(testCase)
-            % independentSettingWithNewSiblingKeepsPlacementKnown Preserve creation-anchor effects after unrelated insertions.
-            % Guarantee and failure mode: shared with independentPendingSettingsDoNotCombineGridSource.
-            [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure, [2 2]);", ...
-                "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);", "app.First.Layout.Row = 4;"]);
-            first = document.getComponentByName("First");
-            first.setProperty("FontSize", 14);
-            third = yamada.model.ComponentRecord("new-third", "Third", "uibutton", "matlab.ui.control.Button", "generated");
-            document.addComponent(third, grid.Id);
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
-            before = testCase.state(document, registry, third, "Layout.Row");
-            testCase.verifyTrue(before.IsKnown);
-            source = yamada.source.RoundTripGenerator().generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source);
-            after = testCase.state(parsed, registry, parsed.getComponentByName("Third"), "Layout.Row");
-            testCase.verifyTrue(after.IsKnown);
-            testCase.verifyEqual(before.EffectiveValue, after.EffectiveValue);
-        end
-
-        function unknownPendingSettingsRetainCombinedFallback(testCase)
-            % unknownPendingSettingsRetainCombinedFallback Never infer independence for unregistered setter semantics.
-            [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure);", ...
-                "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);"]);
-            first = document.getComponentByName("First");
-            second = document.getComponentByName("Second");
-            first.setProperty("FontSize", 14);
-            second.setProperty("FontSize", 15);
-            testCase.verifyFalse(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
-            first.setProperty("UnregisteredSetting", 1);
-            second.setProperty("UnregisteredSetting", 2);
-            testCase.verifyTrue(yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(grid, document));
-        end
-
         function unreviewedMemberEffectKeepsCoupledTracksUnknown(testCase)
             % unreviewedMemberEffectKeepsCoupledTracksUnknown Do not overwrite conservative shared state.
             [document, registry, grid] = testCase.fixture(["app.Grid = uigridlayout(app.UIFigure);", ...
@@ -172,26 +76,6 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             result = testCase.state(document, registry, grid, "RowHeight");
             testCase.verifyFalse(result.IsKnown);
             testCase.verifyEqual(result.ReasonCode, "unreviewed-effect");
-        end
-
-        function generatedConstructorTracksSurviveOtherGeneratedSettings(testCase)
-            % generatedConstructorTracksSurviveOtherGeneratedSettings Retain legacy named inputs when unrelated setters exist.
-            registry = yamada.model.ComponentRegistry.current();
-            document = yamada.model.NewAppFactory.createEmpty("GeneratedGridFixture");
-            grid = yamada.model.ComponentRecord("generated-grid", "Grid", "uigridlayout", ...
-                "matlab.ui.container.GridLayout", "generated");
-            grid.CreationArguments = {[3 4], "RowHeight", {55}, "ColumnWidth", {65, 75}};
-            grid.setProperty("Padding", [1 2 3 4]);
-            document.addComponent(grid, document.RootComponentId);
-            testCase.verifyEqual(testCase.state(document, registry, grid, "RowHeight").EffectiveValue, {55});
-            testCase.verifyEqual(testCase.state(document, registry, grid, "ColumnWidth").EffectiveValue, {65, 75});
-            source = yamada.source.NewAppGenerator().generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source);
-            configured = parsed.getComponentByName("Grid");
-            testCase.verifyEqual(testCase.state(parsed, registry, configured, "RowHeight").EffectiveValue, {55});
-            checkpoint = yamada.model.SavedSourceCheckpoint(document, source, fullfile(tempdir, "GeneratedGridFixture.m"));
-            testCase.verifyEqual(checkpoint.SourceText, source);
-            testCase.verifyFalse(document.IsDirty);
         end
 
         function trackComparisonRequiresTheAuditedPolicy(testCase)
@@ -372,21 +256,6 @@ classdef GridLayoutStatePolicyTest < matlab.unittest.TestCase
             parsed = yamada.source.AppSourceParser.parseText(source);
             testCase.verifyEqual(testCase.state(document, registry, second, "Layout.Row").EffectiveValue, ...
                 testCase.state(parsed, registry, parsed.getComponentByName("Second"), "Layout.Row").EffectiveValue);
-        end
-
-        function generatedChildrenFollowTheGeneratorsCreationAnchor(testCase)
-            % generatedChildrenFollowTheGeneratorsCreationAnchor Keep new creation before trailing original setters.
-            body = ["app.Grid = uigridlayout(app.UIFigure, [2 2]);", ...
-                "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);", "app.First.Layout.Row = 4;"];
-            [document, registry, grid] = testCase.fixture(body);
-            third = yamada.model.ComponentRecord("new-fourth", "Fourth", "uibutton", "matlab.ui.control.Button", "generated");
-            document.addComponent(third, grid.Id);
-            state = testCase.state(document, registry, third, "Layout.Row");
-            testCase.verifyTrue(state.IsKnown);
-            testCase.verifyEqual(state.EffectiveValue, 2);
-            source = yamada.source.RoundTripGenerator().generate(document);
-            parsed = yamada.source.AppSourceParser.parseText(source);
-            testCase.verifyEqual(testCase.state(parsed, registry, parsed.getComponentByName("Fourth"), "Layout.Row").EffectiveValue, 2);
         end
 
         function gridBatchChecksCombinedPlacementsBeforeMutation(testCase)

@@ -141,14 +141,3 @@ Each requested value and insertion count is checked, and after timing the final 
 - The render acknowledgement belongs to the HTML overlay and can be reused when an update leaves the overlay unchanged. Report results as MATLAB, layout, and overlay completion, not as the time each native control finishes painting.
 
 `probeYamadaGridGeometry(FixturePath=..., OutputFolder=...)` renders a fixture's controls without running the input class and rebuilds grid boundary data at several settled times. It compares measured fit and fixed sizes plus spacing with the available height, which separates a reconstruction limit from stale cached geometry.
-
-## Source update strategy prototype
-
-`SourceStrategyExperiment` is a detached prototype that compares two ways of updating source; it is not production code.
-
-- Deferred mode keeps the original source and coalesced patches, and caches the emitted result until the next edit.
-- Eager mode rewrites the current source and shifts its own position index after each edit.
-
-To run it, execute `python tests/performance/prepareSourceStrategyVariants.py` from the project root. It builds two detached copies of `yamada.m` with fixtures under `testResults/performance/source-strategy-20261031`. Then run `tests/performance/runSourceStrategyComparison.ps1`, and run it again with `-Phase profiles -Profiled -Rounds 1` for call graphs. Existing output folders are never overwritten.
-
-The harness drives real selection, Inspector edits, Preview updates, and Save on 200-field fixtures without grids, with single-level grids, and with eight nested grid levels, for 10, 50, and 100 edits. Its save path is experimental: it lacks Save As, external-change protection, and full Undo/Redo. Report these limits with any result, and before adopting a strategy, test invalid-literal atomicity and every retained source position. `writeSourceStrategyProfile` combines the per-edit profiles.

@@ -958,38 +958,6 @@ classdef DocumentModel < handle
             obj.ClassName = className;
         end
 
-        function addComponent(obj, component, parentId)
-            % addComponent Add a component and update its ordered parent link.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                component (1, 1) yamada.model.ComponentRecord
-                parentId string = ""
-            end
-
-            % Reject duplicate identities before mutating either record.
-            if ~isempty(obj.getComponent(component.Id))
-                error("yamada:DocumentModel:DuplicateId", ...
-                    "Component ID ""%s"" already exists.", component.Id);
-            end
-            % Resolve and update both sides of an optional parent relation.
-            if strlength(parentId) > 0
-                parent = obj.getComponent(parentId);
-                if isempty(parent)
-                    error("yamada:DocumentModel:UnknownParent", ...
-                        "Parent component ID ""%s"" does not exist.", parentId);
-                end
-                component.ParentId = parentId;
-                parent.addChild(component.Id);
-            end
-
-            % Append in generation order and identify the first root component.
-            obj.Components(end + 1) = component;
-            if strlength(component.ParentId) == 0 && ...
-                    strlength(obj.RootComponentId) == 0
-                obj.RootComponentId = component.Id;
-            end
-        end
-
         function component = insertComponent(obj, factory, parentId, creationArguments, axesAttachment)
             % insertComponent Create and insert one registry-approved component variant.
             arguments (Input)
@@ -1616,6 +1584,43 @@ classdef DocumentModel < handle
         end
     end
 
+    methods (Access = {?yamada.model.NewAppFactory, ?yamada.source.AppSourceParser, ...
+            ?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
+        % Only document builders and commands add records, so a published
+        % document never gains a component its source does not create.
+        function addComponent(obj, component, parentId)
+            % addComponent Add a component and update its ordered parent link.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                parentId string = ""
+            end
+
+            % Reject duplicate identities before mutating either record.
+            if ~isempty(obj.getComponent(component.Id))
+                error("yamada:DocumentModel:DuplicateId", ...
+                    "Component ID ""%s"" already exists.", component.Id);
+            end
+            % Resolve and update both sides of an optional parent relation.
+            if strlength(parentId) > 0
+                parent = obj.getComponent(parentId);
+                if isempty(parent)
+                    error("yamada:DocumentModel:UnknownParent", ...
+                        "Parent component ID ""%s"" does not exist.", parentId);
+                end
+                component.ParentId = parentId;
+                parent.addChild(component.Id);
+            end
+
+            % Append in generation order and identify the first root component.
+            obj.Components(end + 1) = component;
+            if strlength(component.ParentId) == 0 && ...
+                    strlength(obj.RootComponentId) == 0
+                obj.RootComponentId = component.Id;
+            end
+        end
+    end
+
     methods (Access = ?yamada.model.EditOperation)
         function ensureCurrentSource(obj)
             % ensureCurrentSource Emit the initial canonical source once before the first user mutation.
@@ -1623,10 +1628,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
             end
             obj.SourceTracking = true;
-            if ~isempty(obj.CurrentSource)
-                obj.discardUnownedReadOnlyInputs();
-                return
-            end
+            if ~isempty(obj.CurrentSource), return, end
             if strlength(obj.OriginalText) > 0
                 obj.CurrentSource = yamada.model.CurrentSourceState(obj.OriginalText, obj.sourceAnalysis());
             else
@@ -1741,36 +1743,6 @@ classdef DocumentModel < handle
             obj.Metadata = parsed.Metadata;
             obj.publishCurrentSource(state.withAnalysis(parsed.sourceAnalysis()));
             obj.adoptValidationProof(parsed.captureValidationProof());
-        end
-
-        function [candidate, staged] = prepareStagedLiterals(obj)
-            % prepareStagedLiterals Prepare direct builder writes locally without publishing a partial command.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            candidate = obj; staged = struct([]);
-            if obj.currentModelIsBound(), return, end
-            candidate = obj.structuralCandidate();
-            candidate.inputStamp(); obj.inputStamp();
-            candidate.SettingStore.reserveAfter(obj.SettingStore);
-            changes = struct("ComponentId", {}, "Path", {}, "Value", {});
-            for component = obj.Components
-                other = candidate.getComponent(component.Id);
-                settings = other.Settings(string({other.Settings.Method}) ~= "generated");
-                other.synchronizeSourceSettings(settings, other.CreationArguments);
-                for entry = component.Properties
-                    if entry.ValueKind ~= "literal", continue, end
-                    previous = other.getProperty(entry.Path);
-                    if isempty(previous) || previous.ValueKind ~= "literal" || ~isequaln(previous.LiteralValue, entry.LiteralValue)
-                        changes(end + 1) = struct("ComponentId", component.Id, "Path", entry.Path, "Value", {entry.LiteralValue}); %#ok<AGROW>
-                    end
-                end
-            end
-            if isempty(changes), return, end
-            assert(candidate.tryImmediatePropertyBatch(changes), ...
-                "yamada:DocumentModel:UnpublishedSourceChanges", "Direct builder values need a supported local literal binding before this command.");
-            candidate.validatePropertyCommit();
-            staged = candidate.History{end};
         end
 
         function recordPublishedEdit(obj, edit)
@@ -2511,17 +2483,6 @@ classdef DocumentModel < handle
             obj.PendingEdits = pending;
         end
 
-        function attachSubtree(obj, inserted, parentId)
-            % attachSubtree Append materialized subtree records and link their root to a parent.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                inserted (1, :) yamada.model.ComponentRecord
-                parentId (1, 1) string
-            end
-            parent = obj.getComponent(parentId);
-            obj.Components = [obj.Components inserted]; parent.addChild(inserted(1).Id);
-        end
-
         function detachSubtree(obj, ids, parentId, rootId)
             % detachSubtree Remove subtree records and unlink their root from its parent.
             arguments (Input)
@@ -2914,7 +2875,7 @@ classdef DocumentModel < handle
 
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit})
         function result = currentModelIsBound(obj)
-            % currentModelIsBound Keep staged builder changes out of the already-published literal fast path.
+            % currentModelIsBound Keep model changes that the source does not yet record out of the published literal fast path.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
@@ -2969,9 +2930,6 @@ classdef DocumentModel < handle
                 staged = yamada.source.SourcePatchBatch(base.CurrentText, parentEdit.Forward);
                 [base, ~] = base.editedSourceCandidate(staged.AfterText, staged.Edits, parentEdit.StateId);
             end
-            if forward && ~isempty(edit.StagedEdit)
-                base = obj.structuralCandidate(); base.applySourceBatchHistory(edit.StagedEdit, true);
-            end
             candidate = base.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
             ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
             adding = forward ~= (edit.Kind == "source-subtree-delete");
@@ -2984,7 +2942,6 @@ classdef DocumentModel < handle
                 children = edit.AfterChildren; edits = edit.ComponentForward; stateId = edit.SourceAfterId;
             else
                 children = edit.BeforeChildren; edits = edit.ComponentInverse; stateId = edit.SourceBeforeId;
-                if ~isempty(edit.StagedEdit), stateId = edit.StagedEdit.SourceAfterId; end
                 if ~isempty(parentEdit), stateId = parentEdit.StateId; end
             end
             if isfield(edit, "BeforeOrder")
@@ -2994,9 +2951,6 @@ classdef DocumentModel < handle
             parent.replaceChildren(children);
             batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
             [candidate, state] = base.prepareComponentPublication(candidate, batch, names, stateId, obj);
-            if ~forward && ~isempty(edit.StagedEdit)
-                candidate.applySourceBatchHistory(edit.StagedEdit, false); state = candidate.CurrentSource;
-            end
             if ~forward && ~isempty(parentEdit)
                 staged = yamada.source.SourcePatchBatch(candidate.CurrentText, parentEdit.Inverse);
                 [candidate, state] = candidate.editedSourceCandidate(staged.AfterText, staged.Edits, edit.SourceBeforeId);
@@ -3021,18 +2975,6 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 edit (1, 1) struct
                 forward (1, 1) logical
-            end
-            if ~isempty(edit.StagedEdit)
-                candidate = obj.structuralCandidate(); staged = edit.StagedEdit;
-                token = edit; token.StagedEdit = struct([]);
-                token.SourceForward = edit.IdentifierForward; token.SourceInverse = edit.IdentifierInverse;
-                token.SourceBeforeId = staged.SourceAfterId;
-                if forward, candidate.applySourceBatchHistory(staged, true); end
-                candidate.applyIdentifierHistory(token, forward);
-                if ~forward, candidate.applySourceBatchHistory(staged, false); end
-                owner = obj.getComponent(edit.ComponentId); owner.Name = candidate.getComponent(edit.ComponentId).Name;
-                candidate.validatePropertyCommit();
-                obj.publishParsedSource(candidate.CurrentSource, candidate, true); return
             end
             mappings = edit.After;
             if forward
@@ -3287,25 +3229,6 @@ classdef DocumentModel < handle
                 error("yamada:DocumentModel:UnsafeInitialSource", "%s", strjoin(string({diagnostics.Message}), newline));
             end
             obj.publishParsedSource(state, candidate, true);
-        end
-
-        function discardUnownedReadOnlyInputs(obj)
-            % discardUnownedReadOnlyInputs Omit legacy builder requests that never owned writable source.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            registry = yamada.model.ComponentRegistry.current();
-            for component = obj.Components
-                if component.isReleaseUnavailable() || ~registry.contains(component.Factory), continue, end
-                for entry = component.Properties
-                    if entry.Origin ~= "generated" || ~isempty(entry.SourceSpan), continue, end
-                    settings = component.getSettings(entry.Path);
-                    if any(string({settings.Method}) ~= "generated"), continue, end
-                    if registry.isReadOnlyProperty(component.Factory, entry.Path, component.CreationArguments)
-                        component.removeProperty(entry.Path);
-                    end
-                end
-            end
         end
 
         function ready = hasCurrentValidation(obj)
@@ -3921,7 +3844,7 @@ classdef DocumentModel < handle
             if isfield(change, "OldEntry") && ~isempty(change.OldEntry)
                 % A superseded call-implied value returns to its read-only call binding.
                 component.removeProperty(change.Path);
-                component.restoreProperty(change.OldEntry);
+                component.restoreProperties(change.OldEntry, Merge=true);
             elseif change.HadOldValue
                 component.setProperty(change.Path, change.OldValue);
             else

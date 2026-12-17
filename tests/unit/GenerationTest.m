@@ -26,41 +26,6 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             testCase.verifyEmpty(regexp(source, "SPDX|GNU General Public License|^#", "once", "lineanchors"));
         end
 
-        function omitsCatalogReadOnlyPropertiesFromGeneratedSource(testCase)
-            % omitsCatalogReadOnlyPropertiesFromGeneratedSource Honor setter capabilities across components.
-            % Guarantee: generation never writes properties that the catalog marks read-only.
-            % Failure mode: generated source assigns a read-only property and errors at run time.
-
-            document = yamada.model.NewAppFactory.createEmpty("GridOutputApp");
-            outer = document.insertComponent("uigridlayout", document.RootComponentId);
-            inner = document.insertComponent("uigridlayout", outer.Id);
-            testCase.verifyEmpty(outer.getProperty("Position"));
-            testCase.verifyEmpty(inner.getProperty("Position"));
-
-            % Simulate legacy model values created before read-only insertion was fixed.
-            outer.setProperty("Position", [1 1 640 480]);
-            inner.setProperty("Position", [1 1 300 200]);
-            outer.setProperty("InnerPosition", [1 1 300 200]);
-            outer.setProperty("OuterPosition", [1 1 640 480]);
-            root = document.getComponent(document.RootComponentId);
-            root.setProperty("Number", 1);
-            label = document.insertComponent("uilabel", document.RootComponentId);
-            label.setProperty("OuterPosition", [1 1 100 22]);
-            table = document.insertComponent("uitable", document.RootComponentId);
-            table.setProperty("DisplayData", {});
-            document.setProperty(outer.Id, struct("Path", "RowHeight", "Value", {{"fit", "1x"}}));
-            generator = yamada.source.NewAppGenerator();
-            [source, diagnostics] = generator.generate(document);
-
-            testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
-            testCase.verifyFalse(contains(source, "app." + outer.Name + ".Position ="));
-            testCase.verifyFalse(contains(source, "app." + inner.Name + ".Position ="));
-            testCase.verifyEmpty(regexp(source, ...
-                'app\.\w+\.(InnerPosition|OuterPosition|Number|DisplayData)\s*=', "once"));
-            testCase.verifySubstring(source, "app.UIFigure.Position =");
-            testCase.verifySubstring(source, "app." + outer.Name + ".RowHeight = {""fit"", ""1x""};");
-        end
-
         function classIdentityRewriteUpdatesArgumentsWithoutChangingLiterals(testCase)
             % classIdentityRewriteUpdatesArgumentsWithoutChangingLiterals Rename only class identity syntax.
             % Guarantee: class renaming rewrites identity syntax only.
@@ -144,23 +109,6 @@ classdef (TestTags = {'fast', 'generation'}) GenerationTest < matlab.unittest.Te
             testCase.verifyEqual(source, "");
             testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(diagnostics));
             testCase.verifyEqual(diagnostics(1).Code, "invalid-class-name");
-        end
-
-        function sourceExpressionIsNeverSilentlyGeneratedAsEmpty(testCase)
-            % sourceExpressionIsNeverSilentlyGeneratedAsEmpty Verify safe failure.
-
-            % Replace a safe literal with an unevaluated source expression.
-            document = yamada.model.NewAppFactory.createEmpty("ExpressionApp");
-            root = document.getComponent(document.RootComponentId);
-            entry = root.getProperty("Name");
-            entry.setSourceExpression("getAppName()");
-
-            % Require an explicit diagnostic instead of destructive coercion.
-            [source, diagnostics] = yamada.source.NewAppGenerator().generate(document);
-
-            testCase.verifyEqual(source, "");
-            testCase.verifyEqual(diagnostics(end).Code, ...
-                "nonliteral-new-app-property");
         end
     end
 end

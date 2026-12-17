@@ -70,6 +70,9 @@ classdef SourceLiteralBatchTransaction
                 "Returns", trace.Returns, "Layout", obj.AfterSource.Analysis.Layout);
         end
 
+    end
+
+    methods (Access = {?yamada.model.DocumentModel, ?matlab.unittest.TestCase})
         function applyModel(obj, document, source)
             % applyModel Publish only after all source, catalog, input and occurrence guards still hold.
             arguments (Input)

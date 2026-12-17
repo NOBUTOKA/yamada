@@ -26,23 +26,6 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
             registry = yamada.model.ComponentRegistry.current();
             document.ensureCurrentSource();
 
-            % Direct builder writes without a source binding are first staged in
-            % a candidate, which renames on its own and supplies one combined patch.
-            [base, staged] = document.prepareStagedLiterals();
-            if ~isempty(staged)
-                before = document.CurrentSource; oldName = document.getComponent(componentId).Name;
-                base.renameComponent(componentId, newName);
-                if oldName == newName, return, end
-                edit = base.History{end};
-                combined = document.sourceDifference(before.Text, base.CurrentText);
-                edit.StagedEdit = staged; edit.IdentifierForward = edit.SourceForward; edit.IdentifierInverse = edit.SourceInverse;
-                edit.SourceForward = combined.Edits; edit.SourceInverse = combined.InverseEdits;
-                edit.SourceBeforeId = before.StateId;
-                component = document.getComponent(componentId); component.Name = newName;
-                document.publishParsedSource(base.CurrentSource, base, true);
-                document.recordPublishedEdit(edit); return
-            end
-
             % A rename rewrites identifiers locally; whole-document work needs a declared fallback.
             scope = yamada.validation.FastPathScope.enter("rename"); %#ok<NASGU>
 
@@ -135,8 +118,7 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
             document.publishIdentifierPatch(batch, projected, after, componentId, newName);
             edit = struct("Kind", "rename", "ComponentId", componentId, ...
                 "OldName", oldName, "NewName", newName, "After", after, ...
-                "IndexedRename", true, "StagedEdit", struct([]), ...
-                "IdentifierForward", batch.Edits, "IdentifierInverse", batch.InverseEdits, ...
+                "IndexedRename", true, ...
                 "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
                 "SourceBeforeId", sourceBefore.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
@@ -195,30 +177,15 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
             if any(effectivePaths == "Position")
                 component.setProperty("Position", yamada.model.operation.ComponentEdit.nextAbsolutePosition(parent, definition.DefaultSize));
             end
-            [base, staged] = document.prepareStagedLiterals();
+            % The record is added to the live document and checked there.
             before = document.CurrentSource; beforeChildren = parent.Children;
-            if isempty(staged)
-                % Without staged builder values, the record is added to the live document and checked there.
-                [state, batch] = document.publishAppliedComponentPatches(component.Name, strings(1, 0), ...
-                    @() yamada.model.operation.ComponentEdit.attached(document, component, parentId));
-                frozen = yamada.model.SubtreeSnapshot(document, component.Id, false);
-                inserted = component;
-            else
-                candidate = base.structuralCandidate(); candidate.addComponent(component, parentId);
-                edits = yamada.source.RoundTripGenerator().componentInsertionEdits(candidate, component);
-                batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
-                [candidate, state] = base.prepareComponentPublication(candidate, batch, component.Name, "", document);
-                frozen = yamada.model.SubtreeSnapshot(candidate, component.Id, false);
-                inserted = frozen.materialize(); component = inserted(1);
-                document.addComponentAt(component, parentId, numel(document.Components) + 1);
-                document.publishParsedSource(state, candidate, true);
-            end
-            combined = batch;
-            if ~isempty(staged), combined = document.sourceDifference(before.Text, state.Text); end
+            [~, batch] = document.publishAppliedComponentPatches(component.Name, strings(1, 0), ...
+                @() yamada.model.operation.ComponentEdit.attached(document, component, parentId));
+            frozen = yamada.model.SubtreeSnapshot(document, component.Id, false);
             edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
-                "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
-                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "StagedEdit", staged, ...
+                "Snapshot", frozen, "InsertedComponents", component, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
+                "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
         end
