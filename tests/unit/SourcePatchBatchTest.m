@@ -145,7 +145,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
                 end
                 updates(end + 1) = yamada.model.SourceLocationUpdate(component, batch, changes); %#ok<AGROW>
             end
-            for index = 1:numel(updates), updates(index).apply(document.Components(index)); end
+            for index = 1:numel(updates), updates(index).applyValidated(document.Components(index)); end
             expected = yamada.source.AppSourceParser.parseText(batch.AfterText);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEqual(entry.LiteralValue, replacement);
@@ -178,7 +178,7 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             testCase.verifyEqual(strlength(batch.AfterText), strlength(source));
             update = yamada.model.SourceLocationUpdate(owner, batch, ...
                 struct("SettingId", setting(end).Id, "Value", replacement));
-            update.apply(owner);
+            update.applyValidated(owner);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEqual(entry.LiteralValue, replacement);
             testCase.verifyEqual(entry.Metadata.ValueSpan, span);

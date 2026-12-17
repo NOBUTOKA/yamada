@@ -159,6 +159,9 @@ classdef SourceLiteralTransaction
             end
         end
 
+    end
+
+    methods (Access = {?yamada.model.DocumentModel, ?matlab.unittest.TestCase})
         function applyModel(obj, document, source)
             % applyModel Publish a completely prepared model projection inside the document commit barrier.
             arguments (Input)

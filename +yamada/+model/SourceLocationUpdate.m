@@ -162,19 +162,9 @@ classdef SourceLocationUpdate
                 isequaln(yamada.model.SourceLocationUpdate.captureProperties(component), obj.BeforeProperties), ...
                 "yamada:SourceLocationUpdate:StaleComponent", "The component changed after preparing its location update.");
         end
-
-        function apply(obj, component)
-            % apply Publish a prevalidated range/value projection without recreating live property handles.
-            arguments (Input)
-                obj (1, 1) yamada.model.SourceLocationUpdate
-                component (1, 1) yamada.model.ComponentRecord
-            end
-            obj.assertCurrent(component);
-            obj.applyValidated(component);
-        end
     end
 
-    methods (Access = {?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction, ?yamada.model.DocumentModel})
+    methods (Access = {?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction, ?yamada.model.DocumentModel, ?matlab.unittest.TestCase})
         function applyToCandidate(obj, component)
             % applyToCandidate Project prepared positions into an independent candidate without its live central-store publication.
             arguments (Input)
