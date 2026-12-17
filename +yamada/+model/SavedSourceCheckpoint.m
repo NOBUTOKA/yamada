@@ -119,11 +119,8 @@ classdef SavedSourceCheckpoint
             if isempty(obj.InputContext) || ~obj.InputContext.matches(document)
                 error("yamada:SavedSourceCheckpoint:StaleCheckpoint", "The document changed while saving.");
             end
-            current = document.CurrentText;
-            if strlength(current) == 0
-                current = yamada.source.RoundTripGenerator().generate(document.structuralCandidate());
-            end
-            [current, diagnostics] = yamada.source.AppClassIdentityRewriter.rewrite(current, obj.ClassName);
+            % A saved document is published, so its current source is the text that was written.
+            [current, diagnostics] = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, obj.ClassName);
             yamada.model.SavedSourceCheckpoint.assertDiagnostics(diagnostics);
             if yamada.source.SourceWriter.normalize(current, obj.LineEnding) ~= obj.SourceText
                 error("yamada:SavedSourceCheckpoint:StaleCheckpoint", "The document changed while saving.");
