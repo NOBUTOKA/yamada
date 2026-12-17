@@ -929,6 +929,7 @@ Targets come from immutable `CallbackMethodSignature` values compiled with the m
 - A successful callback command publishes the exact resulting source and bindings and stores forward and inverse patches in history. `CurrentText` and positions advance together, so later commands never replay pending changes.
 - Original binding ownership stays available for Undo/Redo and stale-source rejection. Preparation uses the maintained indexes; a missing proof is rejected rather than falling back to whole-source parsing.
 - The original input never runs, and preserved expressions never reach Safe Preview.
+- A callback command requires a bound document, in which the source records every model value and no request is pending. Every published document is bound, so the command patches only its own binding and handler and never regenerates other values.
 
 **Details**
 

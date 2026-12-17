@@ -30,6 +30,12 @@ classdef (Abstract) CallbackEdit < yamada.model.EditOperation
                 failure = MException("yamada:DocumentModel:UnsafeCallbackSource", "%s", exception.message);
                 throw(addCause(failure, exception));
             end
+            % A published document records every model value in its source and holds no pending
+            % request, so a callback edit only patches its own binding and method.
+            if ~document.currentModelIsBound()
+                error("yamada:DocumentModel:UnsafeCallbackSource", "%s", ...
+                    "Callback source can be edited only while the source records every model value.");
+            end
             % Validate current availability before changing any document or history state.
             % Callback commands edit bindings only; handler method bodies are never removed.
             states = document.callbackStates(componentId);
@@ -39,16 +45,10 @@ classdef (Abstract) CallbackEdit < yamada.model.EditOperation
             end
             if action == "Disconnect" && state.State == "absent", return, end
             component = document.getComponent(componentId);
+            % A bound document holds no earlier callback intention to replace.
             before = document.CallbackEdits;
             after = before;
-            existing = find(string({before.ComponentId}) == componentId & string({before.Name}) == name);
             original = state;
-            if ~isempty(existing)
-                prior = before(existing);
-                original = yamada.model.CallbackState(name, state.State, "", "", ...
-                    prior.BindingSpan, omal.SourceSpan.empty, prior.BindingAnchor, prior.MethodAnchor);
-                after(existing) = [];
-            end
             handler = "";
             method = "";
             expression = "";
@@ -88,33 +88,21 @@ classdef (Abstract) CallbackEdit < yamada.model.EditOperation
 
             % Apply only owned callback patches; value and hierarchy validation remains valid.
             previousContext = document.evaluationContext();
-            callbackOnly = document.currentModelIsBound();
-            % A bound callback edit patches only its own binding and method.
-            if callbackOnly, scope = yamada.validation.FastPathScope.enter("callback"); end %#ok<NASGU>
+            scope = yamada.validation.FastPathScope.enter("callback"); %#ok<NASGU>
             document.stageCallbackEdits(after);
-            if callbackOnly
-                [patches, diagnostics] = yamada.source.CallbackSourceEdits.build(document);
-            else
-                % Detached builders may still have primary values that need their own source edits.
-                [~, diagnostics, patches] = yamada.source.RoundTripGenerator().generate(document);
-            end
+            [patches, diagnostics] = yamada.source.CallbackSourceEdits.build(document);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeCallbackSource", "%s", strjoin(string({diagnostics.Message}), newline));
             end
             patches = yamada.source.CallbackSourceEdits.combineInsertions(patches);
             patches = yamada.source.SourceFormatting.cleanDeletions(document.CurrentText, patches);
             batch = yamada.source.SourcePatchBatch(document.CurrentText, patches);
-            callback = struct();
-            if callbackOnly, callback = struct("Context", previousContext, "ComponentId", componentId); end
+            callback = struct("Context", previousContext, "ComponentId", componentId);
             [candidate, ~] = document.editedSourceCandidate(batch.AfterText, batch.Edits, "", callback);
             beforeSource = document.CurrentSource;
-            if callbackOnly
-                document.publishCallbackSource(candidate.CurrentSource, candidate, componentId);
-            else
-                document.publishPlannedSource(candidate.CurrentSource, candidate);
-            end
+            document.publishCallbackSource(candidate.CurrentSource, candidate, componentId);
             edit = struct("Kind", "callback", "ComponentId", componentId, "Before", before, ...
-                "After", after, "DeletedHandler", state.HandlerName, "CallbackOnly", callbackOnly, "SourceForward", batch.Edits, ...
+                "After", after, "DeletedHandler", state.HandlerName, "SourceForward", batch.Edits, ...
                 "SourceInverse", batch.InverseEdits, "SourceBeforeId", beforeSource.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
         end
