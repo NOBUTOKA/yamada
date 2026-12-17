@@ -1317,6 +1317,7 @@ Paste emits new declarations and the copied fragments in execution order, rewrit
 - A new document uses the same source transactions as an opened one. Constructor values and later assignments of the same property keep distinct identities.
 - The candidate must pass complete model and value validation before handles and source are published. Generation reads `CurrentText`.
 - New components need unambiguous declaration and creation anchors. Edits are rejected when spans are missing, deletion ownership is ambiguous, or edits overlap.
+- Only Insert and Paste emit new components, through `RoundTripGenerator.componentInsertionEdits`, and they bind them before their edit ends. `RoundTripGenerator.generate` therefore emits no component itself: it rejects a component without source statements with `unbound-component` rather than leaving it out of the source.
 - Catalog editability controls which changes are allowed, not whether existing source is removed. Restricted or unresolved setter access keeps original assignments, constructor arguments, and callback registrations. Only an explicit, validated source edit may remove them.
 - New generated initialization omits catalog read-only properties.
 

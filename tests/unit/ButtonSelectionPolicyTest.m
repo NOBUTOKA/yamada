@@ -162,11 +162,15 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation', 'lifecycle'}) But
         function generatedLegacyConstructorValueParticipates(testCase)
             % generatedLegacyConstructorValueParticipates Replay raw constructor pairs before final assignments.
             % Guarantee and failure mode: shared with firstCreatedChildIsSelectedWithoutExplicitValue.
+            % The new document has no source yet, so the new-app generator emits every record.
             registry = yamada.model.ComponentRegistry.current();
             document = yamada.model.NewAppFactory.createEmpty("LegacySelection");
-            group = document.insertComponent("uibuttongroup", document.RootComponentId);
-            document.insertComponent("uiradiobutton", group.Id);
+            group = yamada.model.ComponentRecord("legacy-group", "Group", "uibuttongroup", ...
+                registry.get("uibuttongroup").DeclaredType);
+            document.addComponent(group, document.RootComponentId);
             definition = registry.get("uiradiobutton");
+            first = yamada.model.ComponentRecord("legacy-first", "First", "uiradiobutton", definition.DeclaredType);
+            document.addComponent(first, group.Id);
             second = yamada.model.ComponentRecord("legacy-second", "Second", "uiradiobutton", definition.DeclaredType);
             second.CreationArguments = {"Value", 1};
             document.addComponent(second, group.Id);
