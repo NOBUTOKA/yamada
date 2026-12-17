@@ -207,11 +207,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             EditAssertions.verifySource(testCase, document);
         end
 
-        % Guarantee: when an edit body fails after changing state, the transaction rethrows its error, restores the document, its records, and the clipboard, and releases both claims; while the body runs, the document refuses another edit and a save confirmation; when the restore also fails, it reports both errors and the document refuses later edits and saving.
-        % Failure mode: the transaction captures after the body, skips the restore, leaves a claim, replaces the body's error, lets a save confirmation rewrite the document mid-edit, or lets a document that could not be restored be edited or saved again.
+        % Guarantee: when an edit body fails after changing state, or returns leaving a published document without its matching source, the transaction rethrows the error, restores the document, its records, and the clipboard, and releases both claims; while the body runs, the document refuses another edit and a save confirmation; when the restore also fails, it reports both errors and the document refuses later edits and saving.
+        % Failure mode: the transaction captures after the body, skips the restore, leaves a claim, replaces the body's error, accepts an unpublished result, lets a save confirmation rewrite the document mid-edit, or lets a document that could not be restored be edited or saved again.
         % Admission exception: Reachable failure modes only. No public command can make an edit body fail after it has
         % changed state, so the test passes EditTransaction.run a body of its own that changes records through the
-        % record setters open to tests and then throws, or deletes a captured record so that the restore fails. A body
+        % record setters open to tests and then throws or returns, or deletes a captured record so that the restore fails. A body
         % cannot call a public edit, which the claim refuses, so restoreReturnsEveryParticipantAfterAnEdit checks the
         % snapshot's completeness instead. Approved by the maintainer.
         function failedBodyIsRestoredByTheTransaction(testCase)
@@ -236,6 +236,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
             clipboard.paste(document, document.RootComponentId);
             controlClipboard.paste(control, control.RootComponentId);
             testCase.verifyEqual(document.CurrentText, control.CurrentText, "The clipboard was not restored.");
+
+            % A body that returns after changing a record without publishing its source is refused and restored.
+            testCase.assertTrue(document.hasPublishedModel());
+            published = EditAssertions.capture(document);
+            testCase.verifyError(@() yamada.model.EditTransaction.run(document, clipboard, ...
+                yamada.model.EditKind.SetProperties, @changeWithoutPublishing), "yamada:EditTransaction:UnpublishedResult");
+            testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Saved");
+            testCase.verifyTrue(document.hasPublishedModel());
+            EditAssertions.verifyUnchanged(testCase, document, published);
 
             % A restore that cannot write a deleted record reports both errors and stops the document.
             % The body runs without outputs, as a public edit without a result calls it.
@@ -271,6 +280,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
                     end
                 end
                 error("EditTransactionTest:BodyFailed", "The test body failed after changing state.");
+            end
+
+            function changeWithoutPublishing()
+                % changeWithoutPublishing Change a record value and return without publishing source.
+                button.setProperty("Text", "Unpublished");
             end
 
             function deleteThenFail()
