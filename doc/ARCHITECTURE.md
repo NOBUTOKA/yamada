@@ -938,6 +938,7 @@ Targets come from immutable `CallbackMethodSignature` values compiled with the m
 `DocumentModel.applyCallbackAction` delegates to `yamada.model.operation.CallbackEdit`, which prepares immutable `yamada.model.CallbackEdit` records against `CurrentText`. `CallbackSourceEdits` owns registrations and handler templates and is used by every generation path:
 
 - New three-input stubs use `@app.Handler`; eligible two-input and receiver-only methods use inert forwarding wrappers.
+- A new method goes at the start of the line that closes the first instance methods block, after a blank line, so that line keeps its indentation. When code precedes that `end` on its line, the method goes directly before the `end`.
 - The default close binding is infrastructure: New creates a handler containing `delete(app)`, and Disconnect restores the fallback and keeps the method.
 - `RoundTripGenerator` combines the replacements at shared anchors and rejects overlaps. Reopening reparses the file and creates fresh spans.
 
