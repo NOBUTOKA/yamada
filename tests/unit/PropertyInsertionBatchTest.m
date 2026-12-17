@@ -218,8 +218,8 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
 
         % Guarantee: a batch of several owners validates and records the complete emitted source, components that
         %   Insert added included, and the record is valid only for its inputs.
-        % Failure mode: the proof omits an inserted component, records a partial placement plan, or certifies source
-        %   for since-changed values. Insert and Paste publish their records' source, so the proof emits no
+        % Failure mode: the proof omits an inserted component, records a partial placement plan, returns reused
+        %   source without the edits that produce it, or certifies source for since-changed values. Insert and Paste publish their records' source, so the proof emits no
         %   initialization statement. These tests insert by command.
         function generatedComponentsParticipateInOneCompletePlacementProof(testCase)
             % generatedComponentsParticipateInOneCompletePlacementProof Include published additions while sharing all owned requests.
@@ -336,9 +336,11 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
             yamada.source.PropertyInsertionPlanner.plan(document, first);
             [emitted, found] = document.evaluationContext().lookup("complete-insertion-source");
             testCase.assertTrue(found);
-            [source, diagnostics] = yamada.source.RoundTripGenerator().generate(document);
+            [source, diagnostics, edits] = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyFalse(yamada.validation.ModelValidator.hasErrors(diagnostics));
-            testCase.verifyEqual(emitted, source);
+            testCase.verifyEqual(emitted.Text, source);
+            % Publication applies the returned edits, so the reused emission must carry them.
+            testCase.verifyEqual(yamada.source.SourcePatchBatch(document.CurrentText, edits).AfterText, source);
             plan = yamada.source.PropertySourcePlan.combined(document, first);
             testCase.verifyEqual(plan.Component.getProperty("Value").LiteralValue, 3);
             testCase.verifyEqual(plan.Document.getComponentByName("Field2").getProperty("Value").LiteralValue, 4);

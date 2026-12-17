@@ -292,7 +292,8 @@ classdef PropertyInsertionPlanner
             % This proof covers every emitted statement, rather than a partial owner view.
             context = document.evaluationContext();
             context.rememberConfiguration("combined", parsed);
-            context.remember("complete-insertion-source", candidate.CurrentText);
+            % Keep the edits with the text: callers bind the published source through them.
+            context.remember("complete-insertion-source", struct("Text", candidate.CurrentText, "Edits", edits));
         end
 
         function entries = batchRequests(component)

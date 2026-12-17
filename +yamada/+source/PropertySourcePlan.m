@@ -31,7 +31,7 @@ classdef PropertySourcePlan
             % Only an exact complete emission may substitute for parsing this same output again.
             candidateContext = candidate.evaluationContext();
             [emitted, reused] = candidateContext.lookup("complete-insertion-source");
-            reused = reused && candidateContext.matches(candidate) && emitted == source;
+            reused = reused && candidateContext.matches(candidate) && emitted.Text == source;
             if reused
                 [validated, reused] = candidateContext.configuration("combined", component.Name);
                 reused = reused && validated.Document.CurrentText == source;

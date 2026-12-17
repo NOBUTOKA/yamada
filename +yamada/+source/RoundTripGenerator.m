@@ -62,7 +62,8 @@ classdef RoundTripGenerator
                 context = document.evaluationContext();
                 [emitted, found] = context.lookup("complete-insertion-source");
                 if found && context.matches(document)
-                    source = emitted;
+                    source = emitted.Text;
+                    edits = emitted.Edits;
                     document.GeneratedText = source;
                     document.Diagnostics = diagnostics;
                     return
