@@ -1214,7 +1214,7 @@ A complete matching configuration proves owned occurrences across components and
 
 **Details**
 
-When several parsed owners need new settings alongside generated components, the planner tentatively places them all and emits the complete source before validating it once. A friend-only method of `RoundTripGenerator` receives these temporary plans. A batch that validates the complete source may keep that string in the evaluation context; the planner reparses it and matches every pending literal before keeping a `combined` configuration.
+When several owners need new settings, the planner tentatively places them all and emits the complete formatted source before validating it once, so the proof covers the exact text that generation publishes. A friend-only method of `RoundTripGenerator` receives these temporary plans. A batch that validates the complete source may keep that string in the evaluation context; the planner reparses it and matches every pending literal before keeping a `combined` configuration.
 
 ### Insertion proof and validation scope
 

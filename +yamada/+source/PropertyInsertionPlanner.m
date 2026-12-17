@@ -262,17 +262,13 @@ classdef PropertyInsertionPlanner
                     "Edits", tentative.Edits, "Placements", tentative.Placements); %#ok<AGROW>
                 edits = [edits tentative.Edits]; %#ok<AGROW>
             end
-            completeSource = any(origins == "generated");
-            if completeSource
-                % Include generated components before checking placement and all final values once.
-                detached = document.structuralCandidate();
-                detached.Metadata.ResolvingCombinedPropertySource = true;
-                [source, diagnostics, edits] = yamada.source.RoundTripGenerator().generatePreparedInsertions(detached, plans);
-                if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics), return, end
-                source = document.CurrentText;
-            else
-                source = document.CurrentText;
-            end
+            % Emit the complete formatted output once, so the proof covers the exact text that
+            % generation publishes and a later generation of the same inputs can reuse it.
+            detached = document.structuralCandidate();
+            detached.Metadata.ResolvingCombinedPropertySource = true;
+            [source, diagnostics, edits] = yamada.source.RoundTripGenerator().generatePreparedInsertions(detached, plans);
+            if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics), return, end
+            source = document.CurrentText;
             [accepted, candidate] = yamada.source.PropertyInsertionPlanner.candidate( ...
                 source, edits, document.getComponent(owners(1).Id).Name, ...
                 yamada.model.PropertyEntry.empty, function_handle.empty, document);
@@ -293,12 +289,10 @@ classdef PropertyInsertionPlanner
                 end
             end
             parsed = candidate;
-            if completeSource
-                % This proof includes every actual generated statement, rather than a partial owner view.
-                context = document.evaluationContext();
-                context.rememberConfiguration("combined", parsed);
-                context.remember("complete-insertion-source", candidate.CurrentText);
-            end
+            % This proof covers every emitted statement, rather than a partial owner view.
+            context = document.evaluationContext();
+            context.rememberConfiguration("combined", parsed);
+            context.remember("complete-insertion-source", candidate.CurrentText);
         end
 
         function entries = batchRequests(component)
