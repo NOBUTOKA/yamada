@@ -26,9 +26,10 @@ classdef GridLayoutStatePolicy
             result = false;
             for grid = grids
                 members = [grid, document.Components(string({document.Components.ParentId}) == grid.Id)];
+                % A planned member has source, and Insert and Paste bind every member they add
+                % before the edit ends, so only several planned members need the combined plan.
                 planned = yamada.model.GridLayoutStatePolicy.pendingGridPlans(members, document);
-                result = result || nnz(planned) > 1 || ...
-                    (any(planned) && any(~arrayfun(@yamada.model.SourceOwnership.hasSource, members)));
+                result = result || nnz(planned) > 1;
             end
         end
 
@@ -257,7 +258,7 @@ classdef GridLayoutStatePolicy
             children = document.Components(string({document.Components.ParentId}) == grid.Id);
             members = [grid children];
             planned = yamada.model.GridLayoutStatePolicy.pendingGridPlans(members, document);
-            if nnz(planned) == 1 && all(arrayfun(@yamada.model.SourceOwnership.hasSource, members))
+            if nnz(planned) == 1
                 % Reuse actual source placement when a different member owns the pending setting.
                 try
                     context = document.evaluationContext();
@@ -418,25 +419,6 @@ classdef GridLayoutStatePolicy
                     events(end + 1) = struct("Sequence", tail, "Member", index, "Path", entry.Path, ...
                         "Value", {entry.LiteralValue}, "Known", entry.ValueKind == "literal" && entry.IsEditable, ...
                         "Id", "pending:" + member.Id + ":" + entry.Path); %#ok<AGROW>
-                end
-            end
-            generated = ~arrayfun(@yamada.model.SourceOwnership.hasSource, members);
-            if any(generated) && any(~generated)
-                % Use the generator's shared anchor, including later ancestor geometry.
-                certain = true;
-                sequence = 0;
-                try
-                    [~, sequence] = yamada.model.AncestorGeometryPolicy.creationAnchor(document);
-                catch
-                    certain = false;
-                end
-                if certain
-                    inserted = find(generated([events.Member]));
-                    for index = 1:numel(inserted)
-                        events(inserted(index)).Sequence = sequence + index / (numel(inserted) + 1);
-                    end
-                else
-                    for index = find(generated([events.Member])), events(index).Known = false; end
                 end
             end
             [~, order] = sort([events.Sequence]);
