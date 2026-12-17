@@ -2,6 +2,10 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
     % PropertyInsertionBatchTest Verify shared candidate evaluation across pending source owners.
     %   All fixtures are synthetic handle-based text and are never executed. Candidate
     %   sharing must preserve source ownership, setting order and caller isolation.
+    %   Several owners hold pending values together inside a Grid Layout edit whose immediate
+    %   path cannot prove the change locally and falls back to whole-source generation. Whether
+    %   an input source makes that path fall back depends on its shape, so most tests write the
+    %   owners' pending values through the record setters instead of reproducing the fallback.
     properties (Access = private)
         Registry yamada.model.ComponentRegistry
     end
@@ -216,7 +220,7 @@ classdef (TestTags = {'parser', 'model', 'generation'}) PropertyInsertionBatchTe
         %   Insert added included, and the record is valid only for its inputs.
         % Failure mode: the proof omits an inserted component, records a partial placement plan, or certifies source
         %   for since-changed values. Insert and Paste publish their records' source, so the proof emits no
-        %   initialization statement. These tests insert by command and write the owners' pending values directly.
+        %   initialization statement. These tests insert by command.
         function generatedComponentsParticipateInOneCompletePlacementProof(testCase)
             % generatedComponentsParticipateInOneCompletePlacementProof Include published additions while sharing all owned requests.
             for layout = ["absolute", "flat", "nested"]
