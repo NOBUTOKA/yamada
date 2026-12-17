@@ -8,6 +8,7 @@ These instructions govern the development of yamada. Project coding conventions 
 - During parsing and Preview, execute only explicitly allowlisted MATLAB operations; never execute arbitrary user-supplied code.
 - Preserve unsupported or ambiguous input source. Modify only source regions whose ownership is established.
 - Keep document state in the model; UI and Preview state are derived views.
+- Keep every edit boundary of an editor document published, as `Document state invariants` in `doc/ARCHITECTURE.md` defines, and rely on that published state only where that section allows.
 - Maintain the declarative component catalog rather than hard-coding capabilities.
 - Consult `doc/ARCHITECTURE.md` when changing architectural boundaries, source handling, validation, or generation.
 

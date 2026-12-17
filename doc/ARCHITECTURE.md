@@ -190,6 +190,42 @@ Operation classes read document state and use the methods of `ComponentRecord` a
 
 `ComponentClipboard` owns the clipboard contents and paste count. It calls `SubtreeEdit` within the same transaction that updates the clipboard.
 
+### Document state invariants
+
+These conditions let a reader of the code reason about any sequence of edits from the operation boundaries alone. They apply to a document that an editor receives from `NewAppFactory.create`, or from `AppSourceParser.parseFile` without error diagnostics, and to every edit applied to it. Models from `createEmpty` or `parseText`, candidates, shadow copies, history entries, and a document marked unrecoverable are outside their scope.
+
+A document is *published* when `DocumentModel.hasPublishedModel` holds: it has a current source, and no model input has changed since that source was published. The check compares the input revision with the one stamped at publication and never scans the document.
+
+The model inputs are the properties whose setters advance the input revision. They are the document's class name, file path, encoding, line ending, original text, metadata, unknown regions, components, root, current source, pending source edits, and callback intentions; every record and entry property except `Diagnostics`; and a record's settings. The setting store changes its records only inside the document's publication steps, which advance the revision themselves. History, the history position and save point, `IsDirty`, `GeneratedText`, the diagnostics, and derived caches are not inputs, so writing them leaves a published document published. No edit or check reads `GeneratedText`, and diagnostics never accept or reject an edit.
+
+Each guarantee a published document gives rests on its own code:
+
+| Guarantee | What holds it |
+| --- | --- |
+| No model input has changed since publication | `hasPublishedModel` |
+| The pending source edits and callback intentions are empty | `publishCurrentSource`, which empties them when it stamps the revision |
+| No component is *unbound*, that is, lacks its source statements | The publication steps of Insert, Paste, and the other edits that add components, which bind each new component to its statements |
+| No value is *unpublished*, that is, differs from its source setting | The publication steps of each operation, which write the values it changed into the source |
+
+`hasPublishedModel` checks only the first guarantee. The others hold because only publication steps stamp the revision, and each establishes them before it stamps; no boundary check verifies them.
+
+These conditions keep every edit boundary of a document in scope published:
+
+| Condition | What holds it |
+| --- | --- |
+| Initial | `NewAppFactory.create` and `parseFile` publish the source before they return, and the editor displays only documents from them. |
+| Closed writes | Every state write is restricted to named classes: the parser and new-app factory during construction, the operation classes and publication steps during an edit, and the planners on their own candidates. `getComponent` returns live records, but their setters are closed in the same way. |
+| Exclusive | An edit claims its document and clipboard, and a save confirmation claims its document; each refuses to start while the document is claimed. Control leaves an edit body or a save confirmation only through `ParseNotice` listeners, which the claim refuses. |
+| Published boundary | `EditTransaction.run` fails an edit that leaves a published document unpublished with `yamada:EditTransaction:UnpublishedResult`, and restores it. A successful save confirmation ends by publishing. Both enforce only the first guarantee. |
+| Rollback | A failed edit restores the state before it, which was published. |
+| Isolation | Candidates and shadow copies are separate documents with their own records and claims. History entries and snapshots may hold the live document's record and entry handles, including removed records kept for Redo, but write them only inside an edit: Undo and Redo apply history, and a failed edit's restore writes captured values back, as [Transaction and rollback](#transaction-and-rollback) describes. |
+
+By induction over the edits, every document the editor reads between commands is published and gives all four guarantees. Preview, the Inspector, and saving read only at those boundaries.
+
+Inside an edit, from its first write until its publication, the live document may hold unbound components, which Insert and Paste add before binding their statements, and unpublished values, which a property or Grid Layout edit writes before generating source. An edit binds the components it adds before it ends, so no edit starts with an unbound component, and unpublished values belong to the owners the current edit changed. Candidates derive their own such state from a published document.
+
+To show that a branch is unreachable from user commands, name each caller and the document it receives. A caller that runs at a boundary on the live document may assume all four guarantees. A caller inside an edit or on a candidate may assume only what the edits that reach it establish before the call, case by case. Unpublished models remain possible inputs unless the branch is limited to the editor's documents. A change that weakens a condition here must revisit the code and tests that rely on it.
+
 ### Transaction and rollback
 
 To save the state before an edit, `EditTransaction` captures a [`DocumentSnapshot`](../+yamada/+model/DocumentSnapshot.m) before the body runs. A capture that fails leaves the edit unexecuted. The snapshot holds the document fields, including the history with its save point, the setting store, and the clipboard contents. It also holds the original `ComponentRecord` and `PropertyEntry` handles with their field values: the live components and the removed records that history or pending edits keep for Redo. Each class that owns state implements its own `captureEditState` and `restoreEditState` pair, open only to `DocumentSnapshot`.
