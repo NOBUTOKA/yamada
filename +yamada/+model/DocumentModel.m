@@ -2709,6 +2709,20 @@ classdef DocumentModel < handle
             root.ParentId = parentId;
         end
 
+        function orderChildren(obj, parentId, children)
+            % orderChildren Put one parent's children of this candidate in a planned order.
+            %   Only candidates use it; the order must list the same children.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                parentId (1, 1) string
+                children (1, :) string
+            end
+            parent = obj.getComponent(parentId);
+            assert(isequal(sort(children), sort(parent.Children)), "yamada:DocumentModel:InvalidChildOrder", ...
+                "A planned child order must list the same children.");
+            parent.replaceChildren(children);
+        end
+
         function reorderComponents(obj, indices)
             % reorderComponents Put the components of this document in a new order.
             arguments (Input)

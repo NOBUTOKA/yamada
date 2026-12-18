@@ -2,7 +2,55 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
     % SubtreeReparentTest Verify identity-preserving atomic subtree parent changes.
     %   Tests cover layout conversion, source relocation and history restoration.
 
+    properties (TestParameter)
+        % Existing - Where the destination's existing children are created relative to the moved root.
+        Existing = {"before", "between", "after"}
+    end
+
     methods (Test)
+        % Guarantee: a move into an already initialized parent keeps every statement in place, and the model
+        % lists the destination's children in the order the source creates them.
+        % Failure mode: the model appends the root while the source still creates it before an existing child,
+        % so the reopened app orders the children differently, or the move rewrites other statements.
+        function initializedDestinationKeepsStatementsInPlace(testCase, Existing)
+            % initializedDestinationKeepsStatementsInPlace Retarget only the parent argument of the moved root.
+            labels = ["app.First = uilabel(app.Dest);"; "app.First.Position = [1 1 50 20];"; ...
+                "app.Second = uilabel(app.Dest);"; "app.Second.Position = [60 1 50 20];"];
+            moved = ["app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [401 1 300 300];"; ...
+                "app.Moved = uipanel(app.Source);"; "app.Moved.Position = [5 6 120 90];"; ...
+                "app.Leaf = uibutton(app.Moved);"; "app.Leaf.Position = [7 8 30 20];"];
+            switch Existing
+                case "before", body = [moved; labels]; expected = ["Moved" "First" "Second"];
+                case "between", body = [labels(1:2); moved; labels(3:4)]; expected = ["First" "Moved" "Second"];
+                case "after", body = [labels; moved]; expected = ["First" "Second" "Moved"];
+            end
+            source = strjoin(["classdef InPlaceFixture < handle"; "properties"; "UIFigure matlab.ui.Figure"; ...
+                "Dest matlab.ui.container.Panel"; "First matlab.ui.control.Label"; "Second matlab.ui.control.Label"; ...
+                "Source matlab.ui.container.Panel"; "Moved matlab.ui.container.Panel"; "Leaf matlab.ui.control.Button"; ...
+                "end"; "methods"; "function app = InPlaceFixture"; "createComponents(app);"; "end"; ...
+                "function createComponents(app)"; "app.UIFigure = uifigure('Visible','off');"; ...
+                "app.UIFigure.Position = [100 100 800 600];"; "app.Dest = uipanel(app.UIFigure);"; ...
+                "app.Dest.Position = [1 1 400 300];"; body; "end"; "end"; "end"], string(sprintf("\r\n")));
+            document = yamada.source.AppSourceParser.parseText(source);
+            root = document.getComponentByName("Moved");
+            destination = document.getComponentByName("Dest");
+            captured = EditAssertions.capture(document);
+            document.reparentSubtree(root.Id, destination.Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            names = arrayfun(@(id) string(document.getComponent(id).Name), destination.Children);
+            testCase.verifyEqual(names, expected);
+            % Only the root's creation names a different parent; every other line stays where it was.
+            before = splitlines(source); after = splitlines(document.CurrentText);
+            testCase.assertSize(after, size(before));
+            changed = find(before ~= after);
+            testCase.verifySize(changed, [1 1]);
+            testCase.verifyTrue(startsWith(strtrim(after(changed)), "app.Moved = uipanel("));
+            moved = document.CurrentText;
+            document.undo(); testCase.verifyEqual(document.CurrentText, source);
+            document.redo(); testCase.verifyEqual(document.CurrentText, moved);
+        end
+
         % Guarantee: a reparent is one undoable step that keeps identities and restores exact parent, order, and placement fields.
         % Failure mode: Undo restores the parent but not Position or Layout, reorders siblings, or loses source ownership after repeated moves.
         function movesNestedSubtreeAndRestoresExactOrder(testCase)

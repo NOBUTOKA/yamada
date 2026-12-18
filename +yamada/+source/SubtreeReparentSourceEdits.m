@@ -4,8 +4,14 @@ classdef SubtreeReparentSourceEdits
     %   statements with known ownership can be relocated.
 
     methods (Static)
-        function [edits, movedIds, candidate] = build(document)
+        function [edits, movedIds, candidate, children] = build(document)
             % build Generate subtree relocation edits against the original source snapshot.
+            %   The first method that safely meets the request is used. A root
+            %   whose new parent is already initialized keeps its statements in
+            %   place; otherwise the whole subtree moves after the owned
+            %   initialization. MOVEDIDS lists the components whose statements
+            %   the edits own, and CHILDREN gives the destination parent's
+            %   children in the order the edited source creates them.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
             end
@@ -13,6 +19,7 @@ classdef SubtreeReparentSourceEdits
                 edits struct
                 movedIds string
                 candidate yamada.model.DocumentModel
+                children string
             end
 
             context = document.evaluationContext();
@@ -24,17 +31,23 @@ classdef SubtreeReparentSourceEdits
                 if found
                     edits = data.Edits;
                     movedIds = data.MovedIds;
+                    children = data.Children;
                     candidate = configuration.Document;
                     return
                 end
             end
             edits = struct("Start", {}, "End", {}, "Text", {});
             movedIds = strings(1, 0);
+            children = strings(1, 0);
             candidate = yamada.model.DocumentModel.empty;
             originals = struct([]);
+            requests = 0;
+            selected = false;
             for index = 1:numel(document.PendingEdits)
                 pending = document.PendingEdits{index};
                 if ~isstruct(pending) || ~isfield(pending, "Kind") || pending.Kind ~= "reparent-subtree", continue, end
+                requests = requests + 1;
+                selected = selected || ~isfield(pending, "ParentSelectsRoot") || pending.ParentSelectsRoot;
                 for record = pending.OriginalRecords
                     if ~yamada.model.SourceOwnership.hasSource(record) || isempty(document.getComponent(record.Id)), continue, end
                     if ~any(movedIds == record.Id)
@@ -90,6 +103,29 @@ classdef SubtreeReparentSourceEdits
             end
             [~, uniqueSpans] = unique([[spans.StartOffset]' [spans.EndOffset]'], 'rows', 'stable');
             spans = spans(uniqueSpans);
+            destination = document.getComponent(document.getComponent(originals(1).Id).ParentId);
+            if isempty(destination)
+                error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Destination parent no longer exists.");
+            end
+
+            % Keep every statement in place when the new parent is already initialized. A selection
+            % in the old parent that names the root is left to the whole-subtree move's checks.
+            if requests == 1 && ~selected
+                [inPlace, order] = yamada.source.SubtreeReparentSourceEdits.inPlaceEdits(document, analysis, originals(1));
+                if ~isempty(order)
+                    placed = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, inPlace, originals(1).Id);
+                    % A later setting of the same rectangle or layout could override a value written in place.
+                    if yamada.source.SubtreeReparentSourceEdits.keepsPlacement(placed, document.getComponent(originals(1).Id))
+                        edits = inPlace;
+                        movedIds = originals(1).Id;
+                        children = order;
+                        candidate = placed;
+                        context.rememberConfiguration(key, candidate);
+                        context.remember(key, struct("Edits", edits, "MovedIds", movedIds, "Children", children));
+                        return
+                    end
+                end
+            end
 
             % Insert after owned initialization, with all destination parents already created.
             anchor = 0;
@@ -161,11 +197,12 @@ classdef SubtreeReparentSourceEdits
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", ""); %#ok<AGROW>
             end
             edits = yamada.source.SourceFormatting.cleanDeletions(source, edits);
-            candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate( ...
-                document, edits, anchor, block, movedIds);
             edits(end + 1) = struct("Start", anchor + 1, "End", anchor, "Text", block);
+            % The moved block follows every existing child, so the root stays last.
+            children = destination.Children;
+            candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, edits, movedIds);
             context.rememberConfiguration(key, candidate);
-            context.remember(key, struct("Edits", edits, "MovedIds", movedIds));
+            context.remember(key, struct("Edits", edits, "MovedIds", movedIds, "Children", children));
         end
 
         function result = contains(document, componentId)
@@ -266,8 +303,8 @@ classdef SubtreeReparentSourceEdits
             removed = yamada.model.PropertySetting.empty;
             occurrences = struct("Text", {}, "Position", {}, "Placement", {}, "Path", {}, "Reference", {}, "TargetId", {});
             referencePaths = ["SelectedTab", "SelectedObject", "ContextMenu"];
-            % A move writes no value but the root's placement, and these paths are the
-            % only channel that emits such a value; SubtreeEdit.reparent and
+            % A move writes no value but the root's placement, and these paths, like
+            % inPlaceEdits, emit such a value; SubtreeEdit.reparent and
             % relocatedCandidate rely on it.
             placementPaths = strings(1, 0);
             if record.ParentId ~= component.ParentId, placementPaths = ["Position", "Layout.Row", "Layout.Column"]; end
@@ -352,6 +389,205 @@ classdef SubtreeReparentSourceEdits
             creation = yamada.source.SubtreeReparentSourceEdits.applyRange(source, span, patches);
         end
 
+        function [edits, children] = inPlaceEdits(document, analysis, record)
+            % inPlaceEdits Retarget a moved root where it stands when its new parent is already initialized.
+            %   The root and its descendants keep their statements. Only the
+            %   parent argument and the root's placement values change, so the
+            %   result equals the whole-subtree move only if every statement of
+            %   the new parent has already run, no later ancestor rectangle can
+            %   reflow the root, and no child-order-coupled parent (selection
+            %   groups and grids) gets the root before an existing child. The
+            %   caller checks that no later setting overrides the root's
+            %   placement. It returns empty CHILDREN when any condition does
+            %   not hold.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                analysis (1, 1) yamada.source.SourceAnalysis
+                record (1, 1) struct
+            end
+            arguments (Output)
+                edits struct
+                children string
+            end
+            edits = struct("Start", {}, "End", {}, "Text", {});
+            children = strings(1, 0);
+            source = document.CurrentText;
+            statements = analysis.Statements;
+            root = document.getComponent(record.Id);
+            parent = document.getComponent(root.ParentId);
+            sequence = @yamada.source.SubtreeReparentSourceEdits.creationSequence;
+            rootSequence = sequence(root);
+            if isnan(rootSequence) || isnan(sequence(parent)) || sequence(parent) >= rootSequence || ...
+                    root.isReleaseUnavailable() || parent.isReleaseUnavailable()
+                return
+            end
+
+            % The new parent's own statements must all have run before the root exists.
+            referencePaths = ["SelectedTab", "SelectedObject", "ContextMenu"];
+            for setting = parent.Settings
+                if setting.Method == "generated" || any(setting.Path == referencePaths), continue, end
+                if ~setting.IsCertain || setting.Sequence >= rootSequence, return, end
+            end
+            % A later ancestor rectangle could reflow the root, which a moved block never meets.
+            geometry = [yamada.model.PositionGeometry.RectanglePaths "AutoResizeChildren"];
+            ancestor = document.getComponent(parent.ParentId);
+            while ~isempty(ancestor)
+                for setting = ancestor.Settings
+                    if setting.Method == "generated" || ~any(setting.Path == geometry), continue, end
+                    if ~setting.IsCertain || setting.Sequence >= rootSequence, return, end
+                end
+                ancestor = document.getComponent(ancestor.ParentId);
+            end
+            % Selection defaults and implicit grid cells follow creation order, so the root stays last there.
+            siblings = parent.Children(parent.Children ~= root.Id);
+            siblingSequences = arrayfun(@(id) sequence(document.getComponent(id)), siblings);
+            if any(isnan(siblingSequences)), return, end
+            registry = yamada.model.ComponentRegistry.current();
+            if (registry.couplesChildTopology(parent.Factory) || parent.Factory == "uigridlayout") && ...
+                    any(siblingSequences > rootSequence)
+                return
+            end
+
+            % Name the new parent as its own creation statement assigns it.
+            creationIndex = analysis.statementIndices(record.SourceSpans.Creation);
+            parentIndex = analysis.statementIndices(parent.SourceSpans.Creation);
+            if ~isscalar(creationIndex) || ~isscalar(parentIndex), return, end
+            range = yamada.source.SubtreeReparentSourceEdits.parentNameRange(analysis, record);
+            start = record.SourceSpans.Creation.StartOffset;
+            edits(end + 1) = struct("Start", start + range(1) - 1, "End", start + range(2) - 1, ...
+                "Text", yamada.source.ComponentReference.creationTargetText(statements(parentIndex).Text));
+
+            % Update bound values and drop settings that the moved root no longer has.
+            placementPaths = ["Position", "Layout.Row", "Layout.Column"];
+            settings = root.Settings(string({root.Settings.Method}) ~= "generated");
+            removed = yamada.model.PropertySetting.empty;
+            deletions = struct("Start", {}, "End", {}, "Text", {});
+            bound = strings(1, 0);
+            kept = yamada.model.PropertySetting.empty;
+            for setting = settings
+                if setting.Method == "functionCall" || ~setting.IsCertain, edits = edits([]); return, end
+                entry = root.getProperty(setting.Path);
+                if isempty(entry)
+                    if setting.Method == "nameValue"
+                        removed(end + 1) = setting; %#ok<AGROW>
+                    elseif setting.Method == "assignment"
+                        span = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, setting.SourceSpan);
+                        deletions(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", ""); %#ok<AGROW>
+                    end
+                    continue
+                end
+                if setting.Method == "assignment" && ~any(setting.Path == referencePaths), kept(end + 1) = setting; end %#ok<AGROW>
+                if ~isfield(entry.Metadata, "SourceSettingId") || string(entry.Metadata.SourceSettingId) ~= string(setting.Id)
+                    continue
+                end
+                bound(end + 1) = setting.Path; %#ok<AGROW>
+                if entry.ValueKind == "literal" && ~isequaln(entry.LiteralValue, setting.LiteralValue)
+                    if isempty(setting.ValueSpan), edits = edits([]); return, end
+                    edits(end + 1) = struct("Start", setting.ValueSpan.StartOffset, "End", setting.ValueSpan.EndOffset, ...
+                        "Text", omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
+                end
+            end
+            edits = [edits yamada.source.FactoryCallEditor.remove(statements(creationIndex), removed)];
+            deletions = yamada.source.SourceFormatting.cleanDeletions(source, deletions);
+
+            % The root's settings must all run before its children exist, as the moved block orders them.
+            childSequences = arrayfun(@(id) sequence(document.getComponent(id)), root.Children);
+            if any(isnan(childSequences)), edits = edits([]); return, end
+            limit = min([childSequences Inf]);
+            last = record.SourceSpans.Creation.EndOffset;
+            for setting = kept
+                if setting.Sequence >= limit, edits = edits([]); return, end
+                last = max(last, setting.SourceSpan.EndOffset);
+            end
+
+            % Write new placement values after the root's settings.
+            missing = placementPaths(arrayfun(@(path) ~isempty(root.getProperty(path)) && ~any(bound == path), placementPaths));
+            if ~isempty(missing)
+                last = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, omal.SourceSpan(last, last)).EndOffset;
+                % Indent new statements like the root's creation line.
+                indent = regexp(char(extractBefore(source, start)), '(?:^|\n)([ \t]*)$', 'tokens', 'once');
+                if isempty(indent), edits = edits([]); return, end
+                indent = string(indent{1});
+                ending = string(newline);
+                if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
+                text = "";
+                for path = missing
+                    text = text + ending + indent + "app." + root.Name + "." + path + " = " + ...
+                        omal.LiteralEncoder.encode(root.getProperty(path).LiteralValue) + ";";
+                end
+                % A removed line starting right there gives up its leading line break instead,
+                % so the insertion and the removal only touch.
+                shifted = find([deletions.Start] == last + 1, 1);
+                if ~isempty(shifted)
+                    width = strlength(ending);
+                    after = deletions(shifted).End;
+                    if after + width > strlength(source) || ...
+                            extractBetween(source, after + 1, after + width) ~= ending || ...
+                            extractBetween(source, last + 1, last + width) ~= ending
+                        edits = edits([]); return
+                    end
+                    deletions(shifted).Start = deletions(shifted).Start + width;
+                    deletions(shifted).End = after + width;
+                end
+                edits(end + 1) = struct("Start", last + 1, "End", last, "Text", text);
+            end
+            edits = [edits deletions];
+
+            % The destination's children follow the unchanged creation order.
+            [~, order] = sort([siblingSequences rootSequence]);
+            members = [siblings root.Id];
+            children = members(order);
+        end
+
+        function result = keepsPlacement(candidate, root)
+            % keepsPlacement Test whether the root's own placement statements decide its resolved placement.
+            %   For each placement value the move writes, PropertyStateResolver
+            %   must attribute the effective value to the last statement of that
+            %   path, and the value must match the request. A value that a later
+            %   alias such as InnerPosition overrides fails even when the two
+            %   happen to be equal, because the written statement does not
+            %   decide it; the whole-subtree move writes placement last instead.
+            arguments (Input)
+                candidate (1, 1) yamada.model.DocumentModel
+                root (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = true;
+            states = yamada.model.PropertyState.empty;
+            for item = candidate.getEffectivePropertyStates(root.Id), states(end + 1) = item.Resolution; end %#ok<AGROW>
+            available = string({states.Path});
+            for path = ["Position", "Layout.Row", "Layout.Column"]
+                entry = root.getProperty(path);
+                if isempty(entry), continue, end
+                match = find(available == path, 1);
+                if isempty(match), result = false; return, end
+                state = states(match);
+                if state.LastSettingId == 0 || state.EffectSettingId ~= state.LastSettingId || ...
+                        ~yamada.model.PropertyStateResolver.matchesRequested(state, entry.LiteralValue)
+                    result = false;
+                    return
+                end
+            end
+        end
+
+        function value = creationSequence(component)
+            % creationSequence Return a component's certain initialization creation step, or NaN when unknown.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                value (1, 1) double
+            end
+            value = NaN;
+            metadata = component.Metadata;
+            if isfield(metadata, "InitializationCreationSequence") && isfield(metadata, "InitializationCreationCertain") && ...
+                    metadata.InitializationCreationCertain
+                value = metadata.InitializationCreationSequence;
+            end
+        end
+
         function span = withTrailingComment(source, span)
             % withTrailingComment Keep a same-line comment attached to its relocated statement.
             arguments (Input)
@@ -422,29 +658,24 @@ classdef SubtreeReparentSourceEdits
             events = events(order);
         end
 
-        function candidate = relocatedCandidate(document, removals, anchor, block, movedIds)
-            % relocatedCandidate Parse and validate the source with the relocated block inserted.
+        function candidate = relocatedCandidate(document, edits, movedIds)
+            % relocatedCandidate Parse and validate the source that the relocation edits produce.
             %   The published starting document binds every value to an owned
             %   statement. The move then writes only the root's placement values,
-            %   which parsedInitialization emits into the block, so the block needs
-            %   no added settings. A move that writes any other value must emit it
-            %   there too; this step does not add it.
+            %   which the relocation edits emit themselves (parsedInitialization
+            %   or inPlaceEdits), so the source needs no added settings. A move
+            %   that writes any other value must emit it there too; this step
+            %   does not add it.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                removals struct
-                anchor (1, 1) double
-                block (1, 1) string
+                edits struct
                 movedIds string
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
             end
-            prefix = yamada.source.SubtreeReparentSourceEdits.applyRange( ...
-                document.CurrentText, omal.SourceSpan(1, anchor), removals);
-            suffix = extractAfter(document.CurrentText, anchor);
-            source = prefix + block + suffix;
-            patches = [removals struct("Start", anchor + 1, "End", anchor, "Text", block)];
-            [candidate, ~] = document.editedSourceCandidate(source, patches, "", struct(), movedIds);
+            batch = yamada.source.SourcePatchBatch(document.CurrentText, edits);
+            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, edits, "", struct(), movedIds);
             diagnostics = candidate.Diagnostics;
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "%s", strjoin(string({diagnostics.Message}), newline));

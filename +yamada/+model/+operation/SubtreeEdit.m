@@ -276,8 +276,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             candidateNewParent = candidate.getComponent(parentId);
             candidate.relinkSubtreeRoot(id, parentId);
             % Only the root's placement values change. Source relocation emits exactly these
-            % into the moved block (SubtreeReparentSourceEdits.parsedInitialization); a value
-            % on any other path would need its own emission there.
+            % (SubtreeReparentSourceEdits.parsedInitialization or inPlaceEdits); a value on
+            % any other path would need its own emission there.
             for change = plan.Changes
                 if change.Remove
                     candidateRoot.removeProperty(change.Path);
@@ -322,8 +322,24 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                         error("yamada:DocumentModel:UnsafeSubtreeEdit", ...
                             "Subtree relocation requires a source that records every model value.");
                     end
-                    candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records);
-                    [sourcePatches, ~, placedDocument] = yamada.source.SubtreeReparentSourceEdits.build(candidate);
+                    % The old parent's selection of the root is found as a deletion would repair it;
+                    % relocation then keeps the whole-subtree move, whose checks refuse such a move.
+                    % A selection that is not an owned assignment, which the repair refuses, counts too.
+                    try
+                        selected = ~isempty(document.childReferenceDeletionEdits(oldParent, root));
+                    catch exception
+                        if exception.identifier ~= "yamada:DocumentModel:UnsafeSubtreeEdit", rethrow(exception); end
+                        selected = true;
+                    end
+                    candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", ...
+                        "OriginalRecords", snapshot.Records, "ParentSelectsRoot", selected);
+                    [sourcePatches, ~, placedDocument, children] = yamada.source.SubtreeReparentSourceEdits.build(candidate);
+                    % The model lists the destination's children in the order the edited source creates them.
+                    if ~isempty(placedDocument) && ~isequal(children, candidateNewParent.Children)
+                        candidate.orderChildren(parentId, children);
+                        hierarchy = yamada.model.SubtreeSnapshot(candidate, candidate.RootComponentId);
+                        orderedIds = string({hierarchy.Records.Id});
+                    end
                 end
                 if isempty(placedDocument)
                     error("yamada:DocumentModel:UnsafeSubtreeEdit", "The relocation plan did not produce a source candidate.");

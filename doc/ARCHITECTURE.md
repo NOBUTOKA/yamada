@@ -836,7 +836,16 @@ The snapshot holds independent record data and the owned initialization fragment
 - `ModelValidator` warns (`missing-reference-target`, `missing-callback-method`) about a reference or callback whose target the document does not define, without blocking edits or Save.
 - Copy and Cut keep callback registrations, constructor arguments, and opaque settings. Paste reuses existing callback methods and gives the inserted settings new identities. Delete and Cut remove the owned registration and keep the method.
 - A move requires a bound document, as every published document is. At its start no callback edit is pending and every value has an owned statement, so it relocates those statements and never regenerates the source.
-- The only values a move writes are the root's `Position`, `Layout.Row`, and `Layout.Column`. Relocation emits them into the moved block itself and adds no other value, so a move that writes another value must emit it there too.
+- The only values a move writes are the root's `Position`, `Layout.Row`, and `Layout.Column`. Relocation emits them into the moved statements themselves and adds no other value, so a move that writes another value must emit it there too.
+- A move uses the first of these methods whose conditions hold, so it moves no more source than the result needs:
+
+  | Method | Source change | Used when |
+  |---|---|---|
+  | In place | Retargets the root's creation and patches or adds its own placement statements. | The destination is created and configured before the root, and the property state resolver attributes each placement value the move writes to the root's last statement for that path. |
+  | Whole subtree | Moves the subtree to the end of the owned initialization. | No other method applies; its own checks may still refuse the move. |
+
+- A child-order-coupled destination, such as a tab group or a grid, must get the root as its last child, so the other methods apply there only when they keep it last. A move whose old parent selects the root, as Delete's selection repair (`childReferenceDeletionEdits`) detects it, always uses the whole-subtree move, whose ordering checks refuse it.
+- The destination lists its children in the order the edited source creates them, so a kept root may sit before or between existing children. Save and reload therefore yield the same child order, and Undo and Redo restore it from history.
 - [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) alone holds the rules for `SelectedTab`, `SelectedObject` (children listed in the group's `selectionMembers`), and `ContextMenu`. It reads the owner's `sourceDefinition`, so an unavailable component is checked against its own release. `findTarget` returns no target instead of failing.
 - Move places each owned reference assignment in the same ordered plan as creations and other settings:
   - a static right-hand side follows its target's creation; a dynamic one keeps its text;
