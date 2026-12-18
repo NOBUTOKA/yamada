@@ -141,12 +141,10 @@ classdef SubtreeReparentSourceEdits
                     source, statements, record, component, names, document);
                 % Replace only the parent name, keeping continuations and their comments.
                 parentRange = yamada.source.SubtreeReparentSourceEdits.parentNameRange(analysis, record);
-                parentName = parent.Name;
-                if yamada.model.SourceOwnership.hasSource(parent)
-                    parentIndex = analysis.statementIndices(parent.SourceSpans.Creation);
-                    assert(isscalar(parentIndex), "yamada:SubtreeReparentSourceEdits:UnsafeSource", "The destination parent creation is not indexed.");
-                    parentName = yamada.source.ComponentReference.creationTargetText(statements(parentIndex).Text);
-                end
+                % Every component owns its creation, so the parent is named as its source creates it.
+                parentIndex = analysis.statementIndices(parent.SourceSpans.Creation);
+                assert(isscalar(parentIndex), "yamada:SubtreeReparentSourceEdits:UnsafeSource", "The destination parent creation is not indexed.");
+                parentName = yamada.source.ComponentReference.creationTargetText(statements(parentIndex).Text);
                 creation = extractBefore(creation, parentRange(1)) + parentName + extractAfter(creation, parentRange(2));
                 events(end + 1) = struct("Id", component.Id, "ParentId", component.ParentId, ...
                     "Creates", true, "SourceOrder", record.SourceSpans.Creation.StartOffset, "Placement", false, ...
