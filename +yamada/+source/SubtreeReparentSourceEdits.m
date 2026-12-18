@@ -163,7 +163,7 @@ classdef SubtreeReparentSourceEdits
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", ""); %#ok<AGROW>
             end
             edits = yamada.source.SourceFormatting.cleanDeletions(source, edits);
-            [block, candidate] = yamada.source.SubtreeReparentSourceEdits.placePending( ...
+            candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate( ...
                 document, edits, anchor, block, movedIds);
             edits(end + 1) = struct("Start", anchor + 1, "End", anchor, "Text", block);
             context.rememberConfiguration(key, candidate);
@@ -268,6 +268,9 @@ classdef SubtreeReparentSourceEdits
             removed = yamada.model.PropertySetting.empty;
             occurrences = struct("Text", {}, "Position", {}, "Placement", {}, "Path", {}, "Reference", {}, "TargetId", {});
             referencePaths = ["SelectedTab", "SelectedObject", "ContextMenu"];
+            % A move writes no value but the root's placement, and these paths are the
+            % only channel that emits such a value; SubtreeEdit.reparent and
+            % relocatedCandidate rely on it.
             placementPaths = strings(1, 0);
             if record.ParentId ~= component.ParentId, placementPaths = ["Position", "Layout.Row", "Layout.Column"]; end
             terminal = struct("Path", {}, "Text", {});
@@ -421,8 +424,13 @@ classdef SubtreeReparentSourceEdits
             events = events(order);
         end
 
-        function [block, candidate] = placePending(document, removals, anchor, block, movedIds)
-            % placePending Use the shared insertion planner inside the independently relocated source block.
+        function candidate = relocatedCandidate(document, removals, anchor, block, movedIds)
+            % relocatedCandidate Parse and validate the source with the relocated block inserted.
+            %   The published starting document binds every value to an owned
+            %   statement. The move then writes only the root's placement values,
+            %   which parsedInitialization emits into the block, so the block needs
+            %   no added settings. A move that writes any other value must emit it
+            %   there too; this step does not add it.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 removals struct
@@ -431,7 +439,6 @@ classdef SubtreeReparentSourceEdits
                 movedIds string
             end
             arguments (Output)
-                block (1, 1) string
                 candidate (1, 1) yamada.model.DocumentModel
             end
             prefix = yamada.source.SubtreeReparentSourceEdits.applyRange( ...
@@ -440,33 +447,6 @@ classdef SubtreeReparentSourceEdits
             source = prefix + block + suffix;
             patches = [removals struct("Start", anchor + 1, "End", anchor, "Text", block)];
             [candidate, ~] = document.editedSourceCandidate(source, patches, "", struct(), movedIds);
-            hasPending = false;
-            % All candidates share one source version; only their owned insertions are combined.
-            for id = movedIds
-                original = document.getComponent(id);
-                configured = candidate.getComponentByName(document.getComponent(id).Name);
-                pending = original.Properties(arrayfun(@(entry) isempty(entry.SourceSpan), original.Properties));
-                records = document.PendingEdits;
-                for request = records
-                    if isstruct(request{1}) && isfield(request{1}, "Kind") && request{1}.Kind == "reparent-subtree"
-                        previous = request{1}.OriginalRecords;
-                        old = previous(string({previous.Id}) == id);
-                        if isscalar(old) && old.ParentId ~= original.ParentId
-                            pending = pending(~ismember(string({pending.Path}), ["Position", "Layout.Row", "Layout.Column"]));
-                        end
-                    end
-                end
-                pending = pending(arrayfun(@(entry) isempty(entry.SourceSpan) && entry.ValueKind == "literal" && ...
-                    ~isfield(entry.Metadata, "SubtreeReferenceId"), pending));
-                if isempty(pending), continue, end
-                hasPending = true;
-                changes = struct("Path", {}, "Value", {});
-                for entry = pending, changes(end + 1) = struct("Path", entry.Path, "Value", {entry.LiteralValue}); end %#ok<AGROW>
-                candidate.setProperty(configured.Id, changes);
-            end
-            first = strlength(prefix) + 1;
-            last = strlength(candidate.CurrentText) - strlength(suffix);
-            if hasPending, block = extractBetween(candidate.CurrentText, first, last); end
             diagnostics = candidate.Diagnostics;
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "%s", strjoin(string({diagnostics.Message}), newline));

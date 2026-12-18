@@ -275,6 +275,9 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             candidateOldParent = candidate.getComponent(root.ParentId);
             candidateNewParent = candidate.getComponent(parentId);
             candidate.relinkSubtreeRoot(id, parentId);
+            % Only the root's placement values change. Source relocation emits exactly these
+            % into the moved block (SubtreeReparentSourceEdits.parsedInitialization); a value
+            % on any other path would need its own emission there.
             for change = plan.Changes
                 if change.Remove
                     candidateRoot.removeProperty(change.Path);
