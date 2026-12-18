@@ -7,6 +7,8 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
         Existing = {"before", "between", "after"}
         % Blocker - Whether a sibling of the later destination is created between the moved root and it.
         Blocker = {"none", "sibling"}
+        % Split - Which descendants the source creates before the later destination.
+        Split = {"rootOnly", "rootAndFirstChild"}
         % Dependency - Which order between the later destination and another statement the move must keep.
         Dependency = {"destinationReadsLaterWrite", "statementReadsDestination"}
     end
@@ -123,6 +125,45 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             at = @(text) find(lines == text, 1);
             testCase.verifyLessThan(at(pair(1)), at(pair(2)));
             testCase.verifyLessThan(at("app.Dest = uipanel(app.UIFigure);"), at("app.Moved = uibutton(app.Dest);"));
+            moved = document.CurrentText;
+            document.undo(); testCase.verifyEqual(document.CurrentText, source);
+            document.redo(); testCase.verifyEqual(document.CurrentText, moved);
+        end
+
+        % Guarantee: when the later destination cannot move forward, only the subtree components created before it
+        % move, right after its initialization; descendants created after it and all later statements stay in place.
+        % Failure mode: the move carries descendants or overtakes later statements it does not need to, or a kept
+        % descendant runs before its moved parent exists.
+        function laterDestinationReceivesOnlyEarlierComponents(testCase, Split)
+            % laterDestinationReceivesOnlyEarlierComponents Move the part of a subtree created before its new parent.
+            first = ["app.First = uibutton(app.Moved);"; "app.First.Position = [7 8 30 20];"];
+            second = ["app.Second = uibutton(app.Moved);"; "app.Second.Position = [40 8 30 20];"];
+            later = ["app.Other = uipanel(app.UIFigure);"; "app.Other.Position = [301 301 50 50];"; ...
+                "app.Dest = uipanel(app.UIFigure);"; "app.Dest.Position = [401 1 300 300];"];
+            body = ["app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [1 1 300 300];"; ...
+                "app.Moved = uipanel(app.Source);"; "app.Moved.Position = [5 6 120 90];"];
+            if Split == "rootOnly"
+                body = [body; later; first; second]; stay = [first; second];
+            else
+                body = [body; first; later; second]; stay = second;
+            end
+            stay = [stay; "app.Tail = uipanel(app.UIFigure);"; "app.Tail.Position = [1 401 50 50];"];
+            [document, source] = SubtreeReparentTest.parseBody([body; stay(end - 1:end)]);
+            captured = EditAssertions.capture(document);
+            document.reparentSubtree(document.getComponentByName("Moved").Id, document.getComponentByName("Dest").Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            before = strtrim(splitlines(source)); after = strtrim(splitlines(document.CurrentText));
+            testCase.assertSize(after, size(before));
+            % Statements of the components created after the destination keep their lines.
+            for text = reshape(stay, 1, [])
+                testCase.verifyEqual(find(after == text), find(before == text), text);
+            end
+            at = @(text) find(after == text, 1);
+            testCase.verifyEqual(at("app.Moved = uipanel(app.Dest);"), at("app.Dest.Position = [401 1 300 300];") + 1);
+            if Split == "rootAndFirstChild"
+                testCase.verifyLessThan(at("app.First.Position = [7 8 30 20];"), at("app.Second = uibutton(app.Moved);"));
+            end
             moved = document.CurrentText;
             document.undo(); testCase.verifyEqual(document.CurrentText, source);
             document.redo(); testCase.verifyEqual(document.CurrentText, moved);
