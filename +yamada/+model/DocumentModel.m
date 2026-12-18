@@ -269,6 +269,64 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
+        function rebindChangedOwners(obj, target, changed, state)
+            % rebindChangedOwners Read again the settings of owners whose statements an edit changed.
+            %   TARGET holds the records, which may be this document or a
+            %   candidate of it; this document reserves the setting identities.
+            %   Each setting keeps the identity of the setting it replaces.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                target (1, 1) yamada.model.DocumentModel
+                changed (1, :) string
+                state (1, 1) yamada.model.CurrentSourceState
+            end
+            identity = yamada.source.SourcePatchBatch(state.Text);
+            for id = changed
+                other = target.getComponent(id); old = other.Settings;
+                other.applyProjectedSettings(old(string({old.Method}) == "functionCall"));
+                [settings, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(target, other, state, identity);
+                for index = 1:numel(settings)
+                    setting = settings(index); matches = old(string({old.Path}) == setting.Path & string({old.Method}) == setting.Method);
+                    preceding = settings(1:index); ordinal = nnz(string({preceding.Path}) == setting.Path & string({preceding.Method}) == setting.Method);
+                    if ordinal <= numel(matches)
+                        record = setting.toStruct(); previous = matches(ordinal);
+                        record.Location.Id = previous.Id; record.Location.SourceSnapshotId = previous.SourceSnapshotId;
+                        record.Location.StatementId = previous.StatementId; record.Location.InitializationScopeId = previous.InitializationScopeId;
+                        settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
+                    end
+                end
+                settings = obj.canonicalizeSettings(settings);
+                other.synchronizeSourceSettings(settings, factoryArguments);
+            end
+        end
+
+        function rebaseChangedOwner(~, target, component, batch, analysis, execution)
+            % rebaseChangedOwner Move the creation of an owner whose settings are read again.
+            %   Its settings are rebound afterwards, so only its declaration,
+            %   creation, and creation sequence are carried here.
+            arguments (Input)
+                ~
+                target (1, 1) yamada.model.ComponentRecord
+                component (1, 1) yamada.model.ComponentRecord
+                batch (1, 1) yamada.source.SourcePatchBatch
+                analysis (1, 1) yamada.source.SourceAnalysis
+                execution (1, 1) struct
+            end
+            [declaration, declared] = batch.mapSpan(component.SourceSpans.Declaration);
+            [creation, created] = batch.mapSpan(component.SourceSpans.Creation);
+            assert(declared && created, "yamada:DocumentModel:UnsafeSubtreeEdit", "A changed owner must keep its declaration and creation.");
+            statement = analysis.statementIndices(creation);
+            visits = find(execution.Trace.Order == statement);
+            assert(isscalar(statement) && ~isempty(visits), "yamada:DocumentModel:UnsafeSubtreeEdit", "A changed owner must keep its creation event.");
+            metadata = component.Metadata;
+            metadata.InitializationCreationSequence = execution.Creation(visits(end));
+            metadata.InitializationCreationCertain = isscalar(visits) && execution.Trace.Certain(visits(end));
+            target.SourceSpans = struct("Declaration", declaration, "Creation", creation);
+            if ~isequaln(target.Metadata, metadata), target.Metadata = metadata; end
+        end
+    end
+
+    methods (Access = private)
         function adoptSavedSource(obj, checkpoint)
             % adoptSavedSource Rebase the source to the saved class name and advance the saved history position.
             arguments (Input)
@@ -2767,24 +2825,7 @@ classdef DocumentModel < handle
             end
             candidate.OriginalText = state.Text;
             candidate.publishCurrentSource(state);
-            identity = yamada.source.SourcePatchBatch(state.Text);
-            for id = changed
-                other = candidate.getComponent(id); old = other.Settings;
-                other.applyProjectedSettings(old(string({old.Method}) == "functionCall"));
-                [settings, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(candidate, other, state, identity);
-                for index = 1:numel(settings)
-                    setting = settings(index); matches = old(string({old.Path}) == setting.Path & string({old.Method}) == setting.Method);
-                    preceding = settings(1:index); ordinal = nnz(string({preceding.Path}) == setting.Path & string({preceding.Method}) == setting.Method);
-                    if ordinal <= numel(matches)
-                        record = setting.toStruct(); previous = matches(ordinal);
-                        record.Location.Id = previous.Id; record.Location.SourceSnapshotId = previous.SourceSnapshotId;
-                        record.Location.StatementId = previous.StatementId; record.Location.InitializationScopeId = previous.InitializationScopeId;
-                        settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                    end
-                end
-                settings = obj.canonicalizeSettings(settings);
-                other.synchronizeSourceSettings(settings, factoryArguments);
-            end
+            obj.rebindChangedOwners(candidate, changed, state);
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 % Property-token edits preserve creation spans; relocation may change the current axes.
                 spans = arrayfun(@(component) {component.SourceSpans.Creation}, obj.Components);
@@ -2873,7 +2914,7 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit})
-        function [candidate, state] = prepareComponentPublication(obj, candidate, batch, names, stateId, allocator)
+        function [candidate, state] = prepareComponentPublication(obj, candidate, batch, names, stateId, allocator, changed)
             % prepareComponentPublication Bind emitted statements and rebase existing records without whole-source parsing.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
@@ -2882,18 +2923,24 @@ classdef DocumentModel < handle
                 names (1, :) string
                 stateId (1, 1) string = ""
                 allocator (1, 1) yamada.model.DocumentModel = obj
+                changed (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
             end
-            [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, candidate);
+            changedNames = strings(1, 0);
+            for id = changed, changedNames(end + 1) = obj.getComponent(id).Name; end %#ok<AGROW>
+            [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, candidate, false, changedNames);
             execution = analysis.executionIndex();
             state = obj.CurrentSource.withBatch(batch, stateId, analysis);
             removed = string({obj.Components.Id}); removed = removed(~ismember(removed, string({candidate.Components.Id})));
-            projection = obj.prepareSettingProjection(batch, execution, removed);
+            projection = obj.prepareSettingProjection(batch, execution, [removed changed]);
             for component = obj.Components
                 other = candidate.getComponent(component.Id); if isempty(other), continue, end
+                if ismember(component.Id, changed)
+                    obj.rebaseChangedOwner(other, component, batch, analysis, execution); continue
+                end
                 update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                     execution, analysis, obj.ownerSettingProjection(component, projection));
                 update.assertCurrent(component); update.applyToCandidate(other);
@@ -2906,9 +2953,14 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
+            if ~isempty(changed)
+                % Changed owners read their settings from the published edited source.
+                candidate.publishCurrentSource(state);
+                allocator.rebindChangedOwners(candidate, changed, state);
+            end
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
-            ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed], "stable");
+            ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
             diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), ids, batch);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
@@ -2917,7 +2969,7 @@ classdef DocumentModel < handle
                 "yamada:DocumentModel:InvalidPreparedSource", "The emitted component block must retain its accepted input checks.");
         end
 
-        function [state, batch] = publishAppliedComponentPatches(obj, names, removed, applyMembership)
+        function [state, batch] = publishAppliedComponentPatches(obj, names, removed, applyMembership, changed)
             % publishAppliedComponentPatches Apply a membership change to the live document, then rebase and validate it.
             %   applyMembership changes this document's components and
             %   hierarchy and returns the source batch of the change. The
@@ -2931,6 +2983,7 @@ classdef DocumentModel < handle
                 names (1, :) string
                 removed (1, :) string
                 applyMembership (1, 1) function_handle
+                changed (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 state (1, 1) yamada.model.CurrentSourceState
@@ -2943,15 +2996,17 @@ classdef DocumentModel < handle
             [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
 
             % Prepare every surviving owner's rebased location before writing any of them.
-            [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, obj);
+            changedNames = strings(1, 0);
+            for id = changed, changedNames(end + 1) = obj.getComponent(id).Name; end %#ok<AGROW>
+            [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, obj, false, changedNames);
             execution = analysis.executionIndex();
             state = obj.CurrentSource.withBatch(batch, "", analysis);
             % Inserted owners have no source statements yet; binding gives them their settings.
             inserted = string({obj.Components(ismember(string({obj.Components.Name}), names)).Id});
-            projection = obj.prepareSettingProjection(batch, execution, [removed inserted]);
+            projection = obj.prepareSettingProjection(batch, execution, [removed inserted changed]);
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = obj.Components
-                if ismember(component.Name, names), continue, end
+                if ismember(component.Name, names) || ismember(component.Id, changed), continue, end
                 update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                     execution, analysis, obj.ownerSettingProjection(component, projection));
                 update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
@@ -2960,6 +3015,10 @@ classdef DocumentModel < handle
             % Publish the rebased locations, the emitted statements and the source.
             obj.publishSettingProjection(projection);
             for update = updates, update.applyValidated(obj.getComponent(update.ComponentId)); end
+            for id = changed
+                component = obj.getComponent(id);
+                obj.rebaseChangedOwner(component, component, batch, analysis, execution);
+            end
             obj.bindInsertedComponents(additions, names, analysis, state, obj);
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 obj.verifyAxesCallOwnership(batch.AfterText);
@@ -2968,11 +3027,16 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
+            if ~isempty(changed)
+                % Changed owners read their settings from the published edited source.
+                obj.publishCurrentSource(state);
+                obj.rebindChangedOwners(obj, changed, state);
+            end
             yamada.model.SourceEffectSummary.refresh(obj);
             obj.publishCurrentSource(state);
 
             % Check the changed owners against the state accepted before the edit.
-            diagnostics = obj.finishPlannedValidation(previous, unique([inserted removed], "stable"), batch);
+            diagnostics = obj.finishPlannedValidation(previous, unique([inserted removed changed], "stable"), batch);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
             end
