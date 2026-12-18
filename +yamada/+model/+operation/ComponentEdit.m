@@ -110,7 +110,7 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
             [~, edits] = yamada.source.ComponentNameRewriter.rewrite(source, after, names, declarations, analysis);
             batch = yamada.source.SourcePatchBatch(source, edits);
             execution = analysis.executionIndex();
-            [projected, ~] = analysis.withLiteralPatches(batch, omal.SourceStatement.empty, ...
+            [projected, ~] = analysis.withLiteralPatches(batch, omal.SourceSpan.empty, ...
                 [], [], zeros(size(execution.Counts)), execution, strings(1, 0), after);
 
             % Publish the patch and record it as one reversible history step.

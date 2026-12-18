@@ -37,7 +37,8 @@ classdef CallbackSourceEdits
                             "The callback method insertion anchor is unavailable."); %#ok<AGROW>
                         return
                     end
-                    edits(end + 1) = struct("Start", edit.MethodAnchor + 1, "End", edit.MethodAnchor, ...
+                    anchor = yamada.source.CallbackSourceEdits.lineStart(document.CurrentText, edit.MethodAnchor);
+                    edits(end + 1) = struct("Start", anchor + 1, "End", anchor, ...
                         "Text", ending + yamada.source.CallbackSourceEdits.methodText(edit, document.ClassName) + ending); %#ok<AGROW>
                 end
                 if edit.Action == "Disconnect" && component.Factory == "uifigure" && edit.Name == "CloseRequestFcn"
@@ -56,6 +57,25 @@ classdef CallbackSourceEdits
                         "Text", ending + "            " + binding); %#ok<AGROW>
                 end
             end
+        end
+
+        function anchor = lineStart(source, anchor)
+            % lineStart Move an insertion offset before a closing end back over its indentation.
+            %   A method inserted at the start of the end's line leaves that line, with its
+            %   indentation, after the method. Code before the end on its line keeps ANCHOR.
+            arguments (Input)
+                source (1, 1) string
+                anchor (1, 1) double {mustBeInteger, mustBeNonnegative}
+            end
+            arguments (Output)
+                anchor (1, 1) double
+            end
+            text = char(source);
+            position = anchor;
+            while position > 0 && any(text(position) == [' ' char(9)])
+                position = position - 1;
+            end
+            if position > 0 && text(position) == newline, anchor = position; end
         end
 
         function text = bindingText(componentName, name, handler, expression)

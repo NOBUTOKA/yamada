@@ -144,6 +144,32 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             testCase.verifyTrue(any(string({targets.Name}) == "CustomPushed"));
         end
 
+        % Guarantee: a new callback method is added as whole lines before the line that closes its methods block, and the edited source reads as a full scan would read it.
+        % Failure mode: the method goes between the closing end and its indentation, leaving a line of spaces and the end at column 0, while the edited statements keep their old indentation. newIsAtomicAndDisconnectRetainsItsBody checks only that the method exists.
+        function newMethodKeepsTheClosingLine(testCase)
+            % newMethodKeepsTheClosingLine Keep every original line, and read the edited source as a full scan does.
+            document = yamada.model.NewAppFactory.createEmpty("ClosingLineFixture");
+            button = document.insertComponent("uibutton", document.RootComponentId);
+            before = splitlines(document.CurrentText);
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", "LaidOut");
+            % Remove the binding, the method and the blank line before it; the original lines remain.
+            after = splitlines(document.CurrentText);
+            after(contains(after, "ButtonPushedFcn = @app.LaidOut;")) = [];
+            first = find(contains(after, "function LaidOut("), 1);
+            indent = extractBefore(after(first), "function");
+            last = first + find(after(first + 1:end) == indent + "end", 1);
+            testCase.verifyEqual(after(first - 1), "");
+            testCase.verifyEqual(after([1:first - 2, last + 1:end]), before);
+            % Statement facts follow the edit and its replay as a full scan finds them.
+            for step = ["edit", "undo", "redo"]
+                if step == "undo", document.undo(); elseif step == "redo", document.redo(); end
+                analysis = document.sourceAnalysis();
+                fresh = yamada.source.SourceAnalysis(document.CurrentText);
+                testCase.verifyEqual(analysis.Facts.Indent, fresh.Facts.Indent, step);
+                testCase.verifyEqual(analysis.Facts.AnchorOffset, fresh.Facts.AnchorOffset, step);
+            end
+        end
+
     end
 
     methods (Static, Access = private)

@@ -5,7 +5,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
     %   validation, generation, or parsing is counted by its fallback reason.
 
     methods (Test)
-        % Guarantee: local text and numeric edits and callback edits with their follow-up commit validation, and renames, reach no whole-document entry point on a validated document.
+        % Guarantee: local text and numeric edits, a value that ends a statement without a terminator included, and callback edits with their follow-up commit validation, and renames, reach no whole-document entry point on a validated document.
         % Failure mode: an eligible command falls back to whole-document preflight, generation, or parsing, or its commit validation can no longer reuse the edit's proof and checks the whole document, making editing slow.
         function eligibleCommandsAvoidWholeDocumentWork(testCase)
             % eligibleCommandsAvoidWholeDocumentWork Count whole-document calls across representative fast commands.
@@ -85,6 +85,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
             document = yamada.model.NewAppFactory.createEmpty("FastPathScopeFixture");
             absolute = document.insertComponent("uilabel", document.RootComponentId);
             setFixtureValues(document, absolute, "Position", [10 10 80 22]);
+            setFixtureValues(document, absolute, "FontSize", 9);
             grid = document.insertComponent("uigridlayout", document.RootComponentId);
             setFixtureValues(document, grid, "RowHeight", {"fit", "1x"});
             setFixtureValues(document, grid, "ColumnWidth", {"1x"});
@@ -94,6 +95,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
             pushed = document.insertComponent("uibutton", document.RootComponentId);
             names = [absolute.Name, nested.Name, pushed.Name];
             text = yamada.source.NewAppGenerator().generate(document);
+            % A value edit then ends where the statement without a terminator ends.
+            text = replace(text, "." + absolute.Name + ".FontSize = 9;", "." + absolute.Name + ".FontSize = 9");
             document = yamada.source.AppSourceParser.parseText(text);
             labels = [document.getComponentByName(names(1)), document.getComponentByName(names(2))];
             button = document.getComponentByName(names(3));

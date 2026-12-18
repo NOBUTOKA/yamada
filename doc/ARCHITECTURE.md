@@ -523,7 +523,9 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 
 - A reader of a statement uses `SourceStatement.tokens`, so command arguments arrive as `command-argument` tokens and are never read as names or calls. `tokenizeText` reads expressions and argument lists taken from source.
 - An attached command, such as `if(true)disp a(b`, is a syntax error and is refused at load.
-- A local rescan starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending. `SourceStatement.withText` keeps how a statement is read when a literal edit rebuilds it.
+- `SourceAnalysis.rescanStatements` rereads the window around each edit with omal: the edited statements and one complete neighbor on each side. Editor projections and literal edits both use it; yamada chooses the windows and joins the result with the unchanged statements.
+- A window starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending.
+- A statement that a window rereads takes its insertion anchor and indentation from the edited source, as a full scan would. A statement outside the windows keeps its indentation only while no edit reaches the text before it on its line. A value at the end of a statement without a terminator can therefore grow, and the next setting still follows the whole value.
 - `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone with `MatlabLiteralParser`, so `double(3 -2)` holds a subtraction and is not literal.
 
 **Updating the library.** omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license, and `resources/third-party.json` holds its entry for the About dialog.
@@ -936,6 +938,7 @@ Targets come from immutable `CallbackMethodSignature` values compiled with the m
 `DocumentModel.applyCallbackAction` delegates to `yamada.model.operation.CallbackEdit`, which prepares immutable `yamada.model.CallbackEdit` records against `CurrentText`. `CallbackSourceEdits` owns registrations and handler templates and is used by every generation path:
 
 - New three-input stubs use `@app.Handler`; eligible two-input and receiver-only methods use inert forwarding wrappers.
+- A new method goes at the start of the line that closes the first instance methods block, after a blank line, so that line keeps its indentation. When code precedes that `end` on its line, the method goes directly before the `end`.
 - The default close binding is infrastructure: New creates a handler containing `delete(app)`, and Disconnect restores the fallback and keeps the method.
 - `RoundTripGenerator` combines the replacements at shared anchors and rejects overlaps. Reopening reparses the file and creates fresh spans.
 
@@ -1150,7 +1153,7 @@ Editor commands update the source and the model locally from known patches inste
 
 `recordHistory` and `publishParsedSource` enforce the candidate check; a structural edit applied to the live document asserts its current validation before `recordPublishedEdit`. `DocumentValidationProof` is the carried proof; it maps references onto live IDs.
 
-- Literal replacements and insertions use `SourceLiteralTransaction` and `IndexedSettingEdit`, which derive settings, statements, method membership, and execution events from the known edits.
+- Literal replacements and insertions use `SourceLiteralTransaction` and `IndexedSettingEdit`, which derive settings, method membership, and execution events from the known edits and reread only the edited statements.
 - A literal edit whose policies read other owners or the document is applied to the live document first and then checked there against the accepted state, without a cloned candidate. A failed check rejects the request, and `EditTransaction` restores the document; the request is not retried on another route.
 - `SourceLocationUpdate` is the common writer of surviving positions; statement code offsets are relative to their statement.
 - Structural commands bind their patches from the loaded lexical, scope, and call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only inserted callback methods, and keeps established call expansions and opaque boundaries.
@@ -1178,7 +1181,7 @@ Editor commands update the source and the model locally from known patches inste
 
 - Each component keeps its list of owned IDs, and `SourceOrder` orders active IDs by statement and value-token position.
 - The private store maintains five range indexes (`SourceSpan`, `ValueSpan`, `NameSpan`, `PairSpan`, `ScopeSpan`), component ID lists, and physical order.
-- Parsing establishes these facts once. A literal edit splices new statements into the indexes and shifts existing positions in one vector transform.
+- Parsing establishes these facts once. A literal edit rereads the statements around its edits, pairs them in source order with the statements it edits and the ones it plans to add, and shifts the other positions in one vector transform. A property edit whose statements do not pair takes the full path.
 - `IndexedSettingEdit` updates only the edited owner's records; maintained maps shift statement positions, execution visits, return boundaries, and sequence numbers.
 - `PropertyState.LastSettingId` and `EffectSettingId` are occurrence references. `EffectKey` names the cause of a value more generally, including creation and pending effects.
 
