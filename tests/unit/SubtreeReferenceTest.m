@@ -84,8 +84,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(document.CurrentText, after);
         end
 
-        % Guarantee: deleting a tab that several writes select removes each write made before any other tab exists, retargets each later write keeping its setting identity, and undoes both in one step.
-        % Failure mode: one write keeps the deleted name, the retargeted write takes the removed write's identity, or Undo or Redo binds stale settings or new identities.
+        % Guarantee: deleting a tab that several writes select removes each write made before any other tab exists, retargets each later write keeping its setting identity, preserves its edited statement text after the deletion and Redo, and undoes both in one step.
+        % Failure mode: one write keeps the deleted name, the retargeted write takes the removed write's identity, its preserved region keeps the deleted name, or Undo or Redo binds stale settings or new identities.
         function deletionRepairsEveryWriteOfTheSelection(testCase)
             % deletionRepairsEveryWriteOfTheSelection Remove early selections and retarget later ones in one deletion.
             [original, ~, group] = SubtreeReferenceTest.fixture();
@@ -110,6 +110,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             reopened = yamada.source.AppSourceParser.parseText(after);
             testCase.verifyEqual(string({reopened.getComponentByName(group.Name).getSettings("SelectedTab").SourceExpression}), ...
                 "app.SecondTab");
+            testCase.verifyEqual(string({document.UnknownRegions.Text}), string({reopened.UnknownRegions.Text}));
 
             % Undo restores both writes in place, and Redo repeats the same patch.
             document.undo();
@@ -120,6 +121,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(document.CurrentText, after);
             testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), "app.SecondTab");
             testCase.verifyEqual([group.getSettings("SelectedTab").Id], ids(2));
+            testCase.verifyEqual(string({document.UnknownRegions.Text}), string({reopened.UnknownRegions.Text}));
         end
 
         % Guarantee: a moved owner keeps its static and dynamic writes to one reference property in source order, each after the targets it names.

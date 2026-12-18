@@ -2847,7 +2847,7 @@ classdef DocumentModel < handle
                 candidate.removeComponentAt(candidate.getComponent(obj.Components(index).Id));
             end
             execution.Owners = execution.Owners(execution.Owners > 0); analysis.rememberExecution(execution);
-            [candidate.Diagnostics, candidate.UnknownRegions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            [candidate.Diagnostics, candidate.UnknownRegions] = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis);
             trace = execution.Trace;
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
@@ -2981,7 +2981,7 @@ classdef DocumentModel < handle
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 candidate.verifyAxesCallOwnership(batch.AfterText);
             end
-            [candidate.Diagnostics, candidate.UnknownRegions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            [candidate.Diagnostics, candidate.UnknownRegions] = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis);
             trace = execution.Trace;
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
@@ -3022,12 +3022,12 @@ classdef DocumentModel < handle
             % Capture the accepted state before the membership change.
             previous = obj.planBaseline();
             batch = applyMembership();
-            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
 
             % Prepare every surviving owner's rebased location before writing any of them.
             changedNames = strings(1, 0);
             for id = changed, changedNames(end + 1) = obj.getComponent(id).Name; end %#ok<AGROW>
             [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, obj, false, changedNames);
+            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis);
             execution = analysis.executionIndex();
             state = obj.CurrentSource.withBatch(batch, "", analysis);
             % Inserted owners have no source statements yet; binding gives them their settings.
