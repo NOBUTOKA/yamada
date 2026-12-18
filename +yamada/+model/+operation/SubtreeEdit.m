@@ -32,8 +32,11 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             % One patch on the source before the edit repairs the parent and removes the subtree.
             referenceEdits = document.childReferenceDeletionEdits(parent, root);
             batch = yamada.model.operation.SubtreeEdit.deletionWithReferences(document.CurrentText, removed, referenceEdits);
-            changed = strings(1, 0);
-            if ~isempty(referenceEdits), changed = parent.Id; end
+            changed = strings(1, 0); recorded = struct("Id", {}, "Settings", {});
+            if ~isempty(referenceEdits)
+                % Undo returns the parent's settings with these identities.
+                changed = parent.Id; recorded = struct("Id", parent.Id, "Settings", parent.settingSnapshot());
+            end
             % The deletion is applied to the live document and then checked in place.
             document.publishAppliedComponentPatches(string({removed.Name}), ids, ...
                 @() yamada.model.operation.SubtreeEdit.detached(document, ids, parent.Id, id, batch), changed);
@@ -42,7 +45,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 "Snapshot", snapshot, "InsertedComponents", removed, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
                 "BeforeOrder", beforeOrder, "AfterOrder", string({document.Components.Id}), ...
                 "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "ChangedOwners", changed, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, ...
+                "ChangedOwners", changed, "ChangedSettings", recorded, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
         end

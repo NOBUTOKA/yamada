@@ -4,13 +4,16 @@ classdef SourceSettingRebinder
     %   other component models. Existing physical occurrences keep their identities.
 
     methods (Static)
-        function [settings, creationSequence, factoryArguments, sequences] = rebind(document, component, state, batch)
+        function [settings, creationSequence, factoryArguments, sequences] = rebind(document, component, state, batch, baseline)
             % rebind Recover actual current setting order and preserve surviving occurrence identities.
+            %   BASELINE is the analysis BATCH edits; it defaults to the
+            %   document's published analysis.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 component (1, 1) yamada.model.ComponentRecord
                 state (1, 1) yamada.model.CurrentSourceState
                 batch (1, 1) yamada.source.SourcePatchBatch
+                baseline (1, 1) yamada.source.SourceAnalysis = document.sourceAnalysis()
             end
             arguments (Output)
                 settings yamada.model.PropertySetting
@@ -29,7 +32,7 @@ classdef SourceSettingRebinder
                 assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership changed.");
                 offsets(end + 1) = current.StartOffset; %#ok<AGROW>
             end
-            projectedTrace = analysis.inheritInitialization(document.sourceAnalysis(), batch, offsets, component.Name);
+            projectedTrace = analysis.inheritInitialization(baseline, batch, offsets, component.Name);
             trace = analysis.initialization(offsets);
             [creation, valid] = batch.mapSpan(component.SourceSpans.Creation);
             assert(valid);

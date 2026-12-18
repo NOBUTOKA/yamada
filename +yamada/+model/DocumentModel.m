@@ -269,31 +269,62 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
-        function rebindChangedOwners(obj, target, changed, state)
+        function rebindChangedOwners(obj, target, changed, state, batch, prior)
             % rebindChangedOwners Read again the settings of owners whose statements an edit changed.
             %   TARGET holds the records, which may be this document or a
             %   candidate of it; this document reserves the setting identities.
-            %   Each setting keeps the identity of the setting it replaces.
+            %   A setting keeps the identity of the setting whose statement
+            %   BATCH carries to its own. PRIOR instead gives recorded
+            %   settings already in the edited source, as Undo restores them.
+            %   Settings whose statements cannot be carried pair up in order.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 target (1, 1) yamada.model.DocumentModel
                 changed (1, :) string
                 state (1, 1) yamada.model.CurrentSourceState
+                batch (1, 1) yamada.source.SourcePatchBatch
+                prior struct = struct("Id", {}, "Settings", {})
             end
             identity = yamada.source.SourcePatchBatch(state.Text);
             for id = changed
                 other = target.getComponent(id); old = other.Settings;
+                % Choose the previous occurrences and the patch that carries them to the edited source.
+                recorded = prior(string({prior.Id}) == id);
+                if isscalar(recorded)
+                    previous = recorded.Settings; carrier = identity;
+                else
+                    previous = other.settingSnapshot(); carrier = batch;
+                end
                 other.applyProjectedSettings(old(string({old.Method}) == "functionCall"));
-                [settings, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(target, other, state, identity);
+                [settings, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(target, other, state, identity, state.Analysis);
+
+                % Pair settings by carried statement first, then the rest in order.
+                % Locations differ in their optional fields, so read them one by one.
+                locations = {previous.Location};
+                paths = string({previous.Path}); methods = strings(1, numel(previous));
+                spans = cell(1, numel(previous)); carried = false(1, numel(previous));
+                for index = 1:numel(previous)
+                    methods(index) = locations{index}.Method;
+                    if isempty(locations{index}.SourceSpan), continue, end
+                    [spans{index}, carried(index)] = carrier.mapSpan(locations{index}.SourceSpan);
+                end
+                taken = false(1, numel(previous)); pairs = zeros(1, numel(settings));
                 for index = 1:numel(settings)
-                    setting = settings(index); matches = old(string({old.Path}) == setting.Path & string({old.Method}) == setting.Method);
-                    preceding = settings(1:index); ordinal = nnz(string({preceding.Path}) == setting.Path & string({preceding.Method}) == setting.Method);
-                    if ordinal <= numel(matches)
-                        record = setting.toStruct(); previous = matches(ordinal);
-                        record.Location.Id = previous.Id; record.Location.SourceSnapshotId = previous.SourceSnapshotId;
-                        record.Location.StatementId = previous.StatementId; record.Location.InitializationScopeId = previous.InitializationScopeId;
-                        settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                    end
+                    setting = settings(index);
+                    same = find(~taken & carried & paths == setting.Path & methods == setting.Method);
+                    match = same(arrayfun(@(k) isequaln(spans{k}, setting.SourceSpan), same));
+                    if ~isempty(match), pairs(index) = match(1); taken(match(1)) = true; end
+                end
+                for index = find(pairs == 0)
+                    setting = settings(index);
+                    match = find(~taken & ~carried & paths == setting.Path & methods == setting.Method, 1);
+                    if ~isempty(match), pairs(index) = match; taken(match) = true; end
+                end
+                for index = find(pairs > 0)
+                    record = settings(index).toStruct(); location = locations{pairs(index)};
+                    record.Location.Id = location.Id; record.Location.SourceSnapshotId = location.SourceSnapshotId;
+                    record.Location.StatementId = location.StatementId; record.Location.InitializationScopeId = location.InitializationScopeId;
+                    settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
                 end
                 settings = obj.canonicalizeSettings(settings);
                 other.synchronizeSourceSettings(settings, factoryArguments);
@@ -2825,7 +2856,7 @@ classdef DocumentModel < handle
             end
             candidate.OriginalText = state.Text;
             candidate.publishCurrentSource(state);
-            obj.rebindChangedOwners(candidate, changed, state);
+            obj.rebindChangedOwners(candidate, changed, state, batch);
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 % Property-token edits preserve creation spans; relocation may change the current axes.
                 spans = arrayfun(@(component) {component.SourceSpans.Creation}, obj.Components);
@@ -2914,7 +2945,7 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit})
-        function [candidate, state] = prepareComponentPublication(obj, candidate, batch, names, stateId, allocator, changed)
+        function [candidate, state] = prepareComponentPublication(obj, candidate, batch, names, stateId, allocator, changed, prior)
             % prepareComponentPublication Bind emitted statements and rebase existing records without whole-source parsing.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
@@ -2924,6 +2955,7 @@ classdef DocumentModel < handle
                 stateId (1, 1) string = ""
                 allocator (1, 1) yamada.model.DocumentModel = obj
                 changed (1, :) string = strings(1, 0)
+                prior struct = struct("Id", {}, "Settings", {})
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
@@ -2953,11 +2985,8 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
-            if ~isempty(changed)
-                % Changed owners read their settings from the published edited source.
-                candidate.publishCurrentSource(state);
-                allocator.rebindChangedOwners(candidate, changed, state);
-            end
+            % Changed owners read their settings from the edited source before it is published.
+            allocator.rebindChangedOwners(candidate, changed, state, batch, prior);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
@@ -3027,11 +3056,8 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
-            if ~isempty(changed)
-                % Changed owners read their settings from the published edited source.
-                obj.publishCurrentSource(state);
-                obj.rebindChangedOwners(obj, changed, state);
-            end
+            % Changed owners read their settings from the edited source before it is published.
+            obj.rebindChangedOwners(obj, changed, state, batch);
             yamada.model.SourceEffectSummary.refresh(obj);
             obj.publishCurrentSource(state);
 
@@ -3096,8 +3122,10 @@ classdef DocumentModel < handle
                 forward (1, 1) logical
             end
             % A deletion patch also edits the statements of these surviving owners.
-            changed = strings(1, 0);
+            changed = strings(1, 0); prior = struct("Id", {}, "Settings", {});
             if isfield(edit, "ChangedOwners"), changed = edit.ChangedOwners; end
+            % Undo restores their recorded settings, so each returns with its own identity.
+            if ~forward && isfield(edit, "ChangedSettings"), prior = edit.ChangedSettings; end
             candidate = obj.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
             ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
             adding = forward ~= (edit.Kind == "source-subtree-delete");
@@ -3117,7 +3145,7 @@ classdef DocumentModel < handle
             end
             parent.replaceChildren(children);
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            [candidate, state] = obj.prepareComponentPublication(candidate, batch, names, stateId, obj, changed);
+            [candidate, state] = obj.prepareComponentPublication(candidate, batch, names, stateId, obj, changed, prior);
             if adding
                 obj.Components = [obj.Components edit.InsertedComponents];
             else

@@ -84,8 +84,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(document.CurrentText, after);
         end
 
-        % Guarantee: deleting a tab that several writes select removes each write made before any other tab exists, retargets each later write, and undoes both in one step.
-        % Failure mode: one write keeps the deleted name, the removed write returns to another place, or the group binds stale settings after Undo or Redo.
+        % Guarantee: deleting a tab that several writes select removes each write made before any other tab exists, retargets each later write keeping its setting identity, and undoes both in one step.
+        % Failure mode: one write keeps the deleted name, the retargeted write takes the removed write's identity, or Undo or Redo binds stale settings or new identities.
         function deletionRepairsEveryWriteOfTheSelection(testCase)
             % deletionRepairsEveryWriteOfTheSelection Remove early selections and retarget later ones in one deletion.
             [original, ~, group] = SubtreeReferenceTest.fixture();
@@ -98,12 +98,14 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             group = document.getComponentByName(group.Name);
             history = document.HistoryIndex;
             before = document.CurrentText;
+            ids = [group.getSettings("SelectedTab").Id];
 
             % One deletion drops the early write and retargets the later one.
             document.removeSubtree(document.getComponentByName("FirstTab").Id);
             after = document.CurrentText;
             testCase.verifyEqual(count(after, "SelectedTab"), 1);
             testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), "app.SecondTab");
+            testCase.verifyEqual([group.getSettings("SelectedTab").Id], ids(2));
             testCase.verifyEqual(document.HistoryIndex, history + 1);
             reopened = yamada.source.AppSourceParser.parseText(after);
             testCase.verifyEqual(string({reopened.getComponentByName(group.Name).getSettings("SelectedTab").SourceExpression}), ...
@@ -113,9 +115,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             document.undo();
             testCase.verifyEqual(document.CurrentText, before);
             testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), ["app.FirstTab", "app.FirstTab"]);
+            testCase.verifyEqual([group.getSettings("SelectedTab").Id], ids);
             document.redo();
             testCase.verifyEqual(document.CurrentText, after);
             testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), "app.SecondTab");
+            testCase.verifyEqual([group.getSettings("SelectedTab").Id], ids(2));
         end
 
         % Guarantee: a moved owner keeps its static and dynamic writes to one reference property in source order, each after the targets it names.

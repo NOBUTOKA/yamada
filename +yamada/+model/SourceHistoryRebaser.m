@@ -56,6 +56,13 @@ classdef SourceHistoryRebaser
                 if any(edit.Kind == ["source-subtree-insert", "source-subtree-delete"])
                     edit.ComponentForward = transition.Edits; edit.ComponentInverse = transition.InverseEdits;
                 end
+                % Recorded settings of changed owners belong to the before-source coordinate system.
+                if isfield(edit, "ChangedSettings")
+                    for ownerIndex = 1:numel(edit.ChangedSettings)
+                        edit.ChangedSettings(ownerIndex).Settings = yamada.model.SourceLocationUpdate.relocateSettings( ...
+                            edit.ChangedSettings(ownerIndex).Settings, mappings{cursor});
+                    end
+                end
                 history{cursor} = edit;
             end
             text = renamed(index + 1);
