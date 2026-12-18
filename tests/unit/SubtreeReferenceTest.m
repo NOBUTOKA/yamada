@@ -84,6 +84,40 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(document.CurrentText, after);
         end
 
+        % Guarantee: deleting a tab that several writes select removes each write made before any other tab exists, retargets each later write, and undoes both in one step.
+        % Failure mode: one write keeps the deleted name, the removed write returns to another place, or the group binds stale settings after Undo or Redo.
+        function deletionRepairsEveryWriteOfTheSelection(testCase)
+            % deletionRepairsEveryWriteOfTheSelection Remove early selections and retarget later ones in one deletion.
+            [original, ~, group] = SubtreeReferenceTest.fixture();
+            crlf = sprintf("\r\n");
+            source = replace(original.OriginalText, "app.FirstTab = uitab(app.Group);" + crlf + ...
+                "app.SecondTab = uitab(app.Group);" + crlf + "app.Group.SelectedTab = app.SecondTab;", ...
+                "app.FirstTab = uitab(app.Group);" + crlf + "app.Group.SelectedTab = app.FirstTab;" + crlf + ...
+                "app.SecondTab = uitab(app.Group);" + crlf + "app.Group.SelectedTab = app.FirstTab;");
+            document = yamada.source.AppSourceParser.parseText(source);
+            group = document.getComponentByName(group.Name);
+            history = document.HistoryIndex;
+            before = document.CurrentText;
+
+            % One deletion drops the early write and retargets the later one.
+            document.removeSubtree(document.getComponentByName("FirstTab").Id);
+            after = document.CurrentText;
+            testCase.verifyEqual(count(after, "SelectedTab"), 1);
+            testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), "app.SecondTab");
+            testCase.verifyEqual(document.HistoryIndex, history + 1);
+            reopened = yamada.source.AppSourceParser.parseText(after);
+            testCase.verifyEqual(string({reopened.getComponentByName(group.Name).getSettings("SelectedTab").SourceExpression}), ...
+                "app.SecondTab");
+
+            % Undo restores both writes in place, and Redo repeats the same patch.
+            document.undo();
+            testCase.verifyEqual(document.CurrentText, before);
+            testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), ["app.FirstTab", "app.FirstTab"]);
+            document.redo();
+            testCase.verifyEqual(document.CurrentText, after);
+            testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), "app.SecondTab");
+        end
+
         % Guarantee: a moved owner keeps its static and dynamic writes to one reference property in source order, each after the targets it names.
         % Failure mode: the static reference is deferred past a later dynamic write, so the moved group selects a different tab.
         function movedSelectionKeepsSamePropertyOrder(testCase)

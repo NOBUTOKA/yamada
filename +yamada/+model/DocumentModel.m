@@ -3095,14 +3095,10 @@ classdef DocumentModel < handle
                 edit (1, 1) struct
                 forward (1, 1) logical
             end
-            base = obj;
-            parentEdit = struct([]);
-            if isfield(edit, "ParentReferenceEdit"), parentEdit = edit.ParentReferenceEdit; end
-            if forward && ~isempty(parentEdit)
-                staged = yamada.source.SourcePatchBatch(base.CurrentText, parentEdit.Forward);
-                [base, ~] = base.editedSourceCandidate(staged.AfterText, staged.Edits, parentEdit.StateId);
-            end
-            candidate = base.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
+            % A deletion patch also edits the statements of these surviving owners.
+            changed = strings(1, 0);
+            if isfield(edit, "ChangedOwners"), changed = edit.ChangedOwners; end
+            candidate = obj.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
             ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
             adding = forward ~= (edit.Kind == "source-subtree-delete");
             if adding
@@ -3114,19 +3110,14 @@ classdef DocumentModel < handle
                 children = edit.AfterChildren; edits = edit.ComponentForward; stateId = edit.SourceAfterId;
             else
                 children = edit.BeforeChildren; edits = edit.ComponentInverse; stateId = edit.SourceBeforeId;
-                if ~isempty(parentEdit), stateId = parentEdit.StateId; end
             end
             if isfield(edit, "BeforeOrder")
                 order = edit.BeforeOrder; if forward, order = edit.AfterOrder; end
                 [~, indices] = ismember(order, string({candidate.Components.Id})); candidate.Components = candidate.Components(indices);
             end
             parent.replaceChildren(children);
-            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
-            [candidate, state] = base.prepareComponentPublication(candidate, batch, names, stateId, obj);
-            if ~forward && ~isempty(parentEdit)
-                staged = yamada.source.SourcePatchBatch(candidate.CurrentText, parentEdit.Inverse);
-                [candidate, state] = candidate.editedSourceCandidate(staged.AfterText, staged.Edits, edit.SourceBeforeId);
-            end
+            batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
+            [candidate, state] = obj.prepareComponentPublication(candidate, batch, names, stateId, obj, changed);
             if adding
                 obj.Components = [obj.Components edit.InsertedComponents];
             else
@@ -3138,7 +3129,7 @@ classdef DocumentModel < handle
             parent = obj.getComponent(edit.ParentId);
             parent.replaceChildren(children);
             obj.publishParsedSource(state, candidate, true);
-            if ~isempty(parentEdit), obj.refreshChildReferenceIdentity(parent); end
+            if ~isempty(changed), obj.refreshChildReferenceIdentity(parent); end
         end
 
         function applyIdentifierHistory(obj, edit, forward)

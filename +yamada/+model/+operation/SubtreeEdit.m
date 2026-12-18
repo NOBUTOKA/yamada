@@ -28,39 +28,21 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             % Repair the surviving parent's owned child references in the same history entry.
             root = document.getComponent(id); parent = document.getComponent(root.ParentId);
             before = document.CurrentSource;
-            base = document; parentEdit = struct([]);
-            referenceEdits = document.childReferenceDeletionEdits(parent, root);
-            if ~isempty(referenceEdits)
-                referenceBatch = yamada.source.SourcePatchBatch(document.CurrentText, referenceEdits);
-                [base, referenceState] = document.editedSourceCandidate(referenceBatch.AfterText, referenceBatch.Edits);
-                parentEdit = struct("Forward", referenceBatch.Edits, "Inverse", referenceBatch.InverseEdits, ...
-                    "StateId", referenceState.StateId);
-            end
-            baseComponents = base.Components(ismember(string({base.Components.Id}), ids));
-            edits = yamada.source.SubtreeSourceEdits.deletion(baseComponents);
-            edits = yamada.source.SourceFormatting.completeLineDeletions(base.CurrentText, edits);
-            batch = yamada.source.SourcePatchBatch(base.CurrentText, edits);
             beforeChildren = parent.Children; beforeOrder = string({document.Components.Id});
-            if isempty(parentEdit)
-                % Without a parent reference repair, the deletion is applied and then checked in place.
-                state = document.publishAppliedComponentPatches(string({removed.Name}), ids, ...
-                    @() yamada.model.operation.SubtreeEdit.detached(document, ids, parent.Id, id, batch));
-            else
-                candidate = base.structuralCandidate();
-                candidate.detachSubtree(ids, parent.Id, id);
-                [candidate, state] = base.prepareComponentPublication(candidate, batch, string({removed.Name}), "", document);
-                document.detachSubtree(ids, parent.Id, id);
-                document.publishParsedSource(state, candidate, true);
-            end
-            if ~isempty(parentEdit), document.refreshChildReferenceIdentity(parent); end
-            combined = batch;
-            if ~isempty(parentEdit), combined = document.sourceDifference(before.Text, state.Text); end
+            % One patch on the source before the edit repairs the parent and removes the subtree.
+            referenceEdits = document.childReferenceDeletionEdits(parent, root);
+            batch = yamada.model.operation.SubtreeEdit.deletionWithReferences(document.CurrentText, removed, referenceEdits);
+            changed = strings(1, 0);
+            if ~isempty(referenceEdits), changed = parent.Id; end
+            % The deletion is applied to the live document and then checked in place.
+            document.publishAppliedComponentPatches(string({removed.Name}), ids, ...
+                @() yamada.model.operation.SubtreeEdit.detached(document, ids, parent.Id, id, batch), changed);
+            if ~isempty(changed), document.refreshChildReferenceIdentity(parent); end
             edit = struct("Kind", "source-subtree-delete", "ParentId", parent.Id, ...
                 "Snapshot", snapshot, "InsertedComponents", removed, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
                 "BeforeOrder", beforeOrder, "AfterOrder", string({document.Components.Id}), ...
-                "SourceForward", combined.Edits, "SourceInverse", combined.InverseEdits, ...
-                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, ...
-                "ParentReferenceEdit", parentEdit, ...
+                "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
+                "ComponentForward", batch.Edits, "ComponentInverse", batch.InverseEdits, "ChangedOwners", changed, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
         end
@@ -184,6 +166,32 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 batch (1, 1) yamada.source.SourcePatchBatch
             end
             document.detachSubtree(ids, parentId, rootId);
+        end
+
+        function batch = deletionWithReferences(text, removed, referenceEdits)
+            % deletionWithReferences Plan a subtree deletion and its parent reference repairs on one source.
+            %   A repair that removes a reference statement vacates its line
+            %   with the subtree statements. A repair that retargets a name
+            %   edits only inside the parent's statement, which lexical
+            %   statement splitting keeps apart from every removed statement.
+            arguments (Input)
+                text (1, 1) string
+                removed (1, :) yamada.model.ComponentRecord
+                referenceEdits struct
+            end
+            arguments (Output)
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            removals = yamada.source.SubtreeSourceEdits.deletion(removed);
+            retargets = struct("Start", {}, "End", {}, "Text", {});
+            if ~isempty(referenceEdits)
+                drops = string({referenceEdits.Text}) == "";
+                removals = [removals referenceEdits(drops)];
+                retargets = referenceEdits(~drops);
+            end
+            [~, order] = sort([removals.Start]);
+            removals = yamada.source.SourceFormatting.completeLineDeletions(text, removals(order));
+            batch = yamada.source.SourcePatchBatch(text, [removals retargets]);
         end
 
         function batch = attachedCopies(document, snapshot, plan, parentId, newIds, newNames)
