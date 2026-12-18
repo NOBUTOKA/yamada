@@ -306,7 +306,53 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
             testCase.verifyEqual(canvas.Position(3:4), [720 480]);
             clear cleanup
         end
+
+        % Guarantee: a component moved between existing siblings updates in place and stacks as a fresh render does.
+        % Failure mode: the Preview redraws the whole surface for the move, or draws the moved component above
+        % siblings created after it, unlike the reopened app.
+        function relocationBetweenSiblingsKeepsNativeStacking(testCase)
+            % relocationBetweenSiblingsKeepsNativeStacking Restack a relocated component beneath later siblings.
+            body = ["app.Dest = uipanel(app.UIFigure);"; "app.Dest.Position = [1 1 400 300];"];
+            body = [body; labelLines("Before", "Dest")];
+            body = [body; "app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [401 1 300 300];"];
+            body = [body; labelLines("Moved", "Source"); labelLines("After", "Dest")];
+            names = ["Dest matlab.ui.container.Panel"; "Before matlab.ui.control.Label"; ...
+                "Source matlab.ui.container.Panel"; "Moved matlab.ui.control.Label"; "After matlab.ui.control.Label"];
+            source = strjoin(["classdef StackFixture < handle"; "properties"; "UIFigure matlab.ui.Figure"; ...
+                names; "end"; "methods"; "function app = StackFixture"; ...
+                "createComponents(app);"; "end"; "function createComponents(app)"; ...
+                "app.UIFigure = uifigure('Visible','off');"; body; "end"; "end"; "end"], string(sprintf("\r\n")));
+            document = yamada.source.AppSourceParser.parseText(source);
+            moved = document.getComponentByName("Moved");
+            destination = document.getComponentByName("Dest");
+            figure = uifigure(Visible="off"); cleanup = onCleanup(@() delete(figure));
+            renderer = yamada.ui.PreviewRenderer(); handles = renderer.render(document, figure);
+            document.reparentSubtree(moved.Id, destination.Id);
+            testCase.assertEqual(arrayfun(@(id) string(document.getComponent(id).Name), destination.Children), ...
+                ["Before" "Moved" "After"]);
+            [applied, diagnostics, handles] = renderer.synchronizeStructure(document, handles, moved.Id);
+            testCase.verifyTrue(applied);
+            testCase.verifyEmpty(diagnostics);
+            reference = uifigure(Visible="off"); referenceCleanup = onCleanup(@() delete(reference));
+            fresh = yamada.ui.PreviewRenderer().render(document, reference);
+            testCase.verifyEqual(string({handles(destination.Id).Children.Text}), ...
+                string({fresh(destination.Id).Children.Text}));
+            clear referenceCleanup cleanup
+        end
     end
+end
+
+function lines = labelLines(name, parent)
+% labelLines Return the statements that create one overlapping label named NAME in PARENT.
+arguments (Input)
+    name (1, 1) string
+    parent (1, 1) string
+end
+arguments (Output)
+    lines (3, 1) string
+end
+lines = ["app." + name + " = uilabel(app." + parent + ");"; "app." + name + ".Text = '" + name + "';"; ...
+    "app." + name + ".Position = [10 10 100 22];"];
 end
 
 function [handles, diagnostics, surface] = synchronizePreview(renderer, document, handles, parent, request)

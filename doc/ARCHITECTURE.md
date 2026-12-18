@@ -1032,7 +1032,7 @@ Browser gesture tests are the `tests/*.test.cjs` files; editor integration tests
 - Settings skipped by Preview never cause native writes.
 - Reconstruction keeps unchanged sibling handles, stacking and tab order, and the shown tab. If a child order cannot be restored, the enclosing scope is rebuilt. Unrelated changes, untracked values, and registry changes rebuild fully. Rebuilding never changes the model or adds a second edit trial.
 - `synchronizeStructure` updates the surface only after an accepted insertion, Paste, or move. It draws the new subtree under the existing parent handle and, for a move, first deletes the old handles. Delete and Cut rebuild fully.
-- The structural path requires current inputs, surface, root, and registry; no combined configuration or unresolved execution; and a root that is its parent's last child.
+- The structural path requires current inputs, surface, root, and registry, and no combined configuration or unresolved execution. Every later sibling of the root must already be a direct native child of the parent handle; the drawn root is then restacked beneath them, so it stacks as a fresh render would.
 - These fall back to a full rebuild: menu, toolbar, colorbar, and context-menu roots; documents with a colorbar; unavailable, Button Group, or Tab Group parents; Grid parents with a non-literal child `Layout.Row` or `Layout.Column`; and any native failure.
 
 **Details**

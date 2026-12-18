@@ -191,12 +191,21 @@ classdef PreviewRenderer < handle
                 return
             end
             parent = document.getComponent(root.ParentId);
-            if isempty(parent) || isempty(parent.Children) || parent.Children(end) ~= id, return, end
+            if isempty(parent) || ~any(parent.Children == id), return, end
             nativeParent = obj.PreviewSurface;
             if parent.Id ~= document.RootComponentId
                 if ~isKey(handles, parent.Id), return, end
                 nativeParent = handles(parent.Id);
                 if ~isvalid(nativeParent), return, end
+            end
+            % Later siblings stack above the component; each must be a direct native child to restack against.
+            later = parent.Children(find(parent.Children == id, 1) + 1:end);
+            above = gobjects(0, 1);
+            for siblingId = later
+                if ~isKey(handles, siblingId), return, end
+                sibling = handles(siblingId);
+                if ~isvalid(sibling) || ~isequal(sibling.Parent, nativeParent), return, end
+                above(end + 1, 1) = sibling; %#ok<AGROW>
             end
 
             % Only deterministic parent scopes can retain their existing children.
@@ -238,6 +247,14 @@ classdef PreviewRenderer < handle
                 end
                 handles = obj.renderComponent(document, id, nativeParent, handles);
                 if ~isKey(handles, id) || ~isvalid(handles(id)), return, end
+                if ~isempty(above)
+                    % A new native child starts on top; move it beneath the siblings created after it.
+                    rendered = handles(id);
+                    stack = nativeParent.Children;
+                    stack(stack == rendered) = [];
+                    slot = find(ismember(stack, above), 1, "last");
+                    nativeParent.Children = [stack(1:slot); rendered; stack(slot + 1:end)];
+                end
             catch
                 % The editor reconstructs the full surface if a native transition cannot complete.
                 return
