@@ -3135,9 +3135,9 @@ classdef DocumentModel < handle
                 candidate.Components = candidate.Components(~ismember(string({candidate.Components.Id}), ids));
             end
             if forward
-                children = edit.AfterChildren; edits = edit.ComponentForward; stateId = edit.SourceAfterId;
+                children = edit.AfterChildren; edits = edit.SourceForward; stateId = edit.SourceAfterId;
             else
-                children = edit.BeforeChildren; edits = edit.ComponentInverse; stateId = edit.SourceBeforeId;
+                children = edit.BeforeChildren; edits = edit.SourceInverse; stateId = edit.SourceBeforeId;
             end
             if isfield(edit, "BeforeOrder")
                 order = edit.BeforeOrder; if forward, order = edit.AfterOrder; end

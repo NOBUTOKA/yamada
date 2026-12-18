@@ -53,9 +53,6 @@ classdef SourceHistoryRebaser
                             edit.Owners(ownerIndex).Insertions, mappings{cursor});
                     end
                 end
-                if any(edit.Kind == ["source-subtree-insert", "source-subtree-delete"])
-                    edit.ComponentForward = transition.Edits; edit.ComponentInverse = transition.InverseEdits;
-                end
                 % Recorded settings of changed owners belong to the before-source coordinate system.
                 if isfield(edit, "ChangedSettings")
                     for ownerIndex = 1:numel(edit.ChangedSettings)
