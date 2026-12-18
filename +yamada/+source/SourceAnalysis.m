@@ -296,14 +296,19 @@ classdef SourceAnalysis < handle
             analysis.projectMethodReferences(obj, mapping);
         end
 
-        function [analysis, additions] = withComponentPatches(obj, batch, names, document, relocating)
+        function [analysis, additions] = withComponentPatches(obj, batch, names, document, relocating, changed)
             % withComponentPatches Splice only emitted declarations and initializer statements into maintained indexes.
+            %   CHANGED names surviving components whose own statements the
+            %   batch also edits. Their assignments may be removed or
+            %   inserted whole, and any statement may be edited in place
+            %   when it keeps its owner, kind, and execution event count.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 batch (1, 1) yamada.source.SourcePatchBatch
                 names (1, :) string
                 document (1, 1) yamada.model.DocumentModel
                 relocating (1, 1) logical = false
+                changed (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 analysis yamada.source.SourceAnalysis
@@ -312,10 +317,20 @@ classdef SourceAnalysis < handle
             registry = yamada.model.ComponentRegistry.current();
             additions = omal.SourceStatement.empty;
             anchors = []; owners = strings(1, 0); kinds = strings(1, 0); counts = [];
-            removed = [];
+            removed = []; kept = []; keptShapes = struct("Owner", {}, "Kind", {}, "Count", {});
             % Inspect only statements intersecting each actual removal.
             for edit = batch.Edits
                 if edit.End < edit.Start, continue, end
+                if strlength(edit.Text) > 0
+                    % A replacement stays inside one statement; its shape is compared after the rescan.
+                    index = find(obj.StatementStarts <= edit.Start & obj.StatementEnds >= edit.End);
+                    assert(isscalar(index), "yamada:SourceAnalysis:StructuralPatch", "A replacement must stay inside one statement.");
+                    shape = yamada.source.SourceAnalysis.statementShape(obj.Statements(index), document);
+                    assert(any([names changed] == shape.Owner), "yamada:SourceAnalysis:StructuralPatch", ...
+                        "Only statements of changed components may be edited in place.");
+                    kept(end + 1) = index; keptShapes(end + 1) = shape; %#ok<AGROW>
+                    continue
+                end
                 [~, first] = obj.statementNeighbors(edit.Start - 1);
                 for index = first:numel(obj.Statements)
                     if obj.StatementStarts(index) > edit.End, break, end
@@ -328,6 +343,7 @@ classdef SourceAnalysis < handle
             shift = 0;
             for edit = batch.Edits
                 if strlength(edit.Text) == 0, shift = shift - (edit.End - edit.Start + 1); continue, end
+                if edit.End >= edit.Start, shift = shift + strlength(edit.Text) - (edit.End - edit.Start + 1); continue, end
                 assert(edit.End < edit.Start, "yamada:SourceAnalysis:StructuralPatch", "Component publication only inserts complete statements.");
                 [anchor, ~] = obj.statementNeighbors(edit.End);
                 assert(isscalar(anchor), "yamada:SourceAnalysis:StructuralPatch", "An insertion needs a known lexical neighbor.");
@@ -354,7 +370,9 @@ classdef SourceAnalysis < handle
                     end
                     direct = strlength(owner) > 0;
                     if direct
-                        assert(any(names == owner), "yamada:SourceAnalysis:StructuralPatch", "Emitted statements must belong to inserted components.");
+                        % A changed component may regain an assignment, but never a creation or declaration.
+                        assert(any(names == owner) || (kind == "assignment" && any(changed == owner)), ...
+                            "yamada:SourceAnalysis:StructuralPatch", "Emitted statements must belong to inserted components.");
                     else
                         % A call such as axis(app.Axes, 'tight') also reads as a name-only
                         % declaration, so only an inserted component's name declares a slot.
@@ -404,6 +422,12 @@ classdef SourceAnalysis < handle
             if ~isempty(additions), addedSpans = [additions.Span]; end
             [analysis, projected, mapping, addedPositions] = obj.withLiteralPatches(batch, addedSpans, anchors, unique(removed), ...
                 zeros(size(execution.Counts)), execution, owners, struct("OldName", {}, "NewName", {}), kinds, counts);
+            % Kept statements carry their owner and events over, so each edit must preserve them.
+            for index = 1:numel(kept)
+                shape = yamada.source.SourceAnalysis.statementShape(analysis.Statements(mapping(kept(index))), document);
+                assert(isequal(shape, keptShapes(index)), "yamada:SourceAnalysis:StructuralPatch", ...
+                    "An in-place edit changed the owner, kind, or events of its statement.");
+            end
             if relocating
                 % Publication needs creation owners in the candidate's component order.
                 factories = mapping(oldFactories);
@@ -985,6 +1009,34 @@ classdef SourceAnalysis < handle
     end
 
     methods (Static, Access = private)
+        function shape = statementShape(statement, document)
+            % statementShape Read the component owner, statement kind, and execution event count of one statement.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                shape (1, 1) struct
+            end
+            code = statement.Text;
+            owner = yamada.source.ComponentReference.creationTargetText(code);
+            kind = "creation"; count = 1;
+            if strlength(owner) == 0
+                owner = yamada.source.ComponentReference.propertyTargetText(code); kind = "assignment";
+            end
+            component = yamada.model.ComponentRecord.empty;
+            if strlength(owner) > 0, component = document.getComponentByName(owner); end
+            assert(~isempty(component), "yamada:SourceAnalysis:StructuralPatch", "An in-place edit needs a statement of a known component.");
+            if kind == "creation"
+                % Factory arguments are events of the creation, so their number is part of its shape.
+                definition = yamada.model.ComponentRegistry.current().sourceDefinition(component);
+                [~, ~, settings, ~, supported] = yamada.source.PropertySettingSyntax.factory(statement, definition, "candidate");
+                assert(supported, "yamada:SourceAnalysis:StructuralPatch", "An in-place edit needs a supported creation.");
+                count = count + numel(settings);
+            end
+            shape = struct("Owner", owner, "Kind", kind, "Count", count);
+        end
+
         function indices = mentioning(statements, name)
             % mentioning Return the positions in STATEMENTS whose text holds NAME as a whole identifier.
             arguments (Input)

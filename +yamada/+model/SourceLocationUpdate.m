@@ -227,11 +227,14 @@ classdef SourceLocationUpdate
     end
 
     methods (Static)
-        function [diagnostics, regions] = annotations(document, batch)
+        function [diagnostics, regions] = annotations(document, batch, analysis)
             % annotations Relocate preserved diagnostic and opaque-statement boundaries before publication.
+            %   With the analysis of the edited source, a region whose statement
+            %   the batch edits in place takes that statement's edited text.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
+                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty} = yamada.source.SourceAnalysis.empty
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
@@ -244,7 +247,16 @@ classdef SourceLocationUpdate
                 if ~valid && any(arrayfun(@(edit) strlength(edit.Text) == 0 && edit.Start <= previous.Span.StartOffset && ...
                         edit.End >= previous.Span.EndOffset, batch.Edits)), continue, end
                 assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
-                regions(end + 1) = yamada.model.UnknownSourceRegion(previous.Text, span, previous.Reason); %#ok<AGROW>
+                text = previous.Text;
+                % A replacement inside the statement changes the text the region preserves.
+                inside = arrayfun(@(edit) edit.End >= edit.Start && edit.Start >= previous.Span.StartOffset && ...
+                    edit.End <= previous.Span.EndOffset, batch.Edits);
+                if any(inside) && ~isempty(analysis)
+                    index = analysis.statementIndices(span);
+                    assert(isscalar(index), "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
+                    text = analysis.Statements(index).Text;
+                end
+                regions(end + 1) = yamada.model.UnknownSourceRegion(text, span, previous.Reason); %#ok<AGROW>
             end
         end
 
