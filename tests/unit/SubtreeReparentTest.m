@@ -5,6 +5,10 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
     properties (TestParameter)
         % Existing - Where the destination's existing children are created relative to the moved root.
         Existing = {"before", "between", "after"}
+        % Blocker - Whether a sibling of the later destination is created between the moved root and it.
+        Blocker = {"none", "sibling"}
+        % Dependency - Which order between the later destination and another statement the move must keep.
+        Dependency = {"destinationReadsLaterWrite", "statementReadsDestination"}
     end
 
     methods (Test)
@@ -24,14 +28,8 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
                 case "between", body = [labels(1:2); moved; labels(3:4)]; expected = ["First" "Moved" "Second"];
                 case "after", body = [labels; moved]; expected = ["First" "Second" "Moved"];
             end
-            source = strjoin(["classdef InPlaceFixture < handle"; "properties"; "UIFigure matlab.ui.Figure"; ...
-                "Dest matlab.ui.container.Panel"; "First matlab.ui.control.Label"; "Second matlab.ui.control.Label"; ...
-                "Source matlab.ui.container.Panel"; "Moved matlab.ui.container.Panel"; "Leaf matlab.ui.control.Button"; ...
-                "end"; "methods"; "function app = InPlaceFixture"; "createComponents(app);"; "end"; ...
-                "function createComponents(app)"; "app.UIFigure = uifigure('Visible','off');"; ...
-                "app.UIFigure.Position = [100 100 800 600];"; "app.Dest = uipanel(app.UIFigure);"; ...
-                "app.Dest.Position = [1 1 400 300];"; body; "end"; "end"; "end"], string(sprintf("\r\n")));
-            document = yamada.source.AppSourceParser.parseText(source);
+            [document, source] = SubtreeReparentTest.parseBody( ...
+                ["app.Dest = uipanel(app.UIFigure);"; "app.Dest.Position = [1 1 400 300];"; body]);
             root = document.getComponentByName("Moved");
             destination = document.getComponentByName("Dest");
             captured = EditAssertions.capture(document);
@@ -46,6 +44,85 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             changed = find(before ~= after);
             testCase.verifySize(changed, [1 1]);
             testCase.verifyTrue(startsWith(strtrim(after(changed)), "app.Moved = uipanel("));
+            moved = document.CurrentText;
+            document.undo(); testCase.verifyEqual(document.CurrentText, source);
+            document.redo(); testCase.verifyEqual(document.CurrentText, moved);
+        end
+
+        % Guarantee: a move into a parent created later moves that parent's own initialization ahead of the root and
+        % keeps every other statement in place, unless the parent would overtake a sibling; then the subtree moves after it.
+        % Failure mode: the parent overtakes a sibling and the reopened app orders the siblings differently, or the
+        % moved parent's statements run in another order.
+        function laterDestinationMovesForwardUnlessItOvertakesASibling(testCase, Blocker)
+            % laterDestinationMovesForwardUnlessItOvertakesASibling Choose between moving the parent and moving the subtree.
+            body = ["app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [1 1 300 300];"; ...
+                "app.Moved = uipanel(app.Source);"; "app.Moved.Position = [5 6 120 90];"; ...
+                "app.Leaf = uibutton(app.Moved);"; "app.Leaf.Position = [7 8 30 20];"];
+            siblings = ["Source" "Dest"];
+            if Blocker == "sibling"
+                body = [body; "app.Other = uipanel(app.UIFigure);"; "app.Other.Position = [301 301 50 50];"];
+                siblings = ["Source" "Other" "Dest"];
+            end
+            [document, source] = SubtreeReparentTest.parseBody([body; ...
+                "app.Dest = uipanel(app.UIFigure);"; "app.Dest.Title = 'Destination';"; "app.Dest.Position = [401 1 300 300];"]);
+            root = document.getComponentByName("Moved");
+            destination = document.getComponentByName("Dest");
+            captured = EditAssertions.capture(document);
+            document.reparentSubtree(root.Id, destination.Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            figure = document.getComponent(document.RootComponentId);
+            testCase.verifyEqual(arrayfun(@(id) string(document.getComponent(id).Name), figure.Children), siblings);
+            % Source order decides creation order: the destination still follows its siblings and precedes the root.
+            lines = strtrim(splitlines(document.CurrentText));
+            at = @(text) find(lines == text, 1);
+            testCase.verifyLessThan(at("app.Source = uipanel(app.UIFigure);"), at("app.Dest = uipanel(app.UIFigure);"));
+            testCase.verifyLessThan(at("app.Dest = uipanel(app.UIFigure);"), at("app.Dest.Title = 'Destination';"));
+            testCase.verifyLessThan(at("app.Dest.Title = 'Destination';"), at("app.Dest.Position = [401 1 300 300];"));
+            testCase.verifyLessThan(at("app.Dest.Position = [401 1 300 300];"), at("app.Moved = uipanel(app.Dest);"));
+            testCase.verifyLessThan(at("app.Moved = uipanel(app.Dest);"), at("app.Leaf = uibutton(app.Moved);"));
+            if Blocker == "sibling"
+                testCase.verifyLessThan(at("app.Other = uipanel(app.UIFigure);"), at("app.Dest = uipanel(app.UIFigure);"));
+            else
+                % The destination's statements land right before the root, which stays inside the old block.
+                testCase.verifyEqual(at("app.Dest = uipanel(app.UIFigure);"), at("app.Source.Position = [1 1 300 300];") + 1);
+                testCase.verifyEqual(at("app.Moved = uipanel(app.Dest);"), at("app.Dest.Position = [401 1 300 300];") + 1);
+                testCase.verifyEqual(numel(lines), numel(splitlines(source)));
+            end
+            moved = document.CurrentText;
+            document.undo(); testCase.verifyEqual(document.CurrentText, source);
+            document.redo(); testCase.verifyEqual(document.CurrentText, moved);
+        end
+
+        % Guarantee: moving a later destination forward never reorders it with a statement that writes a component
+        % it reads or reads a component it writes.
+        % Failure mode: the destination reads a figure value before the source sets it, or another component reads
+        % the destination's value after the move sets it instead of before.
+        function laterDestinationKeepsStatementDependencies(testCase, Dependency)
+            % laterDestinationKeepsStatementDependencies Keep a dependent pair in its original order.
+            body = ["app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [1 1 300 300];"; ...
+                "app.Moved = uibutton(app.Source);"; "app.Moved.Position = [10 20 130 35];"];
+            switch Dependency
+                case "destinationReadsLaterWrite"
+                    body = [body; "app.UIFigure.Name = 'new';"; "app.Dest = uipanel(app.UIFigure);"; ...
+                        "app.Dest.Title = app.UIFigure.Name;"];
+                    pair = ["app.UIFigure.Name = 'new';", "app.Dest.Title = app.UIFigure.Name;"];
+                case "statementReadsDestination"
+                    body = [body; "app.Dest = uipanel(app.UIFigure);"; "app.Source.Title = app.Dest.Title;"; ...
+                        "app.Dest.Title = 'new';"];
+                    pair = ["app.Source.Title = app.Dest.Title;", "app.Dest.Title = 'new';"];
+            end
+            [document, source] = SubtreeReparentTest.parseBody(body);
+            root = document.getComponentByName("Moved");
+            destination = document.getComponentByName("Dest");
+            captured = EditAssertions.capture(document);
+            document.reparentSubtree(root.Id, destination.Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            lines = strtrim(splitlines(document.CurrentText));
+            at = @(text) find(lines == text, 1);
+            testCase.verifyLessThan(at(pair(1)), at(pair(2)));
+            testCase.verifyLessThan(at("app.Dest = uipanel(app.UIFigure);"), at("app.Moved = uibutton(app.Dest);"));
             moved = document.CurrentText;
             document.undo(); testCase.verifyEqual(document.CurrentText, source);
             document.redo(); testCase.verifyEqual(document.CurrentText, moved);
@@ -232,6 +309,28 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
     end
 
     methods (Static, Access = private)
+        function [document, source] = parseBody(body)
+            % parseBody Parse an app whose createComponents runs BODY after creating its figure.
+            arguments (Input)
+                body string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+                source (1, 1) string
+            end
+            % Declare every component that BODY creates.
+            names = strings(0, 1);
+            for line = reshape(body, 1, [])
+                token = regexp(line, '^app\.(\w+) = \w+\(', 'tokens', 'once');
+                if ~isempty(token), names(end + 1, 1) = token{1}; end %#ok<AGROW>
+            end
+            source = strjoin(["classdef BodyFixture < handle"; "properties"; "UIFigure matlab.ui.Figure"; names; ...
+                "end"; "methods"; "function app = BodyFixture"; "createComponents(app);"; "end"; ...
+                "function createComponents(app)"; "app.UIFigure = uifigure('Visible','off');"; ...
+                "app.UIFigure.Position = [100 100 800 600];"; reshape(body, [], 1); "end"; "end"; "end"], string(sprintf("\r\n")));
+            document = yamada.source.AppSourceParser.parseText(source);
+        end
+
         function [document, registry, left, right, nested, leaf] = fixture()
             % fixture Create a subtree before its eventual destination in generation order.
             arguments (Output)
