@@ -835,7 +835,8 @@ The snapshot holds independent record data and the owned initialization fragment
 - Paste maps internal references to new identities. An external reference follows its target when the destination still contains it under the same rule; otherwise it keeps its text.
 - `ModelValidator` warns (`missing-reference-target`, `missing-callback-method`) about a reference or callback whose target the document does not define, without blocking edits or Save.
 - Copy and Cut keep callback registrations, constructor arguments, and opaque settings. Paste reuses existing callback methods and gives the inserted settings new identities. Delete and Cut remove the owned registration and keep the method.
-- A move with pending callback edits on a parsed target requires Save and Reload, or Undo, first.
+- A move requires a bound document, as every published document is. At its start no callback edit is pending and every value has an owned statement, so it relocates those statements and never regenerates the source.
+- The only values a move writes are the root's `Position`, `Layout.Row`, and `Layout.Column`. Relocation emits them into the moved block itself and adds no other value, so a move that writes another value must emit it there too.
 - [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) alone holds the rules for `SelectedTab`, `SelectedObject` (children listed in the group's `selectionMembers`), and `ContextMenu`. It reads the owner's `sourceDefinition`, so an unavailable component is checked against its own release. `findTarget` returns no target instead of failing.
 - Move places each owned reference assignment in the same ordered plan as creations and other settings:
   - a static right-hand side follows its target's creation; a dynamic one keeps its text;

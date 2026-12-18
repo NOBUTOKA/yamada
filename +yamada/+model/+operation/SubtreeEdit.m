@@ -275,6 +275,9 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             candidateOldParent = candidate.getComponent(root.ParentId);
             candidateNewParent = candidate.getComponent(parentId);
             candidate.relinkSubtreeRoot(id, parentId);
+            % Only the root's placement values change. Source relocation emits exactly these
+            % into the moved block (SubtreeReparentSourceEdits.parsedInitialization); a value
+            % on any other path would need its own emission there.
             for change = plan.Changes
                 if change.Remove
                     candidateRoot.removeProperty(change.Path);
@@ -312,16 +315,15 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                     batch = yamada.source.SourcePatchBatch(document.CurrentText, sourcePatches);
                     if batch.AfterText == document.CurrentText, return, end
                     [placedDocument, ~] = candidate.editedSourceCandidate(batch.AfterText, sourcePatches);
-                elseif document.currentModelIsBound() && all(arrayfun(@yamada.model.SourceOwnership.hasSource, snapshot.Records))
+                else
+                    % A published document binds every record to its source and holds no pending
+                    % request, so the move relocates owned statements instead of regenerating.
+                    if ~document.currentModelIsBound()
+                        error("yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                            "Subtree relocation requires a source that records every model value.");
+                    end
                     candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records);
                     [sourcePatches, ~, placedDocument] = yamada.source.SubtreeReparentSourceEdits.build(candidate);
-                else
-                    candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records);
-                    [text, diagnostics, sourcePatches] = yamada.source.RoundTripGenerator().generate(candidate);
-                    if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                        error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
-                    end
-                    [placedDocument, ~] = candidate.editedSourceCandidate(text, sourcePatches);
                 end
                 if isempty(placedDocument)
                     error("yamada:DocumentModel:UnsafeSubtreeEdit", "The relocation plan did not produce a source candidate.");
