@@ -3,11 +3,16 @@ classdef EditAssertions
     %   Tests capture observable document values before an edit, then check that a
     %   rejected edit changed none of them, that an accepted edit agrees with an
     %   independent parse of its source, and that Undo and Redo reproduce both states.
+    %   Diagnostics and unsupported regions are compared in published order with their
+    %   offsets and duplicates, so a lost, stale, reordered, or moved result is detected.
+    %   Diagnostics that only opening a file produces, the BOM notice and the Open-time
+    %   release estimate, are left out of the reparse comparison. An edit, Undo, and Redo
+    %   must keep them as captured at Open; pass that capture to verifySource to check it.
     %   Captures hold values only, never live handles, so later edits cannot alter them.
     %
     %   before = EditAssertions.capture(document);
     %   document.setProperty(id, changes);
-    %   EditAssertions.verifySource(testCase, document);
+    %   EditAssertions.verifySource(testCase, document, before);
     %   EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
     methods (Static)
         function state = capture(document)
@@ -22,38 +27,57 @@ classdef EditAssertions
             if strlength(document.CurrentText) == 0
                 error("EditAssertions:NoSource", "Call initializeSource before capturing a new document.");
             end
+            % Read the published analysis before resolving states or callbacks below.
+            diagnostics = document.Diagnostics;
+            regions = editAssertionRegions(document);
             % Semantic values are keyed by tree position so generated IDs need no mapping.
             [model, states, components] = editAssertionModel(document);
+            [evidence, keys] = editAssertionLoadEvidence(document, diagnostics, components);
             settingIds = cell(1, numel(components));
             for index = 1:numel(components)
                 settingIds{index} = [components(index).Settings.Id];
             end
             % History contents are checked by replaying them, so only their shape is kept.
             state = struct("Text", document.CurrentText, "Model", model, "States", states, ...
-                "Diagnostics", editAssertionDiagnostics(document.Diagnostics, components), ...
-                "UnknownRegions", editAssertionRegions(document), ...
+                "Diagnostics", keys, "LoadEvidence", evidence, "UnknownRegions", regions, ...
                 "HistoryLength", numel(document.History), "HistoryIndex", document.HistoryIndex, ...
                 "CanUndo", document.canUndo(), "CanRedo", document.canRedo(), ...
                 "IsDirty", document.IsDirty, "ComponentIds", {string({components.Id})}, ...
                 "SettingIds", {settingIds});
         end
 
-        function verifySource(testCase, document)
+        function verifySource(testCase, document, opened)
             % verifySource Require the live model to equal an independent parse of its current source.
+            %   With opened, a capture taken when the file was opened, the diagnostics of
+            %   opening the file must also equal the ones captured then.
             arguments (Input)
                 testCase (1, 1) matlab.unittest.TestCase
                 document (1, 1) yamada.model.DocumentModel
+                opened struct = struct([])
             end
+            % Read the published analysis first, since resolving states or callbacks below
+            % must not be able to change what the edit itself published.
+            liveDiagnostics = document.Diagnostics;
+            liveRegions = editAssertionRegions(document);
+
             % The reparse uses the same running catalog and never executes the app.
             reparsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
             [liveModel, liveStates, liveComponents] = editAssertionModel(document);
             [parsedModel, parsedStates, parsedComponents] = editAssertionModel(reparsed);
             testCase.verifyEqual(liveModel, parsedModel, "Live model differs from the reparsed source.");
             testCase.verifyEqual(liveStates, parsedStates, "Live effective states differ from the reparsed source.");
-            testCase.verifyEqual(editAssertionDiagnostics(document.Diagnostics, liveComponents), ...
-                editAssertionDiagnostics(reparsed.Diagnostics, parsedComponents), ...
-                "Live diagnostics differ from the reparsed source.");
-            testCase.verifyEqual(editAssertionRegions(document), editAssertionRegions(reparsed), ...
+
+            % Diagnostics and regions keep their order, multiplicity, and offsets, so a
+            % missing, stale, reordered, or moved result differs from the reparse. A text
+            % parse cannot reproduce what only opening the file reports, so that is left out.
+            [liveEvidence, liveKeys] = editAssertionLoadEvidence(document, liveDiagnostics, liveComponents);
+            [~, parsedKeys] = editAssertionLoadEvidence(reparsed, reparsed.Diagnostics, parsedComponents);
+            testCase.verifyEqual(liveKeys, parsedKeys, "Live diagnostics differ from the reparsed source.");
+            if ~isempty(opened)
+                testCase.verifyEqual(liveEvidence, opened.LoadEvidence, ...
+                    "Live diagnostics of opening the file differ from those at Open.");
+            end
+            testCase.verifyEqual(liveRegions, editAssertionRegions(reparsed), ...
                 "Live unsupported regions differ from the reparsed source.");
             % Positions may legitimately move, so compare the text they select instead.
             if numel(liveComponents) ~= numel(parsedComponents), return, end
@@ -86,20 +110,24 @@ classdef EditAssertions
 
         function verifyReplay(testCase, document, before, after)
             % verifyReplay Undo and Redo once and require the captured source and meaning of each side.
-            %   History position and Dirty follow their own Undo and Redo rules, so the
-            %   calling test checks them; this method compares source and meaning only.
+            %   A step that raises or leaves the history position in place fails on its own.
+            %   Dirty and the absolute history position follow their own Undo and Redo rules,
+            %   so the calling test checks them; this method compares source and meaning only.
             arguments (Input)
                 testCase (1, 1) matlab.unittest.TestCase
                 document (1, 1) yamada.model.DocumentModel
                 before (1, 1) struct
                 after (1, 1) struct
             end
+            % The edit itself keeps what opening the file reported.
+            testCase.verifyEqual(after.LoadEvidence, before.LoadEvidence, ...
+                "The edit changed the diagnostics of opening the file.");
             % Undo returns to the state before the edit.
-            document.undo();
+            if ~editAssertionStep(testCase, document, "Undo"), return, end
             editAssertionVerifyMeaning(testCase, EditAssertions.capture(document), before, "Undo");
             EditAssertions.verifySource(testCase, document);
             % Redo returns to the state after the edit.
-            document.redo();
+            if ~editAssertionStep(testCase, document, "Redo"), return, end
             editAssertionVerifyMeaning(testCase, EditAssertions.capture(document), after, "Redo");
             EditAssertions.verifySource(testCase, document);
         end
@@ -117,6 +145,36 @@ end
 testCase.verifyEqual(actual.Text, expected.Text, step + " did not restore the source.");
 testCase.verifyEqual(actual.Model, expected.Model, step + " did not restore the model.");
 testCase.verifyEqual(actual.States, expected.States, step + " did not restore the effective states.");
+testCase.verifyEqual(actual.LoadEvidence, expected.LoadEvidence, ...
+    step + " did not keep the diagnostics of opening the file.");
+end
+
+function completed = editAssertionStep(testCase, document, step)
+% editAssertionStep Replay one history step and report whether it raised or left history in place.
+%   A step that raises and a step that returns without moving through history are
+%   different failures, and the later comparisons would only obscure either one.
+arguments (Input)
+    testCase (1, 1) matlab.unittest.TestCase
+    document (1, 1) yamada.model.DocumentModel
+    step (1, 1) string
+end
+arguments (Output)
+    completed (1, 1) logical
+end
+index = document.HistoryIndex;
+expected = index - 1;
+if step == "Redo", expected = index + 1; end
+
+% Report an exception from the replay itself as the failure of this step.
+try
+    if step == "Undo", document.undo(); else, document.redo(); end
+catch exception
+    testCase.verifyFail(step + " raised " + exception.identifier + ": " + exception.message);
+    completed = false;
+    return
+end
+completed = document.HistoryIndex == expected;
+testCase.verifyTrue(completed, step + " returned without moving through history.");
 end
 
 function [model, states, components] = editAssertionModel(document)
@@ -239,7 +297,10 @@ end
 end
 
 function keys = editAssertionDiagnostics(diagnostics, components)
-% editAssertionDiagnostics Describe diagnostics by kind, severity, owner position, and selected text.
+% editAssertionDiagnostics Describe diagnostics in published order by kind, severity, owner, offsets, and message.
+%   An owner that names a component is keyed by its tree position, so generated IDs
+%   need no mapping; an owner that names no component, such as an unresolved name,
+%   is kept as written. Order and duplicates are kept because both are observable.
 arguments (Input)
     diagnostics yamada.model.Diagnostic
     components (1, :) yamada.model.ComponentRecord
@@ -252,15 +313,46 @@ names = string({components.Name});
 keys = strings(1, 0);
 for diagnostic = reshape(diagnostics, 1, [])
     owner = find(ids == diagnostic.ComponentId, 1);
-    label = "";
+    label = "?" + diagnostic.ComponentId;
+    if diagnostic.ComponentId == "", label = ""; end
     if ~isempty(owner), label = owner + ":" + names(owner); end
-    keys(end + 1) = strjoin([diagnostic.Code, diagnostic.Severity, label, diagnostic.Message], "|"); %#ok<AGROW>
+    keys(end + 1) = strjoin([diagnostic.Code, diagnostic.Severity, label, ...
+        editAssertionSpanRange(diagnostic.SourceSpan), diagnostic.Message], "|"); %#ok<AGROW>
 end
-keys = sort(keys);
+end
+
+function [evidence, others] = editAssertionLoadEvidence(document, diagnostics, components)
+% editAssertionLoadEvidence Split described diagnostics into those of opening the file and all others.
+%   Only parseFile reports the BOM notice, and model validation repeats the release
+%   estimate that the file's Open stored in Metadata. Both keep their published order.
+arguments (Input)
+    document (1, 1) yamada.model.DocumentModel
+    diagnostics yamada.model.Diagnostic
+    components (1, :) yamada.model.ComponentRecord
+end
+arguments (Output)
+    evidence (1, :) string
+    others (1, :) string
+end
+keys = editAssertionDiagnostics(diagnostics, components);
+release = strings(1, 0);
+if isfield(document.Metadata, "SourceReleaseDiagnostic")
+    release = editAssertionDiagnostics(document.Metadata.SourceReleaseDiagnostic, components);
+end
+isEvidence = startsWith(keys, "utf8-bom|");
+for index = find(~isEvidence)
+    % Each stored release diagnostic accounts for one published copy.
+    match = find(release == keys(index), 1);
+    if isempty(match), continue, end
+    isEvidence(index) = true;
+    release(match) = [];
+end
+evidence = keys(isEvidence);
+others = keys(~isEvidence);
 end
 
 function regions = editAssertionRegions(document)
-% editAssertionRegions Describe preserved unsupported source by its text and reason.
+% editAssertionRegions Describe preserved unsupported source in order by reason, offsets, and text.
 arguments (Input)
     document (1, 1) yamada.model.DocumentModel
 end
@@ -269,8 +361,21 @@ arguments (Output)
 end
 regions = strings(1, 0);
 for region = reshape(document.UnknownRegions, 1, [])
-    regions(end + 1) = region.Reason + "|" + region.Text; %#ok<AGROW>
+    regions(end + 1) = strjoin([region.Reason, editAssertionSpanRange(region.Span), region.Text], "|"); %#ok<AGROW>
 end
+end
+
+function range = editAssertionSpanRange(span)
+% editAssertionSpanRange Return the offsets of a span, or a marker for no span.
+arguments (Input)
+    span omal.SourceSpan
+end
+arguments (Output)
+    range (1, 1) string
+end
+range = "-";
+if isempty(span), return, end
+range = span.StartOffset + ":" + span.EndOffset;
 end
 
 function text = editAssertionSpanText(source, span)
