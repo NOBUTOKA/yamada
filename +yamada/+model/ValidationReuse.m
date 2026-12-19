@@ -13,7 +13,9 @@ classdef ValidationReuse
     properties (GetAccess = ?yamada.model.DocumentModel, SetAccess = private)
         % Context - Evaluation context whose input token certifies these results.
         Context yamada.model.EvaluationContext = yamada.model.EvaluationContext.empty
-        % Diagnostics - Validation diagnostics computed for Context's inputs.
+        % Diagnostics - Model validation findings computed for Context's inputs.
+        %   Source, load, and presentation findings are never reused as
+        %   validation results, so every entry has its Check set.
         Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
         % Pending - Owner names whose diagnostics still need a bounded recheck.
         Pending string = strings(1, 0)
@@ -35,6 +37,7 @@ classdef ValidationReuse
             arguments (Output)
                 obj (1, 1) yamada.model.ValidationReuse
             end
+            yamada.model.ValidationReuse.assertValidation(diagnostics);
             obj.Document = document; obj.Context = context;
             obj.Diagnostics = diagnostics; obj.Pending = pending;
         end
@@ -84,7 +87,19 @@ classdef ValidationReuse
             arguments (Output)
                 obj (1, 1) yamada.model.ValidationReuse
             end
+            yamada.model.ValidationReuse.assertValidation(diagnostics);
             obj.Diagnostics = diagnostics; obj.Pending = strings(1, 0);
+        end
+    end
+
+    methods (Static, Access = private)
+        function assertValidation(diagnostics)
+            % assertValidation Refuse findings that model validation did not produce.
+            arguments (Input)
+                diagnostics yamada.model.Diagnostic
+            end
+            assert(all(diagnostics.isValidation()), "yamada:ValidationReuse:UnmarkedFinding", ...
+                "Reusable validation results hold only model validation findings.");
         end
     end
 end

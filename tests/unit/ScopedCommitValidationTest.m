@@ -69,7 +69,47 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             actual = document.validatePropertyCommit();
             testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document));
         end
+
+        % Guarantee: a validation limited to some owners replaces only the findings of the checks it ran, whether it found something or nothing.
+        % Failure mode: checking one owner that has no findings publishes an empty list, so an unchecked owner's callback warning and every source warning disappear.
+        function ownerScopedValidationKeepsOtherFindings(testCase)
+            % ownerScopedValidationKeepsOtherFindings Validate one owner at a time, then resolve the other owner's warning.
+            source = strjoin(["classdef ScopedFindingApp < handle", "properties", "UIFigure", "Button", "Target", "end", ...
+                "methods", "function app = ScopedFindingApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Target = uibutton(app.UIFigure);", ...
+                "app.Target.ButtonPushedFcn = @app.Missing;", "app.Target.Text = message;", ...
+                "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            expected = ["source-expression|Target", "missing-callback-method|Target"];
+            testCase.assertEqual(scopedFindingKeys(document), expected);
+            for name = ["Button", "Target"]
+                yamada.validation.ModelValidator.validate(document, name);
+                testCase.verifyEqual(scopedFindingKeys(document), expected, name);
+            end
+            % Removing the binding resolves only the callback warning.
+            target = document.getComponentByName("Target");
+            document.applyCallbackAction(target.Id, "ButtonPushedFcn", "Disconnect");
+            testCase.verifyEqual(scopedFindingKeys(document), "source-expression|Target");
+            EditAssertions.verifySource(testCase, document);
+        end
     end
+end
+
+function keys = scopedFindingKeys(document)
+% scopedFindingKeys Name each published finding by its code and owner name, in published order.
+arguments (Input)
+    document (1, 1) yamada.model.DocumentModel
+end
+arguments (Output)
+    keys (1, :) string
+end
+keys = strings(1, 0);
+for diagnostic = document.Diagnostics
+    owner = document.getComponent(diagnostic.ComponentId); name = diagnostic.ComponentId;
+    if ~isempty(owner), name = owner.Name; end
+    keys(end + 1) = diagnostic.Code + "|" + name; %#ok<AGROW>
+end
 end
 
 function [document, names, depth] = makeFixture(registry, layout)

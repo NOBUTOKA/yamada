@@ -88,8 +88,7 @@ classdef SourceInitializationProjection
             for index = 1:numel(diagnostics)
                 [span, valid] = batch.mapSpan(diagnostics(index).SourceSpan);
                 if ~valid, return, end
-                item = diagnostics(index);
-                diagnostics(index) = yamada.model.Diagnostic(item.Code, item.Severity, item.Message, item.ComponentId, span);
+                diagnostics(index) = diagnostics(index).relocated(diagnostics(index).ComponentId, span);
             end
             result = struct("Order", order, "Diagnostics", diagnostics, "Certain", certain, "Returns", returns);
             proven = true;

@@ -21,6 +21,9 @@ classdef DocumentValidationProof
                 obj (1, 1) yamada.model.DocumentValidationProof
             end
             registry = yamada.model.ComponentRegistry.current();
+            % A proof certifies model validation only; it never carries source, load, or presentation findings.
+            assert(all(diagnostics.isValidation()), "yamada:DocumentValidationProof:UnmarkedFinding", ...
+                "A validation proof holds only model validation findings.");
             obj.SourceText = document.CurrentText; obj.ClassName = document.ClassName;
             obj.RootName = document.getComponent(document.RootComponentId).Name;
             obj.Catalog = registry;
@@ -158,7 +161,7 @@ classdef DocumentValidationProof
                 item = diagnostics(index); if strlength(item.ComponentId) == 0, continue, end
                 owner = find(source == item.ComponentId, 1);
                 if isempty(owner), valid = false; return, end
-                diagnostics(index) = yamada.model.Diagnostic(item.Code, item.Severity, item.Message, target(owner), item.SourceSpan);
+                diagnostics(index) = item.relocated(target(owner), item.SourceSpan);
             end
         end
     end

@@ -6,14 +6,42 @@ classdef ModelValidator
 
     methods (Static)
         function [diagnostics, validatedIds] = validate(document, propertyNames)
-            % validate Check names, hierarchy, registry support, and edit safety.
+            % validate Check the document and publish the findings of the checks that ran.
             %   Optional property names bound state checks; structural checks remain document-wide.
+            %   The document replaces only the earlier findings of the checks
+            %   this run completed, so source, load, and presentation findings
+            %   and the findings of owners outside the property scope remain.
+            %   The returned diagnostics are this run's findings after the
+            %   Open-time release warning, which validation does not produce.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 propertyNames (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
+                validatedIds (1, :) string
+            end
+            [result, validatedIds] = yamada.validation.ModelValidator.check(document, propertyNames);
+            document.publishValidationResult(result);
+            diagnostics = result.Diagnostics;
+            if isfield(document.Metadata, "SourceReleaseDiagnostic")
+                diagnostics = [document.Metadata.SourceReleaseDiagnostic diagnostics];
+            end
+        end
+
+        function [result, validatedIds] = check(document, propertyNames)
+            % check Check names, hierarchy, registry support, and edit safety without publishing.
+            %   Optional property names bound state checks to the named owners,
+            %   their descendants, and their ancestors; structural checks remain
+            %   document-wide. A name that is not a component, or no names,
+            %   checks every owner. validatedIds lists the owners in the
+            %   property scope; result.Completed lists the checks that ran.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                propertyNames (1, :) string = strings(1, 0)
+            end
+            arguments (Output)
+                result (1, 1) yamada.validation.ValidationResult
                 validatedIds (1, :) string
             end
             % Fast commands declare any whole-document work they reach.
@@ -23,14 +51,12 @@ classdef ModelValidator
             % Validate the class identity before traversing component records.
             evaluationScope = document.evaluationContext().readScope(); %#ok<NASGU>
             diagnostics = yamada.model.Diagnostic.empty;
-            if isfield(document.Metadata, "SourceReleaseDiagnostic")
-                diagnostics = document.Metadata.SourceReleaseDiagnostic;
-            end
+            completed = ["class|", "roots|"];
             if ~isvarname(document.ClassName) || iskeyword(document.ClassName)
                 diagnostics(end + 1) = yamada.model.Diagnostic( ...
                     "invalid-class-name", "error", ...
                     sprintf("Class name ""%s"" is not a valid MATLAB identifier.", ...
-                    document.ClassName));
+                    document.ClassName)).fromCheck("class");
             end
 
             % Track identities, names, and roots while validating each component.
@@ -46,23 +72,24 @@ classdef ModelValidator
                 % Component identifiers and MATLAB property names must be unique.
                 if any(ids == component.Id)
                     diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
-                        "duplicate-component-id", "Component IDs must be unique.", component.Id); %#ok<AGROW>
+                        "duplicate-component-id", "Component IDs must be unique.", component.Id).fromCheck("uniqueness"); %#ok<AGROW>
                 end
                 ids(end + 1) = component.Id; %#ok<AGROW>
                 if ~isvarname(component.Name) || iskeyword(component.Name)
                     diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
                         "invalid-component-name", ...
                         sprintf("Component name ""%s"" is not a valid MATLAB identifier.", ...
-                        component.Name), component.Id); %#ok<AGROW>
+                        component.Name), component.Id).fromCheck("identity"); %#ok<AGROW>
                 elseif any(names == component.Name)
                     diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
                         "duplicate-component-name", ...
                         sprintf("Component name ""%s"" is duplicated.", component.Name), ...
-                        component.Id); %#ok<AGROW>
+                        component.Id).fromCheck("identity"); %#ok<AGROW>
                 end
                 names(end + 1) = component.Name; %#ok<AGROW>
+                completed = [completed, ["uniqueness|", "identity|", "availability|"] + component.Id]; %#ok<AGROW>
                 if component.isReleaseUnavailable()
-                    diagnostics(end + 1) = yamada.validation.ModelValidator.unavailableComponent(component); %#ok<AGROW>
+                    diagnostics(end + 1) = yamada.validation.ModelValidator.unavailableComponent(component).fromCheck("availability"); %#ok<AGROW>
                     continue
                 end
 
@@ -73,15 +100,16 @@ classdef ModelValidator
                         ismember(string({document.Components.Factory}), members));
                     if numel(unique(string({children.Factory}))) > 1
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
-                            "mixed-button-group", "RadioButton and ToggleButton cannot share one ButtonGroup.", component.Id); %#ok<AGROW>
+                            "mixed-button-group", "RadioButton and ToggleButton cannot share one ButtonGroup.", component.Id).fromCheck("selection"); %#ok<AGROW>
                     end
                 end
+                completed = [completed, ["selection|", "registration|"] + component.Id]; %#ok<AGROW>
                 % Registry membership controls component-specific behavior.
                 if ~registry.contains(component.Factory)
                     diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
                         "unsupported-factory", ...
                         sprintf("Factory ""%s"" is not registered.", component.Factory), ...
-                        component.Id); %#ok<AGROW>
+                        component.Id).fromCheck("registration"); %#ok<AGROW>
                     continue
                 end
                 definition = registry.get(component.Factory, component.CreationArguments);
@@ -90,24 +118,26 @@ classdef ModelValidator
                     roots = roots + 1;
                     if ~definition.IsRoot
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
-                            "invalid-root", "This component cannot be a root.", component.Id); %#ok<AGROW>
+                            "invalid-root", "This component cannot be a root.", component.Id).fromCheck("hierarchy"); %#ok<AGROW>
                     end
                 else
                     parent = document.getComponent(component.ParentId);
                     if isempty(parent)
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
-                            "missing-parent", "The parent component does not exist.", component.Id); %#ok<AGROW>
+                            "missing-parent", "The parent component does not exist.", component.Id).fromCheck("hierarchy"); %#ok<AGROW>
                     elseif ~any(definition.AllowedParentFactories == parent.Factory)
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error( ...
                             "invalid-parent", ...
                             sprintf("Factory ""%s"" cannot be parented by ""%s"".", ...
-                            component.Factory, parent.Factory), component.Id); %#ok<AGROW>
+                            component.Factory, parent.Factory), component.Id).fromCheck("hierarchy"); %#ok<AGROW>
                     end
                 end
+                completed(end + 1) = "hierarchy|" + component.Id; %#ok<AGROW>
 
                 % Retain global structural checks while bounding property-state evaluation.
                 if ~isempty(propertyNames) && ~any(propertyNames == component.Name), continue, end
-                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document)]; %#ok<AGROW>
+                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document).fromCheck("properties")]; %#ok<AGROW>
+                completed(end + 1) = "properties|" + component.Id; %#ok<AGROW>
             end
 
             % Require one resolvable registered root for every app document.
@@ -115,14 +145,15 @@ classdef ModelValidator
                     isempty(document.getComponent(document.RootComponentId))
                 diagnostics(end + 1) = yamada.model.Diagnostic( ...
                     "invalid-root-count", "error", ...
-                    "A document must have exactly one registered root component.");
+                    "A document must have exactly one registered root component.").fromCheck("roots");
             end
-            % Publish diagnostics for editor and generator consumers.
-            document.Diagnostics = diagnostics;
+            result = yamada.validation.ValidationResult(diagnostics, completed);
         end
 
-        function diagnostics = validateOwners(document, ids, checkStructure)
+        function [diagnostics, result] = validateOwners(document, ids, checkStructure)
             % validateOwners Check accepted inputs and local constraints without rechecking the whole document structure.
+            %   result.Completed lists the owner checks that ran; the
+            %   document-wide name, identity, and root checks never do.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 ids (1, :) string
@@ -130,34 +161,39 @@ classdef ModelValidator
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
+                result (1, 1) yamada.validation.ValidationResult
             end
             registry = yamada.model.ComponentRegistry.current();
             scope = document.evaluationContext().readScope(); %#ok<NASGU>
             diagnostics = yamada.model.Diagnostic.empty;
+            completed = strings(1, 0);
             for component = document.Components(ismember(string({document.Components.Id}), ids))
+                completed(end + 1) = "availability|" + component.Id; %#ok<AGROW>
                 if component.isReleaseUnavailable()
-                    diagnostics(end + 1) = yamada.validation.ModelValidator.unavailableComponent(component); %#ok<AGROW>
+                    diagnostics(end + 1) = yamada.validation.ModelValidator.unavailableComponent(component).fromCheck("availability"); %#ok<AGROW>
                     continue
                 end
+                completed(end + 1) = "registration|" + component.Id; %#ok<AGROW>
                 if ~registry.contains(component.Factory)
                     diagnostics(end + 1) = yamada.validation.ModelValidator.error("unsupported-factory", ...
-                        "The edited component factory is not registered.", component.Id); %#ok<AGROW>
+                        "The edited component factory is not registered.", component.Id).fromCheck("registration"); %#ok<AGROW>
                     continue
                 end
                 if checkStructure
                     if ~isvarname(component.Name) || iskeyword(component.Name)
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error("invalid-component-name", ...
-                            "Use a valid component identifier.", component.Id); %#ok<AGROW>
+                            "Use a valid component identifier.", component.Id).fromCheck("identity"); %#ok<AGROW>
                     elseif nnz(string({document.Components.Name}) == component.Name) ~= 1
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error("duplicate-component-name", ...
-                            "The edited component name is already in use.", component.Id); %#ok<AGROW>
+                            "The edited component name is already in use.", component.Id).fromCheck("identity"); %#ok<AGROW>
                     end
                     parent = document.getComponent(component.ParentId);
                     definition = registry.get(component.Factory, component.CreationArguments);
                     if component.ParentId ~= "" && (isempty(parent) || ~any(definition.AllowedParentFactories == parent.Factory))
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error("invalid-parent", ...
-                            "The destination does not accept this component.", component.Id); %#ok<AGROW>
+                            "The destination does not accept this component.", component.Id).fromCheck("hierarchy"); %#ok<AGROW>
                     end
+                    completed = [completed, ["identity|", "hierarchy|"] + component.Id]; %#ok<AGROW>
                 end
                 members = registry.selectionMembers(component.Factory);
                 if ~isempty(members)
@@ -165,11 +201,14 @@ classdef ModelValidator
                         ismember(string({document.Components.Factory}), members));
                     if numel(unique(string({children.Factory}))) > 1
                         diagnostics(end + 1) = yamada.validation.ModelValidator.error("mixed-button-group", ...
-                            "RadioButton and ToggleButton cannot share one ButtonGroup.", component.Id); %#ok<AGROW>
+                            "RadioButton and ToggleButton cannot share one ButtonGroup.", component.Id).fromCheck("selection"); %#ok<AGROW>
                     end
                 end
-                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document)]; %#ok<AGROW>
+                diagnostics = [diagnostics yamada.validation.ModelValidator.properties(component, document).fromCheck("properties")]; %#ok<AGROW>
+                completed = [completed, ["selection|", "properties|"] + component.Id]; %#ok<AGROW>
             end
+            result = yamada.validation.ValidationResult(diagnostics, completed);
+            diagnostics = result.Diagnostics;
         end
 
         function message = nonPixelUnitsWarning(component, unitsState, document)

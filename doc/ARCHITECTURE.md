@@ -1271,7 +1271,7 @@ Effect classifications and evidence per property are in the [application effect 
 
 **Details**
 
-Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the components still pending a recheck. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
+Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the components still pending a recheck. It holds validation findings only, so reusing it never restores or removes another finding. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
 
 Full parsing binds its diagnostics and states to the final input and catalog revision. For eligible literals, `SourceLiteralTransaction` validates the emitted settings before publication, reuses unaffected states from that baseline, and prepares diagnostics, which `validatePropertyCommit` then publishes without validating again. Component separator formatting scans only the inserted text and its neighbors through the statement indexes of the exact `SourceAnalysis`.
 
@@ -1415,10 +1415,15 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - `ModelValidator` checks document-wide invariants: valid unique names, one registered root, resolvable parents, allowed hierarchy, applicable properties, editable/source-backed consistency, typed values, and supported geometry.
 - `PropertyBatchValidator` validates one complete candidate property state.
 - Errors block unsafe generation or Save. The diagnostics drawer, status line, generators, and tests use the same diagnostic model.
+- Every validation finding names the check that produced it, and every validation run reports the checks it completed for each owner, including checks that found nothing. A skipped or pending check is not completed.
+- Publishing a run replaces only the earlier findings of the checks it completed for the same owners, and drops findings of removed components. Every other validation finding stays.
+- Validation never replaces source, load, generation, or presentation findings, and reusable validation results and proofs hold validation findings only. The Open-time release warning is load evidence that `validate` reports before its findings.
 
 **Details**
 
 Candidate validation covers dependent contracts such as limits and values, or items, item data, multiselect, and selection. It returns user-facing messages. Document validation reports `Diagnostic` objects with severity, code, component, and source span where available. Warnings can describe state that is preserved but cannot be edited or drawn.
+
+`ModelValidator.check` computes a `ValidationResult` without publishing it: its findings, each with `Diagnostic.Check` set, and the completed checks per owner. The checks are the class name and root count for the document, and uniqueness, identity, availability, selection, registration, hierarchy, and properties for each owner. `validate` checks every owner's structure and the properties of its scope, then publishes through the document. `validateOwners` checks only the owners it names; with structure checks it also completes their identity and hierarchy, never uniqueness or the root count. `ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed.
 
 ## Resources and Packaging
 
@@ -1507,7 +1512,7 @@ A form may be parsed only to be preserved, without becoming editable.
 
 **Details**
 
-`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, diagnostics, and retained effective states, and only reads the committed document. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
+`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, validation findings, and retained effective states, and only reads the committed document. The committed findings must all be validation findings; for a component still pending a recheck, only the owner checks that recheck runs are left out. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
 
 `yamada.validation.FastPathScope` marks fast commands. Whole-document work there (`AppSourceParser.parseText`, `ModelValidator.validate`, `RoundTripGenerator.generate`, `DocumentModel.preflightPropertyChanges`) needs the fallback `unproven-baseline`, `initial-source`, or `shadow-verification`; otherwise it raises `yamada:validation:FullPathInFastCommand`.
 

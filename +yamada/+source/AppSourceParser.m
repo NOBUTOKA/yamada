@@ -558,13 +558,16 @@ classdef AppSourceParser
                     statements, initializationOrder, sourceRegistry, availability, runningRelease);
                 if ~isempty(releaseDiagnostic), document.Metadata.SourceReleaseDiagnostic = releaseDiagnostic; end
             end
-            validationDiagnostics = yamada.validation.ModelValidator.validate( ...
-                document, propertyNames);
-            range = string({validationDiagnostics.Code}) == "source-release-range";
-            diagnostics = [validationDiagnostics(range) diagnostics(:)' validationDiagnostics(~range)];
+            % The release warning leads, then source findings, then this load's validation findings.
+            validation = yamada.validation.ModelValidator.check(document, propertyNames);
+            releaseDiagnostic = yamada.model.Diagnostic.empty;
+            if isfield(document.Metadata, "SourceReleaseDiagnostic")
+                releaseDiagnostic = document.Metadata.SourceReleaseDiagnostic;
+            end
+            diagnostics = [releaseDiagnostic diagnostics(:)' validation.Diagnostics];
             document.Diagnostics = diagnostics;
             document.markSaved();
-            document.finishParsedSource(validationDiagnostics, isempty(propertyNames));
+            document.finishParsedSource(validation.Diagnostics, isempty(propertyNames));
         end
     end
 

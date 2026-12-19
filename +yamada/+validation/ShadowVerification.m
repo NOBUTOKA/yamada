@@ -4,7 +4,7 @@ classdef ShadowVerification
     %   property commit, replays the same request on the copy with every fast
     %   path disabled, and asks this class to compare the two results. The
     %   comparison covers the generated source, the component model that
-    %   Preview renders, the published diagnostics, and the cached effective
+    %   Preview renders, the model validation findings, and the cached effective
     %   states that the Inspector and Preview read, including replayed axes
     %   call effects. It reads the committed document only; all full-path work
     %   runs on the copy. A mismatch raises
@@ -58,8 +58,12 @@ classdef ShadowVerification
                 mismatches(end + 1) = "component model (" + yamada.validation.ShadowVerification.firstDifference(fast.Model, full.Model, "Model") + ")";
             end
 
-            % Published diagnostics are compared only when the fast path certified them.
+            % Validation findings are compared only when the fast path certified them.
             if fast.HasDiagnostics
+                % Certified results are model validation findings, pending owners included.
+                if any(string({fast.Diagnostics.Check}) == "")
+                    mismatches(end + 1) = "validation findings (other findings certified)";
+                end
                 skip = fast.Pending;
                 if ~isequal(yamada.validation.ShadowVerification.diagnosticKeys(fast.Diagnostics, skip), ...
                         yamada.validation.ShadowVerification.diagnosticKeys(full.Diagnostics, skip))
@@ -175,7 +179,10 @@ classdef ShadowVerification
         end
 
         function keys = diagnosticKeys(diagnostics, skip)
-            % diagnosticKeys Order diagnostics by content, excluding owners still pending a recheck.
+            % diagnosticKeys Order diagnostics by content, excluding the checks a pending owner still awaits.
+            %   A pending owner awaits only the owner checks of its bounded
+            %   recheck; its name, hierarchy, and document-wide findings are
+            %   compared like any other.
             arguments (Input)
                 diagnostics (1, :) struct
                 skip (1, :) string
@@ -185,7 +192,10 @@ classdef ShadowVerification
             end
             keys = strings(1, 0);
             for diagnostic = diagnostics
-                if any(diagnostic.Owner == skip), continue, end
+                if any(diagnostic.Owner == skip) && ...
+                        any(diagnostic.Check == ["availability", "registration", "selection", "properties"])
+                    continue
+                end
                 keys(end + 1) = strjoin([diagnostic.Code, diagnostic.Severity, diagnostic.Owner, diagnostic.Message], "|"); %#ok<AGROW>
             end
             keys = sort(keys);
