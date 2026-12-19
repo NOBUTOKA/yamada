@@ -836,7 +836,20 @@ The snapshot holds independent record data and the owned initialization fragment
 - `ModelValidator` warns (`missing-reference-target`, `missing-callback-method`) about a reference or callback whose target the document does not define, without blocking edits or Save.
 - Copy and Cut keep callback registrations, constructor arguments, and opaque settings. Paste reuses existing callback methods and gives the inserted settings new identities. Delete and Cut remove the owned registration and keep the method.
 - A move requires a bound document, as every published document is. At its start no callback edit is pending and every value has an owned statement, so it relocates those statements and never regenerates the source.
-- The only values a move writes are the root's `Position`, `Layout.Row`, and `Layout.Column`. Relocation emits them into the moved block itself and adds no other value, so a move that writes another value must emit it there too.
+- The only values a move writes are the root's `Position`, `Layout.Row`, and `Layout.Column`. Relocation emits them into the moved statements themselves and adds no other value, so a move that writes another value must emit it there too.
+- A move uses the first of these methods whose conditions hold, so it moves no more source than the result needs:
+
+  | Method | Source change | Used when |
+  |---|---|---|
+  | In place | Retargets the root's creation and patches or adds its own placement statements. | The destination is created and configured before the root, and the property state resolver attributes each placement value the move writes to the root's last statement for that path. |
+  | Destination forward | Also moves the destination's creation and settings, except its child references, to just before the root. | The destination is created after the root, overtakes only owned statements, overtakes none of its own siblings, and reverses no dependent pair of a moved statement and a statement outside the moved block (see below). |
+  | Partial | Moves the subtree components created before the destination's last configuring statement to just after it. | None of those components has a statement after that point, and the move reverses no dependent pair of a moved statement and a statement outside the moved block. |
+  | Whole subtree | Moves the subtree to the end of the owned initialization. | No other method applies; its own checks may still refuse the move. |
+
+- The destination-forward and partial methods compare each moved statement only with the statements outside the moved block whose order with it the move reverses: those it overtakes, or those it now follows. They refuse when any such pair is dependent, so neither reverses a dependent pair of a moved statement and a statement outside the moved block. Inside the block, the destination-forward method keeps the original order, and the partial method orders the statements as the whole-subtree method does. Two statements are dependent when one writes a component the other names through `app`, or both write the same component. A statement writes the component it creates or sets; one that writes no component, sits inside a control block, or uses `app` other than before a component name is dependent on any statement it is compared with.
+- The whole-subtree method does not apply that rule. It refuses when an unmoved statement before its insertion point names a moved component, but it does not check what the moved statements read, so it can move a statement that reads a component's value past a later statement that writes it.
+- A child-order-coupled destination, such as a tab group or a grid, must get the root as its last child, so the other methods apply there only when they keep it last. A move whose old parent selects the root, as Delete's selection repair (`childReferenceDeletionEdits`) detects it, always uses the whole-subtree move, whose ordering checks refuse it.
+- The destination lists its children in the order the edited source creates them, so a kept root may sit before or between existing children. Save and reload therefore yield the same child order, and Undo and Redo restore it from history.
 - [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) alone holds the rules for `SelectedTab`, `SelectedObject` (children listed in the group's `selectionMembers`), and `ContextMenu`. It reads the owner's `sourceDefinition`, so an unavailable component is checked against its own release. `findTarget` returns no target instead of failing.
 - Move places each owned reference assignment in the same ordered plan as creations and other settings:
   - a static right-hand side follows its target's creation; a dynamic one keeps its text;
@@ -1019,7 +1032,7 @@ Browser gesture tests are the `tests/*.test.cjs` files; editor integration tests
 - Settings skipped by Preview never cause native writes.
 - Reconstruction keeps unchanged sibling handles, stacking and tab order, and the shown tab. If a child order cannot be restored, the enclosing scope is rebuilt. Unrelated changes, untracked values, and registry changes rebuild fully. Rebuilding never changes the model or adds a second edit trial.
 - `synchronizeStructure` updates the surface only after an accepted insertion, Paste, or move. It draws the new subtree under the existing parent handle and, for a move, first deletes the old handles. Delete and Cut rebuild fully.
-- The structural path requires current inputs, surface, root, and registry; no combined configuration or unresolved execution; and a root that is its parent's last child.
+- The structural path requires current inputs, surface, root, and registry, and no combined configuration or unresolved execution. Every later sibling of the root must already be a direct native child of the parent handle; the drawn root is then restacked beneath them, so it stacks as a fresh render would.
 - These fall back to a full rebuild: menu, toolbar, colorbar, and context-menu roots; documents with a colorbar; unavailable, Button Group, or Tab Group parents; Grid parents with a non-literal child `Layout.Row` or `Layout.Column`; and any native failure.
 
 **Details**

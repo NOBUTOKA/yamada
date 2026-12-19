@@ -138,21 +138,34 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
 
         function relocationPlacesRequestedPositionAfterPreservedAlias(testCase)
             % relocationPlacesRequestedPositionAfterPreservedAlias Compile final placement after retained aliases and restore exact source on Undo.
-            % Guarantee and failure mode: shared with shadowedPositionEditsFailAtomically.
-            [document, registry, control, target] = testCase.fixture([ ...
-                "app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", ...
-                "app.Control.InnerPosition = [30 40 150 45];"]);
-            before = document.CurrentText; parent = control.ParentId;
-            document.reparentSubtree(control.Id, target.Id, [], [], [60 70 150 45]);
-            testCase.verifyEqual(control.ParentId, target.Id);
-            testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, [60 70 150 45]);
-            testCase.verifyTrue(contains(document.CurrentText, "app.Control.InnerPosition = [30 40 150 45];"));
-            parsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
-            testCase.verifyEqual(testCase.state(parsed, registry, parsed.getComponentByName(control.Name), "Position").EffectiveValue, [60 70 150 45]);
-            document.undo();
-            testCase.verifyEqual(document.CurrentText, before); testCase.verifyEqual(control.ParentId, parent);
-            document.redo();
-            testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, [60 70 150 45]);
+            % Guarantee and failure mode: shared with shadowedPositionEditsFailAtomically. A destination created
+            % first lets the move keep the control's statements in place, and one created later lets it move the
+            % destination forward. The requests include the existing Position literal and the alias's own value,
+            % which a value-only check would accept while the alias still overrides the written statement.
+            for targetFirst = [true false]
+                for request = {[60 70 150 45], [10 20 130 35], [30 40 150 45]}
+                    requested = request{1};
+                    [document, registry, control, target] = testCase.fixture([ ...
+                        "app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", ...
+                        "app.Control.InnerPosition = [30 40 150 45];"], "uibutton-push", false, targetFirst);
+                    before = document.CurrentText; parent = control.ParentId;
+                    document.reparentSubtree(control.Id, target.Id, [], [], requested);
+                    testCase.verifyEqual(control.ParentId, target.Id);
+                    testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, requested);
+                    testCase.verifyTrue(contains(document.CurrentText, "app.Control.InnerPosition = [30 40 150 45];"));
+                    parsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
+                    testCase.verifyEqual(testCase.state(parsed, registry, parsed.getComponentByName(control.Name), "Position").EffectiveValue, requested);
+                    % The written Position decides the placement, so a later Position edit is not shadowed.
+                    moved = document.CurrentText;
+                    document.setProperty(control.Id, struct("Path", "Position", "Value", {[61 71 150 45]}));
+                    testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, [61 71 150 45]);
+                    document.undo(); testCase.verifyEqual(document.CurrentText, moved);
+                    document.undo();
+                    testCase.verifyEqual(document.CurrentText, before); testCase.verifyEqual(control.ParentId, parent);
+                    document.redo();
+                    testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, requested);
+                end
+            end
         end
 
         function lampCopiesUseTheCoercedSquareAndKeepOriginalVectors(testCase)
@@ -265,12 +278,14 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             if isappdata(groot, char(key)), rmappdata(groot, char(key)); end
         end
 
-        function [document, registry, control, target] = fixture(body, id, grid)
+        function [document, registry, control, target] = fixture(body, id, grid, targetFirst)
             % fixture Parse owned initializer text with independent source and destination parents.
+            %   The destination panel is created after BODY unless TARGETFIRST is true.
             arguments (Input)
                 body (1, :) string
                 id (1, 1) string = "uibutton-push"
                 grid (1, 1) logical = false
+                targetFirst (1, 1) logical = false
             end
             arguments (Output)
                 document (1, 1) yamada.model.DocumentModel
@@ -286,13 +301,15 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 gridDeclaration = "Grid matlab.ui.container.GridLayout";
                 gridCreation = "app.Grid = uigridlayout(app.Left, RowHeight={100}, ColumnWidth={100});";
             end
+            right = "app.Right = uipanel(app.UIFigure, Units='pixels', Position=[220 1 200 300]);";
+            before = strings(1, 0); after = right;
+            if targetFirst, before = right; after = strings(1, 0); end
             source = strjoin(["classdef PositionAliasFixture < handle", "properties", ...
                 "UIFigure matlab.ui.Figure", "Left matlab.ui.container.Panel", "Right matlab.ui.container.Panel", ...
                 "Control " + definition.DeclaredType, gridDeclaration, "end", "methods", ...
                 "function app = PositionAliasFixture", "createComponents(app);", "end", "function createComponents(app)", ...
-                "app.UIFigure = uifigure(Visible='off', Position=[100 100 450 350]);", ...
-                "app.Left = uipanel(app.UIFigure, Units='pixels', Position=[1 1 200 300]);", gridCreation, body, ...
-                "app.Right = uipanel(app.UIFigure, Units='pixels', Position=[220 1 200 300]);", ...
+                "app.UIFigure = uifigure(Visible='off', Position=[100 100 450 350]);", before, ...
+                "app.Left = uipanel(app.UIFigure, Units='pixels', Position=[1 1 200 300]);", gridCreation, body, after, ...
                 "end", "end", "end"], sprintf('\r\n'));
             document = yamada.source.AppSourceParser.parseText(source);
             control = document.getComponentByName("Control");

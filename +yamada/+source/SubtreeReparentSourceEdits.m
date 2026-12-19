@@ -4,8 +4,16 @@ classdef SubtreeReparentSourceEdits
     %   statements with known ownership can be relocated.
 
     methods (Static)
-        function [edits, movedIds, candidate] = build(document)
+        function [edits, movedIds, candidate, children] = build(document)
             % build Generate subtree relocation edits against the original source snapshot.
+            %   The first method that safely meets the request is used. A root
+            %   whose new parent is already initialized, or can be initialized
+            %   just before it, keeps its statements in place. Otherwise only the
+            %   components created before the new parent is ready move after it,
+            %   or else the whole subtree moves after the owned initialization.
+            %   MOVEDIDS lists the components whose statements the edits own,
+            %   and CHILDREN gives the destination parent's children in the
+            %   order the edited source creates them.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
             end
@@ -13,6 +21,7 @@ classdef SubtreeReparentSourceEdits
                 edits struct
                 movedIds string
                 candidate yamada.model.DocumentModel
+                children string
             end
 
             context = document.evaluationContext();
@@ -24,17 +33,23 @@ classdef SubtreeReparentSourceEdits
                 if found
                     edits = data.Edits;
                     movedIds = data.MovedIds;
+                    children = data.Children;
                     candidate = configuration.Document;
                     return
                 end
             end
             edits = struct("Start", {}, "End", {}, "Text", {});
             movedIds = strings(1, 0);
+            children = strings(1, 0);
             candidate = yamada.model.DocumentModel.empty;
             originals = struct([]);
+            requests = 0;
+            selected = false;
             for index = 1:numel(document.PendingEdits)
                 pending = document.PendingEdits{index};
                 if ~isstruct(pending) || ~isfield(pending, "Kind") || pending.Kind ~= "reparent-subtree", continue, end
+                requests = requests + 1;
+                selected = selected || ~isfield(pending, "ParentSelectsRoot") || pending.ParentSelectsRoot;
                 for record = pending.OriginalRecords
                     if ~yamada.model.SourceOwnership.hasSource(record) || isempty(document.getComponent(record.Id)), continue, end
                     if ~any(movedIds == record.Id)
@@ -58,6 +73,7 @@ classdef SubtreeReparentSourceEdits
             order = initialization.Order;
             certain = initialization.Certain;
             spans = omal.SourceSpan.empty;
+            spanOwners = strings(1, 0);
             names = strings(1, 0);
             for record = originals
                 own = record.SourceSpans.Creation;
@@ -79,6 +95,7 @@ classdef SubtreeReparentSourceEdits
                 end
                 for span = own
                     spans(end + 1) = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, span); %#ok<AGROW>
+                    spanOwners(end + 1) = record.Id; %#ok<AGROW>
                 end
                 creationIndex = analysis.statementIndices(record.SourceSpans.Creation);
                 name = "";
@@ -90,27 +107,67 @@ classdef SubtreeReparentSourceEdits
             end
             [~, uniqueSpans] = unique([[spans.StartOffset]' [spans.EndOffset]'], 'rows', 'stable');
             spans = spans(uniqueSpans);
+            spanOwners = spanOwners(uniqueSpans);
+            destination = document.getComponent(document.getComponent(originals(1).Id).ParentId);
+            if isempty(destination)
+                error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Destination parent no longer exists.");
+            end
 
-            % Insert after owned initialization, with all destination parents already created.
-            anchor = 0;
-            rootName = document.getComponent(document.RootComponentId).Name;
-            ownedIndices = zeros(1, 0);
-            for statementIndex = find(direct)
-                statement = statements(statementIndex);
-                [created, ~, ~, separator] = yamada.source.ComponentReference.creationTargetText(statement.Text);
-                factoryCall = strlength(created) > 0 && ...
-                    ~isempty(regexp(extractAfter(statement.Text, separator), '^\s*\w+\s*\(', 'once'));
-                if factoryCall || strlength(yamada.source.ComponentReference.propertyTargetText(statement.Text)) > 0
-                    ownedIndices(end + 1) = statementIndex; %#ok<AGROW>
+            % Keep every statement in place when the new parent is already initialized. A selection
+            % in the old parent that names the root is left to the whole-subtree move's checks.
+            if requests == 1 && ~selected
+                [inPlace, order, owners] = yamada.source.SubtreeReparentSourceEdits.inPlaceEdits(document, analysis, originals(1));
+                if ~isempty(order)
+                    placed = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, inPlace, owners);
+                    % A later setting of the same rectangle or layout could override a value written in place.
+                    if yamada.source.SubtreeReparentSourceEdits.keepsPlacement(placed, document.getComponent(originals(1).Id))
+                        edits = inPlace;
+                        movedIds = owners;
+                        children = order;
+                        candidate = placed;
+                        context.rememberConfiguration(key, candidate);
+                        context.remember(key, struct("Edits", edits, "MovedIds", movedIds, "Children", children));
+                        return
+                    end
                 end
             end
-            if ~isempty(ownedIndices)
-                [component, path] = yamada.source.ComponentReference.propertyTargetText(statements(ownedIndices(end)).Text);
-                if component == rootName && path == "Visible", ownedIndices(end) = []; end
+
+            % Move only the components created before the new parent is ready, right after it.
+            anchor = 0;
+            if requests == 1 && ~selected
+                [anchor, keep, children] = yamada.source.SubtreeReparentSourceEdits.partialScope(document, analysis, originals);
+                if anchor > 0
+                    kept = ismember(string({originals.Id}), keep);
+                    originals = originals(kept);
+                    names = names(kept);
+                    movedIds = movedIds(ismember(movedIds, keep));
+                    spans = spans(ismember(spanOwners, keep));
+                end
             end
-            if ~isempty(ownedIndices), anchor = max(arrayfun(@(item) item.Span.EndOffset, statements(ownedIndices))); end
-            if anchor == 0, error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization insertion anchor is unavailable."); end
-            anchor = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, omal.SourceSpan(anchor, anchor)).EndOffset;
+
+            % Otherwise insert after owned initialization, with all destination parents already created.
+            if anchor == 0
+                rootName = document.getComponent(document.RootComponentId).Name;
+                ownedIndices = zeros(1, 0);
+                for statementIndex = find(direct)
+                    statement = statements(statementIndex);
+                    [created, ~, ~, separator] = yamada.source.ComponentReference.creationTargetText(statement.Text);
+                    factoryCall = strlength(created) > 0 && ...
+                        ~isempty(regexp(extractAfter(statement.Text, separator), '^\s*\w+\s*\(', 'once'));
+                    if factoryCall || strlength(yamada.source.ComponentReference.propertyTargetText(statement.Text)) > 0
+                        ownedIndices(end + 1) = statementIndex; %#ok<AGROW>
+                    end
+                end
+                if ~isempty(ownedIndices)
+                    [component, path] = yamada.source.ComponentReference.propertyTargetText(statements(ownedIndices(end)).Text);
+                    if component == rootName && path == "Visible", ownedIndices(end) = []; end
+                end
+                if ~isempty(ownedIndices), anchor = max(arrayfun(@(item) item.Span.EndOffset, statements(ownedIndices))); end
+                if anchor == 0, error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization insertion anchor is unavailable."); end
+                anchor = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, omal.SourceSpan(anchor, anchor)).EndOffset;
+                % The moved block follows every existing child, so the root stays last.
+                children = destination.Children;
+            end
             % Only known static references constrain the order; dynamic spellings stay as written.
             code = yamada.source.ComponentNameRewriter.codeMask(source, statements);
             found = yamada.source.ComponentReference.sourceOccurrences(source, statements, code, names);
@@ -161,11 +218,10 @@ classdef SubtreeReparentSourceEdits
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", ""); %#ok<AGROW>
             end
             edits = yamada.source.SourceFormatting.cleanDeletions(source, edits);
-            candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate( ...
-                document, edits, anchor, block, movedIds);
             edits(end + 1) = struct("Start", anchor + 1, "End", anchor, "Text", block);
+            candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, edits, movedIds);
             context.rememberConfiguration(key, candidate);
-            context.remember(key, struct("Edits", edits, "MovedIds", movedIds));
+            context.remember(key, struct("Edits", edits, "MovedIds", movedIds, "Children", children));
         end
 
         function result = contains(document, componentId)
@@ -266,8 +322,8 @@ classdef SubtreeReparentSourceEdits
             removed = yamada.model.PropertySetting.empty;
             occurrences = struct("Text", {}, "Position", {}, "Placement", {}, "Path", {}, "Reference", {}, "TargetId", {});
             referencePaths = ["SelectedTab", "SelectedObject", "ContextMenu"];
-            % A move writes no value but the root's placement, and these paths are the
-            % only channel that emits such a value; SubtreeEdit.reparent and
+            % A move writes no value but the root's placement, and these paths, like
+            % inPlaceEdits, emit such a value; SubtreeEdit.reparent and
             % relocatedCandidate rely on it.
             placementPaths = strings(1, 0);
             if record.ParentId ~= component.ParentId, placementPaths = ["Position", "Layout.Row", "Layout.Column"]; end
@@ -352,6 +408,421 @@ classdef SubtreeReparentSourceEdits
             creation = yamada.source.SubtreeReparentSourceEdits.applyRange(source, span, patches);
         end
 
+        function [edits, children, owners] = inPlaceEdits(document, analysis, record)
+            % inPlaceEdits Retarget a moved root where it stands when its new parent can be initialized first.
+            %   The root and its descendants keep their statements. Only the
+            %   parent argument and the root's placement values change, so the
+            %   result equals the whole-subtree move only if every statement of
+            %   the new parent has already run, no later ancestor rectangle can
+            %   reflow the root, and no child-order-coupled parent (selection
+            %   groups and grids) gets the root before an existing child. A new
+            %   parent created after the root first moves its own initialization
+            %   to just before the root (forwardEdits). OWNERS lists the
+            %   components whose statements the edits change. The caller
+            %   checks that no later setting overrides the root's placement.
+            %   It returns empty CHILDREN when any condition does not hold.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                analysis (1, 1) yamada.source.SourceAnalysis
+                record (1, 1) struct
+            end
+            arguments (Output)
+                edits struct
+                children string
+                owners string
+            end
+            edits = struct("Start", {}, "End", {}, "Text", {});
+            children = strings(1, 0);
+            owners = string(record.Id);
+            source = document.CurrentText;
+            statements = analysis.Statements;
+            root = document.getComponent(record.Id);
+            parent = document.getComponent(root.ParentId);
+            sequence = @yamada.source.SubtreeReparentSourceEdits.creationSequence;
+            rootSequence = sequence(root);
+            if isnan(rootSequence) || isnan(sequence(parent)) || ...
+                    root.isReleaseUnavailable() || parent.isReleaseUnavailable()
+                return
+            end
+            forward = sequence(parent) > rootSequence;
+
+            % The new parent's own statements must all have run before the root exists.
+            referencePaths = ["SelectedTab", "SelectedObject", "ContextMenu"];
+            deletions = struct("Start", {}, "End", {}, "Text", {});
+            if forward
+                [deletions, insertion] = yamada.source.SubtreeReparentSourceEdits.forwardEdits(document, analysis, root, parent);
+                if isempty(insertion), return, end
+            else
+                for setting = parent.Settings
+                    if setting.Method == "generated" || any(setting.Path == referencePaths), continue, end
+                    if ~setting.IsCertain || setting.Sequence >= rootSequence, return, end
+                end
+            end
+            % A later ancestor rectangle could reflow the root, which a moved block never meets.
+            geometry = [yamada.model.PositionGeometry.RectanglePaths "AutoResizeChildren"];
+            ancestor = document.getComponent(parent.ParentId);
+            while ~isempty(ancestor)
+                for setting = ancestor.Settings
+                    if setting.Method == "generated" || ~any(setting.Path == geometry), continue, end
+                    if ~setting.IsCertain || setting.Sequence >= rootSequence, return, end
+                end
+                ancestor = document.getComponent(ancestor.ParentId);
+            end
+            % Selection defaults and implicit grid cells follow creation order, so the root stays last there.
+            siblings = parent.Children(parent.Children ~= root.Id);
+            siblingSequences = arrayfun(@(id) sequence(document.getComponent(id)), siblings);
+            if any(isnan(siblingSequences)), return, end
+            registry = yamada.model.ComponentRegistry.current();
+            if (registry.couplesChildTopology(parent.Factory) || parent.Factory == "uigridlayout") && ...
+                    any(siblingSequences > rootSequence)
+                return
+            end
+
+            % Name the new parent as its own creation statement assigns it.
+            creationIndex = analysis.statementIndices(record.SourceSpans.Creation);
+            parentIndex = analysis.statementIndices(parent.SourceSpans.Creation);
+            if ~isscalar(creationIndex) || ~isscalar(parentIndex), return, end
+            range = yamada.source.SubtreeReparentSourceEdits.parentNameRange(analysis, record);
+            start = record.SourceSpans.Creation.StartOffset;
+            edits(end + 1) = struct("Start", start + range(1) - 1, "End", start + range(2) - 1, ...
+                "Text", yamada.source.ComponentReference.creationTargetText(statements(parentIndex).Text));
+            if forward, edits(end + 1) = insertion; owners(end + 1) = parent.Id; end
+
+            % Update bound values and drop settings that the moved root no longer has.
+            placementPaths = ["Position", "Layout.Row", "Layout.Column"];
+            settings = root.Settings(string({root.Settings.Method}) ~= "generated");
+            removed = yamada.model.PropertySetting.empty;
+            bound = strings(1, 0);
+            kept = yamada.model.PropertySetting.empty;
+            for setting = settings
+                if setting.Method == "functionCall" || ~setting.IsCertain, edits = edits([]); return, end
+                entry = root.getProperty(setting.Path);
+                if isempty(entry)
+                    if setting.Method == "nameValue"
+                        removed(end + 1) = setting; %#ok<AGROW>
+                    elseif setting.Method == "assignment"
+                        span = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, setting.SourceSpan);
+                        deletions(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", ""); %#ok<AGROW>
+                    end
+                    continue
+                end
+                if setting.Method == "assignment" && ~any(setting.Path == referencePaths), kept(end + 1) = setting; end %#ok<AGROW>
+                if ~isfield(entry.Metadata, "SourceSettingId") || string(entry.Metadata.SourceSettingId) ~= string(setting.Id)
+                    continue
+                end
+                bound(end + 1) = setting.Path; %#ok<AGROW>
+                if entry.ValueKind == "literal" && ~isequaln(entry.LiteralValue, setting.LiteralValue)
+                    if isempty(setting.ValueSpan), edits = edits([]); return, end
+                    edits(end + 1) = struct("Start", setting.ValueSpan.StartOffset, "End", setting.ValueSpan.EndOffset, ...
+                        "Text", omal.LiteralEncoder.encode(entry.LiteralValue)); %#ok<AGROW>
+                end
+            end
+            edits = [edits yamada.source.FactoryCallEditor.remove(statements(creationIndex), removed)];
+            deletions = yamada.source.SourceFormatting.cleanDeletions(source, deletions);
+
+            % The root's settings must all run before its children exist, as the moved block orders them.
+            childSequences = arrayfun(@(id) sequence(document.getComponent(id)), root.Children);
+            if any(isnan(childSequences)), edits = edits([]); return, end
+            limit = min([childSequences Inf]);
+            last = record.SourceSpans.Creation.EndOffset;
+            for setting = kept
+                if setting.Sequence >= limit, edits = edits([]); return, end
+                last = max(last, setting.SourceSpan.EndOffset);
+            end
+
+            % Write new placement values after the root's settings.
+            missing = placementPaths(arrayfun(@(path) ~isempty(root.getProperty(path)) && ~any(bound == path), placementPaths));
+            if ~isempty(missing)
+                last = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, omal.SourceSpan(last, last)).EndOffset;
+                % Indent new statements like the root's creation line.
+                indent = regexp(char(extractBefore(source, start)), '(?:^|\n)([ \t]*)$', 'tokens', 'once');
+                if isempty(indent), edits = edits([]); return, end
+                indent = string(indent{1});
+                ending = string(newline);
+                if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
+                text = "";
+                for path = missing
+                    text = text + ending + indent + "app." + root.Name + "." + path + " = " + ...
+                        omal.LiteralEncoder.encode(root.getProperty(path).LiteralValue) + ";";
+                end
+                % A removed line starting right there gives up its leading line break instead,
+                % so the insertion and the removal only touch.
+                shifted = find([deletions.Start] == last + 1, 1);
+                if ~isempty(shifted)
+                    width = strlength(ending);
+                    after = deletions(shifted).End;
+                    if after + width > strlength(source) || ...
+                            extractBetween(source, after + 1, after + width) ~= ending || ...
+                            extractBetween(source, last + 1, last + width) ~= ending
+                        edits = edits([]); return
+                    end
+                    deletions(shifted).Start = deletions(shifted).Start + width;
+                    deletions(shifted).End = after + width;
+                end
+                edits(end + 1) = struct("Start", last + 1, "End", last, "Text", text);
+            end
+            edits = [edits deletions];
+
+            % The destination's children follow the unchanged creation order.
+            [~, order] = sort([siblingSequences rootSequence]);
+            members = [siblings root.Id];
+            children = members(order);
+        end
+
+        function [deletions, insertion] = forwardEdits(document, analysis, root, parent)
+            % forwardEdits Move a new parent's initialization to just before the moved root.
+            %   The parent's creation and every setting but its child references
+            %   move, keeping their text and order, to the line that creates the
+            %   root. They must all run before the parent's first child, and its
+            %   own parent must exist already. The overtaken statements must all
+            %   be owned statements of createComponents that neither write what a
+            %   moved statement reads nor read what it writes (reordersDependency),
+            %   and no sibling of the parent may be overtaken, so every parent
+            %   keeps its child order. It returns an empty INSERTION when any
+            %   condition does not hold.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                analysis (1, 1) yamada.source.SourceAnalysis
+                root (1, 1) yamada.model.ComponentRecord
+                parent (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                deletions struct
+                insertion struct
+            end
+            deletions = struct("Start", {}, "End", {}, "Text", {});
+            insertion = deletions;
+            source = document.CurrentText;
+            statements = analysis.Statements;
+            sequence = @yamada.source.SubtreeReparentSourceEdits.creationSequence;
+            rootSequence = sequence(root);
+            parentSequence = sequence(parent);
+
+            % The parent's own parent must exist first, and no sibling may be overtaken.
+            grand = document.getComponent(parent.ParentId);
+            if isempty(grand) || ~(sequence(grand) < rootSequence), return, end
+            others = grand.Children(grand.Children ~= parent.Id);
+            otherSequences = arrayfun(@(id) sequence(document.getComponent(id)), others);
+            if any(isnan(otherSequences)) || any(otherSequences > rootSequence & otherSequences < parentSequence), return, end
+
+            % Collect the parent's statements; child references stay after the children they name.
+            referencePaths = ["SelectedTab", "SelectedObject", "ContextMenu"];
+            own = parent.SourceSpans.Creation;
+            for setting = parent.Settings
+                if setting.Method == "generated" || any(setting.Path == referencePaths), continue, end
+                if ~setting.IsCertain || isempty(setting.SourceSpan), return, end
+                own(end + 1) = setting.SourceSpan; %#ok<AGROW>
+            end
+            for property = parent.Properties
+                if any(property.Path == referencePaths) || isempty(property.SourceSpan), continue, end
+                own(end + 1) = property.SourceSpan; %#ok<AGROW>
+            end
+            [~, distinct] = unique([own.StartOffset]', 'stable');
+            own = own(distinct);
+            [~, order] = sort([own.StartOffset]);
+            own = own(order);
+            % The candidate already lists the root among the parent's children.
+            firstChild = Inf;
+            for id = parent.Children(parent.Children ~= root.Id)
+                firstChild = min(firstChild, document.getComponent(id).SourceSpans.Creation.StartOffset);
+            end
+            direct = analysis.directInitializationScope();
+            moved = zeros(1, 0);
+            for span = own
+                index = analysis.statementIndices(span);
+                if ~isscalar(index) || ~direct(index) || span.EndOffset >= firstChild, return, end
+                moved(end + 1) = index; %#ok<AGROW>
+            end
+
+            % Every overtaken statement must belong to a component of this document.
+            first = root.SourceSpans.Creation.StartOffset;
+            last = own(end).EndOffset;
+            owned = zeros(1, 0);
+            for component = document.Components
+                owned(end + 1) = component.SourceSpans.Creation.StartOffset; %#ok<AGROW>
+                for setting = component.Settings
+                    if ~isempty(setting.SourceSpan), owned(end + 1) = setting.SourceSpan.StartOffset; end %#ok<AGROW>
+                end
+                for property = component.Properties
+                    if ~isempty(property.SourceSpan), owned(end + 1) = property.SourceSpan.StartOffset; end %#ok<AGROW>
+                end
+            end
+            starts = arrayfun(@(statement) statement.Span.StartOffset, statements);
+            overtaken = setdiff(find(starts >= first & starts <= last), moved);
+            if any(~direct(overtaken)) || any(~ismember(starts(overtaken), owned)), return, end
+            % Each moved statement now runs before the statements it overtakes.
+            if yamada.source.SubtreeReparentSourceEdits.reordersDependency(document, analysis, moved, overtaken, "ahead")
+                return
+            end
+
+            % Insert the parent's statements as whole lines before the root's creation line.
+            lineStart = first;
+            while lineStart > 1 && any(extractBetween(source, lineStart - 1, lineStart - 1) == [" ", sprintf("\t")])
+                lineStart = lineStart - 1;
+            end
+            if lineStart > 1 && ~any(extractBetween(source, lineStart - 1, lineStart - 1) == [string(newline), string(sprintf("\r"))])
+                return
+            end
+            indent = extractBetween(source, lineStart, first - 1);
+            if isempty(indent), indent = ""; end
+            ending = string(newline);
+            if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
+            text = "";
+            for span = own
+                kept = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, span);
+                text = text + indent + extractBetween(source, kept.StartOffset, kept.EndOffset) + ending;
+                deletions(end + 1) = struct("Start", kept.StartOffset, "End", kept.EndOffset, "Text", ""); %#ok<AGROW>
+            end
+            insertion = struct("Start", lineStart, "End", lineStart - 1, "Text", text);
+        end
+
+        function [anchor, keep, children] = partialScope(document, analysis, originals)
+            % partialScope Choose the part of a subtree that must move after its new parent's initialization.
+            %   The anchor follows the last statement that creates or configures
+            %   the new parent or sets the rectangle of one of its ancestors, so
+            %   the moved root meets the same parent state as after a
+            %   whole-subtree move. KEEP lists the subtree components created
+            %   before the anchor; every statement of theirs must precede it,
+            %   while the components created later keep their statements. No
+            %   statement they move after may write what a moved statement reads
+            %   or read what it writes (reordersDependency). A
+            %   child-order-coupled parent with a later child keeps the root
+            %   last instead. It returns a zero ANCHOR when the move does not
+            %   apply.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                analysis (1, 1) yamada.source.SourceAnalysis
+                originals struct
+            end
+            arguments (Output)
+                anchor (1, 1) double
+                keep string
+                children string
+            end
+            anchor = 0;
+            keep = strings(1, 0);
+            children = strings(1, 0);
+            source = document.CurrentText;
+            direct = analysis.directInitializationScope();
+            root = document.getComponent(originals(1).Id);
+            destination = document.getComponent(root.ParentId);
+            if root.isReleaseUnavailable() || destination.isReleaseUnavailable(), return, end
+
+            % Find the new parent's last own statement and its ancestors' last rectangle.
+            referencePaths = ["SelectedTab", "SelectedObject", "ContextMenu"];
+            own = destination.SourceSpans.Creation;
+            for setting = destination.Settings
+                if setting.Method == "generated" || any(setting.Path == referencePaths), continue, end
+                if ~setting.IsCertain || isempty(setting.SourceSpan), return, end
+                own(end + 1) = setting.SourceSpan; %#ok<AGROW>
+            end
+            geometry = [yamada.model.PositionGeometry.RectanglePaths "AutoResizeChildren"];
+            ancestor = document.getComponent(destination.ParentId);
+            while ~isempty(ancestor)
+                for setting = ancestor.Settings
+                    if setting.Method == "generated" || ~any(setting.Path == geometry), continue, end
+                    if ~setting.IsCertain || isempty(setting.SourceSpan), return, end
+                    own(end + 1) = setting.SourceSpan; %#ok<AGROW>
+                end
+                ancestor = document.getComponent(ancestor.ParentId);
+            end
+            last = 0;
+            for span = own
+                index = analysis.statementIndices(span);
+                if ~isscalar(index) || ~direct(index), return, end
+                last = max(last, span.EndOffset);
+            end
+            if last < root.SourceSpans.Creation.StartOffset, return, end
+            point = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, omal.SourceSpan(last, last)).EndOffset;
+
+            % Move the components created before the anchor, which must not configure them after it.
+            moved = zeros(1, 0);
+            for record = originals
+                if record.SourceSpans.Creation.StartOffset > point, continue, end
+                spans = record.SourceSpans.Creation;
+                for property = record.Properties
+                    if ~isempty(property.SourceSpan), spans(end + 1) = property.SourceSpan; end %#ok<AGROW>
+                end
+                for setting = record.Settings
+                    if ~isempty(setting.Location.SourceSpan), spans(end + 1) = setting.Location.SourceSpan; end %#ok<AGROW>
+                end
+                if max([spans.EndOffset]) > point, keep = strings(1, 0); return, end
+                for span = spans
+                    index = analysis.statementIndices(span);
+                    if ~isscalar(index) || ~direct(index), keep = strings(1, 0); return, end
+                    moved(end + 1) = index; %#ok<AGROW>
+                end
+                keep(end + 1) = record.Id; %#ok<AGROW>
+            end
+            % Each moved statement now runs after the statements up to the anchor.
+            moved = unique(moved);
+            starts = arrayfun(@(statement) statement.Span.StartOffset, analysis.Statements);
+            crossed = setdiff(find(starts > min(starts(moved)) & starts <= point), moved);
+            if yamada.source.SubtreeReparentSourceEdits.reordersDependency(document, analysis, moved, crossed, "behind")
+                keep = strings(1, 0); return
+            end
+
+            % The root joins the children created before the anchor.
+            siblings = destination.Children(destination.Children ~= root.Id);
+            starts = arrayfun(@(id) document.getComponent(id).SourceSpans.Creation.StartOffset, siblings);
+            registry = yamada.model.ComponentRegistry.current();
+            if (registry.couplesChildTopology(destination.Factory) || destination.Factory == "uigridlayout") && ...
+                    any(starts > point)
+                keep = strings(1, 0); return
+            end
+            children = [siblings(starts < point) root.Id siblings(starts > point)];
+            anchor = point;
+        end
+
+        function result = keepsPlacement(candidate, root)
+            % keepsPlacement Test whether the root's own placement statements decide its resolved placement.
+            %   For each placement value the move writes, PropertyStateResolver
+            %   must attribute the effective value to the last statement of that
+            %   path, and the value must match the request. A value that a later
+            %   alias such as InnerPosition overrides fails even when the two
+            %   happen to be equal, because the written statement does not
+            %   decide it; the whole-subtree move writes placement last instead.
+            arguments (Input)
+                candidate (1, 1) yamada.model.DocumentModel
+                root (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = true;
+            states = yamada.model.PropertyState.empty;
+            for item = candidate.getEffectivePropertyStates(root.Id), states(end + 1) = item.Resolution; end %#ok<AGROW>
+            available = string({states.Path});
+            for path = ["Position", "Layout.Row", "Layout.Column"]
+                entry = root.getProperty(path);
+                if isempty(entry), continue, end
+                match = find(available == path, 1);
+                if isempty(match), result = false; return, end
+                state = states(match);
+                if state.LastSettingId == 0 || state.EffectSettingId ~= state.LastSettingId || ...
+                        ~yamada.model.PropertyStateResolver.matchesRequested(state, entry.LiteralValue)
+                    result = false;
+                    return
+                end
+            end
+        end
+
+        function value = creationSequence(component)
+            % creationSequence Return a component's certain initialization creation step, or NaN when unknown.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                value (1, 1) double
+            end
+            value = NaN;
+            metadata = component.Metadata;
+            if isfield(metadata, "InitializationCreationSequence") && isfield(metadata, "InitializationCreationCertain") && ...
+                    metadata.InitializationCreationCertain
+                value = metadata.InitializationCreationSequence;
+            end
+        end
+
         function span = withTrailingComment(source, span)
             % withTrailingComment Keep a same-line comment attached to its relocated statement.
             arguments (Input)
@@ -422,29 +893,24 @@ classdef SubtreeReparentSourceEdits
             events = events(order);
         end
 
-        function candidate = relocatedCandidate(document, removals, anchor, block, movedIds)
-            % relocatedCandidate Parse and validate the source with the relocated block inserted.
+        function candidate = relocatedCandidate(document, edits, movedIds)
+            % relocatedCandidate Parse and validate the source that the relocation edits produce.
             %   The published starting document binds every value to an owned
             %   statement. The move then writes only the root's placement values,
-            %   which parsedInitialization emits into the block, so the block needs
-            %   no added settings. A move that writes any other value must emit it
-            %   there too; this step does not add it.
+            %   which the relocation edits emit themselves (parsedInitialization
+            %   or inPlaceEdits), so the source needs no added settings. A move
+            %   that writes any other value must emit it there too; this step
+            %   does not add it.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                removals struct
-                anchor (1, 1) double
-                block (1, 1) string
+                edits struct
                 movedIds string
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
             end
-            prefix = yamada.source.SubtreeReparentSourceEdits.applyRange( ...
-                document.CurrentText, omal.SourceSpan(1, anchor), removals);
-            suffix = extractAfter(document.CurrentText, anchor);
-            source = prefix + block + suffix;
-            patches = [removals struct("Start", anchor + 1, "End", anchor, "Text", block)];
-            [candidate, ~] = document.editedSourceCandidate(source, patches, "", struct(), movedIds);
+            batch = yamada.source.SourcePatchBatch(document.CurrentText, edits);
+            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, edits, "", struct(), movedIds);
             diagnostics = candidate.Diagnostics;
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "%s", strjoin(string({diagnostics.Message}), newline));
@@ -492,6 +958,90 @@ classdef SubtreeReparentSourceEdits
                 last = edit.End - span.StartOffset + 1;
                 text = extractBefore(text, first) + edit.Text + extractAfter(text, last);
             end
+        end
+
+        function result = reordersDependency(document, analysis, moved, crossed, direction)
+            % reordersDependency Report whether moving statements past others can change what any of them reads.
+            %   MOVED and CROSSED index createComponents statements of ANALYSIS.
+            %   With DIRECTION "ahead" each moved statement moves before the
+            %   crossed statements that precede it; with "behind" it moves after
+            %   those that follow it. A pair conflicts when one writes a
+            %   component the other names, both write the same component, or
+            %   either one's effect is unknown (statementEffect).
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                analysis (1, 1) yamada.source.SourceAnalysis
+                moved (1, :) double
+                crossed (1, :) double
+                direction (1, 1) string {mustBeMember(direction, ["ahead", "behind"])}
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = false;
+            if isempty(moved) || isempty(crossed), return, end
+            statements = analysis.Statements;
+            direct = analysis.directInitializationScope();
+            names = string({document.Components.Name});
+            starts = arrayfun(@(statement) statement.Span.StartOffset, statements);
+            effect = @(index) yamada.source.SubtreeReparentSourceEdits.statementEffect(statements(index), direct(index), names);
+
+            % Compare every pair whose relative order the move reverses.
+            for c = crossed
+                [crossedTarget, crossedReads, crossedKnown] = effect(c);
+                for m = moved
+                    if (direction == "ahead" && starts(c) > starts(m)) || (direction == "behind" && starts(c) < starts(m))
+                        continue
+                    end
+                    [movedTarget, movedReads, movedKnown] = effect(m);
+                    if ~crossedKnown || ~movedKnown || crossedTarget == movedTarget || ...
+                            any(crossedReads == movedTarget) || any(movedReads == crossedTarget)
+                        result = true;
+                        return
+                    end
+                end
+            end
+        end
+
+        function [target, reads, known] = statementEffect(statement, direct, names)
+            % statementEffect Name the component a createComponents statement writes and those it reads.
+            %   A direct statement that creates TARGET or sets one of its
+            %   properties writes TARGET and reads every other component it
+            %   names through app. KNOWN is false for any other statement, and
+            %   when app appears other than before a component name, so the
+            %   statement may read or write anything.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+                direct (1, 1) logical
+                names string
+            end
+            arguments (Output)
+                target (1, 1) string
+                reads string
+                known (1, 1) logical
+            end
+            reads = strings(1, 0);
+            target = yamada.source.ComponentReference.creationTargetText(statement.Text);
+            if strlength(target) == 0
+                target = yamada.source.ComponentReference.propertyTargetText(statement.Text);
+            end
+            found = yamada.source.ComponentReference.occurrences( ...
+                yamada.source.ComponentReference.statementReading(statement), [names "app"]);
+            if isempty(found)
+                known = false;
+                return
+            end
+            [~, order] = sort([found.Start]);
+            found = found(order);
+            identifiers = string({found.Name});
+            owners = string({found.Owner});
+            bare = identifiers == "app" & ~[found.Dotted];
+            components = identifiers ~= "app" & [found.Dotted] & owners == "app" & ~[found.OwnerQualified];
+            named = identifiers(components);
+            % Every app must name a component, and the first one named is the target.
+            known = direct && strlength(target) > 0 && nnz(bare) == nnz(components) && ...
+                ~isempty(named) && named(1) == target;
+            if known, reads = unique(named(2:end)); end
         end
     end
 end
