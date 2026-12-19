@@ -1271,7 +1271,7 @@ Effect classifications and evidence per property are in the [application effect 
 
 **Details**
 
-Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the components still pending a recheck. It holds validation findings only, so reusing it never restores or removes another finding. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
+Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the components still pending a recheck. It holds a `ValidationResult`: validation findings only, so reusing it never restores or removes another finding, with the checks they answer. It reads as complete only when those checks are every check a full validation of the document runs. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
 
 Full parsing binds its diagnostics and states to the final input and catalog revision. For eligible literals, `SourceLiteralTransaction` validates the emitted settings before publication, reuses unaffected states from that baseline, and prepares diagnostics, which `validatePropertyCommit` then publishes without validating again. Component separator formatting scans only the inserted text and its neighbors through the statement indexes of the exact `SourceAnalysis`.
 
@@ -1418,12 +1418,19 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - Every validation finding names the check that produced it, and every validation run reports the checks it completed for each owner, including checks that found nothing. A skipped or pending check is not completed.
 - Publishing a run replaces only the earlier findings of the checks it completed for the same owners, and drops findings of removed components. Every other validation finding stays.
 - Validation never replaces source, load, generation, or presentation findings, and reusable validation results and proofs hold validation findings only. The Open-time release warning is load evidence that `validate` reports before its findings.
+- Reusable validation results and proofs certify only the checks their findings answer. An edit carries checks only from a complete validation of the state it started from, and runs every check it cannot carry before its result is reused.
 
 **Details**
 
 Candidate validation covers dependent contracts such as limits and values, or items, item data, multiselect, and selection. It returns user-facing messages. Document validation reports `Diagnostic` objects with severity, code, component, and source span where available. Warnings can describe state that is preserved but cannot be edited or drawn.
 
-`ModelValidator.check` computes a `ValidationResult` without publishing it: its findings, each with `Diagnostic.Check` set, and the completed checks per owner. The checks are the class name and root count for the document, and uniqueness, identity, availability, selection, registration, hierarchy, and properties for each owner. `validate` checks every owner's structure and the properties of its scope, then publishes through the document. `validateOwners` checks only the owners it names; with structure checks it also completes their identity and hierarchy, never uniqueness or the root count. `ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed.
+`ModelValidator.check` computes a `ValidationResult` without publishing it: its findings, each with `Diagnostic.Check` set, and the completed checks per owner. The checks are the class name and root count for the document, and uniqueness, identity, availability, selection, registration, hierarchy, and properties for each owner. `validate` checks every owner's structure and the properties of its scope, then publishes through the document. `validateOwners` checks only the owners it names, with the same findings a full validation reports for them; with structure checks it also completes their uniqueness, identity, and hierarchy, never the class name or root count.
+
+`ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed. `combine` also keeps the earlier completed checks of remaining components, and `covers` compares the completed checks with those a full validation of the document runs.
+
+Planned validation of an edit reads the evidence its `EvaluationBaseline` carries, which exists only when the baseline was completely validated. With evidence, the changed owners repeat their owner checks, owners the evidence never covered also run their structure checks, and the evidence answers the rest. Without evidence, the edit runs a full check under the `unproven-baseline` fallback.
+
+A property edit proven independent completes the owner's property check again and carries the rest; a callback edit or rename carries every check, because it keeps the other inputs and rejects an invalid or colliding name.
 
 ## Resources and Packaging
 
@@ -1526,4 +1533,4 @@ Tests are organized by boundary:
 - generation tests cover output, localized edits, preservation, encoding, and line endings; and
 - convention tests check encoding, line endings, declarations, and license notices of project MATLAB files; documentation and type conventions are reviewed, not tested.
 
-`FastPathScope` counts calls by reason, so a test can require that an eligible edit, with the validation the Inspector runs after it, does no whole-document work. HTML overlay tests cover pointer and key dispatch through the real iframe and MATLAB bridge, plus isolated Node gesture tests. See the Testing section of [CONTRIBUTING.md](../CONTRIBUTING.md#testing) for how shadow verification failures are diagnosed.
+`FastPathScope` counts calls by reason, so a test can require that an eligible edit, with the validation the Inspector runs after it, does no whole-document work. A fallback opened inside another counts under the enclosing reason, so work inside a shadow replay counts as shadow verification. HTML overlay tests cover pointer and key dispatch through the real iframe and MATLAB bridge, plus isolated Node gesture tests. See the Testing section of [CONTRIBUTING.md](../CONTRIBUTING.md#testing) for how shadow verification failures are diagnosed.

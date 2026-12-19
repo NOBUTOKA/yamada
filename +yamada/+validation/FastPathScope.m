@@ -8,7 +8,10 @@ classdef FastPathScope
     %   yamada:validation:FullPathInFastCommand. Commands and fallback reasons
     %   are fixed lists in this class, so every new one appears in a diff.
     %   Calls inside a scope are counted by fallback reason so that tests can
-    %   require eligible commands to perform no whole-document work.
+    %   require eligible commands to perform no whole-document work. A
+    %   fallback opened inside another keeps the enclosing reason, so the
+    %   count names what first permitted the work; a shadow replay's own
+    %   fallbacks count as shadow verification.
     %
     %   Example:
     %       scope = yamada.validation.FastPathScope.enter("property");
@@ -113,6 +116,8 @@ classdef FastPathScope
                 case "leave"
                     depth = depth - 1; commands(end) = [];
                 case "allow"
+                    % The enclosing fallback already declared the work below it.
+                    if ~isempty(fallbacks), value = fallbacks(1); end
                     fallbacks(end + 1) = value;
                 case "disallow"
                     fallbacks(end) = [];

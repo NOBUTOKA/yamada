@@ -9,25 +9,27 @@ classdef DocumentValidationProof
         Catalog yamada.model.ComponentRegistry
         Owners struct
         Diagnostics yamada.model.Diagnostic
+        Completed string
     end
     methods (Access = ?yamada.model.DocumentModel)
-        function obj = DocumentValidationProof(document, diagnostics)
+        function obj = DocumentValidationProof(document, result)
             % DocumentValidationProof Capture immutable states only after the document certifies its full validation baseline.
+            %   result is that complete validation: its findings and the checks they answer.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
-                diagnostics yamada.model.Diagnostic
+                result (1, 1) yamada.validation.ValidationResult
             end
             arguments (Output)
                 obj (1, 1) yamada.model.DocumentValidationProof
             end
             registry = yamada.model.ComponentRegistry.current();
-            % A proof certifies model validation only; it never carries source, load, or presentation findings.
-            assert(all(diagnostics.isValidation()), "yamada:DocumentValidationProof:UnmarkedFinding", ...
-                "A validation proof holds only model validation findings.");
+            % A proof certifies complete model validation only; source, load, and presentation findings never enter.
+            assert(result.covers(document), "yamada:DocumentValidationProof:IncompleteValidation", ...
+                "A validation proof requires every check of the document.");
             obj.SourceText = document.CurrentText; obj.ClassName = document.ClassName;
             obj.RootName = document.getComponent(document.RootComponentId).Name;
             obj.Catalog = registry;
-            obj.Diagnostics = diagnostics;
+            obj.Diagnostics = result.Diagnostics; obj.Completed = result.Completed;
             obj.Owners = struct("Id", {}, "Name", {}, "Factory", {}, "DeclaredType", {}, "ParentName", {}, "ChildNames", {}, ...
                 "CreationArguments", {}, "IsEditable", {}, "Spans", {}, "Settings", {}, "Properties", {}, "Resolved", {});
             context = document.evaluationContext();
@@ -47,19 +49,20 @@ classdef DocumentValidationProof
             end
         end
 
-        function [owners, diagnostics, ready] = rebind(obj, document)
+        function [owners, result, ready] = rebind(obj, document)
             % rebind Guard the exact semantic join before returning values with live owner and setting identities.
+            %   result holds the proven findings and completed checks bound to the live owners.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentValidationProof
                 document (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
                 owners (1, :) struct
-                diagnostics yamada.model.Diagnostic
+                result yamada.validation.ValidationResult
                 ready (1, 1) logical
             end
             registry = yamada.model.ComponentRegistry.current();
-            owners = struct("ComponentId", {}, "Resolved", {}); diagnostics = yamada.model.Diagnostic.empty; ready = false;
+            owners = struct("ComponentId", {}, "Resolved", {}); result = yamada.validation.ValidationResult.empty; ready = false;
             if obj.Catalog ~= registry || ...
                     obj.ClassName ~= document.ClassName || numel(obj.Owners) ~= numel(document.Components), return, end
             mapping = yamada.source.SourcePatchBatch.empty;
@@ -125,7 +128,16 @@ classdef DocumentValidationProof
             end
             diagnostics = obj.Diagnostics;
             if ~isempty(mapping), diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(diagnostics, mapping); end
-            [diagnostics, ready] = yamada.model.DocumentValidationProof.mapDiagnostics(diagnostics, sourceOwners, targetOwners);
+            [diagnostics, valid] = yamada.model.DocumentValidationProof.mapDiagnostics(diagnostics, sourceOwners, targetOwners);
+            if ~valid, return, end
+
+            % The completed checks follow their owners to the live identities.
+            checked = extractAfter(obj.Completed, "|");
+            [found, positions] = ismember(checked, sourceOwners);
+            if ~all(found | checked == ""), owners = struct("ComponentId", {}, "Resolved", {}); return, end
+            completed = obj.Completed;
+            completed(found) = extractBefore(completed(found), "|") + "|" + targetOwners(positions(found));
+            result = yamada.validation.ValidationResult(diagnostics, completed); ready = true;
         end
     end
     methods (Static, Access = private)

@@ -567,7 +567,7 @@ classdef AppSourceParser
             diagnostics = [releaseDiagnostic diagnostics(:)' validation.Diagnostics];
             document.Diagnostics = diagnostics;
             document.markSaved();
-            document.finishParsedSource(validation.Diagnostics, isempty(propertyNames));
+            document.finishParsedSource(validation, isempty(propertyNames));
         end
     end
 

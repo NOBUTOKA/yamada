@@ -93,6 +93,27 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             testCase.verifyEqual(scopedFindingKeys(document), "source-expression|Target");
             EditAssertions.verifySource(testCase, document);
         end
+
+        % Guarantee: an edit whose baseline has no complete validation certifies only the checks it ran, and checks the rest before reuse.
+        % Failure mode: the edit certifies the published findings as a complete validation, so later commits drop a warning that is not published.
+        function editWithoutProvenBaselineChecksTheRest(testCase)
+            % editWithoutProvenBaselineChecksTheRest Insert after another writer, with the published findings stale, then commit.
+            source = strjoin(["classdef UnprovenBaselineApp < handle", "properties", "UIFigure", "Button", "Target", "end", ...
+                "methods", "function app = UnprovenBaselineApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Target = uipanel(app.UIFigure);", ...
+                "app.Target.Units = 'normalized';", "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            testCase.assertEqual(scopedFindingKeys(document), "auto-resize-nonpixel-units|Target");
+
+            % Another writer leaves no proven validation, and the published list no longer holds the warning.
+            document.Metadata.OtherWriter = true;
+            document.Diagnostics = yamada.model.Diagnostic.empty;
+            document.insertComponent("uilabel", document.RootComponentId);
+            actual = document.validatePropertyCommit();
+            testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document));
+            testCase.verifyEqual(string({actual.Code}), "auto-resize-nonpixel-units");
+        end
     end
 end
 
