@@ -9,8 +9,10 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
         Blocker = {"none", "sibling"}
         % Split - Which descendants the source creates before the later destination.
         Split = {"rootOnly", "rootAndFirstChild"}
-        % Dependency - Which order between the later destination and another statement the move must keep.
-        Dependency = {"destinationReadsLaterWrite", "statementReadsDestination"}
+        % ValueRead - Which component a statement names while the later destination's forward move passes a write to it.
+        ValueRead = {"destinationNamesWrittenParent", "statementReadsDestination"}
+        % Creation - Which component created before the later destination its own setting names.
+        Creation = {"laterComponent", "root"}
     end
 
     methods (Test)
@@ -96,35 +98,81 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             document.redo(); testCase.verifyEqual(document.CurrentText, moved);
         end
 
-        % Guarantee: moving a later destination forward never reorders it with a statement that writes a component
-        % it reads or reads a component it writes.
-        % Failure mode: the destination reads a figure value before the source sets it, or another component reads
-        % the destination's value after the move sets it instead of before.
-        function laterDestinationKeepsStatementDependencies(testCase, Dependency)
-            % laterDestinationKeepsStatementDependencies Keep a dependent pair in its original order.
+        % Guarantee: naming a component that another statement writes, or reading a value through an expression,
+        % does not stop the later destination from moving forward, and every statement keeps its text.
+        % Failure mode: the move falls back to moving more of the subtree only to keep when a statement reads a
+        % value, which yamada does not guarantee, or it rewrites the statement.
+        function laterDestinationMovesForwardPastValueReads(testCase, ValueRead)
+            % laterDestinationMovesForwardPastValueReads Move a later destination forward whatever its expressions read.
             body = ["app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [1 1 300 300];"; ...
                 "app.Moved = uibutton(app.Source);"; "app.Moved.Position = [10 20 130 35];"];
-            switch Dependency
-                case "destinationReadsLaterWrite"
+            switch ValueRead
+                case "destinationNamesWrittenParent"
+                    % An expression in the destination's own statements is avoided until the move keeps its diagnostics.
                     body = [body; "app.UIFigure.Name = 'new';"; "app.Dest = uipanel(app.UIFigure);"; ...
-                        "app.Dest.Title = app.UIFigure.Name;"];
-                    pair = ["app.UIFigure.Name = 'new';", "app.Dest.Title = app.UIFigure.Name;"];
+                        "app.Dest.Title = 'Destination';"];
+                    overtaken = "app.UIFigure.Name = 'new';";
                 case "statementReadsDestination"
                     body = [body; "app.Dest = uipanel(app.UIFigure);"; "app.Source.Title = app.Dest.Title;"; ...
                         "app.Dest.Title = 'new';"];
-                    pair = ["app.Source.Title = app.Dest.Title;", "app.Dest.Title = 'new';"];
+                    overtaken = "app.Source.Title = app.Dest.Title;";
+            end
+            [document, source] = SubtreeReparentTest.parseBody(body);
+            captured = EditAssertions.capture(document);
+            document.reparentSubtree(document.getComponentByName("Moved").Id, document.getComponentByName("Dest").Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            % The destination's statements land right before the root, which keeps its own lines before the
+            % statement the destination overtook; moving the root after the destination would put it last.
+            lines = strtrim(splitlines(document.CurrentText));
+            at = @(text) find(lines == text);
+            testCase.verifyEqual(numel(lines), numel(splitlines(source)));
+            testCase.verifyEqual(at("app.Dest = uipanel(app.UIFigure);"), at("app.Source.Position = [1 1 300 300];") + 1);
+            testCase.verifyEqual(at("app.Moved.Position = [10 20 130 35];"), at("app.Moved = uibutton(app.Dest);") + 1);
+            testCase.verifySize(at(overtaken), [1 1]);
+            testCase.verifyGreaterThan(at(overtaken), at("app.Moved.Position = [10 20 130 35];"));
+            moved = document.CurrentText;
+            document.undo(); testCase.verifyEqual(document.CurrentText, source);
+            document.redo(); testCase.verifyEqual(document.CurrentText, moved);
+        end
+
+        % Guarantee: a move never makes a statement name a component before the statement that creates it; a later
+        % destination naming a component created after the root moves the subtree after itself instead, and one
+        % naming the root refuses the move.
+        % Failure mode: the destination's setting moves ahead of the creation of the component it names, so the
+        % saved app fails while initializing, or a refused move changes the document or its history.
+        function laterDestinationNeverNamesComponentBeforeCreation(testCase, Creation)
+            % laterDestinationNeverNamesComponentBeforeCreation Keep each named component created before its use.
+            body = ["app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [1 1 300 300];"; ...
+                "app.Moved = uibutton(app.Source);"; "app.Moved.Position = [10 20 130 35];"];
+            switch Creation
+                case "laterComponent"
+                    body = [body; "app.Note = uilabel(app.Source);"; "app.Dest = uipanel(app.UIFigure);"; ...
+                        "app.Dest.Title = app.Note.Text;"];
+                case "root"
+                    body = [body; "app.Dest = uipanel(app.UIFigure);"; "app.Dest.Title = app.Moved.Text;"];
             end
             [document, source] = SubtreeReparentTest.parseBody(body);
             root = document.getComponentByName("Moved");
             destination = document.getComponentByName("Dest");
             captured = EditAssertions.capture(document);
+            if Creation == "root"
+                history = document.HistoryIndex;
+                testCase.verifyError(@() document.reparentSubtree(root.Id, destination.Id), ...
+                    "yamada:DocumentModel:UnsafeSubtreeEdit");
+                EditAssertions.verifyUnchanged(testCase, document, captured);
+                testCase.verifyEqual(document.HistoryIndex, history);
+                return
+            end
             document.reparentSubtree(root.Id, destination.Id);
             EditAssertions.verifySource(testCase, document);
             EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            % Only the root moves, right after the destination's setting, which still follows the label's creation.
             lines = strtrim(splitlines(document.CurrentText));
-            at = @(text) find(lines == text, 1);
-            testCase.verifyLessThan(at(pair(1)), at(pair(2)));
-            testCase.verifyLessThan(at("app.Dest = uipanel(app.UIFigure);"), at("app.Moved = uibutton(app.Dest);"));
+            at = @(text) find(lines == text);
+            testCase.verifyEqual(numel(lines), numel(splitlines(source)));
+            testCase.verifyLessThan(at("app.Note = uilabel(app.Source);"), at("app.Dest.Title = app.Note.Text;"));
+            testCase.verifyEqual(at("app.Moved = uibutton(app.Dest);"), at("app.Dest.Title = app.Note.Text;") + 1);
             moved = document.CurrentText;
             document.undo(); testCase.verifyEqual(document.CurrentText, source);
             document.redo(); testCase.verifyEqual(document.CurrentText, moved);
