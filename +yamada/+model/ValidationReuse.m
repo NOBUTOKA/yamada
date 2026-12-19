@@ -6,37 +6,67 @@ classdef ValidationReuse
     %   another document, an older input revision, or another catalog
     %   revision reads as absent, so writers need not clear it.
     %
+    %   The value holds a yamada.validation.ValidationResult: the findings
+    %   and the checks that produced them. It is complete only when those
+    %   checks are every check a full validation of the document runs, so
+    %   findings carried from a partial validation never certify a later
+    %   edit.
+    %
     %   Example:
-    %       reuse = yamada.model.ValidationReuse(document, context, diagnostics);
+    %       reuse = yamada.model.ValidationReuse(document, context, result);
     %       if reuse.isComplete(document), diagnostics = reuse.Diagnostics; end
 
     properties (GetAccess = ?yamada.model.DocumentModel, SetAccess = private)
         % Context - Evaluation context whose input token certifies these results.
         Context yamada.model.EvaluationContext = yamada.model.EvaluationContext.empty
-        % Diagnostics - Validation diagnostics computed for Context's inputs.
-        Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
+        % Result - Model validation findings computed for Context's inputs, with the checks they answer.
+        %   Source, load, and presentation findings are never reused as
+        %   validation results, so every finding has its Check set.
+        Result yamada.validation.ValidationResult = yamada.validation.ValidationResult.empty
         % Pending - Owner names whose diagnostics still need a bounded recheck.
         Pending string = strings(1, 0)
     end
 
+    properties (Dependent, GetAccess = ?yamada.model.DocumentModel)
+        % Diagnostics - Model validation findings of Result.
+        Diagnostics
+    end
+
     properties (Access = private)
         Document yamada.model.DocumentModel = yamada.model.DocumentModel.empty
+        % Covered records whether Result covers every check of the issuing document.
+        Covered logical = false
+    end
+
+    methods
+        function diagnostics = get.Diagnostics(obj)
+            % get.Diagnostics Return the findings of Result.
+            arguments (Input)
+                obj (1, 1) yamada.model.ValidationReuse
+            end
+            arguments (Output)
+                diagnostics yamada.model.Diagnostic
+            end
+            diagnostics = obj.Result.Diagnostics;
+        end
     end
 
     methods (Access = ?yamada.model.DocumentModel)
-        function obj = ValidationReuse(document, context, diagnostics, pending)
+        function obj = ValidationReuse(document, context, result, pending)
             % ValidationReuse Issue results for one document and the input token of one evaluation context.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 context (1, 1) yamada.model.EvaluationContext
-                diagnostics yamada.model.Diagnostic
+                result (1, 1) yamada.validation.ValidationResult
                 pending (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 obj (1, 1) yamada.model.ValidationReuse
             end
             obj.Document = document; obj.Context = context;
-            obj.Diagnostics = diagnostics; obj.Pending = pending;
+            obj.Result = result; obj.Pending = pending;
+            % The context certifies this document state, so coverage is decided once here.
+            obj.Covered = result.covers(document);
         end
 
         function result = isCurrent(obj, document)
@@ -51,8 +81,20 @@ classdef ValidationReuse
             result = obj.Document == document && obj.Context.matches(document);
         end
 
+        function result = isCovered(obj)
+            % isCovered Report whether Result answers every check a full validation of the issuing document runs.
+            %   Pending owners still need their recheck, which isComplete requires.
+            arguments (Input)
+                obj (1, 1) yamada.model.ValidationReuse
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = obj.Covered;
+        end
+
         function result = isComplete(obj, document)
-            % isComplete Require current results with no pending owner and no error.
+            % isComplete Require current results of every check, with no pending owner and no error.
             arguments (Input)
                 obj (1, 1) yamada.model.ValidationReuse
                 document (1, 1) yamada.model.DocumentModel
@@ -60,7 +102,24 @@ classdef ValidationReuse
             arguments (Output)
                 result (1, 1) logical
             end
-            result = isempty(obj.Pending) && obj.isCurrent(document) && ...
+            result = obj.Covered && isempty(obj.Pending) && obj.isCurrent(document) && ...
+                ~yamada.validation.ModelValidator.hasErrors(obj.Diagnostics);
+        end
+
+        function result = certifies(obj, context)
+            % certifies Report whether these are complete results for exactly the inputs of one evaluation context.
+            %   An edit that changed the document before publishing reads the
+            %   evidence of the context it started from with this check. The
+            %   edit captured that context while it matched the document, so
+            %   the identity of the context stands in for currency.
+            arguments (Input)
+                obj (1, 1) yamada.model.ValidationReuse
+                context (1, 1) yamada.model.EvaluationContext
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = obj.Covered && isempty(obj.Pending) && obj.Context == context && ...
                 ~yamada.validation.ModelValidator.hasErrors(obj.Diagnostics);
         end
 
@@ -75,16 +134,17 @@ classdef ValidationReuse
             [~, result] = obj.Context.revisionToken();
         end
 
-        function obj = withChecked(obj, diagnostics)
-            % withChecked Replace diagnostics after the pending owners have been rechecked.
+        function obj = withChecked(obj, result)
+            % withChecked Replace the results after the pending owners have been rechecked.
             arguments (Input)
                 obj (1, 1) yamada.model.ValidationReuse
-                diagnostics yamada.model.Diagnostic
+                result (1, 1) yamada.validation.ValidationResult
             end
             arguments (Output)
                 obj (1, 1) yamada.model.ValidationReuse
             end
-            obj.Diagnostics = diagnostics; obj.Pending = strings(1, 0);
+            obj.Result = result; obj.Pending = strings(1, 0);
+            obj.Covered = result.covers(obj.Document);
         end
     end
 end

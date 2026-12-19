@@ -84,7 +84,68 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             document.undo(); document.validatePropertyCommit(); verifyStateBindings(testCase, document, registry);
             document.redo(); document.validatePropertyCommit(); verifyStateBindings(testCase, document, registry);
         end
+
+        % Guarantee: committing, editing, and saving replace only model validation findings, so the source findings of edited and unedited owners stay published.
+        % Failure mode: a reused or bounded validation result is published over the whole list, so a source-expression warning disappears after a commit, a literal edit of its owner, or a save, or the reused result holds a source warning and Shadow verification rejects a correct edit.
+        function validationKeepsSourceFindings(testCase)
+            % validationKeepsSourceFindings Keep every source warning through validation, literal edits, and saves.
+            expected = ["source-expression|Button", "source-expression|Target"];
+            for operation = ["commit", "same-owner", "pending-owner", "save", "save-as"]
+                document = yamada.source.AppSourceParser.parseText(sourceFindingFixture());
+                opened = EditAssertions.capture(document);
+                testCase.assertEqual(findingKeys(document), expected);
+                button = document.getComponentByName("Button"); target = document.getComponentByName("Target");
+                switch operation
+                    case "commit", document.validatePropertyCommit();
+                    case "same-owner", document.setProperty(button.Id, struct("Path", "Position", "Value", {[20 30 110 23]}));
+                    case "pending-owner"
+                        % A new setting leaves its owner pending, and Shadow compares that owner's other findings.
+                        document.setProperty(button.Id, struct("Path", "Position", "Value", {[20 30 110 23]}));
+                        document.setProperty(target.Id, struct("Path", "Tooltip", "Value", {"tip"}));
+                    case {"save", "save-as"}
+                        source = document.CurrentText; className = document.ClassName;
+                        if operation == "save-as"
+                            className = "RenamedSourceFindingApp";
+                            source = yamada.source.AppClassIdentityRewriter.rewrite(source, className);
+                        end
+                        document.confirmSavedSource(yamada.model.SavedSourceCheckpoint(document, source, fullfile(tempdir, className + ".m")));
+                end
+                testCase.verifyEqual(findingKeys(document), expected, operation);
+                EditAssertions.verifySource(testCase, document, opened);
+                document.validatePropertyCommit();
+                testCase.verifyEqual(findingKeys(document), expected, operation + " and commit");
+            end
+        end
     end
+end
+
+function source = sourceFindingFixture()
+% sourceFindingFixture Return an app whose Button and Target each keep a source expression, without executing it.
+arguments (Output)
+    source (1, 1) string
+end
+source = strjoin(["classdef SourceFindingApp < handle", "properties", "UIFigure", "Menu", "Button", "Target", "end", ...
+    "methods", "function app = SourceFindingApp", "createComponents(app);", "end", ...
+    "function createComponents(app)", "app.UIFigure = uifigure('Visible','off');", ...
+    "app.Menu = uicontextmenu(app.UIFigure);", "app.Button = uibutton(app.UIFigure);", ...
+    "app.Button.Position = [10 10 100 22];", "app.Button.ContextMenu = app.Menu;", ...
+    "app.Target = uilabel(app.UIFigure);", "app.Target.Text = someText;", "end", "end", "end"], sprintf("\r\n"));
+end
+
+function keys = findingKeys(document)
+% findingKeys Name each published finding by its code and owner name, in published order.
+arguments (Input)
+    document (1, 1) yamada.model.DocumentModel
+end
+arguments (Output)
+    keys (1, :) string
+end
+keys = strings(1, 0);
+for diagnostic = document.Diagnostics
+    owner = document.getComponent(diagnostic.ComponentId); name = diagnostic.ComponentId;
+    if ~isempty(owner), name = owner.Name; end
+    keys(end + 1) = diagnostic.Code + "|" + name; %#ok<AGROW>
+end
 end
 
 function document = fixture(registry)

@@ -277,8 +277,7 @@ classdef SourceLocationUpdate
                 if ~valid && any(arrayfun(@(edit) strlength(edit.Text) == 0 && edit.Start <= previous.SourceSpan.StartOffset && ...
                         edit.End >= previous.SourceSpan.EndOffset, batch.Edits)), continue, end
                 assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "Diagnostic ownership changed.");
-                diagnostics(end + 1) = yamada.model.Diagnostic(previous.Code, previous.Severity, ...
-                    previous.Message, previous.ComponentId, span); %#ok<AGROW>
+                diagnostics(end + 1) = previous.relocated(previous.ComponentId, span); %#ok<AGROW>
             end
         end
 

@@ -69,7 +69,94 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             actual = document.validatePropertyCommit();
             testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document));
         end
+
+        % Guarantee: a validation limited to some owners replaces only the findings of the checks it ran, whether it found something or nothing.
+        % Failure mode: checking one owner that has no findings publishes an empty list, so an unchecked owner's callback warning and every source warning disappear.
+        function ownerScopedValidationKeepsOtherFindings(testCase)
+            % ownerScopedValidationKeepsOtherFindings Validate one owner at a time, then resolve the other owner's warning.
+            source = strjoin(["classdef ScopedFindingApp < handle", "properties", "UIFigure", "Button", "Target", "end", ...
+                "methods", "function app = ScopedFindingApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Target = uibutton(app.UIFigure);", ...
+                "app.Target.ButtonPushedFcn = @app.Missing;", "app.Target.Text = message;", ...
+                "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            expected = ["source-expression|Target", "missing-callback-method|Target"];
+            testCase.assertEqual(scopedFindingKeys(document), expected);
+            for name = ["Button", "Target"]
+                yamada.validation.ModelValidator.validate(document, name);
+                testCase.verifyEqual(scopedFindingKeys(document), expected, name);
+            end
+            % Removing the binding resolves only the callback warning.
+            target = document.getComponentByName("Target");
+            document.applyCallbackAction(target.Id, "ButtonPushedFcn", "Disconnect");
+            testCase.verifyEqual(scopedFindingKeys(document), "source-expression|Target");
+            EditAssertions.verifySource(testCase, document);
+        end
+
+        % Guarantee: commit validation and generation reuse or bound their checks only on a completely validated state.
+        % Failure mode: after a load that validated only Button, an accepted edit's result or generation's bounded check stands for Target as well, so Target's invalid Position is never reported.
+        function partialValidationCertifiesNoOtherOwner(testCase)
+            % partialValidationCertifiesNoOtherOwner Load with Button validated, then commit an edit and generate.
+            source = strjoin(["classdef PartialEvidenceApp < handle", "properties", "UIFigure", "Button", "Target", "end", ...
+                "methods", "function app = PartialEvidenceApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Button.Position = [10 10 100 22];", ...
+                "app.Target = uibutton(app.UIFigure);", "app.Target.Position = [1 2 -3 4];", "end", "end", "end"], newline);
+            expected = ["invalid-property-sequence|Target", "invalid-position|Target"];
+            for operation = ["property", "callback", "generate"]
+                document = yamada.source.AppSourceParser.parseText(source, "", "Button");
+                testCase.assertEmpty(scopedFindingKeys(document));
+                button = document.getComponentByName("Button");
+                switch operation
+                    case "property"
+                        % Target's error rejects the edit once the edit checks it, as after a full load.
+                        testCase.verifyError(@() document.setProperty(button.Id, ...
+                            struct("Path", "Position", "Value", {[20 20 100 22]})), "yamada:DocumentModel:UnsafePropertyEdit");
+                        continue
+                    case "callback"
+                        % A callback edit checks no property, so its result answers no other owner.
+                        document.applyCallbackAction(button.Id, "ButtonPushedFcn", "New", ...
+                            yamada.source.CallbackMethodTargets.defaultName(document, button.Id, "ButtonPushedFcn"));
+                        actual = document.validatePropertyCommit();
+                        testCase.verifyEqual(actual, yamada.validation.ModelValidator.validate(document), operation);
+                    case "generate"
+                        % Generation reports the findings it decided on, not only what it published.
+                        [~, reported] = yamada.source.RoundTripGenerator().generate(document);
+                        testCase.verifyEqual(findingKeys(document, reported), expected, "reported");
+                end
+                testCase.verifyEqual(scopedFindingKeys(document), expected, operation);
+            end
+        end
     end
+end
+
+function keys = scopedFindingKeys(document)
+% scopedFindingKeys Name each published finding by its code and owner name, in published order.
+arguments (Input)
+    document (1, 1) yamada.model.DocumentModel
+end
+arguments (Output)
+    keys (1, :) string
+end
+keys = findingKeys(document, document.Diagnostics);
+end
+
+function keys = findingKeys(document, diagnostics)
+% findingKeys Name each finding by its code and owner name, in the given order.
+arguments (Input)
+    document (1, 1) yamada.model.DocumentModel
+    diagnostics yamada.model.Diagnostic
+end
+arguments (Output)
+    keys (1, :) string
+end
+keys = strings(1, 0);
+for diagnostic = reshape(diagnostics, 1, [])
+    owner = document.getComponent(diagnostic.ComponentId); name = diagnostic.ComponentId;
+    if ~isempty(owner), name = owner.Name; end
+    keys(end + 1) = diagnostic.Code + "|" + name; %#ok<AGROW>
+end
 end
 
 function [document, names, depth] = makeFixture(registry, layout)
