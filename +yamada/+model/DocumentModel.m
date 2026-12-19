@@ -577,7 +577,7 @@ classdef DocumentModel < handle
             diagnostics = yamada.model.Diagnostic.empty; pending = strings(1, 0); certified = resolve;
             if resolve
                 diagnostics = yamada.validation.ModelValidator.check(obj).Diagnostics;
-            elseif ~isempty(obj.Validation) && obj.Validation.isCurrent(obj)
+            elseif ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
                 diagnostics = obj.Validation.Diagnostics; pending = obj.Validation.Pending; certified = true;
             end
             projected = struct("Code", {}, "Severity", {}, "Owner", {}, "Message", {}, "Check", {});
@@ -613,6 +613,9 @@ classdef DocumentModel < handle
     methods (Access = ?yamada.source.RoundTripGenerator)
         function diagnostics = generationDiagnostics(obj, names)
             % generationDiagnostics Check only unpublished input owners when an editor-owned baseline exists.
+            %   The baseline must be completely validated, since its evidence
+            %   answers every owner the bounded check skips; without one the
+            %   document is validated as validate does.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 names (1, :) string = strings(1, 0)
@@ -623,7 +626,9 @@ classdef DocumentModel < handle
             if isempty(names) && obj.hasCurrentValidation()
                 diagnostics = obj.reportValidation(obj.Validation.Diagnostics); return
             end
-            if isempty(obj.PlanBaseline) && isempty(obj.Evaluation)
+            % A bounded check needs a completely validated baseline to answer the owners it skips.
+            previous = obj.planBaseline();
+            if isempty(previous.validationEvidence())
                 diagnostics = yamada.validation.ModelValidator.validate(obj, names); return
             end
             changed = string({obj.Components(ismember(string({obj.Components.Name}), names)).Id});
@@ -644,7 +649,7 @@ classdef DocumentModel < handle
                     if pending, changed(end + 1) = member.Id; end %#ok<AGROW>
                 end
             end
-            previous = obj.planBaseline(); scope = previous.editScope(obj, changed);
+            scope = previous.editScope(obj, changed);
             [~, result] = yamada.validation.ModelValidator.validateOwners(obj, scope.Checked, true);
             % Earlier validation findings stay unless this check replaces them; other findings never enter.
             published = obj.Diagnostics;
@@ -1411,7 +1416,8 @@ classdef DocumentModel < handle
             end
 
             % Only this editor post-commit path consumes proof; generation and saving still validate fully.
-            if ~isempty(obj.Validation) && obj.Validation.isCurrent(obj)
+            % A result that does not answer every check is no proof, even for the current inputs.
+            if ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
                 if ~isempty(obj.Validation.Pending)
                     % The pending owners' checks replace only their own earlier findings.
                     ids = string({obj.Components(ismember(string({obj.Components.Name}), obj.Validation.Pending)).Id});

@@ -81,6 +81,18 @@ classdef ValidationReuse
             result = obj.Document == document && obj.Context.matches(document);
         end
 
+        function result = isCovered(obj)
+            % isCovered Report whether Result answers every check a full validation of the issuing document runs.
+            %   Pending owners still need their recheck, which isComplete requires.
+            arguments (Input)
+                obj (1, 1) yamada.model.ValidationReuse
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = obj.Covered;
+        end
+
         function result = isComplete(obj, document)
             % isComplete Require current results of every check, with no pending owner and no error.
             arguments (Input)
