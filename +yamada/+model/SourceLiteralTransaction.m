@@ -114,7 +114,7 @@ classdef SourceLiteralTransaction
                 obj.Updates(end + 1) = update;
             end
             obj.Annotations = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch, ...
-                obj.AfterSource.Analysis, execution.Trace, "local");
+                obj.AfterSource.Analysis, execution.Trace);
             obj.Metadata = document.Metadata;
             obj.Metadata.SourceSnapshotText = obj.AfterSource.Text;
             trace = execution.Trace;

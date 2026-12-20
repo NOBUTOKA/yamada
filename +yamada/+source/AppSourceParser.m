@@ -155,13 +155,14 @@ classdef AppSourceParser
                 "PathDiagnostics", initializationDiagnostics, ...
                 "Occurrences", document.Metadata.SourceSnapshotId + ":" + string([spans.StartOffset]), ...
                 "Prefix", document.Metadata.SourceSnapshotId, "Document", document, "Catalog", catalog, ...
-                "Declarations", yamada.source.SourceClassifier.propertyDeclarations(statements));
+                "Declarations", yamada.source.SourceClassifier.propertyDeclarations(statements, initializationLayout.PropertyBlocks));
             % Each component has its own number of settings, so each entry is one cell value.
             creationSettings = dictionary(string([]), {});
             definitions = dictionary(string([]), yamada.model.ComponentDefinition.empty);
             sequence = 0;
             binder = struct("Create", @createComponent, "Creation", @recordCreation, ...
-                "Assignment", @assignmentSetting, "Record", @recordSetting, "Effects", @recordEffects);
+                "Assignment", @assignmentSetting, "Record", @recordSetting, "Effects", @recordEffects, ...
+                "RecordsSettings", true);
             classification = yamada.source.SourceClassifier(context, binder).classify();
             document.Metadata.HasUnresolvedInitialization = classification.HasUnresolvedInitialization;
             document.Metadata.HasAxesSettingCalls = classification.HasAxesSettingCalls;

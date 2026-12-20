@@ -63,6 +63,10 @@ classdef EditTransaction < handle
                     error("yamada:EditTransaction:UnpublishedResult", "%s", ...
                         "The " + string(kind) + " edit changed the document without publishing the matching source.");
                 end
+                % Tests compare the classification every edit publishes with a parse of the same text.
+                if published && yamada.validation.ShadowVerification.isEnabled()
+                    yamada.validation.ShadowVerification.verifyClassification(document);
+                end
             catch original
                 yamada.model.EditTransaction.restoreAfter(before, original);
                 rethrow(original)

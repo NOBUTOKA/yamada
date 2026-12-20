@@ -15,11 +15,13 @@ classdef EditorSourceProjection
             end
             [spans, valid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, before.Statements));
             ranges = [after.Statements.Span];
+            starts = [ranges.StartOffset]; ends = [ranges.EndOffset];
             mapping = zeros(1, numel(spans));
-            for index = find(valid)
-                span = spans{index};
-                match = find([ranges.StartOffset] == span.StartOffset & [ranges.EndOffset] == span.EndOffset);
-                if isscalar(match), mapping(index) = match; end
+            % Statements do not overlap, so a range names at most one edited statement.
+            if any(valid)
+                mapped = [spans{valid}];
+                [~, match] = ismember([[mapped.StartOffset]; [mapped.EndOffset]]', [starts; ends]', "rows");
+                mapping(valid) = match';
             end
             % A neighboring insertion may change only the CR/trivia owned by a statement end.
             for index = find(mapping == 0)
@@ -27,7 +29,7 @@ classdef EditorSourceProjection
                 if isempty(offsets), continue, end
                 [span, survives] = batch.mapSpan(omal.SourceSpan(offsets(1), offsets(end)));
                 if ~survives, continue, end
-                for candidate = find([ranges.StartOffset] == span.StartOffset)
+                for candidate = find(starts == span.StartOffset)
                     current = after.Statements(candidate).CodeOffsets;
                     if ~isempty(current) && current(end) == span.EndOffset, mapping(index) = candidate; break, end
                 end

@@ -51,10 +51,14 @@ classdef SourceClassifier < handle
         Names string = strings(1, 0)
         % Bound - Records bound so far, parallel to Names.
         Bound yamada.model.ComponentRecord = yamada.model.ComponentRecord.empty
+        % BoundByName - Position in Bound of the first record bound under each name.
+        BoundByName dictionary = dictionary(string([]), [])
+        % BoundById - Position in Bound of the record with each identity.
+        BoundById dictionary = dictionary(string([]), [])
+        % RuleMemo - Memo of the registries this source is classified with, once read.
+        RuleMemo yamada.source.SourceRuleMemo = yamada.source.SourceRuleMemo.empty
         % Unresolved - Whether a statement leaves initialization unresolved.
         Unresolved logical = false
-        % Local - Whether records are read from the document rather than bound in order.
-        Local logical = false
         % CompletedStatements - Statements whose creation rules ran to the end.
         CompletedStatements double = zeros(1, 0)
         % CompletedVisits - Initialization visits whose rules ran to the end.
@@ -68,7 +72,8 @@ classdef SourceClassifier < handle
             %   PathDiagnostics, Occurrences, Prefix, and Document, and
             %   optionally Catalog and Declarations. BINDER holds the
             %   function handles Create, Creation, Assignment, Record, and
-            %   Effects.
+            %   Effects, and optionally RecordsSettings, true for a binder
+            %   that records the factory settings of each creation it binds.
             arguments (Input)
                 context (1, 1) struct
                 binder (1, 1) struct
@@ -112,6 +117,7 @@ classdef SourceClassifier < handle
 
             % Creation statements are classified in initialization order, then in file order.
             obj.Names = strings(1, 0); obj.Bound = yamada.model.ComponentRecord.empty; obj.Unresolved = false;
+            obj.BoundByName = dictionary(string([]), []); obj.BoundById = dictionary(string([]), []);
             creationOrder = unique(obj.Order, "stable");
             creationOrder = [creationOrder setdiff(1:numel(obj.Statements), creationOrder, "stable")];
             for index = creationOrder
@@ -134,63 +140,6 @@ classdef SourceClassifier < handle
                 "HasAxesSettingCalls", flags.HasAxesSettingCalls, "HasImplicitAxesCalls", flags.HasImplicitAxesCalls);
         end
 
-        function findings = classifyAssignments(obj, indices)
-            % classifyAssignments Apply the rules to every visit of direct property assignments alone.
-            %   Each index names an assignment to a property other than
-            %   CurrentAxes of a bound component, outside any unresolved
-            %   call. Its visits depend only on whether the component was
-            %   created before them, so they are classified without the
-            %   other statements. Findings are in visit order.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceClassifier
-                indices (1, :) double
-            end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
-            findings = yamada.model.SourceFinding.empty(1, 0);
-            obj.Local = true;
-            visits = find(ismember(obj.Order, indices));
-            consumed = zeros(1, numel(obj.Statements));
-            for visit = visits
-                index = obj.Order(visit);
-                statement = obj.Statements(index);
-                assignment = yamada.source.SourceClassifier.assignmentMatch(statement.Text);
-                component = obj.Document.getComponentByName(assignment.ComponentName);
-                pass = nnz(obj.Order(1:visit) == index);
-                creation = obj.creationVisits(component);
-                created = any(creation < visit);
-                if created, consumed(index) = consumed(index) + 1; end
-                findings = [findings obj.assignmentFindings(statement, index, visit, pass, ...
-                    assignment, component, created, consumed(index))];
-                obj.CompletedVisits(end + 1) = visit;
-            end
-            % An assignment is no creation statement, so no creation rule applies to it.
-            obj.CompletedStatements = [obj.CompletedStatements indices];
-        end
-
-        function eligible = canClassifyAlone(obj, indices)
-            % canClassifyAlone Return whether each statement is an assignment that classifyAssignments accepts.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceClassifier
-                indices (1, :) double
-            end
-            arguments (Output)
-                eligible (1, 1) logical
-            end
-            eligible = true;
-            unresolvedOffsets = obj.unresolvedOffsets();
-            for index = indices
-                statement = obj.Statements(index);
-                assignment = yamada.source.SourceClassifier.assignmentMatch(statement.Text);
-                if isempty(assignment) || assignment.Path == "CurrentAxes" || ...
-                        any(unresolvedOffsets == statement.Span.StartOffset) || ...
-                        isempty(obj.Document.getComponentByName(assignment.ComponentName))
-                    eligible = false; return
-                end
-            end
-        end
-
         function completed = completed(obj)
             % completed Return the statements and visits whose rules ran to the end, in ascending order.
             %   A target appears once for each time its rules ran, so a
@@ -210,25 +159,17 @@ classdef SourceClassifier < handle
 
     methods (Static)
         function [findings, flags, completed] = reclassify(document, carried)
-            % reclassify Classify the statements an edit added or changed, and keep the other findings.
+            % reclassify Classify every statement of an edited source against the records the edit published.
             %   CARRIED is the source part of the annotations that
             %   yamada.model.SourceLocationUpdate.annotations prepared before
-            %   the edit: the findings of statements that the edit left
-            %   unchanged, moved to the edited source, the statements of the
-            %   edited source that the edit added or changed, the analysis
-            %   and initialization trace of the edited source, and the scope.
-            %   DOCUMENT holds the edited records and settings. FLAGS holds
-            %   the document flags a whole classification derives, and no
-            %   fields when the classification stayed local.
-            %
-            %   Scope "local" classifies only the visits of the changed
-            %   statements, when every one of them is a direct property
-            %   assignment that classifyAssignments accepts; otherwise, and
-            %   with scope "full", every statement is classified again. A statement that the edit
-            %   left unchanged keeps its occurrence identity. COMPLETED holds
-            %   the Scope the classification took, "local" or "full", and the
-            %   Statements and Visits of the edited source whose rules ran to
-            %   the end.
+            %   the edit: the analysis and initialization trace of the edited
+            %   source, and the occurrence identity each edited statement
+            %   keeps. DOCUMENT holds the edited records and settings. The
+            %   rules run over every statement and visit as a parse runs
+            %   them, so FINDINGS and FLAGS, the document flags the
+            %   statements contribute, are those of a parse of the edited
+            %   text. COMPLETED holds the Statements and Visits whose rules
+            %   ran to the end.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 carried (1, 1) struct
@@ -238,7 +179,6 @@ classdef SourceClassifier < handle
                 flags (1, 1) struct
                 completed (1, 1) struct
             end
-            flags = struct();
             analysis = carried.Analysis;
             trace = carried.Trace;
             occurrences = yamada.source.SourceClassifier.carriedOccurrences(carried);
@@ -246,22 +186,10 @@ classdef SourceClassifier < handle
                 "Layout", analysis.Layout, "PathDiagnostics", trace.Diagnostics, "Occurrences", occurrences.Values, ...
                 "Prefix", occurrences.Prefix, "Document", document);
             classifier = yamada.source.SourceClassifier(context, yamada.source.SourceClassifier.modelBinder(document));
-
-            % A local edit of assignments leaves every other statement's classification as it was.
-            if carried.Scope == "local" && classifier.canClassifyAlone(carried.Changed)
-                fresh = classifier.classifyAssignments(carried.Changed);
-                findings = yamada.source.SourceClassifier.merge(carried.Findings, fresh, analysis, trace.Order);
-                completed = classifier.completed();
-                completed.Scope = "local";
-                return
-            end
-
-            % Otherwise every statement is classified again, and the flags it contributes follow.
             result = classifier.classify();
             findings = result.Findings;
             flags = rmfield(result, "Findings");
             completed = classifier.completed();
-            completed.Scope = "full";
         end
 
         function binder = modelBinder(document)
@@ -326,7 +254,7 @@ classdef SourceClassifier < handle
             end
         end
 
-        function declarations = propertyDeclarations(statements)
+        function declarations = propertyDeclarations(statements, blocks)
             % propertyDeclarations Collect assignable property declarations by name.
             %   Only blocks directly inside classdef whose end is known and whose
             %   attributes allow assignment are read. Declarations with a default
@@ -334,8 +262,11 @@ classdef SourceClassifier < handle
             %   DeclaredType. A name declared more than once anywhere in the class,
             %   including in other blocks or with a default, is omitted because no
             %   single declaration can be bound to it.
+            %   BLOCKS are the property blocks of
+            %   yamada.source.ClassSourceLayout.analyze for STATEMENTS.
             arguments (Input)
                 statements omal.SourceStatement
+                blocks struct
             end
             arguments (Output)
                 declarations dictionary
@@ -344,7 +275,6 @@ classdef SourceClassifier < handle
             % Read class-level block statements, never method-local properties(app) calls.
             declarations = dictionary(string([]), struct("DeclaredType", {}, "Span", {}));
             declared = strings(1, 0);
-            [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements);
             for block = blocks
                 for index = block.Start + 1:block.End - 1
                     statement = statements(index);
@@ -423,55 +353,31 @@ classdef SourceClassifier < handle
             end
             findings = yamada.model.SourceFinding.empty(1, 0);
             statement = obj.Statements(index);
-            creation = yamada.source.SourceClassifier.creationMatch(statement.Text);
+            creation = obj.creationOf(statement.Text);
             if isempty(creation), return, end
             catalog = obj.catalog();
-            registry = catalog.Registry; sourceRegistry = catalog.SourceRegistry;
+            registry = catalog.Registry;
             reached = ismember(index, obj.Order);
+            syntax = obj.creationSyntax(statement);
 
             % An unregistered factory is preserved as source.
-            if ~registry.contains(creation.Factory) && ~sourceRegistry.contains(creation.Factory)
+            if ~syntax.Registered
                 findings(end + 1) = obj.finding(index, "creation", 0, "unsupported-factory", ...
                     "Component factory is not registered and was retained as source.", creation.Name, true);
                 obj.assertUnbound(statement, creation.Name);
                 return
             end
-
-            % Recover an optional parent and safe name/value factory arguments.
-            source = registry;
-            if sourceRegistry.contains(creation.Factory) && any(catalog.UnavailableFactories == creation.Factory)
-                source = sourceRegistry;
-            end
-            definition = source.get(creation.Factory);
-            [parentName, creationArguments, settings, skippedProperties, isSupported] = ...
-                yamada.source.PropertySettingSyntax.factory(statement, definition, obj.Prefix);
-            if isSupported
-                concrete = source.get(creation.Factory, creationArguments);
-                usingSourceSurface = source ~= registry;
-                usingRuntimeVariant = any(catalog.VariantIds == concrete.Id);
-                if usingRuntimeVariant
-                    concrete = registry.getById(concrete.Id);
-                end
-                if concrete.Id ~= definition.Id || (usingSourceSurface && usingRuntimeVariant)
-                    % A positional style selects the property surface for subsequent named arguments.
-                    [parentName, creationArguments, settings, skippedProperties, isSupported] = ...
-                        yamada.source.PropertySettingSyntax.factory(statement, concrete, obj.Prefix);
-                end
-            end
-            if ~isSupported
+            if ~syntax.Supported
                 obj.Unresolved = obj.Unresolved || reached;
                 findings(end + 1) = obj.finding(index, "creation", 0, "nonliteral-creation-argument", ...
                     "Component creation has an unsupported argument and was retained as source.", creation.Name, true);
                 obj.assertUnbound(statement, creation.Name);
                 return
             end
-            definition = concrete;
-            for settingIndex = 1:numel(settings)
-                settings(settingIndex) = registry.protectSourceSetting(definition.Id, settings(settingIndex));
-                if settings(settingIndex).IsReleaseUnavailable && ~any(skippedProperties == settings(settingIndex).Path)
-                    skippedProperties(end + 1) = settings(settingIndex).Path;
-                end
-            end
+            definition = syntax.Definition;
+            parentName = syntax.ParentName;
+            creationArguments = syntax.CreationArguments;
+            skippedProperties = syntax.Skipped;
 
             % Resolve declaration metadata and parent identity before binding.
             declaredType = definition.DeclaredType;
@@ -522,7 +428,7 @@ classdef SourceClassifier < handle
             plan = struct("Index", index, "Statement", statement, "Name", creation.Name, ...
                 "Factory", creation.Factory, "Definition", definition, "DeclaredType", declaredType, ...
                 "DeclarationSpan", declarationSpan, "ParentId", parentId, "CreationArguments", {creationArguments}, ...
-                "Settings", settings, "UnavailableRelease", unavailableRelease, "Catalog", catalog);
+                "Settings", obj.creationSettings(statement, definition), "UnavailableRelease", unavailableRelease, "Catalog", catalog);
             [component, failure] = obj.Binder.Create(plan);
             if isempty(component)
                 obj.Unresolved = obj.Unresolved || reached;
@@ -532,6 +438,8 @@ classdef SourceClassifier < handle
             end
             obj.Names(end + 1) = component.Name;
             obj.Bound(end + 1) = component;
+            if ~isKey(obj.BoundByName, component.Name), obj.BoundByName(component.Name) = numel(obj.Bound); end
+            obj.BoundById(component.Id) = numel(obj.Bound);
             for property = skippedProperties
                 if registry.isUnavailableSourceProperty(definition.Id, property), continue, end
                 findings(end + 1) = obj.finding(index, "creation", 0, "source-creation-property", ...
@@ -566,7 +474,7 @@ classdef SourceClassifier < handle
                 passes(index) = passes(index) + 1;
                 pass = passes(index);
                 single = obj.Certain(visit) && visitCounts(index) == 1;
-                creation = yamada.source.SourceClassifier.creationMatch(statement.Text);
+                creation = obj.creationOf(statement.Text);
                 if ~isempty(creation)
                     component = obj.boundNamed(creation.Name);
                     if ~isempty(component)
@@ -580,7 +488,7 @@ classdef SourceClassifier < handle
                         end
                     end
                 end
-                assignment = yamada.source.SourceClassifier.assignmentMatch(statement.Text);
+                assignment = obj.assignmentOf(statement.Text);
                 if ~isempty(assignment) && (assignment.Path == "CurrentAxes" || ...
                         any(unresolvedOffsets == statement.Span.StartOffset))
                     % An unmodeled selection or call invalidates the implicit target.
@@ -788,24 +696,6 @@ classdef SourceClassifier < handle
             end
         end
 
-        function visits = creationVisits(obj, component)
-            % creationVisits Return the visits that run the creation statement of a component.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceClassifier
-                component (1, 1) yamada.model.ComponentRecord
-            end
-            arguments (Output)
-                visits (1, :) double
-            end
-            visits = zeros(1, 0);
-            span = component.SourceSpans.Creation;
-            if isempty(span), return, end
-            spans = [obj.Statements.Span];
-            index = find([spans.StartOffset] == span.StartOffset & [spans.EndOffset] == span.EndOffset, 1);
-            if isempty(index), return, end
-            visits = find(obj.Order == index);
-        end
-
         function component = boundNamed(obj, name)
             % boundNamed Return the record bound under NAME so far, if any.
             arguments (Input)
@@ -817,13 +707,7 @@ classdef SourceClassifier < handle
             end
             component = yamada.model.ComponentRecord.empty;
             if strlength(name) == 0, return, end
-            if obj.Local
-                found = obj.Document.getComponentByName(name);
-                if ~isempty(found), component = found; end
-                return
-            end
-            match = find(obj.Names == name, 1);
-            if ~isempty(match), component = obj.Bound(match); end
+            if isKey(obj.BoundByName, name), component = obj.Bound(obj.BoundByName(name)); end
         end
 
         function component = boundWithId(obj, id)
@@ -836,14 +720,7 @@ classdef SourceClassifier < handle
                 component yamada.model.ComponentRecord {mustBeScalarOrEmpty}
             end
             component = yamada.model.ComponentRecord.empty;
-            if obj.Local
-                found = obj.Document.getComponent(id);
-                if ~isempty(found), component = found; end
-                return
-            end
-            if isempty(obj.Bound), return, end
-            match = find(string({obj.Bound.Id}) == id, 1);
-            if ~isempty(match), component = obj.Bound(match); end
+            if isKey(obj.BoundById, id), component = obj.Bound(obj.BoundById(id)); end
         end
 
         function ids = unboundIds(obj)
@@ -875,6 +752,87 @@ classdef SourceClassifier < handle
             end
         end
 
+        function creation = creationOf(obj, text)
+            % creationOf Return creationMatch of TEXT, remembered by text.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                text (1, 1) string
+            end
+            arguments (Output)
+                creation
+            end
+            creation = obj.memo().value("creation-match", text, @() yamada.source.SourceClassifier.creationMatch(text));
+        end
+
+        function assignment = assignmentOf(obj, text)
+            % assignmentOf Return assignmentMatch of TEXT, remembered by text.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                text (1, 1) string
+            end
+            arguments (Output)
+                assignment
+            end
+            assignment = obj.memo().value("assignment-match", text, @() yamada.source.SourceClassifier.assignmentMatch(text));
+        end
+
+        function syntax = creationSyntax(obj, statement)
+            % creationSyntax Read the factory, definition, parent, and arguments of a creation statement, remembered by text.
+            %   Registered is whether either registry offers the factory,
+            %   and Supported whether every factory argument is supported.
+            %   For a supported creation, Definition is the concrete
+            %   definition its positional style selects, ParentName and
+            %   CreationArguments are read with that definition, and Skipped
+            %   lists the properties retained as source, those the release
+            %   cannot apply included. None of these values carries a source position.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                statement (1, 1) omal.SourceStatement
+            end
+            arguments (Output)
+                syntax (1, 1) struct
+            end
+            catalog = obj.catalog();
+            syntax = obj.memo().value("creation-syntax", statement.Text, ...
+                @() yamada.source.SourceClassifier.readCreationSyntax(statement, catalog));
+        end
+
+        function settings = creationSettings(obj, statement, definition)
+            % creationSettings Return the factory settings of a creation statement for a binder that records them.
+            %   The settings carry their source positions, so they are read
+            %   anew and only for a binder that asks for them.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                statement (1, 1) omal.SourceStatement
+                definition (1, 1) yamada.model.ComponentDefinition
+            end
+            arguments (Output)
+                settings yamada.model.PropertySetting
+            end
+            settings = yamada.model.PropertySetting.empty;
+            if ~isfield(obj.Binder, "RecordsSettings") || ~obj.Binder.RecordsSettings, return, end
+            registry = obj.catalog().Registry;
+            [~, ~, settings] = yamada.source.PropertySettingSyntax.factory(statement, definition, obj.Prefix);
+            for settingIndex = 1:numel(settings)
+                settings(settingIndex) = registry.protectSourceSetting(definition.Id, settings(settingIndex));
+            end
+        end
+
+        function memo = memo(obj)
+            % memo Return the memo of the registries this source is classified with.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
+            arguments (Output)
+                memo (1, 1) yamada.source.SourceRuleMemo
+            end
+            if isempty(obj.RuleMemo)
+                catalog = obj.catalog();
+                obj.RuleMemo = yamada.source.SourceRuleMemo.shared(catalog.Registry, catalog.SourceRegistry);
+            end
+            memo = obj.RuleMemo;
+        end
+
         function catalog = catalog(obj)
             % catalog Return the source availability, reading it at the first creation statement.
             arguments (Input)
@@ -899,7 +857,10 @@ classdef SourceClassifier < handle
                 declarations dictionary
             end
             if ~obj.HasDeclarations
-                obj.Declarations = yamada.source.SourceClassifier.propertyDeclarations(obj.Statements);
+                blocks = struct("Start", {}, "End", {}, "Assignable", {});
+                if isfield(obj.Layout, "PropertyBlocks"), blocks = obj.Layout.PropertyBlocks;
+                else, [~, blocks] = yamada.source.ClassSourceLayout.analyze(obj.Statements); end
+                obj.Declarations = yamada.source.SourceClassifier.propertyDeclarations(obj.Statements, blocks);
                 obj.HasDeclarations = true;
             end
             declarations = obj.Declarations;
@@ -907,6 +868,55 @@ classdef SourceClassifier < handle
     end
 
     methods (Static, Access = private)
+        function syntax = readCreationSyntax(statement, catalog)
+            % readCreationSyntax Read what creationSyntax remembers, from one statement and the catalog alone.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+                catalog (1, 1) struct
+            end
+            arguments (Output)
+                syntax (1, 1) struct
+            end
+            syntax = struct("Registered", false, "Supported", false, "Definition", yamada.model.ComponentDefinition.empty, ...
+                "ParentName", "", "CreationArguments", {{}}, "Skipped", strings(1, 0));
+            creation = yamada.source.SourceClassifier.creationMatch(statement.Text);
+            registry = catalog.Registry; sourceRegistry = catalog.SourceRegistry;
+            if ~registry.contains(creation.Factory) && ~sourceRegistry.contains(creation.Factory), return, end
+            syntax.Registered = true;
+
+            % Recover an optional parent and safe name/value factory arguments.
+            source = registry;
+            if sourceRegistry.contains(creation.Factory) && any(catalog.UnavailableFactories == creation.Factory)
+                source = sourceRegistry;
+            end
+            definition = source.get(creation.Factory);
+            [parentName, creationArguments, settings, skippedProperties, isSupported] = ...
+                yamada.source.PropertySettingSyntax.factory(statement, definition, "");
+            if isSupported
+                concrete = source.get(creation.Factory, creationArguments);
+                usingSourceSurface = source ~= registry;
+                usingRuntimeVariant = any(catalog.VariantIds == concrete.Id);
+                if usingRuntimeVariant
+                    concrete = registry.getById(concrete.Id);
+                end
+                if concrete.Id ~= definition.Id || (usingSourceSurface && usingRuntimeVariant)
+                    % A positional style selects the property surface for subsequent named arguments.
+                    [parentName, creationArguments, settings, skippedProperties, isSupported] = ...
+                        yamada.source.PropertySettingSyntax.factory(statement, concrete, "");
+                end
+            end
+            if ~isSupported, return, end
+            definition = concrete;
+            for settingIndex = 1:numel(settings)
+                setting = registry.protectSourceSetting(definition.Id, settings(settingIndex));
+                if setting.IsReleaseUnavailable && ~any(skippedProperties == setting.Path)
+                    skippedProperties(end + 1) = setting.Path;
+                end
+            end
+            syntax = struct("Registered", true, "Supported", true, "Definition", definition, ...
+                "ParentName", parentName, "CreationArguments", {creationArguments}, "Skipped", string(skippedProperties));
+        end
+
         function [component, failure] = boundCreation(document, plan)
             % boundCreation Find the record an edited document binds to an accepted creation statement.
             arguments (Input)
@@ -978,7 +988,7 @@ classdef SourceClassifier < handle
         end
 
         function occurrences = carriedOccurrences(carried)
-            % carriedOccurrences Return each edited statement's identity, kept from its unchanged source statement.
+            % carriedOccurrences Return each edited statement's identity, kept from the statement it maps to.
             arguments (Input)
                 carried (1, 1) struct
             end
@@ -989,54 +999,11 @@ classdef SourceClassifier < handle
             prefix = string(java.util.UUID.randomUUID());
             spans = [statements.Span];
             values = prefix + ":" + string([spans.StartOffset]);
-            starts = [spans.StartOffset];
-            for finding = carried.Findings
-                start = yamada.model.SourceLocationUpdate.findingStart(finding);
-                if isempty(start) || finding.Occurrence == "", continue, end
-                index = find(starts == start, 1);
-                if ~isempty(index), values(index) = finding.Occurrence; end
-            end
             % An edited statement keeps the identity its findings had before the edit.
             for identity = carried.Identities
                 values(identity.Index) = identity.Occurrence;
             end
             occurrences = struct("Values", reshape(values, 1, []), "Prefix", prefix);
-        end
-
-        function findings = merge(carried, fresh, analysis, order)
-            % merge Join carried and newly classified findings in the order a whole classification gives them.
-            arguments (Input)
-                carried (1, :) yamada.model.SourceFinding
-                fresh (1, :) yamada.model.SourceFinding
-                analysis (1, 1) yamada.source.SourceAnalysis
-                order (1, :) double
-            end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
-            findings = [carried fresh];
-            if isempty(fresh), return, end
-            spans = [analysis.Statements.Span]; starts = [spans.StartOffset];
-            creationOrder = unique(order, "stable");
-            creationOrder = [creationOrder setdiff(1:numel(analysis.Statements), creationOrder, "stable")];
-            [~, creationRank] = ismember(1:numel(analysis.Statements), creationOrder);
-            keys = zeros(numel(findings), 2);
-            for position = 1:numel(findings)
-                finding = findings(position);
-                switch finding.Stage
-                    case "initialization-path"
-                        keys(position, :) = [1 position];
-                    case "creation"
-                        index = find(starts == yamada.model.SourceLocationUpdate.findingStart(finding), 1);
-                        keys(position, :) = [2 creationRank(index)];
-                    otherwise
-                        index = find(starts == yamada.model.SourceLocationUpdate.findingStart(finding), 1);
-                        visits = find(order == index);
-                        keys(position, :) = [3 visits(min(max(finding.Site, 1), numel(visits)))];
-                end
-            end
-            [~, permutation] = sortrows([keys (1:numel(findings))']);
-            findings = findings(permutation);
         end
     end
 end
