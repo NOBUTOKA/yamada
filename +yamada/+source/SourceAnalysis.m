@@ -1241,16 +1241,19 @@ classdef SourceAnalysis < handle
                 for edit = batch.Edits
                     prefixEdited = prefixEdited | (edit.Start <= previous.StatementStarts & edit.End >= lineStarts);
                 end
-                for old = find(mapping > 0 & valid)
-                    current = mapping(old);
-                    % A rewritten value token keeps a target the parser inferred for its call.
-                    inferred(current) = previous.Facts.ComponentName(old);
-                    if prefixEdited(old) || previous.Statements(old).Text ~= obj.Statements(current).Text, continue, end
-                    for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
-                        facts.(field)(current) = previous.Facts.(field)(old);
-                    end
-                    facts.AnchorOffset(current) = anchors{old}.StartOffset; refresh(current) = false;
+                olds = find(mapping > 0 & valid);
+                currents = mapping(olds);
+                % A rewritten value token keeps a target the parser inferred for its call.
+                inferred(currents) = previous.Facts.ComponentName(olds);
+                same = string({previous.Statements(olds).Text}) == string({obj.Statements(currents).Text});
+                keep = same & ~prefixEdited(olds);
+                olds = olds(keep); currents = currents(keep);
+                for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
+                    facts.(field)(currents) = previous.Facts.(field)(olds);
                 end
+                kept = [anchors{olds}];
+                if ~isempty(kept), facts.AnchorOffset(currents) = [kept.StartOffset]; end
+                refresh(currents) = false;
             end
             source = char(obj.Source); lines = [0 find(source == newline) numel(source) + 1];
             for index = find(refresh)

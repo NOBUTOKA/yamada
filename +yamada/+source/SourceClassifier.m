@@ -597,8 +597,7 @@ classdef SourceClassifier < handle
             end
             effectiveProperties = yamada.model.PropertyDefinition.empty;
             if ~component.isReleaseUnavailable()
-                effectiveProperties = registry.getEffectiveProperties(component.Factory, parentFactory, ...
-                    component.CreationArguments);
+                effectiveProperties = obj.effectiveProperties(registry, component, parentFactory);
             end
             % Certainty comes from the initialization order, so the rules never read it back from a record.
             certain = obj.Certain(visit);
@@ -815,6 +814,35 @@ classdef SourceClassifier < handle
             [~, ~, settings] = yamada.source.PropertySettingSyntax.factory(statement, definition, obj.Prefix);
             for settingIndex = 1:numel(settings)
                 settings(settingIndex) = registry.protectSourceSetting(definition.Id, settings(settingIndex));
+            end
+        end
+
+        function properties = effectiveProperties(obj, registry, component, parentFactory)
+            % effectiveProperties Return the direct-parent property surface of a component, remembered by its catalog inputs.
+            %   The surface depends only on the factory, the parent factory,
+            %   the creation arguments, and the registry. Arguments that
+            %   cannot be written as JSON are not remembered.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                registry (1, 1) yamada.model.ComponentRegistry
+                component (1, 1) yamada.model.ComponentRecord
+                parentFactory (1, 1) string
+            end
+            arguments (Output)
+                properties yamada.model.PropertyDefinition
+            end
+            factory = component.Factory; creationArguments = component.CreationArguments;
+            compute = @() registry.getEffectiveProperties(factory, parentFactory, creationArguments);
+            memo = obj.memo();
+            key = "";
+            try
+                key = factory + newline + parentFactory + newline + string(jsonencode(creationArguments));
+            catch
+            end
+            if key == "" || registry ~= memo.Registry
+                properties = compute();
+            else
+                properties = memo.value("effective-properties", key, compute);
             end
         end
 
