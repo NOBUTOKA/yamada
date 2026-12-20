@@ -1527,6 +1527,8 @@ A form may be parsed only to be preserved, without becoming editable.
 
 `yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, validation findings, and retained effective states, and only reads the committed document. The committed findings must all be validation findings; for a component still pending a recheck, only the owner checks that recheck runs are left out. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
 
+The full path on the copy can share a defect with the fast path, so shadow verification compares the committed source classification with an independent parse of the committed text instead. The records must agree in order, stage, execution site, rule, diagnostic, and region, for every owner, including one pending a recheck.
+
 `yamada.validation.FastPathScope` marks fast commands. Whole-document work there (`AppSourceParser.parseText`, `ModelValidator.validate`, `RoundTripGenerator.generate`, `DocumentModel.preflightPropertyChanges`) needs the fallback `unproven-baseline`, `initial-source`, or `shadow-verification`; otherwise it raises `yamada:validation:FullPathInFastCommand`.
 
 Tests are organized by boundary:
