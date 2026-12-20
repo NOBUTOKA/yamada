@@ -42,6 +42,47 @@ classdef InitializationSourceAnalyzer
             result = true;
         end
 
+        function key = role(statement, scopes, creation)
+            % role Describe how one statement takes part in initialization tracing.
+            %   The key is "" for a statement that the trace only visits: no
+            %   call, return, or argument declaration. A statement the trace
+            %   reads as a component creation (CREATION) is "creation". A call
+            %   that analyze cannot follow is "diagnostic:" and its reason; the
+            %   trace only visits it and reports the reason at it. Any other key
+            %   names how analyze changes the order at the statement, so two
+            %   statements with equal keys change the trace in the same way
+            %   wherever they are visited. SCOPES is the layout analyze reads.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+                scopes (1, 1) struct
+                creation (1, 1) logical
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            code = strtrim(statement.Text);
+            if creation
+                key = "creation";
+            elseif ~isempty(regexp(code, '^arguments\s*(?:\(\s*(?:Input|Output|Repeating)\s*\))?\s*$', 'once')) || ...
+                    any(statement.Blocks == "arguments")
+                key = "declaration";
+            elseif ~isempty(regexp(code, '^return\s*$', 'once'))
+                key = "return";
+            else
+                % The same names as analyze, so the call reads as analyze reads it.
+                names = unique(scopes.InstanceNames, 'stable');
+                blockedNames = names;
+                if isfield(scopes, "Methods"), blockedNames = unique([names string({scopes.Methods.Name})]); end
+                [target, reason] = yamada.source.InitializationSourceAnalyzer.callTarget(statement, names, blockedNames);
+                key = "";
+                if strlength(target) > 0
+                    key = "call:" + target + "|" + reason;
+                elseif strlength(reason) > 0
+                    key = "diagnostic:" + reason;
+                end
+            end
+        end
+
         function [order, diagnostics, certain, returns] = analyze(statements, scopes, creationOffsets)
             % analyze Return statement visits in conservative constructor call order.
             arguments (Input)

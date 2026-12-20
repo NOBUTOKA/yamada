@@ -12,6 +12,8 @@ classdef CurrentSourceState
         StateId string = ""
         % Analysis - Read-only lexical data compiled for Text, without live model references.
         Analysis yamada.source.SourceAnalysis
+        % Adoption - The published state this candidate was prepared from: its StateId and Revision, empty for an initial state.
+        Adoption struct = struct("StateId", {}, "Revision", {})
     end
 
     methods
@@ -44,6 +46,7 @@ classdef CurrentSourceState
                 candidate (1, 1) yamada.model.CurrentSourceState
                 statistics (1, 1) struct
             end
+            % The batch must start from this state's text, and the analysis must describe the text it ends with.
             batch.apply(obj.Text);
             if isempty(preparedAnalysis)
                 [analysis, ~, statistics] = obj.Analysis.withPatches(batch);
@@ -56,6 +59,7 @@ classdef CurrentSourceState
             candidate.Text = batch.AfterText;
             candidate.Analysis = analysis;
             candidate.Revision = obj.Revision + uint64(1);
+            candidate.Adoption = struct("StateId", obj.StateId, "Revision", obj.Revision);
             if strlength(restoredStateId) > 0
                 % Undo/Redo restores a history node while still invalidating older caches.
                 candidate.StateId = restoredStateId;

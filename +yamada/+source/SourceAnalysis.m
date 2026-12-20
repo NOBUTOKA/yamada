@@ -109,6 +109,8 @@ classdef SourceAnalysis < handle
                 error("yamada:SourceAnalysis:ConflictingExecution", ...
                     "Execution events of one source revision cannot change.");
             end
+            % The events must visit statements of this analysis before any reader shares them.
+            obj.assertExecution(result, "yamada:SourceAnalysis:IncompleteUpdate");
             obj.Execution = result;
         end
 
@@ -170,20 +172,11 @@ classdef SourceAnalysis < handle
                 isequal(freshEnds(planned), addedEnds(-expectedTags(planned))), ...
                 "yamada:SourceLiteralTransaction:WiderProof", "The edited source does not read as the planned statements.");
             tags(fresh) = expectedTags;
-            parents = tags; parents(tags < 0) = anchors(-tags(tags < 0));
             mapping = zeros(1, numel(obj.Statements)); mapping(tags(tags > 0)) = find(tags > 0);
             addedPositions = zeros(1, numel(additions));
             addedPositions(-tags(tags < 0)) = find(tags < 0);
-            % Method membership and straight-line certainty are unchanged by literal writes.
-            layout = obj.Layout;
-            for field = ["Owner", "Direct", "StraightLine"], layout.(field) = layout.(field)(parents); end
-            if ~isempty(layout.Methods)
-                [methodSpans, valid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, layout.Methods));
-                assert(all(valid));
-                for index = 1:numel(layout.Methods), layout.Methods(index).Span = methodSpans{index}; end
-            end
-            [layout.MethodAnchor, valid] = batch.mapBoundary(layout.MethodAnchor, "right"); assert(valid);
             trace = execution.Trace;
+            previousTrace = trace; previousOwners = execution.Owners;
             beforeOrder = trace.Order;
             counts = execution.Counts;
             counts = counts + constructorDelta;
@@ -251,49 +244,31 @@ classdef SourceAnalysis < handle
             ranges = [statements(uniqueStatements).Span];
             execution.RangeStarts = [ranges.StartOffset]; execution.RangeEnds = [ranges.EndOffset]; execution.Visits = visits;
             analysis = yamada.source.SourceAnalysis();
-            analysis.Source = batch.AfterText; analysis.Statements = statements; analysis.Layout = layout;
-            facts = obj.Facts;
-            for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
-                facts.(field) = facts.(field)(parents);
-            end
-            % Anchors outside the rescanned windows move with their unchanged statements.
-            [anchorSpans, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.Facts.AnchorOffset));
-            facts.AnchorOffset = zeros(1, numel(statements));
-            for position = find(~rescanned)
-                assert(valid(tags(position)));
-                facts.AnchorOffset(position) = anchorSpans{tags(position)}.StartOffset;
-            end
-            % Edited, added and neighboring statements take their insertion trivia from the edited source.
-            text = char(batch.AfterText); lines = [0 find(text == newline) numel(text) + 1];
-            for position = find(rescanned)
-                [facts.AnchorOffset(position), facts.Indent(position)] = analysis.insertionTrivia(position, lines);
-            end
+            analysis.Source = batch.AfterText; analysis.Statements = statements;
+            analysis.indexStatements();
+            % The layout is compiled again from the edited statements; it needs no proof of what the edits left.
+            analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
+            % Facts carry over only for statements whose text and line start the batch left, as for editor patches.
             assert(numel(addedOwner) == numel(addedPositions));
-            for additionIndex = 1:numel(addedPositions)
-                position = addedPositions(additionIndex);
-                facts.Structural(position) = false; facts.SafeLocal(position) = false;
-                facts.ComponentName(position) = addedOwner(additionIndex);
-            end
-            beforeNames = facts.ComponentName;
+            analysis.compileStatementFacts(obj, batch);
+            % A renamed component keeps the statements the parser attributed to it by inference.
+            beforeNames = analysis.Facts.ComponentName;
             for rename = mappings
-                facts.ComponentName(beforeNames == rename.OldName) = rename.NewName;
-                if isfield(rename, "Kind") && rename.Kind == "method"
-                    analysisOwner = layout.Owner == rename.OldName;
-                    layout.Owner(analysisOwner) = rename.NewName;
-                    for methodIndex = find(string({layout.Methods.Name}) == rename.OldName)
-                        layout.Methods(methodIndex).Name = rename.NewName;
-                    end
-                end
+                analysis.Facts.ComponentName(beforeNames == rename.OldName) = rename.NewName;
             end
-            analysis.Layout = layout;
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
-            analysis.Facts = facts;
-            analysis.indexStatements(); analysis.Trace = trace; analysis.HasTrace = true;
+            analysis.Trace = trace; analysis.HasTrace = true;
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
                 arrayfun(@(item) item.StartOffset, additions(addedKinds == "creation"))]);
             analysis.Execution = execution;
             analysis.projectMethodReferences(obj, mapping);
+            % The projected trace holds only while no edit changes how the trace reads a statement.
+            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previousTrace, previousOwners, execution.Owners, mappings);
+            assert(grounded, "yamada:SourceLiteralTransaction:WiderProof", "%s", reason);
+            execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace, execution.Owners);
+            analysis.Trace = execution.Trace; analysis.Execution = execution;
+            analysis.assertConsistent();
         end
 
         function [analysis, additions] = withComponentPatches(obj, batch, names, document, relocating, changed)
@@ -445,6 +420,7 @@ classdef SourceAnalysis < handle
             if ~isempty(removed), deleted = names; end
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
                 struct("OldName", {}, "NewName", {}), inserted, deleted, obj);
+            analysis.assertConsistent();
         end
 
         function [analysis, local, statistics] = withPatches(obj, batch, editorOwned)
@@ -490,8 +466,9 @@ classdef SourceAnalysis < handle
             analysis.Source = batch.AfterText;
             analysis.Statements = statements;
             analysis.indexStatements();
+            % The layout is compiled again from the edited statements; it needs no proof of what the edits left.
+            analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
             if editorOwned
-                analysis.Layout = yamada.source.EditorSourceProjection.layout(obj, analysis, batch);
                 mapping = yamada.source.EditorSourceProjection.statementMap(obj, analysis, batch);
                 old = [string({obj.Layout.Methods.Name}) yamada.source.EditorSourceProjection.changedMembers(obj, find(mapping == 0))];
                 current = [string({analysis.Layout.Methods.Name}) yamada.source.EditorSourceProjection.changedMembers(analysis, ...
@@ -499,7 +476,6 @@ classdef SourceAnalysis < handle
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
                     struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current), obj);
             else
-                analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText, statements);
             end
             if editorOwned, analysis.compileStatementFacts(obj, batch);
@@ -508,6 +484,7 @@ classdef SourceAnalysis < handle
             mapping(origin(origin > 0)) = find(origin > 0);
             analysis.projectMethodReferences(obj, mapping);
             % Source-bound trace/callback caches are rebuilt lazily from this exact lexical revision.
+            analysis.assertConsistent();
         end
 
         function analysis = withEditorPatches(obj, batch, components)
@@ -523,10 +500,18 @@ classdef SourceAnalysis < handle
             [analysis, local] = obj.withPatches(batch, true); assert(local);
             % An empty batch returns this shared analysis, whose cached events already describe its text.
             if analysis == obj && ~isempty(fieldnames(obj.Execution)) && obj.HasTrace, return, end
-            analysis.rememberExecution(yamada.source.EditorSourceProjection.execution(obj, analysis, batch, components));
+            previous = obj.executionIndex();
+            execution = yamada.source.EditorSourceProjection.execution(obj, analysis, batch, components);
+            % The projected trace holds only while no edit changes how the trace reads a statement.
+            mapping = yamada.source.EditorSourceProjection.statementMap(obj, analysis, batch);
+            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previous.Trace, previous.Owners, execution.Owners);
+            assert(grounded, "yamada:EditorSourceProjection:ChangedCall", "%s", reason);
+            execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace, execution.Owners);
+            analysis.rememberExecution(execution);
             analysis.Trace = analysis.Execution.Trace; analysis.HasTrace = true;
             owners = analysis.Execution.Owners;
             analysis.TraceOffsets = sort(arrayfun(@(item) item.Span.StartOffset, analysis.Statements(owners(owners > 0))));
+            analysis.assertConsistent();
         end
 
         function result = matches(obj, source)
@@ -715,6 +700,7 @@ classdef SourceAnalysis < handle
             obj.Trace = trace;
             obj.TraceOffsets = offsets;
             obj.HasTrace = true;
+            obj.assertConsistent();
         end
     end
 
@@ -847,6 +833,258 @@ classdef SourceAnalysis < handle
                 origin = origin(order);
                 rescanned = rescanned(order);
             end
+        end
+
+        function [grounded, reason] = inheritsTrace(obj, current, mapping, trace, owners, currentOwners, renames)
+            % inheritsTrace Return whether a trace of OBJ projected to CURRENT keeps the reading of every statement.
+            %   MAPPING gives the statement of CURRENT each statement of OBJ
+            %   corresponds to, or 0. TRACE is the trace of OBJ the projection
+            %   started from, and OWNERS and CURRENTOWNERS the creation
+            %   statements that key the trace before and after the edit.
+            %   RENAMES maps renamed methods and components.
+            %
+            %   The trace reads a statement by its method, its straight-line
+            %   certainty, and its role (yamada.source.InitializationSourceAnalyzer.role).
+            %   A projection is grounded when every corresponding statement
+            %   keeps its method and certainty, every statement of a traced
+            %   method that the edit changed keeps its role or changes only
+            %   between roles that leave the order alone, every one it added
+            %   or removed has such a role, and every statement that names a
+            %   method the edit added or removed keeps its role. The roles that
+            %   leave the order alone are "", "creation", and a diagnostic,
+            %   whose report refreshCallDiagnostics rebuilds. Statements of
+            %   methods the trace never visits are read only once a traced
+            %   statement calls them, which the roles cover.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                current (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+                trace (1, 1) struct
+                owners (1, :) double
+                currentOwners (1, :) double
+                renames struct = struct("OldName", {}, "NewName", {})
+            end
+            arguments (Output)
+                grounded (1, 1) logical
+                reason (1, 1) string
+            end
+            grounded = false;
+            renamed = @(names) yamada.source.SourceAnalysis.renamed(names, renames);
+
+            % Every corresponding statement keeps its method and straight-line certainty.
+            kept = find(mapping > 0);
+            if ~isequal(renamed(obj.Layout.Owner(kept)), current.Layout.Owner(mapping(kept))) || ...
+                    ~isequal(obj.Layout.StraightLine(kept), current.Layout.StraightLine(mapping(kept))) || ...
+                    ~isequal(obj.Layout.Direct(kept), current.Layout.Direct(mapping(kept)))
+                reason = "A kept statement changed its method or straight-line certainty.";
+                return
+            end
+            oldCreation = false(1, numel(obj.Statements)); oldCreation(owners(owners > 0)) = true;
+            newCreation = false(1, numel(current.Statements)); newCreation(currentOwners(currentOwners > 0)) = true;
+            if ~isequal(oldCreation(kept), newCreation(mapping(kept)))
+                reason = "A kept statement changed whether the trace reads it as a creation.";
+                return
+            end
+
+            % Roles matter in the methods the trace visits, and in those a changed name may reach.
+            traced = unique(obj.Layout.Owner(trace.Order));
+            traced = traced(strlength(traced) > 0);
+            same = false(size(mapping));
+            if ~isempty(kept)
+                same(kept) = string({obj.Statements(kept).Text}) == string({current.Statements(mapping(kept)).Text});
+            end
+            oldRole = @(index) yamada.source.SourceAnalysis.renamedRole( ...
+                yamada.source.InitializationSourceAnalyzer.role(obj.Statements(index), obj.Layout, oldCreation(index)), renames);
+            newRole = @(index) yamada.source.InitializationSourceAnalyzer.role( ...
+                current.Statements(index), current.Layout, newCreation(index));
+            inert = @(key) any(key == ["", "creation"]) || startsWith(key, "diagnostic:");
+            for index = kept(~same(kept))
+                before = oldRole(index); after = newRole(mapping(index));
+                if any(traced == obj.Layout.Owner(index)) && before ~= after && ~(inert(before) && inert(after))
+                    reason = "An edited statement changed its role from '" + before + "' to '" + after + "'.";
+                    return
+                end
+            end
+            for index = find(mapping == 0)
+                if any(traced == obj.Layout.Owner(index)) && ~inert(oldRole(index))
+                    reason = "A removed statement had the role '" + oldRole(index) + "'.";
+                    return
+                end
+            end
+            added = setdiff(1:numel(current.Statements), mapping(kept));
+            for index = added
+                if any(renamed(traced) == current.Layout.Owner(index)) && ~inert(newRole(index))
+                    reason = "An added statement has the role '" + newRole(index) + "'.";
+                    return
+                end
+            end
+
+            % A statement that names a method the edit added or removed may call it now, or no longer.
+            oldNames = renamed(unique([obj.Layout.InstanceNames string({obj.Layout.Methods.Name})]));
+            newNames = unique([current.Layout.InstanceNames string({current.Layout.Methods.Name})]);
+            for name = setxor(oldNames, newNames)
+                for index = kept(same(kept))
+                    if ~contains(obj.Statements(index).Text, name) && ~contains(current.Statements(mapping(index)).Text, name), continue, end
+                    if oldRole(index) ~= newRole(mapping(index))
+                        reason = "A statement naming the added or removed method '" + name + "' changed its role.";
+                        return
+                    end
+                end
+            end
+            grounded = true;
+            reason = "";
+        end
+
+        function diagnostics = refreshCallDiagnostics(obj, current, mapping, trace, currentOwners)
+            % refreshCallDiagnostics Report the unfollowed calls of a projected trace as a trace read anew would.
+            %   TRACE is the trace of CURRENT projected from OBJ, with the
+            %   diagnostics of OBJ moved by the edit. Each statement TRACE
+            %   visits that the edit added or changed loses the call reports
+            %   moved into it and gets the report its role gives. A followed
+            %   call keeps a moved report, which says the call is recursive,
+            %   because inheritsTrace proved its role unchanged. Reports are
+            %   then ordered by the first visit of their statements, as
+            %   yamada.source.InitializationSourceAnalyzer.analyze emits them.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                current (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+                trace (1, 1) struct
+                currentOwners (1, :) double
+            end
+            arguments (Output)
+                diagnostics yamada.model.Diagnostic
+            end
+            code = "unresolved-initialization-call";
+            creation = false(1, numel(current.Statements)); creation(currentOwners(currentOwners > 0)) = true;
+            unchanged = false(1, numel(current.Statements));
+            for index = find(mapping > 0)
+                if obj.Statements(index).Text == current.Statements(mapping(index)).Text, unchanged(mapping(index)) = true; end
+            end
+            diagnostics = reshape(trace.Diagnostics, 1, []);
+            starts = arrayfun(@(item) yamada.source.SourceAnalysis.spanStart(item.SourceSpan), diagnostics);
+            codes = strings(1, numel(diagnostics));
+            for position = 1:numel(diagnostics), codes(position) = diagnostics(position).Code; end
+
+            % Report each added or changed visited statement as its role reads.
+            visited = unique(trace.Order);
+            for index = visited(~unchanged(visited))
+                span = current.Statements(index).Span;
+                inside = codes == code & starts >= span.StartOffset & starts <= span.EndOffset;
+                moved = diagnostics(inside);
+                diagnostics(inside) = []; starts(inside) = []; codes(inside) = [];
+                key = yamada.source.InitializationSourceAnalyzer.role(current.Statements(index), current.Layout, creation(index));
+                message = "";
+                if startsWith(key, "diagnostic:")
+                    message = extractAfter(key, "diagnostic:");
+                elseif startsWith(key, "call:")
+                    message = extractAfter(key, "|");
+                    if strlength(message) == 0 && ~isempty(moved), message = moved(1).Message; end
+                end
+                if strlength(message) == 0, continue, end
+                diagnostics(end + 1) = yamada.model.Diagnostic(code, "warning", message, "", span); %#ok<AGROW>
+                starts(end + 1) = span.StartOffset; codes(end + 1) = code; %#ok<AGROW>
+            end
+
+            % Order the reports as the trace emits them: before any visit, then by first visit.
+            [~, first] = unique(trace.Order, "first");
+            firstVisit = inf(1, numel(current.Statements)); firstVisit(unique(trace.Order)) = first;
+            keys = zeros(size(diagnostics));
+            for position = find(isfinite(starts))
+                statement = find(current.StatementStarts <= starts(position) & current.StatementEnds >= starts(position), 1);
+                keys(position) = inf;
+                if ~isempty(statement), keys(position) = firstVisit(statement); end
+                if diagnostics(position).Code == "initialization-trace-limit", keys(position) = inf; end
+            end
+            [~, order] = sort(keys);
+            diagnostics = diagnostics(order);
+        end
+
+        function assertConsistent(obj)
+            % assertConsistent Require every maintained input of this analysis to describe its exact source.
+            %   Each statement's code must read as the source between its code
+            %   offsets, the statements must be in source order without
+            %   overlap, and the layout, facts, and name masks must have one
+            %   entry per statement or character. A retained trace or
+            %   execution index must visit existing statements. An update
+            %   that leaves any of them incomplete raises
+            %   yamada:SourceAnalysis:IncompleteUpdate rather than publish it.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+            end
+            id = "yamada:SourceAnalysis:IncompleteUpdate";
+            count = numel(obj.Statements);
+            length = strlength(obj.Source);
+
+            % Statements read as the source in their ranges, in order and without overlap.
+            if count > 0
+                spans = [obj.Statements.Span];
+                assert(isequal(obj.StatementStarts, [spans.StartOffset]) && isequal(obj.StatementEnds, [spans.EndOffset]) && ...
+                    all(obj.StatementStarts >= 1) && all(obj.StatementEnds <= length) && ...
+                    all(obj.StatementStarts(2:end) > obj.StatementEnds(1:end - 1)), id, ...
+                    "Statement ranges do not lie in order within the source.");
+                % Text is the code at its offsets, where a continuation reads as spaces.
+                text = char(obj.Source);
+                for statement = obj.Statements
+                    offsets = statement.CodeOffsets; code = char(statement.Text);
+                    read = text(offsets);
+                    assert(numel(offsets) == numel(code) && all(diff(offsets) > 0) && ...
+                        (isempty(offsets) || (offsets(1) >= statement.Span.StartOffset && offsets(end) <= statement.Span.EndOffset)) && ...
+                        all(read == code | code == ' '), id, ...
+                        "The statement '%s' does not read as the source in its range.", statement.Text);
+                end
+            end
+
+            % Layout and facts hold one entry per statement, and name masks one per character.
+            layout = obj.Layout;
+            assert(isfield(layout, "Owner") && numel(layout.Owner) == count && numel(layout.Direct) == count && ...
+                numel(layout.StraightLine) == count, id, "The layout does not cover every statement.");
+            facts = obj.Facts;
+            for field = ["Structural", "SafeLocal", "ComponentName", "AnchorOffset", "Indent"]
+                assert(isfield(facts, field) && numel(facts.(field)) == count, id, "The statement facts do not cover every statement.");
+            end
+            if isfield(obj.NameIndex, "Code")
+                assert(numel(obj.NameIndex.Code) == length && numel(obj.NameIndex.Documentation) == length, id, ...
+                    "The name masks do not cover the source.");
+            end
+
+            % A retained trace and execution index visit existing statements and agree.
+            if obj.HasTrace
+                obj.assertTrace(obj.Trace, id);
+                assert(all(ismember(obj.TraceOffsets, obj.StatementStarts)), id, "The trace is keyed by a position that starts no statement.");
+            end
+            if ~isempty(fieldnames(obj.Execution))
+                obj.assertExecution(obj.Execution, id);
+            end
+        end
+
+        function assertTrace(obj, trace, id)
+            % assertTrace Require an initialization trace to visit existing statements with complete fields.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                trace (1, 1) struct
+                id (1, 1) string
+            end
+            count = numel(trace.Order);
+            assert(numel(trace.Certain) == count && numel(trace.Returns) == count && ...
+                all(trace.Order >= 1 & trace.Order <= numel(obj.Statements)) && ...
+                all(trace.Returns >= 1:count & trace.Returns <= count), id, ...
+                "The initialization trace visits a statement that does not exist.");
+        end
+
+        function assertExecution(obj, execution, id)
+            % assertExecution Require an execution index to describe visits of this analysis.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                execution (1, 1) struct
+                id (1, 1) string
+            end
+            obj.assertTrace(execution.Trace, id);
+            count = numel(execution.Trace.Order);
+            assert(numel(execution.Creation) == count && numel(execution.Assignment) == count && ...
+                numel(execution.Counts) == count && all(execution.Owners >= 0 & execution.Owners <= numel(obj.Statements)), id, ...
+                "The execution index does not cover every visit.");
+            if obj.HasTrace, assert(isequaln(execution.Trace, obj.Trace), id, "The execution index follows another trace."); end
         end
 
         function [anchor, indent] = insertionTrivia(obj, index, lines)
@@ -1009,6 +1247,49 @@ classdef SourceAnalysis < handle
     end
 
     methods (Static, Access = private)
+        function start = spanStart(span)
+            % spanStart Return the start of an optional source span, or NaN when it is empty.
+            arguments (Input)
+                span omal.SourceSpan
+            end
+            arguments (Output)
+                start (1, 1) double
+            end
+            start = NaN;
+            if ~isempty(span), start = span.StartOffset; end
+        end
+
+        function names = renamed(names, renames)
+            % renamed Apply the method renames of one edit to method names before it.
+            arguments (Input)
+                names string
+                renames struct
+            end
+            arguments (Output)
+                names string
+            end
+            if ~isfield(renames, "Kind"), return, end
+            before = names;
+            for rename = reshape(renames, 1, [])
+                if rename.Kind == "method", names(before == rename.OldName) = rename.NewName; end
+            end
+        end
+
+        function key = renamedRole(key, renames)
+            % renamedRole Apply the method renames of one edit to the call target a role names.
+            arguments (Input)
+                key (1, 1) string
+                renames struct
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            if ~startsWith(key, "call:"), return, end
+            parts = split(extractAfter(key, "call:"), "|");
+            target = yamada.source.SourceAnalysis.renamed(parts(1), renames);
+            key = "call:" + target + "|" + strjoin(parts(2:end), "|");
+        end
+
         function shape = statementShape(statement, document)
             % statementShape Read the component owner, statement kind, and execution event count of one statement.
             arguments (Input)
