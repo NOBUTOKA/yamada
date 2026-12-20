@@ -113,7 +113,8 @@ classdef SourceLiteralTransaction
                 assert(update.CanApply, "yamada:SourceLiteralTransaction:WiderProof", "Changed syntax requires range rebinding.");
                 obj.Updates(end + 1) = update;
             end
-            obj.Annotations = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch);
+            obj.Annotations = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch, ...
+                obj.AfterSource.Analysis, execution.Trace, "local");
             obj.Metadata = document.Metadata;
             obj.Metadata.SourceSnapshotText = obj.AfterSource.Text;
             trace = execution.Trace;
@@ -186,6 +187,7 @@ classdef SourceLiteralTransaction
             owner.synchronizeSourceSettings(obj.Settings, obj.FactoryArguments);
             document.publishAnnotations(obj.Annotations);
             document.Metadata = obj.Metadata;
+            document.reclassifySource(obj.Annotations.Source);
         end
     end
     methods (Static, Access = private)

@@ -227,74 +227,170 @@ classdef SourceLocationUpdate
     end
 
     methods (Static)
-        function annotations = annotations(document, batch, analysis)
-            % annotations Relocate preserved findings and opaque-statement boundaries before publication.
-            %   The struct holds the source classification (Source) and the
-            %   validation findings (Validation), each carried apart to the
-            %   edited source. Load and presentation findings are not source
-            %   positions and stay where they are. With the analysis of the
-            %   edited source, a region whose statement the batch edits in
-            %   place takes that statement's edited text.
+        function annotations = annotations(document, batch, analysis, trace, scope)
+            % annotations Carry the source classification and validation findings to an edited source.
+            %   The struct holds the source part (Source) and the validation
+            %   findings (Validation). Validation findings move to their
+            %   edited positions. Load and presentation findings are not
+            %   source positions and stay where they are.
+            %
+            %   Source holds what yamada.source.SourceClassifier.reclassify
+            %   needs once the document holds the edited records: Findings,
+            %   the findings of the statements the batch leaves unchanged,
+            %   moved to the edited source; Changed, the edited statements
+            %   the batch adds or whose text it changes; Identities, the
+            %   occurrence identity each changed statement had; and the
+            %   edited Analysis and initialization Trace, and the Scope.
+            %   Findings of a statement the batch deletes or changes leave
+            %   here, because only classification decides what the edited
+            %   statement produces.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
-                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty} = yamada.source.SourceAnalysis.empty
+                analysis (1, 1) yamada.source.SourceAnalysis
+                trace (1, 1) struct
+                scope (1, 1) string {mustBeMember(scope, ["local", "full"])} = "full"
             end
             arguments (Output)
                 annotations (1, 1) struct
             end
-            source = yamada.model.SourceLocationUpdate.relocateFindings(document.SourceFindings, batch, analysis);
+            source = yamada.model.SourceLocationUpdate.carrySource(document, batch, analysis, trace, scope);
             validation = yamada.model.SourceLocationUpdate.relocateDiagnostics(document.ValidationDiagnostics, batch);
             annotations = struct("Source", source, "Validation", validation);
         end
 
-        function findings = relocateFindings(previousFindings, batch, analysis)
-            % relocateFindings Move each source finding's diagnostic and region together across a proven patch.
-            %   A record whose statement the batch deletes leaves whole; every
-            %   other record keeps its key and moves both outputs.
+        function source = carrySource(document, batch, analysis, trace, scope)
+            % carrySource Keep the findings of unchanged statements and name the statements to classify again.
+            %   Each statement before the batch is in one of three states:
+            %
+            %   unchanged - the batch maps it to exactly one edited statement
+            %               with the same text. Its findings move whole,
+            %               diagnostic and region together, and keep their keys.
+            %   changed   - the batch maps it to one edited statement whose
+            %               text differs. Its findings leave, and the edited
+            %               statement is classified again under the same
+            %               occurrence identity.
+            %   deleted   - an edit that inserts no text covers its whole
+            %               range. Its findings leave.
+            %
+            %   A statement that the batch maps to no edited statement without
+            %   such a deletion is unmatched: nothing proves what became of it.
+            %   Neither is a finding proven that cannot move whole. Either
+            %   widens a local scope to "full", which classifies every
+            %   statement again, so no unproven finding is kept or dropped on
+            %   its own. A deleted or changed statement also widens it unless
+            %   its old text is a direct property assignment, since removing or
+            %   changing any other statement can change how the statements
+            %   after it are classified.
             arguments (Input)
-                previousFindings yamada.model.SourceFinding
+                document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
-                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty} = yamada.source.SourceAnalysis.empty
+                analysis (1, 1) yamada.source.SourceAnalysis
+                trace (1, 1) struct
+                scope (1, 1) string
             end
             arguments (Output)
-                findings yamada.model.SourceFinding
+                source (1, 1) struct
             end
+
+            % Join the statements before and after the batch by position and text.
+            before = document.sourceAnalysis();
+            mapping = yamada.source.EditorSourceProjection.statementMap(before, analysis, batch);
+            unchanged = false(size(mapping));
+            for index = find(mapping > 0)
+                unchanged(index) = before.Statements(index).Text == analysis.Statements(mapping(index)).Text;
+            end
+            changed = setdiff(1:numel(analysis.Statements), mapping(unchanged));
+            deleted = false(size(mapping));
+            for index = find(mapping == 0)
+                span = before.Statements(index).Span;
+                deleted(index) = any(arrayfun(@(edit) strlength(edit.Text) == 0 && ...
+                    edit.Start <= span.StartOffset && edit.End >= span.EndOffset, batch.Edits));
+            end
+
+            % An unmatched statement, or a deleted or changed one whose old meaning other statements may read,
+            % needs a whole classification. The changed statements' new text is checked when they are classified.
+            if scope == "local"
+                if any(mapping == 0 & ~deleted), scope = "full"; end
+                for index = find(deleted | (mapping > 0 & ~unchanged))
+                    assignment = yamada.source.SourceClassifier.assignmentMatch(before.Statements(index).Text);
+                    if isempty(assignment) || assignment.Path == "CurrentAxes", scope = "full"; break, end
+                end
+            end
+
+            % Findings of unchanged statements move; a changed statement passes on only its identity.
+            spans = [before.Statements.Span];
+            starts = [spans.StartOffset];
             findings = yamada.model.SourceFinding.empty(1, 0);
-            for finding = reshape(previousFindings, 1, [])
-                diagnostic = yamada.model.SourceLocationUpdate.relocateDiagnostics(finding.Diagnostic, batch);
-                region = yamada.model.SourceLocationUpdate.relocateRegion(finding.Region, batch, analysis);
-                if numel(diagnostic) < numel(finding.Diagnostic) || numel(region) < numel(finding.Region), continue, end
-                findings(end + 1) = finding.withOutputs(diagnostic, region); %#ok<AGROW>
+            identities = struct("Index", {}, "Occurrence", {});
+            for finding = document.SourceFindings
+                start = yamada.model.SourceLocationUpdate.findingStart(finding);
+                index = zeros(1, 0);
+                if ~isempty(start), index = find(starts == start, 1); end
+                if ~isempty(index) && ~unchanged(index)
+                    % A deleted statement's findings leave; an unmatched one's already widened the scope.
+                    if mapping(index) > 0 && finding.Occurrence ~= "" && ...
+                            ~any([identities.Index] == mapping(index))
+                        identities(end + 1) = struct("Index", mapping(index), "Occurrence", finding.Occurrence); %#ok<AGROW>
+                    end
+                    continue
+                end
+                % A whole classification derives findings outside any statement again.
+                if isempty(index) && scope == "full", continue, end
+                [moved, valid] = yamada.model.SourceLocationUpdate.moveWhole(finding, batch);
+                if ~valid
+                    % The finding's statement is unproven, so only a whole classification may decide it.
+                    scope = "full";
+                    continue
+                end
+                findings(end + 1) = moved; %#ok<AGROW>
             end
+            source = struct("Findings", findings, "Changed", reshape(changed, 1, []), ...
+                "Identities", identities, "Analysis", analysis, "Trace", trace, "Scope", scope);
         end
 
-        function region = relocateRegion(previous, batch, analysis)
-            % relocateRegion Move one unknown region, or drop it when the batch deletes its statement.
+        function [finding, valid] = moveWhole(finding, batch)
+            % moveWhole Move both outputs of a finding whose statement the batch leaves unchanged.
+            %   VALID is false when the batch maps either output to no
+            %   range; the finding is then returned as it was.
             arguments (Input)
-                previous yamada.model.UnknownSourceRegion {mustBeScalarOrEmpty}
+                finding (1, 1) yamada.model.SourceFinding
                 batch (1, 1) yamada.source.SourcePatchBatch
-                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty}
             end
             arguments (Output)
-                region yamada.model.UnknownSourceRegion
+                finding (1, 1) yamada.model.SourceFinding
+                valid (1, 1) logical
             end
-            region = yamada.model.UnknownSourceRegion.empty;
-            if isempty(previous), return, end
-            [span, valid] = batch.mapSpan(previous.Span);
-            if ~valid && any(arrayfun(@(edit) strlength(edit.Text) == 0 && edit.Start <= previous.Span.StartOffset && ...
-                    edit.End >= previous.Span.EndOffset, batch.Edits)), return, end
-            assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
-            text = previous.Text;
-            % A replacement inside the statement changes the text the region preserves.
-            inside = arrayfun(@(edit) edit.End >= edit.Start && edit.Start >= previous.Span.StartOffset && ...
-                edit.End <= previous.Span.EndOffset, batch.Edits);
-            if any(inside) && ~isempty(analysis)
-                index = analysis.statementIndices(span);
-                assert(isscalar(index), "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
-                text = analysis.Statements(index).Text;
+            diagnostic = finding.Diagnostic;
+            region = finding.Region;
+            valid = true;
+            if ~isempty(diagnostic) && ~isempty(diagnostic.SourceSpan)
+                [span, valid] = batch.mapSpan(diagnostic.SourceSpan);
+                if ~valid, return, end
+                diagnostic = diagnostic.relocated(diagnostic.ComponentId, span);
             end
-            region = yamada.model.UnknownSourceRegion(text, span, previous.Reason);
+            if ~isempty(region)
+                [span, valid] = batch.mapSpan(region.Span);
+                if ~valid, return, end
+                region = yamada.model.UnknownSourceRegion(region.Text, span, region.Reason);
+            end
+            finding = finding.withOutputs(diagnostic, region);
+        end
+
+        function start = findingStart(finding)
+            % findingStart Return where the statement of a finding starts, from its region or else its diagnostic.
+            arguments (Input)
+                finding (1, 1) yamada.model.SourceFinding
+            end
+            arguments (Output)
+                start double
+            end
+            start = zeros(1, 0);
+            if ~isempty(finding.Region)
+                start = finding.Region.Span.StartOffset;
+            elseif ~isempty(finding.Diagnostic) && ~isempty(finding.Diagnostic.SourceSpan)
+                start = finding.Diagnostic.SourceSpan.StartOffset;
+            end
         end
 
         function diagnostics = relocateDiagnostics(previousDiagnostics, batch)

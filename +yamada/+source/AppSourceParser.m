@@ -128,35 +128,9 @@ classdef AppSourceParser
                 return
             end
 
-            % Collect declared component types before constructing model records.
-            declarations = yamada.source.AppSourceParser.propertyDeclarations(statements);
-            availability = [];
-            sourceRegistry = registry;
-            variantIds = registry.listVariantIds();
-            unavailableFactories = strings(1, 0);
-            if strlength(registry.CatalogRoot) > 0 || strlength(runningRelease) > 0
-                catalogRoot = registry.CatalogRoot;
-                if catalogRoot == "", catalogRoot = yamada.catalog.ComponentCatalogLoader.defaultCatalogRoot(); end
-                catalogFolder = fileparts(catalogRoot);
-                indexPath = fullfile(catalogFolder, "availability.json");
-                if isfile(indexPath)
-                    availability = jsondecode(fileread(indexPath));
-                    unavailable = availability.variants(~ismember(string({availability.variants.id}), variantIds));
-                    unavailableFactories = string({unavailable.factory});
-                end
-            end
-            creationOffsets = [];
-            for index = 1:numel(statements)
-                creation = yamada.source.AppSourceParser.creationMatch(statements(index).Text);
-                if isempty(creation), continue, end
-                if sourceRegistry == registry && any(unavailableFactories == creation.Factory)
-                    sourceRegistry = yamada.catalog.ComponentCatalogLoader.loadReference( ...
-                        fullfile(catalogFolder, string(availability.surfaceRelease)));
-                end
-                if registry.contains(creation.Factory) || sourceRegistry.contains(creation.Factory)
-                    creationOffsets(end + 1) = statements(index).Span.StartOffset;
-                end
-            end
+            % Read which factories the source may use before constructing model records.
+            catalog = yamada.source.SourceClassifier.catalogContext(statements, runningRelease);
+            creationOffsets = catalog.CreationOffsets;
             [initializationOrder, initializationDiagnostics, initializationCertain, initializationLayout, initializationReturns] = ...
                 yamada.source.CallbackSourceAnalyzer.initializationStatements(statements, creationOffsets);
             % Refuse a class whose method ranges are not known, at the statement that decided it.
@@ -174,412 +148,32 @@ classdef AppSourceParser
             document.rememberSourceAnalysis(analysis);
             document.Metadata.InitializationContext = struct("Order", initializationOrder, ...
                 "Certain", initializationCertain, "Returns", initializationReturns, "Layout", initializationLayout);
-            % Each source finding is keyed by its statement occurrence, stage, execution site, and rule.
-            findings = yamada.model.SourceFinding.empty(1, 0);
-            for diagnostic = reshape(initializationDiagnostics, 1, [])
-                occurrence = "";
-                if ~isempty(diagnostic.SourceSpan)
-                    occurrence = document.Metadata.SourceSnapshotId + ":" + string(diagnostic.SourceSpan.StartOffset);
-                end
-                findings(end + 1) = yamada.model.SourceFinding(occurrence, "initialization-path", 0, ...
-                    diagnostic.Code, diagnostic); %#ok<AGROW>
-            end
-            unresolved = initializationDiagnostics(string({initializationDiagnostics.Code}) == "unresolved-initialization-call");
-            document.Metadata.HasUnresolvedInitialization = false;
-            creationOrder = unique(initializationOrder, 'stable');
-            creationOrder = [creationOrder setdiff(1:numel(statements), creationOrder, 'stable')];
+            % The shared rules classify every statement; this parse binds the records they accept.
+            spans = [statements.Span];
+            context = struct("Statements", statements, "Order", initializationOrder, ...
+                "Certain", initializationCertain, "Layout", initializationLayout, ...
+                "PathDiagnostics", initializationDiagnostics, ...
+                "Occurrences", document.Metadata.SourceSnapshotId + ":" + string([spans.StartOffset]), ...
+                "Prefix", document.Metadata.SourceSnapshotId, "Document", document, "Catalog", catalog, ...
+                "Declarations", yamada.source.SourceClassifier.propertyDeclarations(statements));
             % Each component has its own number of settings, so each entry is one cell value.
             creationSettings = dictionary(string([]), {});
             definitions = dictionary(string([]), yamada.model.ComponentDefinition.empty);
-
-            % Recover reachable creations first so parent discovery follows initialization calls.
-            for index = creationOrder
-                statement = statements(index);
-                creation = yamada.source.AppSourceParser.creationMatch(statement.Text);
-                if isempty(creation)
-                    continue
-                end
-                if ~registry.contains(creation.Factory) && ~sourceRegistry.contains(creation.Factory)
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "creation", 0, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "unsupported-factory", "warning", ...
-                        "Component factory is not registered and was retained as source.", ...
-                        creation.Name, statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text, statement.Span, "unsupported-factory"));
-                    continue
-                end
-
-                % Recover an optional parent and safe name/value factory arguments.
-                catalog = registry;
-                if sourceRegistry.contains(creation.Factory) && any(unavailableFactories == creation.Factory)
-                    catalog = sourceRegistry;
-                end
-                definition = catalog.get(creation.Factory);
-                [parentName, creationArguments, settings, skippedProperties, isSupported] = ...
-                    yamada.source.PropertySettingSyntax.factory(statement, definition, document.Metadata.SourceSnapshotId);
-                if isSupported
-                    concrete = catalog.get(creation.Factory, creationArguments);
-                    usingSourceSurface = catalog ~= registry;
-                    usingRuntimeVariant = any(variantIds == concrete.Id);
-                    if usingRuntimeVariant
-                        concrete = registry.getById(concrete.Id);
-                    end
-                    if concrete.Id ~= definition.Id || (usingSourceSurface && usingRuntimeVariant)
-                        % A positional style selects the property surface for subsequent named arguments.
-                        [parentName, creationArguments, settings, skippedProperties, isSupported] = ...
-                            yamada.source.PropertySettingSyntax.factory(statement, concrete, document.Metadata.SourceSnapshotId);
-                    end
-                end
-                if ~isSupported
-                    if ismember(index, initializationOrder), document.Metadata.HasUnresolvedInitialization = true; end
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "creation", 0, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "nonliteral-creation-argument", "warning", ...
-                        "Component creation has an unsupported argument and was retained as source.", ...
-                        creation.Name, statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text, statement.Span, "nonliteral-creation-argument"));
-                    continue
-                end
-                definition = concrete;
-                for settingIndex = 1:numel(settings)
-                    settings(settingIndex) = registry.protectSourceSetting(definition.Id, settings(settingIndex));
-                    if settings(settingIndex).IsReleaseUnavailable && ~any(skippedProperties == settings(settingIndex).Path)
-                        skippedProperties(end + 1) = settings(settingIndex).Path;
-                    end
-                end
-
-                % Resolve declaration metadata and parent identity before mutation.
-                declaredType = definition.DeclaredType;
-                declarationSpan = omal.SourceSpan.empty;
-                if isKey(declarations, creation.Name)
-                    % An untyped declaration keeps the catalog type in the model only.
-                    declaration = declarations(creation.Name);
-                    if strlength(declaration.DeclaredType) > 0, declaredType = declaration.DeclaredType; end
-                    declarationSpan = declaration.Span;
-                else
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "creation", 0, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "missing-component-declaration", "warning", ...
-                        "Component creation has no matching property declaration.", ...
-                        creation.Name, statement.Span));
-                end
-                parentId = "";
-                unavailableRelease = "";
-                if ~any(variantIds == definition.Id)
-                    entry = unavailable(string({unavailable.id}) == definition.Id);
-                    if ~isempty(entry) && isfield(entry.releases, "since")
-                        unavailableRelease = string(entry.releases.since);
-                    end
-                end
-                if strlength(parentName) > 0
-                    parent = document.getComponentByName(parentName);
-                    if isempty(parent)
-                        if ismember(index, initializationOrder), document.Metadata.HasUnresolvedInitialization = true; end
-                        findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "creation", 0, ...
-                            yamada.source.AppSourceParser.diagnostic( ...
-                            "missing-parent", "warning", ...
-                            "Component parent is not available from supported prior source.", ...
-                            creation.Name, statement.Span), ...
-                            yamada.model.UnknownSourceRegion( ...
-                            statement.Text, statement.Span, "missing-parent"));
-                        continue
-                    end
-                    parentId = parent.Id;
-                    if unavailableRelease == "" && parent.isReleaseUnavailable()
-                        unavailableRelease = parent.Metadata.UnavailableRelease;
-                    end
-                end
-
-                if creation.Factory == "colorbar" && ...
-                        (parentId == "" || ~yamada.model.SubtreePlacementPlanner.accepts(document,parent,definition))
-                    document.Metadata.HasUnresolvedInitialization = true;
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "creation", 0, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "unresolved-colorbar-target","warning","ColorBar has no unique supported axes target.", ...
-                        creation.Name,statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text,statement.Span,"unresolved-colorbar-target"));
-                    continue
-                end
-
-                % Create an editable record only after all ownership is understood.
-                component = yamada.model.ComponentRecord( ...
-                    yamada.model.ComponentRecord.newId(), creation.Name, creation.Factory, ...
-                    declaredType, "parsed");
-                component.CreationArguments = creationArguments;
-                if unavailableRelease ~= ""
-                    component.IsEditable = false;
-                    component.Metadata.UnavailableRelease = unavailableRelease;
-                    component.Metadata.SourceDisplayName = definition.DisplayName;
-                    component.Metadata.SourceVariantId = definition.Id;
-                    component.Metadata.SourceCatalogRelease = string(availability.surfaceRelease);
-                    component.Metadata.SourceAllowedParents = definition.AllowedParentFactories;
-                    callbacks = arrayfun(@(property) isfield(property.ValueSchema, "kind") && ...
-                        string(property.ValueSchema.kind) == "callback", definition.Properties);
-                    component.Metadata.SourceCallbackPaths = string({definition.Properties(callbacks).Path});
-                end
-                creationSettings{component.Id} = settings;
-                definitions(component.Id) = definition;
-                component.SourceSpans = struct( ...
-                    "Declaration", declarationSpan, "Creation", statement.Span);
-                try
-                    document.addComponent(component, parentId);
-                    for propertyIndex = 1:numel(skippedProperties)
-                        if registry.isUnavailableSourceProperty(definition.Id, skippedProperties(propertyIndex)), continue, end
-                        findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "creation", 0, ...
-                            yamada.source.AppSourceParser.diagnostic( ...
-                            "source-creation-property", "warning", ...
-                            "Creation property was retained as source and omitted from Safe Preview.", ...
-                            component.Id, statement.Span));
-                    end
-                catch exception
-                    if ismember(index, initializationOrder), document.Metadata.HasUnresolvedInitialization = true; end
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "creation", 0, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "invalid-component-creation", "warning", exception.message, ...
-                        creation.Name, statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text, statement.Span, "invalid-component-creation"));
-                end
-            end
-
-            % Recover initial writes in execution order, rather than file declaration order.
-            created = strings(1, 0);
-            currentAxes = "";
-            blockedCallNames = string({initializationLayout.Methods.Name});
-            unresolvedOffsets = arrayfun(@(item) item.SourceSpan.StartOffset, unresolved);
-            reviewedAxesOffsets = [];
-            document.Metadata.HasAxesSettingCalls = false;
-            document.Metadata.HasImplicitAxesCalls = false;
             sequence = 0;
-            for visit = 1:numel(initializationOrder)
-                index = initializationOrder(visit);
-                % Runtime callback writes never determine editable initial values or source spans.
-                statement = statements(index);
-                % The site is which run of this statement this visit is, so other statements never shift it.
-                pass = nnz(initializationOrder(1:visit) == index);
-                creation = yamada.source.AppSourceParser.creationMatch(statement.Text);
-                if ~isempty(creation)
-                    component = document.getComponentByName(creation.Name);
-                    if ~isempty(component)
-                        sequence = sequence + 1;
-                        component.Metadata.InitializationCreationSequence = sequence;
-                        component.Metadata.InitializationCreationCertain = initializationCertain(visit) && ...
-                            nnz(initializationOrder == index) == 1;
-                        created(end + 1) = component.Id;
-                        if any(component.Factory == ["axes","uiaxes","polaraxes","geoaxes"])
-                            currentAxes = "";
-                            if component.Metadata.InitializationCreationCertain, currentAxes = component.Name; end
-                        elseif component.Factory == "uifigure"
-                            currentAxes = "";
-                        end
-                        for setting = creationSettings{component.Id}
-                            sequence = sequence + 1;
-                            record = setting.toStruct();
-                            record.Location.Sequence = sequence;
-                            record.Location.IsCertain = setting.IsCertain && initializationCertain(visit) && ...
-                                nnz(initializationOrder == index) == 1;
-                            record.Location.IsEditable = record.Location.IsEditable && component.IsEditable;
-                            captured = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                            component.recordSetting(yamada.source.AppSourceParser.scopedSetting(captured, initializationLayout, index));
-                        end
-                    end
-                end
-                assignment = yamada.source.AppSourceParser.assignmentMatch(statement.Text);
-                if ~isempty(assignment) && (assignment.Path == "CurrentAxes" || ...
-                        any(unresolvedOffsets == statement.Span.StartOffset))
-                    % An unmodeled selection or call invalidates the implicit target.
-                    currentAxes = "";
-                end
-                if isempty(assignment)
-                    % Capture reviewed call effects without executing source or granting write ownership.
-                    call = yamada.source.AxesSettingPlacement.recognizeCall(statement, blockedCallNames);
-                    command = call.Command; tokens = call.Tokens; target = call.Target;
-                    if strlength(command) > 0 || contains(statement.Text,"(")
-                        if call.IsSelection
-                            selected = document.getComponentByName(target);
-                            currentAxes = "";
-                            if ~isempty(selected) && any(created == selected.Id) && ...
-                                    any(selected.Factory == ["axes","uiaxes","polaraxes","geoaxes"]) && ...
-                                    initializationCertain(visit) && nnz(initializationOrder == index) == 1
-                                currentAxes = target;
-                                reviewedAxesOffsets(end + 1) = statement.Span.StartOffset;
-                            end
-                            continue
-                        end
-                        implicit = strlength(target) == 0;
-                        if implicit && ~isempty(tokens)
-                            document.Metadata.HasImplicitAxesCalls = true;
-                            target = currentAxes;
-                        end
-                        if implicit && ~isempty(tokens) && ...
-                                (strlength(target) == 0 || ~initializationCertain(visit))
-                            findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                                yamada.source.AppSourceParser.diagnostic( ...
-                                "unresolved-axes-target", "warning", ...
-                                "No unique axes target can be inferred for this setting.", "", statement.Span));
-                        end
-                        targetComponent = document.getComponentByName(target);
-                        if ~isempty(tokens) && ~isempty(targetComponent) && any(created == targetComponent.Id) && ...
-                                ~call.IsBlocked && initializationCertain(visit) && nnz(initializationOrder == index) == 1
-                            effects = yamada.source.AxesSettingPlacement.callEffects(call, targetComponent.Factory, implicit);
-                            paths = effects.Paths; values = effects.Values;
-                            if ~isempty(paths)
-                                if implicit
-                                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                                        yamada.source.AppSourceParser.diagnostic( ...
-                                        "implicit-axes-target", "warning", ...
-                                        "Axes setting uses an implicit target inferred as " + target + ".", ...
-                                        targetComponent.Id, statement.Span));
-                                    % The statement belongs to the inferred axes, as an explicit call belongs to its target.
-                                    analysis.recordInferredOwner(index, target);
-                                end
-                                document.Metadata.HasAxesSettingCalls = true;
-                                ownedSpans = effects.OwnedSpans; editable = effects.Editable;
-                                for effect = 1:numel(paths)
-                                    sequence = sequence + 1;
-                                    % An implicit target is only inferred, so a later explicit setting supersedes its values.
-                                    syntax = "call"; if implicit, syntax = "implicitCall"; end
-                                    location = struct("Method", "functionCall", "Syntax", syntax, ...
-                                        "SourceSpan", statement.Span, "ValueSpan", ownedSpans{effect}, ...
-                                        "SourceSnapshotId", document.Metadata.SourceSnapshotId, ...
-                                        "Sequence", sequence, "IsEditable", editable(effect));
-                                    setting = yamada.model.PropertySetting(paths(effect), values{effect}, location);
-                                    targetComponent.recordSetting(yamada.source.AppSourceParser.scopedSetting(setting, initializationLayout, index));
-                                end
-                                reviewedAxesOffsets(end + 1) = statement.Span.StartOffset;
-                                continue
-                            end
-                        end
-                    end
-                    % Report command syntax whose effects remain unmodeled, unless an unresolved target was reported.
-                    if strlength(command) > 0 && (isempty(tokens) || strlength(target) > 0)
-                        findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                            yamada.source.AppSourceParser.diagnostic( ...
-                            "implicit-axes-target", "warning", ...
-                            "Axes setting """ + command + """ has no explicit target; its effects are preserved but not modeled.", ...
-                            "", statement.Span));
-                    end
-                    if any(unresolvedOffsets == statement.Span.StartOffset)
-                        currentAxes = "";
-                    end
-                    continue
-                end
-                component = document.getComponentByName(assignment.ComponentName);
-                if isempty(component)
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "unknown-assignment-component", "warning", ...
-                        "Property assignment has no supported component record.", ...
-                        assignment.ComponentName, statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text, statement.Span, "unknown-assignment-component"));
-                    continue
-                end
-
-                % Preserve initialization writes that execute before supported creation.
-                if ~any(created == component.Id)
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "assignment-before-creation", "warning", ...
-                        "Property assignment precedes supported component creation and was retained as source.", ...
-                        component.Id, statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text, statement.Span, "assignment-before-creation"));
-                    continue
-                end
-
-                % Preserve assignments outside the direct-parent surface as read-only source.
-                parentFactory = "";
-                if strlength(component.ParentId) > 0
-                    parent = document.getComponent(component.ParentId);
-                    if ~isempty(parent), parentFactory = parent.Factory; end
-                end
-                variant = definitions(component.Id);
-                effectiveProperties = yamada.model.PropertyDefinition.empty;
-                if ~component.isReleaseUnavailable()
-                    effectiveProperties = registry.getEffectiveProperties(component.Factory, parentFactory, ...
-                        component.CreationArguments);
-                end
-                sequence = sequence + 1;
-                setting = yamada.source.PropertySettingSyntax.assignment(statement, ...
-                    document.Metadata.SourceSnapshotId, sequence, initializationCertain(visit));
-                setting = registry.protectSourceSetting(variant.Id, setting);
-                setting = yamada.source.AppSourceParser.scopedSetting(setting, initializationLayout, index);
-                if component.isReleaseUnavailable()
-                    record = setting.toStruct();
-                    record.Location.IsEditable = false;
-                    component.recordSetting(yamada.model.PropertySetting(record.Path, record.Value, record.Location));
-                    continue
-                end
-                if setting.IsReleaseUnavailable && any(string({effectiveProperties.Path}) == assignment.Path)
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "source-release-value", "warning", ...
-                        "This property's value is unavailable in the loaded MATLAB catalog and was retained as source.", ...
-                        component.Id, statement.Span));
-                end
-                if ~any(string({effectiveProperties.Path}) == assignment.Path)
-                    record = setting.toStruct();
-                    record.Location.IsEditable = false;
-                    component.recordSetting(yamada.model.PropertySetting(record.Path, record.Value, record.Location));
-                    if ~setting.IsReleaseUnavailable && ~registry.isFigureTool(component.Factory)
-                        findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                            yamada.source.AppSourceParser.diagnostic( ...
-                            "context-inapplicable-property", "warning", ...
-                            "Property assignment is preserved read-only outside its direct-parent context.", ...
-                            component.Id, statement.Span));
-                    end
-                    continue
-                end
-                % Preserve every occurrence; conditional writes remain uncertain projections.
-                component.recordSetting(setting);
-                if ~setting.IsCertain
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "conflicting-property-assignment", "warning", ...
-                        "Initialization ownership is conditional or repeated; the setting remains read-only.", ...
-                        component.Id, statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text, statement.Span, "conflicting-property-assignment"));
-                end
-                % Known deferred registrations retain source ownership without generic expression warnings.
-                infrastructure = setting.ValueKind == "expression" && setting.IsCertain && ...
-                    component.Factory == "uifigure" && assignment.Path == "CloseRequestFcn" && ...
-                    yamada.source.CallbackSourceEdits.isDefaultClose(setting.SourceExpression);
-                property = effectiveProperties(string({effectiveProperties.Path}) == assignment.Path);
-                schema = property.ValueSchema;
-                callbackBinding = setting.ValueKind == "expression" && setting.IsCertain && ...
-                    isfield(schema, "kind") && string(schema.kind) == "callback" && ...
-                    strlength(yamada.source.CallbackSourceAnalyzer.bindingHandler(setting.SourceExpression)) > 0;
-                if setting.ValueKind == "expression" && ~infrastructure && ~callbackBinding
-                    findings(end + 1) = yamada.source.AppSourceParser.classified(document, statement, "initialization", pass, ...
-                        yamada.source.AppSourceParser.diagnostic( ...
-                        "source-expression", "warning", ...
-                        "Property expression was retained as read-only source text.", ...
-                        component.Id, statement.Span), ...
-                        yamada.model.UnknownSourceRegion( ...
-                        statement.Text, statement.Span, "source-expression"));
-                end
-            end
-
-            % Reviewed calls have a finite setting contract; preserve diagnostics for all other calls.
-            reviewed = arrayfun(@(finding) finding.Rule == "unresolved-initialization-call" && ...
-                ~isempty(finding.Diagnostic) && ~isempty(finding.Diagnostic.SourceSpan) && ...
-                any(reviewedAxesOffsets == finding.Diagnostic.SourceSpan.StartOffset), findings);
-            findings(reviewed) = [];
-            document.Metadata.HasUnresolvedInitialization = document.Metadata.HasUnresolvedInitialization || any( ...
-                ~ismember(unresolvedOffsets, reviewedAxesOffsets));
+            binder = struct("Create", @createComponent, "Creation", @recordCreation, ...
+                "Assignment", @assignmentSetting, "Record", @recordSetting, "Effects", @recordEffects);
+            classification = yamada.source.SourceClassifier(context, binder).classify();
+            document.Metadata.HasUnresolvedInitialization = classification.HasUnresolvedInitialization;
+            document.Metadata.HasAxesSettingCalls = classification.HasAxesSettingCalls;
+            document.Metadata.HasImplicitAxesCalls = classification.HasImplicitAxesCalls;
             % The classification of every statement is published at once, before validation reads it.
-            document.publishSourceFindings(findings);
+            document.publishSourceFindings(classification.Findings);
             yamada.model.SourceEffectSummary.refresh(document);
 
             % Keep the Open-time range warning available to later model validation.
-            if ~isempty(availability) && strlength(runningRelease) > 0
+            if ~isempty(catalog.Availability) && strlength(runningRelease) > 0
                 releaseDiagnostic = yamada.source.AppSourceParser.releaseDiagnostic( ...
-                    statements, initializationOrder, sourceRegistry, availability, runningRelease);
+                    statements, initializationOrder, catalog.SourceRegistry, catalog.Availability, runningRelease);
                 if ~isempty(releaseDiagnostic), document.Metadata.SourceReleaseDiagnostic = releaseDiagnostic; end
             end
             % The release warning leads, then source findings, then this load's validation findings.
@@ -587,6 +181,92 @@ classdef AppSourceParser
             document.markSaved();
             document.finishParsedSource(validation, isempty(propertyNames));
             diagnostics = document.Diagnostics;
+
+            function [component, failure] = createComponent(plan)
+                % createComponent Create and attach the record of a creation statement the rules accept.
+                %   A failure to attach returns no record and the reason.
+                failure = "";
+                component = yamada.model.ComponentRecord( ...
+                    yamada.model.ComponentRecord.newId(), plan.Name, plan.Factory, ...
+                    plan.DeclaredType, "parsed");
+                component.CreationArguments = plan.CreationArguments;
+                if plan.UnavailableRelease ~= ""
+                    definition = plan.Definition;
+                    component.IsEditable = false;
+                    component.Metadata.UnavailableRelease = plan.UnavailableRelease;
+                    component.Metadata.SourceDisplayName = definition.DisplayName;
+                    component.Metadata.SourceVariantId = definition.Id;
+                    component.Metadata.SourceCatalogRelease = string(plan.Catalog.Availability.surfaceRelease);
+                    component.Metadata.SourceAllowedParents = definition.AllowedParentFactories;
+                    callbacks = arrayfun(@(property) isfield(property.ValueSchema, "kind") && ...
+                        string(property.ValueSchema.kind) == "callback", definition.Properties);
+                    component.Metadata.SourceCallbackPaths = string({definition.Properties(callbacks).Path});
+                end
+                creationSettings{component.Id} = plan.Settings;
+                definitions(component.Id) = plan.Definition;
+                component.SourceSpans = struct( ...
+                    "Declaration", plan.DeclarationSpan, "Creation", plan.Statement.Span);
+                try
+                    document.addComponent(component, plan.ParentId);
+                catch exception
+                    component = yamada.model.ComponentRecord.empty;
+                    failure = string(exception.message);
+                end
+            end
+
+            function recordCreation(component, ~, index, single)
+                % recordCreation Record a creation visit and the factory arguments it sets.
+                sequence = sequence + 1;
+                component.Metadata.InitializationCreationSequence = sequence;
+                component.Metadata.InitializationCreationCertain = single;
+                for setting = creationSettings{component.Id}
+                    sequence = sequence + 1;
+                    record = setting.toStruct();
+                    record.Location.Sequence = sequence;
+                    record.Location.IsCertain = setting.IsCertain && single;
+                    record.Location.IsEditable = record.Location.IsEditable && component.IsEditable;
+                    captured = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
+                    component.recordSetting(yamada.source.AppSourceParser.scopedSetting(captured, initializationLayout, index));
+                end
+            end
+
+            function setting = assignmentSetting(statement, index, ~, component, ~, certain, ~)
+                % assignmentSetting Read the setting one assignment visit writes, at the next execution sequence.
+                sequence = sequence + 1;
+                setting = yamada.source.PropertySettingSyntax.assignment(statement, ...
+                    document.Metadata.SourceSnapshotId, sequence, certain);
+                setting = registry.protectSourceSetting(definitions(component.Id).Id, setting);
+                setting = yamada.source.AppSourceParser.scopedSetting(setting, initializationLayout, index);
+            end
+
+            function recordSetting(component, setting, editable)
+                % recordSetting Record an assignment's setting, read-only when the rules preserve it as source.
+                if ~editable
+                    record = setting.toStruct();
+                    record.Location.IsEditable = false;
+                    setting = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
+                end
+                component.recordSetting(setting);
+            end
+
+            function recordEffects(statement, index, target, effects, implicit, inferred)
+                % recordEffects Record the settings of a reviewed axes call on its explicit or inferred target.
+                if implicit
+                    % The statement belongs to the inferred axes, as an explicit call belongs to its target.
+                    analysis.recordInferredOwner(index, inferred);
+                end
+                % An implicit target is only inferred, so a later explicit setting supersedes its values.
+                syntax = "call"; if implicit, syntax = "implicitCall"; end
+                for effect = 1:numel(effects.Paths)
+                    sequence = sequence + 1;
+                    location = struct("Method", "functionCall", "Syntax", syntax, ...
+                        "SourceSpan", statement.Span, "ValueSpan", effects.OwnedSpans{effect}, ...
+                        "SourceSnapshotId", document.Metadata.SourceSnapshotId, ...
+                        "Sequence", sequence, "IsEditable", effects.Editable(effect));
+                    setting = yamada.model.PropertySetting(effects.Paths(effect), effects.Values{effect}, location);
+                    target.recordSetting(yamada.source.AppSourceParser.scopedSetting(setting, initializationLayout, index));
+                end
+            end
         end
     end
 
@@ -611,7 +291,7 @@ classdef AppSourceParser
             usedProperties = strings(1, 0);
             for index = reshape(unique(order, "stable"), 1, [])
                 statement = statements(index);
-                creation = yamada.source.AppSourceParser.creationMatch(statement.Text);
+                creation = yamada.source.SourceClassifier.creationMatch(statement.Text);
                 if ~isempty(creation)
                     catalog = sourceRegistry;
                     if ~catalog.contains(creation.Factory), catalog = registry; end
@@ -629,7 +309,7 @@ classdef AppSourceParser
                     usedProperties = [usedProperties definition.Id + "." + string({settings.Path})];
                     continue
                 end
-                assignment = yamada.source.AppSourceParser.assignmentMatch(statement.Text);
+                assignment = yamada.source.SourceClassifier.assignmentMatch(statement.Text);
                 if ~isempty(assignment) && isKey(variants, assignment.ComponentName)
                     usedProperties(end + 1) = variants(assignment.ComponentName) + "." + assignment.Path;
                 end
@@ -863,90 +543,6 @@ classdef AppSourceParser
             end
         end
 
-        function declarations = propertyDeclarations(statements)
-            % propertyDeclarations Collect assignable property declarations by name.
-            %   Only blocks directly inside classdef whose end is known and whose
-            %   attributes allow assignment are read. Declarations with a default
-            %   value are not component slots. An untyped declaration has an empty
-            %   DeclaredType. A name declared more than once anywhere in the class,
-            %   including in other blocks or with a default, is omitted because no
-            %   single declaration can be bound to it.
-            arguments (Input)
-                statements omal.SourceStatement
-            end
-            arguments (Output)
-                declarations dictionary
-            end
-
-            % Read class-level block statements, never method-local properties(app) calls.
-            declarations = dictionary(string([]), struct("DeclaredType", {}, "Span", {}));
-            declared = strings(1, 0);
-            [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements);
-            for block = blocks
-                for index = block.Start + 1:block.End - 1
-                    statement = statements(index);
-                    declaration = omal.PropertyDeclarationSyntax.read(statement.Text);
-                    if ~declaration.Valid, continue, end
-                    declared(end + 1) = declaration.Name; %#ok<AGROW>
-                    if block.Assignable && ~declaration.HasDefault
-                        declarations(declaration.Name) = struct( ...
-                            "DeclaredType", declaration.Type, "Span", statement.Span);
-                    end
-                end
-            end
-            % Leave repeated names unbound so their creations report a missing declaration.
-            [names, ~, groups] = unique(declared);
-            repeated = names(accumarray(groups(:), 1) > 1);
-            for name = reshape(repeated, 1, [])
-                if isKey(declarations, name), declarations(name) = []; end
-            end
-        end
-
-        function creation = creationMatch(text)
-            % creationMatch Match one direct app component factory assignment.
-            arguments (Input)
-                text string
-            end
-            arguments (Output)
-                creation
-            end
-
-            % Require a complete direct assignment to avoid partial source claims.
-            creation = [];
-            [name, ~, ~, separator] = yamada.source.ComponentReference.creationTargetText(text);
-            if strlength(name) == 0, return, end
-            value = extractAfter(text, separator);
-            pattern = '^\s*(?<factory>[A-Za-z]\w*)\s*\((?<arguments>[\s\S]*)\)$';
-            tokens = regexp(char(value), pattern, "names", "once");
-            if ~isempty(tokens)
-                creation = struct( ...
-                    "Name", name, ...
-                    "Factory", string(tokens.factory), ...
-                    "Arguments", string(tokens.arguments));
-            end
-        end
-
-        function assignment = assignmentMatch(text)
-            % assignmentMatch Match one direct app component property assignment.
-            arguments (Input)
-                text string
-            end
-            arguments (Output)
-                assignment
-            end
-
-            % Restrict matches to direct paths so callbacks and arbitrary code stay opaque.
-            assignment = [];
-            [component, path, ~, ~, ~, ~, separator] = yamada.source.ComponentReference.propertyTargetText(text);
-            value = strtrim(extractAfter(text, separator));
-            if strlength(component) > 0 && strlength(value) > 0
-                assignment = struct( ...
-                    "ComponentName", component, ...
-                    "Path", path, ...
-                    "ValueText", value);
-            end
-        end
-
         function result = lineEnding(source)
             % lineEnding Identify the source line-ending convention without rewrite.
             arguments (Input)
@@ -981,27 +577,6 @@ classdef AppSourceParser
 
             result = yamada.model.Diagnostic( ...
                 code, severity, message, componentId, span);
-        end
-
-        function finding = classified(document, statement, stage, site, diagnostic, region)
-            % classified Key one rule's outputs by the statement occurrence, stage, and execution site.
-            %   The occurrence uses the identity scheme of the statement's
-            %   settings, and the rule is the code of the diagnostic.
-            arguments (Input)
-                document (1, 1) yamada.model.DocumentModel
-                statement (1, 1) omal.SourceStatement
-                stage (1, 1) string
-                site (1, 1) double
-                diagnostic (1, 1) yamada.model.Diagnostic
-                region yamada.model.UnknownSourceRegion {mustBeScalarOrEmpty} = ...
-                    yamada.model.UnknownSourceRegion.empty
-            end
-            arguments (Output)
-                finding (1, 1) yamada.model.SourceFinding
-            end
-
-            occurrence = document.Metadata.SourceSnapshotId + ":" + string(statement.Span.StartOffset);
-            finding = yamada.model.SourceFinding(occurrence, stage, site, diagnostic.Code, diagnostic, region);
         end
     end
 end

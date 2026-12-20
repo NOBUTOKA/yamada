@@ -757,27 +757,6 @@ classdef DocumentModel < handle
             end
         end
 
-        function dropRemovedSourceFindings(obj)
-            % dropRemovedSourceFindings Drop the source findings of components a structural edit removed.
-            %   A finding whose component is neither a current component nor
-            %   unset leaves. The kept condition is the one this document has
-            %   always applied; statements that remain are not classified again.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            % A removed component's diagnostic leaves; its record keeps a region the statement still has.
-            current = ["" string({obj.Components.Id})];
-            findings = obj.SourceFindings; kept = true(size(findings)); changed = false;
-            for index = 1:numel(findings)
-                diagnostic = findings(index).Diagnostic;
-                if isempty(diagnostic) || ismember(diagnostic.ComponentId, current), continue, end
-                changed = true;
-                if isempty(findings(index).Region), kept(index) = false; continue, end
-                findings(index) = findings(index).withOutputs(yamada.model.Diagnostic.empty, findings(index).Region);
-            end
-            if changed, obj.SourceFindings = findings(kept); end
-        end
-
         function findings = boundSourceFindings(obj, parsed)
             % boundSourceFindings Return a parse's source classification bound to the live records of the same names.
             arguments (Input)
@@ -813,15 +792,35 @@ classdef DocumentModel < handle
 
     methods (Access = {?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction})
         function publishAnnotations(obj, annotations)
-            % publishAnnotations Publish source findings, regions, and validation findings carried to an edited source.
+            % publishAnnotations Publish the source findings and validation findings carried to an edited source.
             %   annotations is the struct that yamada.model.SourceLocationUpdate.annotations
-            %   returns. Each part replaces only its own published part.
+            %   returns. Each part replaces only its own published part. The
+            %   source findings are those of unchanged statements until
+            %   reclassifySource classifies the statements the edit changed.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 annotations (1, 1) struct
             end
-            obj.publishSourceClassification(annotations.Source);
+            obj.publishSourceClassification(annotations.Source.Findings);
             obj.publishValidationFindings(annotations.Validation);
+        end
+
+        function reclassifySource(obj, carried)
+            % reclassifySource Classify an edited source against the records the edit published.
+            %   carried is the Source part of the annotations. Call it once
+            %   every record, setting, and span of the edited source is
+            %   published, and before the source effect summary is refreshed;
+            %   a scope "full" classification replaces the document flags that
+            %   statements contribute.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                carried (1, 1) struct
+            end
+            [findings, flags] = yamada.source.SourceClassifier.reclassify(obj, carried);
+            for field = string(fieldnames(flags))'
+                obj.Metadata.(field) = flags.(field);
+            end
+            obj.publishSourceClassification(findings);
         end
     end
 
@@ -2804,13 +2803,13 @@ classdef DocumentModel < handle
                 assert(shared == (expected.Action == "share"), ...
                     "yamada:DocumentModel:UnsafeAxesSource","The Subtitle link could not be verified.");
             end
-            candidate.publishAnnotations(yamada.model.SourceLocationUpdate.annotations(obj,batch));
             trace = execution.Trace;
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj,batch,state.Analysis,trace);
+            candidate.publishAnnotations(annotations);
             candidate.Metadata.InitializationContext = struct("Order",trace.Order,"Certain",trace.Certain, ...
                 "Returns",trace.Returns,"Layout",state.Analysis.Layout);
-            if any(string({settings.Method}) == "functionCall")
-                candidate.Metadata.HasAxesSettingCalls = true;
-            end
+            % Axes calls change the axes flags, so every statement is classified again.
+            candidate.reclassifySource(annotations.Source);
             candidate.publishCurrentSource(state);
             baseline = obj.planBaseline();
             diagnostics = candidate.finishPlannedValidation(baseline,owner.Id,batch);
@@ -3128,9 +3127,9 @@ classdef DocumentModel < handle
                 candidate.removeComponentAt(candidate.getComponent(obj.Components(index).Id));
             end
             execution.Owners = execution.Owners(execution.Owners > 0); analysis.rememberExecution(execution);
-            candidate.publishAnnotations(yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis));
-            if ~isempty(omitted), candidate.dropRemovedSourceFindings(); end
             trace = execution.Trace;
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis, trace);
+            candidate.publishAnnotations(annotations);
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             if isfield(candidate.Metadata, "ResolvingCombinedPropertySource")
@@ -3145,6 +3144,8 @@ classdef DocumentModel < handle
                 [~, retained] = batch.mapSpanCells(spans);
                 if ~all(retained), candidate.verifyAxesCallOwnership(text); end
             end
+            % Every statement is classified again against the records the edit left.
+            candidate.reclassifySource(annotations.Source);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             if isempty(fieldnames(callback))
@@ -3271,14 +3272,15 @@ classdef DocumentModel < handle
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 candidate.verifyAxesCallOwnership(batch.AfterText);
             end
-            candidate.publishAnnotations(yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis));
-            % Source findings of removed components leave with them.
-            if ~isempty(removed), candidate.dropRemovedSourceFindings(); end
             trace = execution.Trace;
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis, trace);
+            candidate.publishAnnotations(annotations);
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             % Changed owners read their settings from the edited source before it is published.
             allocator.rebindChangedOwners(candidate, changed, state, batch, prior);
+            % Every statement is classified again, so findings of removed records leave with them.
+            candidate.reclassifySource(annotations.Source);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
@@ -3319,8 +3321,8 @@ classdef DocumentModel < handle
             changedNames = strings(1, 0);
             for id = changed, changedNames(end + 1) = obj.getComponent(id).Name; end %#ok<AGROW>
             [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, obj, false, changedNames);
-            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis);
             execution = analysis.executionIndex();
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis, execution.Trace);
             state = obj.CurrentSource.withBatch(batch, "", analysis);
             % Inserted owners have no source statements yet; binding gives them their settings.
             inserted = string({obj.Components(ismember(string({obj.Components.Name}), names)).Id});
@@ -3345,13 +3347,13 @@ classdef DocumentModel < handle
                 obj.verifyAxesCallOwnership(batch.AfterText);
             end
             obj.publishAnnotations(annotations);
-            % Source findings of removed components leave with them.
-            if ~isempty(removed), obj.dropRemovedSourceFindings(); end
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             % Changed owners read their settings from the edited source before it is published.
             obj.rebindChangedOwners(obj, changed, state, batch);
+            % Every statement is classified again, so findings of removed records leave with them.
+            obj.reclassifySource(annotations.Source);
             yamada.model.SourceEffectSummary.refresh(obj);
             obj.publishCurrentSource(state);
 
@@ -3517,7 +3519,7 @@ classdef DocumentModel < handle
                 obj, obj.CurrentSource, owner, batch, changes, placements, [removed.Id], stateId);
             settings = yamada.model.SourcePropertyHistory.restoreIdentities(settings, identities);
             projection = obj.prepareSettingProjection(batch, execution, owner.Id);
-            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, state.Analysis, execution.Trace, "local");
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = obj.Components
                 if component.Id == owner.Id, continue, end
@@ -3541,6 +3543,7 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
+            obj.reclassifySource(annotations.Source);
             obj.publishCurrentSource(state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, ...
                 previousContext, updates, edit.ComponentId, string({edit.Changes.Path}), token);
@@ -3584,7 +3587,7 @@ classdef DocumentModel < handle
                 obj, obj.CurrentSource, specs, batch, stateId);
             ids = string({specs.ComponentId});
             projection = obj.prepareSettingProjection(batch, execution, ids);
-            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, state.Analysis, execution.Trace, "local");
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = obj.Components
                 if ismember(component.Id, ids), continue, end
@@ -3615,6 +3618,7 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
+            obj.reclassifySource(annotations.Source);
             obj.publishCurrentSource(state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
                 updates, ids, unique(string({edit.Changes.Path})), token);
