@@ -294,7 +294,7 @@ classdef ComponentNameRewriter
         end
     end
 
-    methods (Static, Access = {?yamada.source.InitializationSourceAnalyzer})
+    methods (Static, Access = {?yamada.source.InitializationSourceAnalyzer, ?yamada.source.SourceAnalysis})
         function code = statementMask(statement)
             % statementMask Mask the text of one statement, blanking quoted text and command arguments.
             arguments (Input)
@@ -304,6 +304,81 @@ classdef ComponentNameRewriter
                 code char
             end
             code = yamada.source.ComponentNameRewriter.tokenMask(statement.Text, statement.tokens());
+        end
+
+        function documentation = documentationMask(source, statements)
+            % documentationMask Identify the help that MATLAB shows for declarations.
+            %   STATEMENTS are the lexical statements of SOURCE. Class and function
+            %   help is the run of comment lines right after the header. Property
+            %   help follows the help command: the unbroken run of lines that start
+            %   with a percent sign right before the declaration, block comment
+            %   markers included; or, only without such lines, the comment at the
+            %   end of the physical line where the declaration starts first.
+            arguments (Input)
+                source (1, 1) string
+                statements omal.SourceStatement = omal.MatlabLexicalScanner.splitStatements(source)
+            end
+            arguments (Output)
+                documentation char
+            end
+
+            % Index the physical lines and those that start with a percent sign.
+            text = char(source);
+            documentation = repmat(' ', size(text));
+            breaks = ismember(text, [newline char(13)]);
+            documentation(breaks) = text(breaks);
+            feeds = find(text == newline);
+            starts = [1, feeds + 1];
+            ends = [feeds - 1, numel(text)];
+            returns = ends >= starts & ends >= 1;
+            returns(returns) = text(ends(returns)) == char(13);
+            ends(returns) = ends(returns) - 1;
+            lineOf = zeros(1, numel(text));
+            for index = 1:numel(starts), lineOf(starts(index):ends(index)) = index; end
+            commented = false(1, numel(starts));
+            for index = 1:numel(starts)
+                commented(index) = ~isempty(regexp(text(starts(index):ends(index)), '^\s*%', 'once'));
+            end
+            % The last code on each line bounds where its trailing comment can start.
+            lastCode = starts - 1;
+            offsets = [statements.CodeOffsets];
+            offsets = offsets(lineOf(offsets) > 0);
+            if ~isempty(offsets)
+                last = accumarray(lineOf(offsets)', offsets', [numel(starts) 1], @max)';
+                lastCode = max(lastCode, last);
+            end
+
+            claimed = false(1, numel(starts));
+            for statement = statements
+                tokens = statement.tokens();
+                if isempty(tokens.Kind), continue, end
+                head = extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1));
+                if ismember(head, ["classdef", "function"]) && tokens.Kind(1) == "identifier" ...
+                        && ~(~isempty(statement.Blocks) && statement.Blocks(end) == "properties")
+                    % Class and function help follows the header, apart from block comment markers.
+                    line = lineOf(statement.Span.EndOffset) + 1;
+                    while line <= numel(starts) && commented(line) ...
+                            && isempty(regexp(text(starts(line):ends(line)), '^\s*%[{}]\s*$', 'once'))
+                        documentation(starts(line):ends(line)) = text(starts(line):ends(line));
+                        line = line + 1;
+                    end
+                elseif ~isempty(statement.Blocks) && statement.Blocks(end) == "properties" && head ~= "end"
+                    % Property help precedes the declaration without a break.
+                    line = lineOf(statement.Span.StartOffset);
+                    previous = line - 1;
+                    while previous >= 1 && commented(previous)
+                        documentation(starts(previous):ends(previous)) = text(starts(previous):ends(previous));
+                        previous = previous - 1;
+                    end
+                    first = ~claimed(line);
+                    claimed(line) = true;
+                    if previous < line - 1 || ~first, continue, end
+                    % Otherwise the trailing comment of the line where it starts first is its help,
+                    % also after a continuation that carries the declaration to later lines.
+                    comment = lastCode(line) + find(text(lastCode(line) + 1:ends(line)) == '%', 1);
+                    if ~isempty(comment), documentation(comment:ends(line)) = text(comment:ends(line)); end
+                end
+            end
         end
     end
 
@@ -493,81 +568,6 @@ classdef ComponentNameRewriter
             end
             result = isempty(regexp(prefix, '\.\s*$', 'once')) || ...
                 ~isempty(regexp(prefix, '(?<![\w.])\d+\.\s*$', 'once'));
-        end
-
-        function documentation = documentationMask(source, statements)
-            % documentationMask Identify the help that MATLAB shows for declarations.
-            %   STATEMENTS are the lexical statements of SOURCE. Class and function
-            %   help is the run of comment lines right after the header. Property
-            %   help follows the help command: the unbroken run of lines that start
-            %   with a percent sign right before the declaration, block comment
-            %   markers included; or, only without such lines, the comment at the
-            %   end of the physical line where the declaration starts first.
-            arguments (Input)
-                source (1, 1) string
-                statements omal.SourceStatement = omal.MatlabLexicalScanner.splitStatements(source)
-            end
-            arguments (Output)
-                documentation char
-            end
-
-            % Index the physical lines and those that start with a percent sign.
-            text = char(source);
-            documentation = repmat(' ', size(text));
-            breaks = ismember(text, [newline char(13)]);
-            documentation(breaks) = text(breaks);
-            feeds = find(text == newline);
-            starts = [1, feeds + 1];
-            ends = [feeds - 1, numel(text)];
-            returns = ends >= starts & ends >= 1;
-            returns(returns) = text(ends(returns)) == char(13);
-            ends(returns) = ends(returns) - 1;
-            lineOf = zeros(1, numel(text));
-            for index = 1:numel(starts), lineOf(starts(index):ends(index)) = index; end
-            commented = false(1, numel(starts));
-            for index = 1:numel(starts)
-                commented(index) = ~isempty(regexp(text(starts(index):ends(index)), '^\s*%', 'once'));
-            end
-            % The last code on each line bounds where its trailing comment can start.
-            lastCode = starts - 1;
-            offsets = [statements.CodeOffsets];
-            offsets = offsets(lineOf(offsets) > 0);
-            if ~isempty(offsets)
-                last = accumarray(lineOf(offsets)', offsets', [numel(starts) 1], @max)';
-                lastCode = max(lastCode, last);
-            end
-
-            claimed = false(1, numel(starts));
-            for statement = statements
-                tokens = statement.tokens();
-                if isempty(tokens.Kind), continue, end
-                head = extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1));
-                if ismember(head, ["classdef", "function"]) && tokens.Kind(1) == "identifier" ...
-                        && ~(~isempty(statement.Blocks) && statement.Blocks(end) == "properties")
-                    % Class and function help follows the header, apart from block comment markers.
-                    line = lineOf(statement.Span.EndOffset) + 1;
-                    while line <= numel(starts) && commented(line) ...
-                            && isempty(regexp(text(starts(line):ends(line)), '^\s*%[{}]\s*$', 'once'))
-                        documentation(starts(line):ends(line)) = text(starts(line):ends(line));
-                        line = line + 1;
-                    end
-                elseif ~isempty(statement.Blocks) && statement.Blocks(end) == "properties" && head ~= "end"
-                    % Property help precedes the declaration without a break.
-                    line = lineOf(statement.Span.StartOffset);
-                    previous = line - 1;
-                    while previous >= 1 && commented(previous)
-                        documentation(starts(previous):ends(previous)) = text(starts(previous):ends(previous));
-                        previous = previous - 1;
-                    end
-                    first = ~claimed(line);
-                    claimed(line) = true;
-                    if previous < line - 1 || ~first, continue, end
-                    % Otherwise the trailing comment of the line where it starts first is its help,
-                    % also after a continuation that carries the declaration to later lines.
-                    comment = lastCode(line) + find(text(lastCode(line) + 1:ends(line)) == '%', 1);
-                    if ~isempty(comment), documentation(comment:ends(line)) = text(comment:ends(line)); end
-                end
-            end
         end
     end
 end

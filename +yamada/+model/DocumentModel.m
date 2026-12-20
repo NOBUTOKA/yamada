@@ -605,6 +605,18 @@ classdef DocumentModel < handle
     end
 
     methods (Access = ?yamada.validation.ShadowVerification)
+        function execution = shadowExecution(obj)
+            % shadowExecution Return the execution index that the records of this parsed document give its source.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                execution (1, 1) struct
+            end
+            execution = yamada.model.SourceSettingRebinder.executionSequences(obj, obj.CurrentSource, ...
+                yamada.source.SourcePatchBatch(obj.CurrentSource.Text));
+        end
+
         function view = shadowView(obj, resolve)
             % shadowView Project observable results; resolve computes them anew on a replay copy only.
             arguments (Input)
@@ -3960,6 +3972,10 @@ classdef DocumentModel < handle
             obj.SourceInputRevision = revision;
             obj.HasPublishedInputStamp = true;
             assert(~isempty(clock));
+            % Tests compare every analysis an edit prepared with a parse of the same text.
+            if yamada.validation.ShadowVerification.isEnabled() && ~isempty(state.Adoption)
+                yamada.validation.ShadowVerification.verifyAnalysis(state);
+            end
         end
 
         function previous = planBaseline(obj)

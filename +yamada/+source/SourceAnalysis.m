@@ -257,6 +257,7 @@ classdef SourceAnalysis < handle
                 analysis.Facts.ComponentName(beforeNames == rename.OldName) = rename.NewName;
             end
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
+            analysis.refreshCodeMask(obj, mapping);
             analysis.Trace = trace; analysis.HasTrace = true;
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
@@ -420,6 +421,7 @@ classdef SourceAnalysis < handle
             if ~isempty(removed), deleted = names; end
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
                 struct("OldName", {}, "NewName", {}), inserted, deleted, obj);
+            analysis.refreshCodeMask(obj, mapping);
             analysis.assertConsistent();
         end
 
@@ -475,6 +477,7 @@ classdef SourceAnalysis < handle
                     setdiff(1:numel(analysis.Statements), mapping(mapping > 0)))];
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
                     struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current), obj);
+                analysis.refreshCodeMask(obj, mapping);
             else
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText, statements);
             end
@@ -935,6 +938,104 @@ classdef SourceAnalysis < handle
             reason = "";
         end
 
+        function refreshCodeMask(obj, previous, mapping)
+            % refreshCodeMask Write the code mask of every statement an edit added or changed as a parse writes it.
+            %   The mask holds each statement's code at its code offsets and
+            %   its ending separator, and is blank elsewhere except at line
+            %   breaks, so the mask of a statement depends on that statement
+            %   alone. MAPPING gives the statement of OBJ each statement of
+            %   PREVIOUS corresponds to. A statement whose counterpart has the
+            %   same text and code offsets relative to its start keeps the
+            %   mask the projection moved with it.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                previous (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+            end
+            kept = obj.keptStatements(previous, mapping);
+            text = char(obj.Source);
+            code = obj.NameIndex.Code;
+            for statement = obj.Statements(~kept)
+                range = statement.Span.StartOffset:statement.Span.EndOffset;
+                breaks = text(range) == newline | text(range) == char(13);
+                segment = repmat(' ', 1, numel(range)); segment(breaks) = text(range(breaks));
+                code(range) = segment;
+                if ~isempty(statement.CodeOffsets)
+                    code(statement.CodeOffsets) = yamada.source.ComponentNameRewriter.statementMask(statement);
+                end
+                if statement.Terminated, code(statement.Span.EndOffset) = text(statement.Span.EndOffset); end
+                code(range(breaks)) = text(range(breaks));
+            end
+            obj.NameIndex.Code = code;
+            obj.refreshDocumentationMask(previous, mapping, kept);
+        end
+
+        function kept = keptStatements(obj, previous, mapping)
+            % keptStatements Mark the statements whose counterpart in PREVIOUS has the same text and code offsets relative to its start.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                previous (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+            end
+            arguments (Output)
+                kept (1, :) logical
+            end
+            kept = false(1, numel(obj.Statements));
+            for index = find(mapping > 0)
+                before = previous.Statements(index); after = obj.Statements(mapping(index));
+                kept(mapping(index)) = before.Text == after.Text && before.Terminated == after.Terminated && ...
+                    isequal(before.CodeOffsets - before.Span.StartOffset, after.CodeOffsets - after.Span.StartOffset);
+            end
+        end
+
+        function refreshDocumentationMask(obj, previous, mapping, kept)
+            % refreshDocumentationMask Write the help mask around every edited statement as a parse writes it.
+            %   Help is read from the comment lines between a statement and
+            %   its neighbors: after a class or function header, before a
+            %   property declaration, or at the end of the declaration's line.
+            %   Whether a comment is help therefore depends on the statements
+            %   on both sides of it. Each statement that is not KEPT, and each
+            %   neighbor of a statement the edit removed, opens a window from
+            %   the statement before it to the statement after it, and the
+            %   mask of every window is read again from the statements in it.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                previous (1, 1) yamada.source.SourceAnalysis
+                mapping (1, :) double
+                kept (1, :) logical
+            end
+            count = numel(obj.Statements);
+            if count == 0, return, end
+            affected = find(~kept);
+            % A removed statement leaves a gap between the kept statements around it.
+            for index = find(mapping == 0)
+                before = find(mapping(1:index - 1) > 0, 1, "last");
+                after = index + find(mapping(index + 1:end) > 0, 1);
+                if ~isempty(before), affected(end + 1) = mapping(before); end %#ok<AGROW>
+                if ~isempty(after), affected(end + 1) = mapping(after); end %#ok<AGROW>
+            end
+            if isempty(affected), return, end
+            inWindow = false(1, count);
+            for index = unique(affected)
+                inWindow(max(1, index - 1):min(count, index + 1)) = true;
+            end
+
+            % Read the help of the window statements once, and keep it only inside their windows.
+            text = char(obj.Source);
+            help = yamada.source.ComponentNameRewriter.documentationMask(obj.Source, obj.Statements(inWindow));
+            documentation = obj.NameIndex.Documentation;
+            feeds = [0 find(text == newline) numel(text) + 1];
+            edges = diff([false inWindow false]);
+            for window = [find(edges == 1); find(edges == -1) - 1]
+                first = obj.Statements(window(1)).Span.StartOffset;
+                last = obj.Statements(window(2)).Span.EndOffset;
+                first = feeds(find(feeds < first, 1, "last")) + 1;
+                last = feeds(find(feeds > last, 1)) - 1;
+                documentation(first:last) = help(first:last);
+            end
+            obj.NameIndex.Documentation = documentation;
+        end
+
         function diagnostics = refreshCallDiagnostics(obj, current, mapping, trace, currentOwners)
             % refreshCallDiagnostics Report the unfollowed calls of a projected trace as a trace read anew would.
             %   TRACE is the trace of CURRENT projected from OBJ, with the
@@ -1179,6 +1280,90 @@ classdef SourceAnalysis < handle
         end
     end
 
+    methods (Access = ?yamada.validation.ShadowVerification)
+        function labels = differencesFrom(obj, reference, execution)
+            % differencesFrom Name every input in which this analysis differs from REFERENCE, a parse of the same text.
+            %   The comparison covers what later stages read: the source,
+            %   each statement's text, range, code offsets, blocks, and form,
+            %   the layout, the statement facts, the name masks, and each
+            %   cached method reference set. The trace, its keys, and the
+            %   execution index are compared when this analysis holds them;
+            %   otherwise they are computed on demand by the same functions a
+            %   parse runs. EXECUTION is the execution index of the parse. An
+            %   empty result means no later stage can tell the two analyses apart.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                reference (1, 1) yamada.source.SourceAnalysis
+                execution (1, 1) struct
+            end
+            arguments (Output)
+                labels (1, :) string
+            end
+            labels = strings(1, 0);
+            if obj.Source ~= reference.Source, labels(end + 1) = "source"; return, end
+            if ~isequaln(yamada.source.SourceAnalysis.statementValues(obj.Statements), ...
+                    yamada.source.SourceAnalysis.statementValues(reference.Statements))
+                labels(end + 1) = "statements"; return
+            end
+            if ~isequaln(obj.Layout, reference.Layout), labels(end + 1) = "layout"; end
+            for field = reshape(string(fieldnames(reference.Facts)), 1, [])
+                if ~isfield(obj.Facts, field) || ~isequaln(obj.Facts.(field), reference.Facts.(field))
+                    labels(end + 1) = "facts." + field; %#ok<AGROW>
+                end
+            end
+            % Members are read only as a set of reserved names, so their order and repeats do not matter.
+            for field = reshape(string(fieldnames(reference.NameIndex)), 1, [])
+                live = []; if isfield(obj.NameIndex, field), live = obj.NameIndex.(field); end
+                parsed = reference.NameIndex.(field);
+                if field == "Members", live = unique(live); parsed = unique(parsed); end
+                if isequaln(live, parsed), continue, end
+                label = "name index." + field;
+                if ischar(live) && ischar(parsed) && numel(live) == numel(parsed)
+                    at = find(live ~= parsed, 1);
+                    window = max(1, at - 20):min(numel(live), at + 20);
+                    label = label + " at " + at + " ('" + string(live(window)) + "' vs '" + string(parsed(window)) + "')";
+                end
+                labels(end + 1) = label; %#ok<AGROW>
+            end
+            if numEntries(obj.MethodReferences) > 0
+                for name = reshape(keys(obj.MethodReferences), 1, [])
+                    if ~isequal(obj.MethodReferences{name}, yamada.source.SourceAnalysis.mentioning(reference.Statements, name))
+                        labels(end + 1) = "method references of " + name; %#ok<AGROW>
+                    end
+                end
+            end
+
+            % A retained trace and execution index must equal those of the parse.
+            if obj.HasTrace
+                if ~reference.HasTrace
+                    labels(end + 1) = "trace (the parse holds none)";
+                else
+                    if ~isequal(obj.TraceOffsets, reference.TraceOffsets), labels(end + 1) = "trace keys"; end
+                    if ~isequaln(yamada.source.SourceAnalysis.traceValue(obj.Trace), yamada.source.SourceAnalysis.traceValue(reference.Trace))
+                        labels(end + 1) = "trace";
+                    end
+                end
+            end
+            if ~isempty(fieldnames(obj.Execution))
+                for field = reshape(string(fieldnames(execution)), 1, [])
+                    live = obj.Execution.(field); parsed = execution.(field);
+                    if field == "Trace"
+                        live = yamada.source.SourceAnalysis.traceValue(live); parsed = yamada.source.SourceAnalysis.traceValue(parsed);
+                    elseif field == "Owners"
+                        % Owners follow the component order of the document that indexed them.
+                        live = sort(live); parsed = sort(parsed);
+                    end
+                    if isequaln(live, parsed), continue, end
+                    label = "execution." + field;
+                    if isnumeric(live) && isnumeric(parsed) && numel(live) + numel(parsed) <= 40
+                        label = label + " (" + mat2str(live) + " vs " + mat2str(parsed) + ")";
+                    end
+                    labels(end + 1) = label; %#ok<AGROW>
+                end
+            end
+        end
+    end
+
     methods (Access = ?yamada.source.CallbackSourceAnalyzer)
         function indices = callbackCandidates(obj, name)
             % callbackCandidates Share source-only candidate indices for one literal callback identifier.
@@ -1247,6 +1432,43 @@ classdef SourceAnalysis < handle
     end
 
     methods (Static, Access = private)
+        function values = statementValues(statements)
+            % statementValues Return the text, range, code offsets, blocks, and form of each statement as plain values.
+            arguments (Input)
+                statements omal.SourceStatement
+            end
+            arguments (Output)
+                values (1, :) struct
+            end
+            values = struct("Text", {}, "Start", {}, "End", {}, "CodeOffsets", {}, "Blocks", {}, ...
+                "CommandStart", {}, "Terminated", {}, "Attached", {});
+            for statement = reshape(statements, 1, [])
+                values(end + 1) = struct("Text", statement.Text, "Start", statement.Span.StartOffset, ...
+                    "End", statement.Span.EndOffset, "CodeOffsets", statement.CodeOffsets, "Blocks", {statement.Blocks}, ...
+                    "CommandStart", statement.CommandStart, "Terminated", statement.Terminated, ...
+                    "Attached", statement.Attached); %#ok<AGROW>
+            end
+        end
+
+        function value = traceValue(trace)
+            % traceValue Return an initialization trace with its diagnostics as plain values.
+            arguments (Input)
+                trace (1, 1) struct
+            end
+            arguments (Output)
+                value (1, 1) struct
+            end
+            value = trace;
+            diagnostics = struct("Code", {}, "Message", {}, "Start", {}, "End", {});
+            for diagnostic = reshape(trace.Diagnostics, 1, [])
+                start = NaN; finish = NaN;
+                if ~isempty(diagnostic.SourceSpan), start = diagnostic.SourceSpan.StartOffset; finish = diagnostic.SourceSpan.EndOffset; end
+                diagnostics(end + 1) = struct("Code", diagnostic.Code, "Message", diagnostic.Message, ...
+                    "Start", start, "End", finish); %#ok<AGROW>
+            end
+            value.Diagnostics = diagnostics;
+        end
+
         function start = spanStart(span)
             % spanStart Return the start of an optional source span, or NaN when it is empty.
             arguments (Input)

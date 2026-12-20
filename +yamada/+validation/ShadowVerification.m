@@ -9,9 +9,12 @@ classdef ShadowVerification
     %   call effects. Source findings are compared with an independent parse of
     %   the committed text instead, so a defect that both paths share still
     %   differs. It reads the committed document only; all full-path work runs
-    %   on the copy or the independent parse. A mismatch raises
-    %   yamada:validation:ShadowMismatch. The switch is off by default and is
-    %   intended for tests.
+    %   on the copy or the independent parse. Every source analysis a document
+    %   publishes after preparing it from an earlier one is also compared with
+    %   a parse of its text (verifyAnalysis), whatever edit produced it, and
+    %   reachedPaths names the publishing functions that were compared. A
+    %   mismatch raises yamada:validation:ShadowMismatch. The switch is off by
+    %   default and is intended for tests.
     %
     %   Example:
     %       previous = yamada.validation.ShadowVerification.enable(true);
@@ -27,6 +30,19 @@ classdef ShadowVerification
                 previous (1, 1) logical
             end
             previous = yamada.validation.ShadowVerification.switchState(true, value);
+        end
+
+        function paths = reachedPaths(reset)
+            % reachedPaths Return the functions whose published analyses were compared since the last reset.
+            %   Pass true to clear the record after reading it.
+            arguments (Input)
+                reset (1, 1) logical = false
+            end
+            arguments (Output)
+                paths (1, :) string
+            end
+            paths = yamada.validation.ShadowVerification.reachedState(false, "");
+            if reset, yamada.validation.ShadowVerification.reachedState(false, "", true); end
         end
 
         function result = isEnabled()
@@ -109,6 +125,32 @@ classdef ShadowVerification
             end
         end
 
+        function verifyAnalysis(state)
+            % verifyAnalysis Require a published source analysis to equal a parse of its text.
+            %   Only a state prepared from an earlier one is compared, since a
+            %   parsed state holds the parse itself. The parse runs on its own
+            %   document, and the function that published the state is
+            %   recorded for reachedPaths.
+            arguments (Input)
+                state (1, 1) yamada.model.CurrentSourceState
+            end
+            stack = dbstack(2);
+            caller = "unknown";
+            if ~isempty(stack), caller = string(stack(1).name); end
+            yamada.validation.ShadowVerification.reachedState(true, caller);
+
+            % Parse the published text independently, with the execution index its records give.
+            fallback = yamada.validation.FastPathScope.allowFallback("shadow-verification"); %#ok<NASGU>
+            reference = yamada.source.AppSourceParser.parseText(state.Text);
+            execution = struct();
+            if ~isempty(fieldnames(state.Analysis.executionIndex())), execution = reference.shadowExecution(); end
+            labels = state.Analysis.differencesFrom(reference.sourceAnalysis(), execution);
+            if ~isempty(labels)
+                error("yamada:validation:ShadowMismatch", ...
+                    "The source analysis published by %s differs from a parse of its text in: %s.", caller, strjoin(labels, ", "));
+            end
+        end
+
         function values = stateValues(states)
             % stateValues Project effective states onto their observable fields, excluding occurrence identities.
             arguments (Input)
@@ -147,6 +189,22 @@ classdef ShadowVerification
             if isempty(enabled), enabled = false; end
             previous = enabled;
             if assign, enabled = value; end
+        end
+
+        function paths = reachedState(add, caller, reset)
+            % reachedState Hold the functions whose published analyses were compared.
+            arguments (Input)
+                add (1, 1) logical
+                caller (1, 1) string
+                reset (1, 1) logical = false
+            end
+            arguments (Output)
+                paths (1, :) string
+            end
+            persistent reached
+            if isempty(reached) || reset, reached = strings(1, 0); end
+            if add && ~any(reached == caller), reached(end + 1) = caller; end
+            paths = reached;
         end
 
         function where = firstDifference(fast, full, where)
