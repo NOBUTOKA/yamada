@@ -94,7 +94,7 @@ classdef SourceLiteralBatchTransaction
                 document.getComponent(binding.ComponentId).synchronizeSourceSettings(binding.Settings, binding.FactoryArguments);
             end
             document.publishAnnotations(obj.Annotations); document.Metadata = obj.Metadata;
-            document.reclassifySource(obj.Annotations.Source);
+            document.reclassifySource(obj.Annotations.Source, obj.AfterSource);
         end
     end
 end

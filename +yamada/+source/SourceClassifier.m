@@ -55,6 +55,10 @@ classdef SourceClassifier < handle
         Unresolved logical = false
         % Local - Whether records are read from the document rather than bound in order.
         Local logical = false
+        % CompletedStatements - Statements whose creation rules ran to the end.
+        CompletedStatements double = zeros(1, 0)
+        % CompletedVisits - Initialization visits whose rules ran to the end.
+        CompletedVisits double = zeros(1, 0)
     end
 
     methods
@@ -112,6 +116,7 @@ classdef SourceClassifier < handle
             creationOrder = [creationOrder setdiff(1:numel(obj.Statements), creationOrder, "stable")];
             for index = creationOrder
                 findings = [findings obj.creationFindings(index)];
+                obj.CompletedStatements(end + 1) = index;
             end
 
             % Each initialization visit is classified with the state of the visits before it.
@@ -158,7 +163,10 @@ classdef SourceClassifier < handle
                 if created, consumed(index) = consumed(index) + 1; end
                 findings = [findings obj.assignmentFindings(statement, index, visit, pass, ...
                     assignment, component, created, consumed(index))];
+                obj.CompletedVisits(end + 1) = visit;
             end
+            % An assignment is no creation statement, so no creation rule applies to it.
+            obj.CompletedStatements = [obj.CompletedStatements indices];
         end
 
         function eligible = canClassifyAlone(obj, indices)
@@ -182,10 +190,26 @@ classdef SourceClassifier < handle
                 end
             end
         end
+
+        function completed = completed(obj)
+            % completed Return the statements and visits whose rules ran to the end, in ascending order.
+            %   A target appears once for each time its rules ran, so a
+            %   target classified twice appears twice. A target with no
+            %   finding is still completed: classification decided that it
+            %   produces none.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
+            arguments (Output)
+                completed (1, 1) struct
+            end
+            completed = struct("Statements", sort(obj.CompletedStatements), ...
+                "Visits", sort(obj.CompletedVisits));
+        end
     end
 
     methods (Static)
-        function [findings, flags] = reclassify(document, carried)
+        function [findings, flags, completed] = reclassify(document, carried)
             % reclassify Classify the statements an edit added or changed, and keep the other findings.
             %   CARRIED is the source part of the annotations that
             %   yamada.model.SourceLocationUpdate.annotations prepared before
@@ -201,7 +225,10 @@ classdef SourceClassifier < handle
             %   statements, when every one of them is a direct property
             %   assignment that classifyAssignments accepts; otherwise, and
             %   with scope "full", every statement is classified again. A statement that the edit
-            %   left unchanged keeps its occurrence identity.
+            %   left unchanged keeps its occurrence identity. COMPLETED holds
+            %   the Scope the classification took, "local" or "full", and the
+            %   Statements and Visits of the edited source whose rules ran to
+            %   the end.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 carried (1, 1) struct
@@ -209,6 +236,7 @@ classdef SourceClassifier < handle
             arguments (Output)
                 findings (1, :) yamada.model.SourceFinding
                 flags (1, 1) struct
+                completed (1, 1) struct
             end
             flags = struct();
             analysis = carried.Analysis;
@@ -223,6 +251,8 @@ classdef SourceClassifier < handle
             if carried.Scope == "local" && classifier.canClassifyAlone(carried.Changed)
                 fresh = classifier.classifyAssignments(carried.Changed);
                 findings = yamada.source.SourceClassifier.merge(carried.Findings, fresh, analysis, trace.Order);
+                completed = classifier.completed();
+                completed.Scope = "local";
                 return
             end
 
@@ -230,6 +260,8 @@ classdef SourceClassifier < handle
             result = classifier.classify();
             findings = result.Findings;
             flags = rmfield(result, "Findings");
+            completed = classifier.completed();
+            completed.Scope = "full";
         end
 
         function binder = modelBinder(document)
@@ -509,6 +541,8 @@ classdef SourceClassifier < handle
 
         function [findings, flags] = visitAll(obj)
             % visitAll Apply the initialization rules to every visit in order.
+            %   Each visit is recorded in CompletedVisits where its rules end,
+            %   so a visit the loop skips or leaves early stays incomplete.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
             end
@@ -565,6 +599,7 @@ classdef SourceClassifier < handle
                                 currentAxes = target;
                                 flags.Reviewed(end + 1) = statement.Span.StartOffset;
                             end
+                            obj.CompletedVisits(end + 1) = visit;
                             continue
                         end
                         implicit = strlength(target) == 0;
@@ -588,6 +623,7 @@ classdef SourceClassifier < handle
                                 flags.HasAxesSettingCalls = true;
                                 obj.Binder.Effects(statement, index, targetComponent, effects, implicit, target);
                                 flags.Reviewed(end + 1) = statement.Span.StartOffset;
+                                obj.CompletedVisits(end + 1) = visit;
                                 continue
                             end
                         end
@@ -600,6 +636,7 @@ classdef SourceClassifier < handle
                     if any(unresolvedOffsets == statement.Span.StartOffset)
                         currentAxes = "";
                     end
+                    obj.CompletedVisits(end + 1) = visit;
                     continue
                 end
                 component = obj.boundNamed(assignment.ComponentName);
@@ -607,6 +644,7 @@ classdef SourceClassifier < handle
                 if isCreated, consumed(index) = consumed(index) + 1; end
                 findings = [findings obj.assignmentFindings(statement, index, visit, pass, ...
                     assignment, component, isCreated, consumed(index))];
+                obj.CompletedVisits(end + 1) = visit;
             end
         end
 

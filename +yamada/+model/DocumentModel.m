@@ -805,22 +805,141 @@ classdef DocumentModel < handle
             obj.publishValidationFindings(annotations.Validation);
         end
 
-        function reclassifySource(obj, carried)
+        function reclassifySource(obj, carried, published)
             % reclassifySource Classify an edited source against the records the edit published.
-            %   carried is the Source part of the annotations. Call it once
+            %   carried is the Source part of the annotations, and published
+            %   the source state the edit publishes next. Call it once
             %   every record, setting, and span of the edited source is
             %   published, and before the source effect summary is refreshed;
             %   a scope "full" classification replaces the document flags that
-            %   statements contribute.
+            %   statements contribute. Nothing is published unless
+            %   verifySourceClassification accepts the grounds of the result.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 carried (1, 1) struct
+                published (1, 1) yamada.model.CurrentSourceState
             end
-            [findings, flags] = yamada.source.SourceClassifier.reclassify(obj, carried);
+            [findings, flags, completed] = yamada.source.SourceClassifier.reclassify(obj, carried);
+            yamada.model.DocumentModel.verifySourceClassification(carried, published, findings, completed);
             for field = string(fieldnames(flags))'
                 obj.Metadata.(field) = flags.(field);
             end
             obj.publishSourceClassification(findings);
+        end
+    end
+
+    methods (Static, Access = private)
+        function verifySourceClassification(carried, published, findings, completed)
+            % verifySourceClassification Refuse a source classification whose grounds are incomplete.
+            %   CARRIED is the Source part of the annotations, PUBLISHED the
+            %   source state the edit publishes next, and FINDINGS and
+            %   COMPLETED what yamada.source.SourceClassifier.reclassify
+            %   returned for CARRIED. Each check raises
+            %   yamada:DocumentModel:UnprovenClassification, so the edit
+            %   transaction restores the published findings and flags.
+            arguments (Input)
+                carried (1, 1) struct
+                published (1, 1) yamada.model.CurrentSourceState
+                findings (1, :) yamada.model.SourceFinding
+                completed (1, 1) struct
+            end
+            id = "yamada:DocumentModel:UnprovenClassification";
+
+            % The decisions join the source they were made against to the source being published.
+            batch = carried.Batch;
+            assert(carried.Before.matches(batch.BeforeText) && carried.Analysis.matches(batch.AfterText) && ...
+                carried.Analysis.matches(published.Text), id, ...
+                "The classification was prepared for another source version.");
+
+            % Every statement and finding before the edit has one recorded state or decision, and each decision follows from the state.
+            assert(numel(carried.Statements) == numel(carried.Before.Statements), id, ...
+                "A statement before the edit has no recorded state.");
+            names = string({carried.Decisions.Decision});
+            statements = [carried.Decisions.Statement];
+            states = strings(size(names));
+            states(statements > 0) = string({carried.Statements(statements(statements > 0)).State});
+            outside = statements == 0;
+            grounded = (names == "move" & (outside | states == "unchanged")) | ...
+                (names == "replace" & (states == "changed" | (outside & carried.Scope == "full"))) | ...
+                (names == "drop" & states == "deleted") | ...
+                (names == "unresolved" & (outside | states == "unchanged" | states == "unmatched"));
+            assert(all(grounded), id, "A finding before the edit has no grounded decision.");
+
+            % Each decision names the statement its finding starts, and each kept finding is that finding moved by the batch.
+            previous = carried.Previous;
+            assert(numel(previous) == numel(carried.Decisions), id, "A finding before the edit has no decision.");
+            spans = [carried.Before.Statements.Span];
+            starts = [spans.StartOffset];
+            for position = 1:numel(previous)
+                start = yamada.model.SourceLocationUpdate.findingStart(previous(position));
+                index = 0;
+                if ~isempty(start) && any(starts == start), index = find(starts == start, 1); end
+                assert(statements(position) == index, id, "A decision names another statement than its finding's.");
+            end
+            results = [carried.Decisions.Result];
+            assert(isequal(reshape(sort(results(names == "move")), 1, []), 1:numel(carried.Findings)) && ...
+                all(results(names ~= "move") == 0), id, "A kept finding has no single finding it moved from.");
+            for position = find(names == "move")
+                [moved, valid] = yamada.model.SourceLocationUpdate.moveWhole(previous(position), batch);
+                assert(valid && isequal(moved, carried.Findings(results(position))), id, ...
+                    "A kept finding is not its finding moved by the edit.");
+            end
+            assert(completed.Scope == "full" || ~any(names == "unresolved"), id, ...
+                "A local classification left a finding unresolved.");
+
+            % The targets classification completed are exactly the ones its scope must replace, empty ones included.
+            order = carried.Trace.Order;
+            if completed.Scope == "full"
+                statements = 1:numel(carried.Analysis.Statements);
+                visits = 1:numel(order);
+            else
+                statements = unique(carried.Changed);
+                visits = find(ismember(order, carried.Changed));
+            end
+            assert(isequal(completed.Statements, reshape(statements, 1, [])) && ...
+                isequal(completed.Visits, reshape(visits, 1, [])), id, ...
+                "Classification did not complete each statement its scope replaces exactly once.");
+            if completed.Scope == "full", return, end
+
+            % A local result keeps the flags, which holds only while every old statement the edit touched was a direct assignment.
+            states = string({carried.Statements.State});
+            touched = states ~= "unchanged";
+            assert(~any(states == "unmatched") && all([carried.Statements(touched).Assignment]), id, ...
+                "The document flags have no grounds to stay.");
+
+            % A kept finding never lies on a statement classification replaced.
+            replaced = arrayfun(@(statement) statement.Span.StartOffset, carried.Analysis.Statements(carried.Changed));
+            for finding = carried.Findings
+                start = yamada.model.SourceLocationUpdate.findingStart(finding);
+                assert(isempty(start) || ~any(replaced == start), id, ...
+                    "A kept finding duplicates a classified statement.");
+            end
+
+            % Every finding decided to move is published unchanged, each once.
+            starts = yamada.model.DocumentModel.findingStarts(findings);
+            used = false(1, numel(findings));
+            for finding = carried.Findings
+                start = yamada.model.DocumentModel.findingStarts(finding);
+                candidates = find((starts == start | (isnan(starts) & isnan(start))) & ~used);
+                match = candidates(find(arrayfun(@(index) isequal(findings(index), finding), candidates), 1));
+                assert(~isempty(match), id, "A kept finding was lost.");
+                used(match) = true;
+            end
+        end
+
+        function starts = findingStarts(findings)
+            % findingStarts Return where each finding's statement starts, or NaN for a finding outside any statement.
+            arguments (Input)
+                findings (1, :) yamada.model.SourceFinding
+            end
+            arguments (Output)
+                starts (1, :) double
+            end
+            starts = nan(1, numel(findings));
+            for index = 1:numel(findings)
+                start = yamada.model.SourceLocationUpdate.findingStart(findings(index));
+                if ~isempty(start), starts(index) = start; end
+            end
         end
     end
 
@@ -2809,7 +2928,7 @@ classdef DocumentModel < handle
             candidate.Metadata.InitializationContext = struct("Order",trace.Order,"Certain",trace.Certain, ...
                 "Returns",trace.Returns,"Layout",state.Analysis.Layout);
             % Axes calls change the axes flags, so every statement is classified again.
-            candidate.reclassifySource(annotations.Source);
+            candidate.reclassifySource(annotations.Source, state);
             candidate.publishCurrentSource(state);
             baseline = obj.planBaseline();
             diagnostics = candidate.finishPlannedValidation(baseline,owner.Id,batch);
@@ -3145,7 +3264,7 @@ classdef DocumentModel < handle
                 if ~all(retained), candidate.verifyAxesCallOwnership(text); end
             end
             % Every statement is classified again against the records the edit left.
-            candidate.reclassifySource(annotations.Source);
+            candidate.reclassifySource(annotations.Source, state);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             if isempty(fieldnames(callback))
@@ -3280,7 +3399,7 @@ classdef DocumentModel < handle
             % Changed owners read their settings from the edited source before it is published.
             allocator.rebindChangedOwners(candidate, changed, state, batch, prior);
             % Every statement is classified again, so findings of removed records leave with them.
-            candidate.reclassifySource(annotations.Source);
+            candidate.reclassifySource(annotations.Source, state);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
@@ -3353,7 +3472,7 @@ classdef DocumentModel < handle
             % Changed owners read their settings from the edited source before it is published.
             obj.rebindChangedOwners(obj, changed, state, batch);
             % Every statement is classified again, so findings of removed records leave with them.
-            obj.reclassifySource(annotations.Source);
+            obj.reclassifySource(annotations.Source, state);
             yamada.model.SourceEffectSummary.refresh(obj);
             obj.publishCurrentSource(state);
 
@@ -3543,7 +3662,7 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.reclassifySource(annotations.Source);
+            obj.reclassifySource(annotations.Source, state);
             obj.publishCurrentSource(state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, ...
                 previousContext, updates, edit.ComponentId, string({edit.Changes.Path}), token);
@@ -3618,7 +3737,7 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.reclassifySource(annotations.Source);
+            obj.reclassifySource(annotations.Source, state);
             obj.publishCurrentSource(state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
                 updates, ids, unique(string({edit.Changes.Path})), token);
