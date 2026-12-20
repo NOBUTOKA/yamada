@@ -1,8 +1,9 @@
 classdef NewAppGenerator
     % NewAppGenerator Generate canonical source for a new handle-based application.
     %   This class validates a shared document, emits registry-backed component
-    %   declarations and initialization, and stores the generated preview. It does
-    %   not rewrite existing source or write files to disk.
+    %   declarations and initialization, and stores the generated preview. It
+    %   returns its findings to the caller rather than publishing them, and it
+    %   does not rewrite existing source or write files to disk.
     %
     %   Example:
     %       document = yamada.model.NewAppFactory.createEmpty("ExampleApp");
@@ -112,7 +113,6 @@ classdef NewAppGenerator
                             "unsupported-literal", "error", exception.message, ...
                             component.Id, entry.SourceSpan); %#ok<AGROW>
                         source = "";
-                        document.Diagnostics = diagnostics;
                         return
                     end
                     assignment = compose("            app.%s.%s = %s;", component.Name, entry.Path, valueText);
@@ -142,7 +142,6 @@ classdef NewAppGenerator
             catch exception
                 diagnostics(end + 1) = yamada.model.Diagnostic("unsafe-component-reference", "error", string(exception.message));
                 source = "";
-                document.Diagnostics = diagnostics;
                 return
             end
             root = document.getComponent(document.RootComponentId);
@@ -175,7 +174,6 @@ classdef NewAppGenerator
                 struct("Start", 1, "End", 0, "Text", source));
             source = formatted.Text;
             document.GeneratedText = source;
-            document.Diagnostics = diagnostics;
         end
     end
 

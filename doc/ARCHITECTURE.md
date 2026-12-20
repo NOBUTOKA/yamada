@@ -163,7 +163,7 @@ Setting `Components`, `ParentId`, or `Children` advances the structure revision 
 - the class name, file path, encoding, and line-ending policy;
 - the original text and the latest generated text;
 - the ordered components and the root, which only `DocumentModel` assigns;
-- diagnostics, unknown source regions, and pending source edits; and
+- the load findings, the source classification with its unknown source regions, the validation findings, and pending source edits; and
 - bounded Undo/Redo history with a saved-history checkpoint and the `IsDirty` flag.
 
 [`ComponentRecord`](../+yamada/+model/ComponentRecord.m) represents one component. Its ID is assigned at random by `ComponentRecord.newId` to every new, inserted, pasted, and parsed component, so no document content decides it and it never recurs in another document. The record also stores the member name, factory, declared type, creation arguments, parent and child IDs, origin, source spans, and ordered `PropertyEntry` objects.
@@ -1418,6 +1418,12 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - Every validation finding names the check that produced it, and every validation run reports the checks it completed for each owner, including checks that found nothing. A skipped or pending check is not completed.
 - Publishing a run replaces only the earlier findings of the checks it completed for the same owners, and drops findings of removed components. Every other validation finding stays.
 - Validation never replaces source, load, generation, or presentation findings, and reusable validation results and proofs hold validation findings only. The Open-time release warning is load evidence that `validate` reports before its findings.
+- `DocumentModel.Diagnostics` is a read-only join of parts that the document holds apart: the Open-time release warning, the source findings, the validation findings, the other load findings, the latest operation's reports, and the preview reports, in that order. Each part has its own writer, so no writer can replace or erase another part.
+- The source classification is a list of `SourceFinding` records. Each record keys one rule's diagnostic, region, or both by the statement occurrence, the analysis stage, and the execution site. Several rules may classify one occurrence, and a statement that initialization runs twice has a record per run. `SourceDiagnostics` and `UnknownRegions` are read-only views of the records.
+- The parser and the source update of each edit publish the classification, before the edit's input revision is settled; validation, generation, and presentation never write it. Moving a record moves its diagnostic and region together and keeps its key, and a region keeps its statement's text as the parser records it, without the terminator. A record whose statement is deleted leaves whole.
+- A structural edit that removes components drops the source diagnostics whose component is not a current one; a record that also holds a region keeps it. Other edits keep or relocate every record.
+- Load findings describe the file as read, so edits and validation keep them. The BOM notice ends when a save succeeds, because saving writes no BOM.
+- Operation and preview reports are presentation data. Candidates, snapshots, history, and checks neither copy nor read them. An operation's reports replace the previous operation's. A recorded edit, Undo, or Redo ends them; a gesture that changes nothing keeps them. A complete preview render replaces every earlier preview report.
 - Reusable validation results and proofs certify only the checks their findings answer. An edit carries checks only from a complete validation of the state it started from, and runs every check it cannot carry before its result is reused.
 
 **Details**
@@ -1520,6 +1526,8 @@ A form may be parsed only to be preserved, without becoming editable.
 **Details**
 
 `yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, validation findings, and retained effective states, and only reads the committed document. The committed findings must all be validation findings; for a component still pending a recheck, only the owner checks that recheck runs are left out. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
+
+The full path on the copy can share a defect with the fast path, so shadow verification compares the committed source classification with an independent parse of the committed text instead. The records must agree in order, stage, execution site, rule, diagnostic, and region, for every owner, including one pending a recheck.
 
 `yamada.validation.FastPathScope` marks fast commands. Whole-document work there (`AppSourceParser.parseText`, `ModelValidator.validate`, `RoundTripGenerator.generate`, `DocumentModel.preflightPropertyChanges`) needs the fallback `unproven-baseline`, `initial-source`, or `shadow-verification`; otherwise it raises `yamada:validation:FullPathInFastCommand`.
 

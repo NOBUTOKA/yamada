@@ -393,6 +393,40 @@ classdef (TestTags = {'fast', 'parser'}) AppSourceParserTest < matlab.unittest.T
                 "conflicting-property-assignment"));
         end
 
+        % Guarantee: each source finding keys one rule's diagnostic and region by statement occurrence, stage, and execution site.
+        % Failure mode: two rules on one statement, or two runs of one statement, collapse into one finding, or a diagnostic is paired with another rule's region.
+        function sourceFindingsKeyRulesBySite(testCase)
+            % sourceFindingsKeyRulesBySite Keep separate records for each rule and each execution of a statement.
+            source = strjoin(["classdef KeyedApp < handle", "    properties", "        UIFigure matlab.ui.Figure", ...
+                "        StatusLabel matlab.ui.control.Label", "    end", "    methods", ...
+                "        function createComponents(app)", "            app.UIFigure = uifigure();", ...
+                "            app.StatusLabel = uilabel(app.UIFigure);", "            app.Undeclared = uilabel(app.UIFigure);", ...
+                "            if true", "                app.StatusLabel.Text = compose(""Count %d"", 1);", "            end", ...
+                "            setTip(app);", "            setTip(app);", "        end", ...
+                "        function setTip(app)", "            app.StatusLabel.Tooltip = someText;", "        end", ...
+                "    end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            findings = document.SourceFindings([document.SourceFindings.Stage] ~= "initialization-path");
+
+            % The undeclared creation has a diagnostic and no region.
+            testCase.verifyEqual([findings.Stage; findings.Rule], ["creation", "initialization", "initialization", ...
+                "initialization", "initialization"; "missing-component-declaration", "conflicting-property-assignment", ...
+                "source-expression", "source-expression", "source-expression"]);
+            testCase.verifyEmpty(findings(1).Region);
+            % Two rules classify the conditional statement at one site, each with its own region.
+            testCase.verifyEqual(findings(2).Occurrence, findings(3).Occurrence);
+            testCase.verifyEqual(findings(2).Site, findings(3).Site);
+            % The helper runs twice, so its statement has one record per execution site.
+            testCase.verifyEqual(findings(4).Occurrence, findings(5).Occurrence);
+            testCase.verifyEqual([findings(4:5).Site], [1 2]);
+            for finding = findings(2:end)
+                testCase.verifyEqual(finding.Region.Reason, finding.Rule);
+                testCase.verifyEqual(finding.Region.Span, finding.Diagnostic.SourceSpan);
+            end
+            testCase.verifyEqual(document.SourceDiagnostics, [document.SourceFindings.Diagnostic]);
+            testCase.verifyEqual(document.UnknownRegions, [findings(2:end).Region]);
+        end
+
         % Guarantee: a statement in command syntax ends where MATLAB ends it, so later components and settings are read.
         % Failure mode: an open bracket or double quote in a command argument swallows the following statements, and the button after it is missing from the model.
         function commandArgumentsDoNotHideLaterComponents(testCase)

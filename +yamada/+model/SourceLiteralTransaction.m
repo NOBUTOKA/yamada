@@ -33,8 +33,7 @@ classdef SourceLiteralTransaction
         Settings yamada.model.PropertySetting
         FactoryArguments cell
         Updates yamada.model.SourceLocationUpdate = yamada.model.SourceLocationUpdate.empty
-        Diagnostics yamada.model.Diagnostic
-        Regions yamada.model.UnknownSourceRegion
+        Annotations struct
         Metadata struct
         Catalog yamada.model.ComponentRegistry
         InputClock yamada.model.InputChangeClock
@@ -114,7 +113,7 @@ classdef SourceLiteralTransaction
                 assert(update.CanApply, "yamada:SourceLiteralTransaction:WiderProof", "Changed syntax requires range rebinding.");
                 obj.Updates(end + 1) = update;
             end
-            [obj.Diagnostics, obj.Regions] = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch);
+            obj.Annotations = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch);
             obj.Metadata = document.Metadata;
             obj.Metadata.SourceSnapshotText = obj.AfterSource.Text;
             trace = execution.Trace;
@@ -185,8 +184,7 @@ classdef SourceLiteralTransaction
             end
             owner = document.getComponent(obj.ComponentId);
             owner.synchronizeSourceSettings(obj.Settings, obj.FactoryArguments);
-            document.Diagnostics = obj.Diagnostics;
-            document.UnknownRegions = obj.Regions;
+            document.publishAnnotations(obj.Annotations);
             document.Metadata = obj.Metadata;
         end
     end

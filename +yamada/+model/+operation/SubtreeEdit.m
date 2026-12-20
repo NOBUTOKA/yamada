@@ -347,7 +347,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             catch exception
                 error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", string(exception.message));
             end
-            source = placedDocument.CurrentText; diagnostics = placedDocument.Diagnostics;
+            source = placedDocument.CurrentText;
             afterSnapshot = yamada.model.SubtreeSnapshot(placedDocument, id);
             afterRoot = afterSnapshot.Records(1);
             afterParents = struct("Id", {oldParent.Id, newParent.Id}, ...
@@ -358,8 +358,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
 
             % Apply only validated changes, retaining existing component handles.
             document.applySubtreeReparentState(id, afterRoot, afterParents, afterComponents, candidate.PendingEdits);
+            % Recording publishes the placed source and its findings.
             document.GeneratedText = source;
-            document.Diagnostics = diagnostics;
             document.recordHistory(struct("Kind", "subtree-reparent", "RootId", id, ...
                 "BeforeRoot", snapshot.Records(1), "AfterRoot", afterRoot, ...
                 "BeforeParents", beforeParents, "AfterParents", afterParents, ...

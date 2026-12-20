@@ -227,37 +227,74 @@ classdef SourceLocationUpdate
     end
 
     methods (Static)
-        function [diagnostics, regions] = annotations(document, batch, analysis)
-            % annotations Relocate preserved diagnostic and opaque-statement boundaries before publication.
-            %   With the analysis of the edited source, a region whose statement
-            %   the batch edits in place takes that statement's edited text.
+        function annotations = annotations(document, batch, analysis)
+            % annotations Relocate preserved findings and opaque-statement boundaries before publication.
+            %   The struct holds the source classification (Source) and the
+            %   validation findings (Validation), each carried apart to the
+            %   edited source. Load and presentation findings are not source
+            %   positions and stay where they are. With the analysis of the
+            %   edited source, a region whose statement the batch edits in
+            %   place takes that statement's edited text.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
                 analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty} = yamada.source.SourceAnalysis.empty
             end
             arguments (Output)
-                diagnostics yamada.model.Diagnostic
-                regions yamada.model.UnknownSourceRegion
+                annotations (1, 1) struct
             end
-            diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(document.Diagnostics, batch);
-            regions = yamada.model.UnknownSourceRegion.empty;
-            for previous = document.UnknownRegions
-                [span, valid] = batch.mapSpan(previous.Span);
-                if ~valid && any(arrayfun(@(edit) strlength(edit.Text) == 0 && edit.Start <= previous.Span.StartOffset && ...
-                        edit.End >= previous.Span.EndOffset, batch.Edits)), continue, end
-                assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
-                text = previous.Text;
-                % A replacement inside the statement changes the text the region preserves.
-                inside = arrayfun(@(edit) edit.End >= edit.Start && edit.Start >= previous.Span.StartOffset && ...
-                    edit.End <= previous.Span.EndOffset, batch.Edits);
-                if any(inside) && ~isempty(analysis)
-                    index = analysis.statementIndices(span);
-                    assert(isscalar(index), "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
-                    text = analysis.Statements(index).Text;
-                end
-                regions(end + 1) = yamada.model.UnknownSourceRegion(text, span, previous.Reason); %#ok<AGROW>
+            source = yamada.model.SourceLocationUpdate.relocateFindings(document.SourceFindings, batch, analysis);
+            validation = yamada.model.SourceLocationUpdate.relocateDiagnostics(document.ValidationDiagnostics, batch);
+            annotations = struct("Source", source, "Validation", validation);
+        end
+
+        function findings = relocateFindings(previousFindings, batch, analysis)
+            % relocateFindings Move each source finding's diagnostic and region together across a proven patch.
+            %   A record whose statement the batch deletes leaves whole; every
+            %   other record keeps its key and moves both outputs.
+            arguments (Input)
+                previousFindings yamada.model.SourceFinding
+                batch (1, 1) yamada.source.SourcePatchBatch
+                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty} = yamada.source.SourceAnalysis.empty
             end
+            arguments (Output)
+                findings yamada.model.SourceFinding
+            end
+            findings = yamada.model.SourceFinding.empty(1, 0);
+            for finding = reshape(previousFindings, 1, [])
+                diagnostic = yamada.model.SourceLocationUpdate.relocateDiagnostics(finding.Diagnostic, batch);
+                region = yamada.model.SourceLocationUpdate.relocateRegion(finding.Region, batch, analysis);
+                if numel(diagnostic) < numel(finding.Diagnostic) || numel(region) < numel(finding.Region), continue, end
+                findings(end + 1) = finding.withOutputs(diagnostic, region); %#ok<AGROW>
+            end
+        end
+
+        function region = relocateRegion(previous, batch, analysis)
+            % relocateRegion Move one unknown region, or drop it when the batch deletes its statement.
+            arguments (Input)
+                previous yamada.model.UnknownSourceRegion {mustBeScalarOrEmpty}
+                batch (1, 1) yamada.source.SourcePatchBatch
+                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty}
+            end
+            arguments (Output)
+                region yamada.model.UnknownSourceRegion
+            end
+            region = yamada.model.UnknownSourceRegion.empty;
+            if isempty(previous), return, end
+            [span, valid] = batch.mapSpan(previous.Span);
+            if ~valid && any(arrayfun(@(edit) strlength(edit.Text) == 0 && edit.Start <= previous.Span.StartOffset && ...
+                    edit.End >= previous.Span.EndOffset, batch.Edits)), return, end
+            assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
+            text = previous.Text;
+            % A replacement inside the statement changes the text the region preserves.
+            inside = arrayfun(@(edit) edit.End >= edit.Start && edit.Start >= previous.Span.StartOffset && ...
+                edit.End <= previous.Span.EndOffset, batch.Edits);
+            if any(inside) && ~isempty(analysis)
+                index = analysis.statementIndices(span);
+                assert(isscalar(index), "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
+                text = analysis.Statements(index).Text;
+            end
+            region = yamada.model.UnknownSourceRegion(text, span, previous.Reason);
         end
 
         function diagnostics = relocateDiagnostics(previousDiagnostics, batch)

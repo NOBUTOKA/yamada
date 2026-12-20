@@ -45,7 +45,8 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
                     document.setProperty(label.Id, struct("Path", "FontSize", "Value", {23}));
                     baseline = document.validatePropertyCommit();
                     other = yamada.model.Diagnostic("preview-only", "warning", "Derived presentation data.");
-                    document.Diagnostics = [other baseline];
+                    document.presentOutput(string.empty, other);
+                    published = document.Diagnostics;
 
                     % Apply the edit and compare its diagnostics with independent validation.
                     if batch
@@ -57,7 +58,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) CommittedPropertySourcePla
                     actual = document.validatePropertyCommit();
                     testCase.verifyEqual(actual, baseline);
                     % Validation replaces its own findings and keeps the finding it did not produce.
-                    testCase.verifyEqual(document.Diagnostics, [other baseline]);
+                    testCase.verifyEqual(document.Diagnostics, published);
                     testCase.verifyEqual(label.getProperty("FontSize").LiteralValue, 31);
                     testCase.verifyEqual(document.HistoryIndex, 2);
 

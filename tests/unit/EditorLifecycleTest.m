@@ -781,6 +781,39 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             clear cleanup
         end
 
+        % Guarantee: an applied edit ends the reports of the previous operation, such as a blocked save, and a gesture that changes nothing keeps them.
+        % Failure mode: a save report stays listed after an edit changed the document it described, or a rename to the same name drops it.
+        function appliedEditEndsOperationReports(testCase)
+            % appliedEditEndsOperationReports Keep reports through a same-name rename and drop them once Undo applies.
+            app = yamada(lifecycleForTest(struct()), Visible="off");
+            cleanup = onCleanup(@() deleteIfValid(app));
+            addPaletteComponent("Button");
+            testCase.assertEqual(app.Document.HistoryIndex, 1);
+
+            % The report stands in for a blocked save, whose reports only the editor presents.
+            report = yamada.model.Diagnostic("class-rename-unsupported", "error", "Save was blocked.");
+            app.Document.presentOutput(string.empty, report);
+            reported = @() any(string({app.Document.Diagnostics.Code}) == "class-rename-unsupported");
+            testCase.assertTrue(reported());
+
+            % Committing the inline rename with the same name changes nothing.
+            figure = editorFigure();
+            tree = findall(figure, "Type", "uitree");
+            node = tree.SelectedNodes;
+            tree.SelectionChangedFcn(tree, struct("SelectedNodes", node));
+            figure.CurrentObject = node;
+            figure.WindowKeyPressFcn(figure, struct("Key", "f2", "Modifier", {{}}));
+            testCase.assertNumElements(findall(figure, "Tag", "yamada-hierarchy-rename"), 1);
+            figure.WindowKeyPressFcn(figure, struct("Key", "return", "Modifier", {{}}));
+            testCase.verifyEqual(app.Document.HistoryIndex, 1);
+            testCase.verifyTrue(reported());
+
+            invokeEditorMenu("Undo");
+            testCase.verifyEqual(app.Document.HistoryIndex, 0);
+            testCase.verifyFalse(reported());
+            clear cleanup
+        end
+
         % Guarantee: Close chosen while Save As waits for its target runs after the save completes.
         % Failure mode: the editor is deleted while Save As still uses it, or the Close request is lost.
         function closeChosenDuringSaveAsRunsAfterTheSave(testCase)

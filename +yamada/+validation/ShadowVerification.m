@@ -6,8 +6,10 @@ classdef ShadowVerification
     %   comparison covers the generated source, the component model that
     %   Preview renders, the model validation findings, and the cached effective
     %   states that the Inspector and Preview read, including replayed axes
-    %   call effects. It reads the committed document only; all full-path work
-    %   runs on the copy. A mismatch raises
+    %   call effects. Source findings are compared with an independent parse of
+    %   the committed text instead, so a defect that both paths share still
+    %   differs. It reads the committed document only; all full-path work runs
+    %   on the copy or the independent parse. A mismatch raises
     %   yamada:validation:ShadowMismatch. The switch is off by default and is
     %   intended for tests.
     %
@@ -69,6 +71,17 @@ classdef ShadowVerification
                         yamada.validation.ShadowVerification.diagnosticKeys(full.Diagnostics, skip))
                     mismatches(end + 1) = "diagnostics";
                 end
+            end
+
+            % Source findings are compared with an independent parse of the committed text,
+            % because the full path on the copy can share a defect with the fast path.
+            % Validation never writes them, so pending owners are compared too.
+            reference = yamada.source.AppSourceParser.parseText(fast.Text);
+            live = yamada.validation.ShadowVerification.sourceKeys(document, document.SourceFindings);
+            parsed = yamada.validation.ShadowVerification.sourceKeys(reference, reference.SourceFindings);
+            if ~isequal(live, parsed)
+                mismatches(end + 1) = "source findings (" + ...
+                    yamada.validation.ShadowVerification.firstDifference(live, parsed, "Findings") + ")";
             end
 
             % Every state the fast path retained must equal an independent resolution.
@@ -199,6 +212,55 @@ classdef ShadowVerification
                 keys(end + 1) = strjoin([diagnostic.Code, diagnostic.Severity, diagnostic.Owner, diagnostic.Message], "|"); %#ok<AGROW>
             end
             keys = sort(keys);
+        end
+
+        function keys = sourceKeys(document, findings)
+            % sourceKeys Describe source findings in order by stage, site, rule, diagnostic, and region.
+            %   The diagnostic part is its code, severity, owner, offsets, and
+            %   message; the region part is its reason, offsets, and text. An
+            %   owner that names no component of the document, such as an
+            %   unresolved name, is kept as written after a question mark. The
+            %   occurrence identity is left out: it is assigned per parse.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                findings yamada.model.SourceFinding
+            end
+            arguments (Output)
+                keys (1, :) string
+            end
+            ids = string({document.Components.Id}); names = string({document.Components.Name});
+            keys = strings(1, 0);
+            for finding = reshape(findings, 1, [])
+                parts = [finding.Stage, string(finding.Site), finding.Rule];
+                diagnostic = finding.Diagnostic;
+                if isempty(diagnostic)
+                    parts(end + 1) = "-"; %#ok<AGROW>
+                else
+                    owner = names(ids == diagnostic.ComponentId);
+                    if isempty(owner), owner = "?" + diagnostic.ComponentId; end
+                    parts = [parts, diagnostic.Code, diagnostic.Severity, owner(1), ...
+                        yamada.validation.ShadowVerification.spanKey(diagnostic.SourceSpan), diagnostic.Message]; %#ok<AGROW>
+                end
+                region = finding.Region;
+                if isempty(region)
+                    parts(end + 1) = "-"; %#ok<AGROW>
+                else
+                    parts = [parts, region.Reason, yamada.validation.ShadowVerification.spanKey(region.Span), region.Text]; %#ok<AGROW>
+                end
+                keys(end + 1) = strjoin(parts, "|"); %#ok<AGROW>
+            end
+        end
+
+        function key = spanKey(span)
+            % spanKey Describe a source span by its offsets, or "-" when it is absent.
+            arguments (Input)
+                span omal.SourceSpan {mustBeScalarOrEmpty}
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            key = "-";
+            if ~isempty(span), key = span.StartOffset + ":" + span.EndOffset; end
         end
     end
 end
