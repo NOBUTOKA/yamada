@@ -27,7 +27,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
                 testCase.verifyEqual(actual, expected);
                 testCase.verifyEqual(document.HistoryIndex, index);
                 % No caller-owned diagnostic refresh can replace the retained proof.
-                document.Diagnostics = yamada.model.Diagnostic("presentation", "warning", "Presentation only.");
+                document.presentOutput(string.empty, yamada.model.Diagnostic("presentation", "warning", "Presentation only."));
                 testCase.verifyEqual(document.validatePropertyCommit(), expected);
             end
             source = yamada.source.RoundTripGenerator().generate(document);

@@ -508,8 +508,10 @@ classdef yamada < handle
             end
 
             % Validation is model-only and is safe for both new and opened documents.
+            % It publishes its own findings; the list shows them beside every other finding.
             diagnostics = yamada.validation.ModelValidator.validate(app.Document);
-            app.refreshDiagnostics(diagnostics);
+            app.Document.presentOutput(string.empty, yamada.model.Diagnostic.empty);
+            app.refreshDiagnostics(app.Document.Diagnostics);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Validation found blocking errors.");
             else
@@ -666,7 +668,7 @@ classdef yamada < handle
                 if applied
                     app.restorePreviewTabSelections();
                     if ~isempty(diagnostics)
-                        app.Document.addPresentationDiagnostics(diagnostics);
+                        app.Document.presentPreview(diagnostics, false);
                         app.refreshDiagnostics(app.Document.Diagnostics);
                     end
                 end
@@ -705,7 +707,7 @@ classdef yamada < handle
             if ~applied
                 app.refreshPreview();
             else
-                if ~isempty(diagnostics), app.Document.addPresentationDiagnostics(diagnostics); end
+                if ~isempty(diagnostics), app.Document.presentPreview(diagnostics, false); end
                 % Scoped reconstruction retains the overlay but may replace tab-native handles.
                 app.restorePreviewTabSelections();
             end
@@ -1554,7 +1556,10 @@ classdef yamada < handle
 
             % The preview is disposable editor state and never shares opened handles.
             delete(app.PreviewScrollPanel.Children);
-            if isempty(app.Document) || strlength(app.Document.RootComponentId) == 0
+            if isempty(app.Document), return, end
+            if strlength(app.Document.RootComponentId) == 0
+                % Nothing is rendered, so no earlier render's report still holds.
+                app.Document.presentPreview(yamada.model.Diagnostic.empty, true);
                 return
             end
             root = app.Document.getComponent(app.Document.RootComponentId);
@@ -1563,10 +1568,9 @@ classdef yamada < handle
                 app.Document, app.PreviewScrollPanel);
             app.restorePreviewTabSelections();
             app.createInteractionOverlay();
-            if ~isempty(diagnostics)
-                app.Document.addPresentationDiagnostics(diagnostics);
-                app.refreshDiagnostics(app.Document.Diagnostics);
-            end
+            % A complete render replaces the reports of every earlier render.
+            app.Document.presentPreview(diagnostics, true);
+            app.refreshDiagnostics(app.Document.Diagnostics);
         end
 
         function layoutPreviewCanvas(app)
@@ -4527,8 +4531,11 @@ classdef yamada < handle
             end
         end
 
-        function [source, diagnostics] = generateSource(app, targetClassName, updatePreview)
+        function [source, diagnostics, reports] = generateSource(app, targetClassName, updatePreview)
             % generateSource Generate source with the requested class identity.
+            %   diagnostics decides whether the source can be saved; reports
+            %   are the findings of the class-name rewrite itself, which the
+            %   document does not publish on its own.
             arguments (Input)
                 app (1, 1) yamada
                 targetClassName (1, 1) string = ""
@@ -4537,6 +4544,7 @@ classdef yamada < handle
             arguments (Output)
                 source string
                 diagnostics yamada.model.Diagnostic
+                reports yamada.model.Diagnostic
             end
 
             % Shown documents start published and every editor command publishes its source.
@@ -4544,15 +4552,16 @@ classdef yamada < handle
                 targetClassName = app.Document.ClassName;
             end
             source = app.Document.CurrentText;
+            reports = yamada.model.Diagnostic.empty;
             diagnostics = app.Document.validatePropertyCommit();
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 return
             end
-            [source, renameDiagnostics] = yamada.source.AppClassIdentityRewriter.rewrite( ...
+            [source, reports] = yamada.source.AppClassIdentityRewriter.rewrite( ...
                 source, targetClassName);
-            diagnostics = [diagnostics renameDiagnostics];
+            diagnostics = [diagnostics reports];
             if updatePreview
-                app.Document.presentOutput(source, diagnostics);
+                app.Document.presentOutput(source, reports);
             end
         end
 
@@ -4620,12 +4629,13 @@ classdef yamada < handle
 
             % Validate detached intentions before committing any document metadata changes.
             try
-                [source, diagnostics] = app.generateSource(targetClassName, false);
+                [source, diagnostics, reports] = app.generateSource(targetClassName, false);
             catch exception
                 app.setStatus("Save is blocked: " + string(exception.message));
                 return
             end
-            app.refreshDiagnostics(diagnostics);
+            app.Document.presentOutput(string.empty, reports);
+            app.refreshDiagnostics(app.Document.Diagnostics);
             app.updateSaveState(diagnostics);
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Save is blocked by errors.");
@@ -4659,7 +4669,9 @@ classdef yamada < handle
                 app.setStatus("File written, but the document changed while saving: " + string(exception.message));
                 return
             end
-            app.Document.presentOutput(string.empty, diagnostics);
+            % Saving ends the BOM notice, so the list is shown again.
+            app.Document.presentOutput(string.empty, reports);
+            app.refreshDiagnostics(app.Document.Diagnostics);
             app.SavedSourceText = source;
             app.DismissedExternalSourceText = string.empty;
             app.SavePathConfirmed = true;
@@ -5045,6 +5057,9 @@ classdef yamada < handle
                 applied (1, 1) logical = true
             end
 
+            % An applied edit ends the reports of the previous operation, such as a blocked save;
+            % they described a document state that no longer exists. A gesture that changed nothing keeps them.
+            if applied, app.Document.endReportsAfterEdit(); end
             try
                 refresh();
             catch exception

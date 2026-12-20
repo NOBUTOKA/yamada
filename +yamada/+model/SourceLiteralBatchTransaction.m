@@ -21,8 +21,7 @@ classdef SourceLiteralBatchTransaction
         Catalog yamada.model.ComponentRegistry
         Projection struct
         Updates yamada.model.SourceLocationUpdate = yamada.model.SourceLocationUpdate.empty
-        Diagnostics yamada.model.Diagnostic
-        Regions yamada.model.UnknownSourceRegion
+        Annotations struct
         Metadata struct
     end
     methods
@@ -63,7 +62,7 @@ classdef SourceLiteralBatchTransaction
                 assert(update.CanApply, "yamada:SourceLiteralTransaction:WiderProof", "Changed syntax requires range rebinding.");
                 obj.Updates(end + 1) = update;
             end
-            [obj.Diagnostics, obj.Regions] = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch);
+            obj.Annotations = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch);
             obj.Metadata = document.Metadata; obj.Metadata.SourceSnapshotText = obj.AfterSource.Text;
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
@@ -93,8 +92,7 @@ classdef SourceLiteralBatchTransaction
             for binding = obj.Bindings
                 document.getComponent(binding.ComponentId).synchronizeSourceSettings(binding.Settings, binding.FactoryArguments);
             end
-            document.Diagnostics = obj.Diagnostics;
-            document.UnknownRegions = obj.Regions; document.Metadata = obj.Metadata;
+            document.publishAnnotations(obj.Annotations); document.Metadata = obj.Metadata;
         end
     end
 end

@@ -155,7 +155,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             document = yamada.source.AppSourceParser.parseText(source);
             leaf = document.getComponentByName(leaf.Name);
             before = yamada.model.DocumentEditAvailability.copying(document, leaf.Id);
-            document.Diagnostics = yamada.model.Diagnostic.empty;
+            % An editor refresh validates again and replaces the presented reports.
+            yamada.validation.ModelValidator.validate(document);
+            document.presentOutput(string.empty, yamada.model.Diagnostic.empty);
             state = yamada.model.DocumentEditAvailability.copying(document, leaf.Id);
             testCase.verifyTrue(state.Enabled);
             testCase.verifyEqual(state, before);

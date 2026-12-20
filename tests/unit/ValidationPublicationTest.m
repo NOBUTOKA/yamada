@@ -85,12 +85,12 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             document.redo(); document.validatePropertyCommit(); verifyStateBindings(testCase, document, registry);
         end
 
-        % Guarantee: committing, editing, and saving replace only model validation findings, so the source findings of edited and unedited owners stay published.
-        % Failure mode: a reused or bounded validation result is published over the whole list, so a source-expression warning disappears after a commit, a literal edit of its owner, or a save, or the reused result holds a source warning and Shadow verification rejects a correct edit.
+        % Guarantee: committing, editing, generating, and saving replace only model validation findings, so the source findings of edited and unedited owners stay published, once each.
+        % Failure mode: a reused or bounded validation result or a generation result is published over the whole list, so a source-expression warning disappears after a commit, a literal edit of its owner, a generation, or a save, or the reused result holds a source warning and Shadow verification rejects a correct edit.
         function validationKeepsSourceFindings(testCase)
-            % validationKeepsSourceFindings Keep every source warning through validation, literal edits, and saves.
+            % validationKeepsSourceFindings Keep every source warning through validation, literal edits, generation, and saves.
             expected = ["source-expression|Button", "source-expression|Target"];
-            for operation = ["commit", "same-owner", "pending-owner", "save", "save-as"]
+            for operation = ["commit", "same-owner", "pending-owner", "generate", "save", "save-as"]
                 document = yamada.source.AppSourceParser.parseText(sourceFindingFixture());
                 opened = EditAssertions.capture(document);
                 testCase.assertEqual(findingKeys(document), expected);
@@ -102,6 +102,10 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
                         % A new setting leaves its owner pending, and Shadow compares that owner's other findings.
                         document.setProperty(button.Id, struct("Path", "Position", "Value", {[20 30 110 23]}));
                         document.setProperty(target.Id, struct("Path", "Tooltip", "Value", {"tip"}));
+                    case "generate"
+                        % Generation reports to its caller; repeating it publishes nothing twice.
+                        yamada.source.RoundTripGenerator().generate(document);
+                        yamada.source.RoundTripGenerator().generate(document);
                     case {"save", "save-as"}
                         source = document.CurrentText; className = document.ClassName;
                         if operation == "save-as"
@@ -115,6 +119,113 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
                 document.validatePropertyCommit();
                 testCase.verifyEqual(findingKeys(document), expected, operation + " and commit");
             end
+        end
+
+        % Guarantee: a literal edit moves each source finding with its key, and its diagnostic and region together.
+        % Failure mode: an edit moves a diagnostic and its region apart, rekeys a finding, or splits the two rules of one statement.
+        function literalEditMovesSourceFindingsWhole(testCase)
+            % literalEditMovesSourceFindingsWhole Keep each finding's key and pair its outputs across a shifting edit.
+            source = strjoin(["classdef MovedApp < handle", "    properties", "        UIFigure matlab.ui.Figure", ...
+                "        Other matlab.ui.control.Button", "        StatusLabel matlab.ui.control.Label", "    end", ...
+                "    methods", "        function app = MovedApp", "            createComponents(app);", "        end", ...
+                "        function createComponents(app)", "            app.UIFigure = uifigure();", ...
+                "            app.Other = uibutton(app.UIFigure);", "            app.Other.Position = [1 2 3 4];", ...
+                "            app.StatusLabel = uilabel(app.UIFigure);", "            app.Undeclared = uilabel(app.UIFigure);", ...
+                "            if true", "                app.StatusLabel.Text = someText;", "            end", ...
+                "        end", "    end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            before = document.SourceFindings;
+            testCase.assertNotEmpty(before);
+            other = document.getComponentByName("Other");
+
+            text = document.CurrentText;
+            document.setProperty(other.Id, struct("Path", "Position", "Value", {[100 200 300 400]}));
+
+            % Keys stay; both outputs of a record move by the inserted length, and a region keeps its text.
+            after = document.SourceFindings;
+            testCase.assertEqual(numel(after), numel(before));
+            testCase.verifyEqual([after.Occurrence; after.Stage; string([after.Site]); after.Rule], ...
+                [before.Occurrence; before.Stage; string([before.Site]); before.Rule]);
+            shift = strlength(document.CurrentText) - strlength(text);
+            testCase.assertGreaterThan(shift, 0);
+            for index = 1:numel(after)
+                if ~isempty(before(index).Diagnostic.SourceSpan)
+                    testCase.verifyEqual(after(index).Diagnostic.SourceSpan.StartOffset, ...
+                        before(index).Diagnostic.SourceSpan.StartOffset + shift);
+                end
+                if isempty(before(index).Region), continue, end
+                testCase.verifyEqual(after(index).Region.Span, after(index).Diagnostic.SourceSpan);
+                testCase.verifyEqual(after(index).Region.Text, before(index).Region.Text);
+            end
+        end
+
+        % Guarantee: a rename gives each region its statement's edited text as the parser records it, so the next correct edit passes Shadow verification.
+        % Failure mode: a renamed region keeps the statement terminator, and Shadow verification rejects the next edit as a source findings mismatch.
+        function renameKeepsRegionTextAsParsed(testCase)
+            % renameKeepsRegionTextAsParsed Match a reparse after renaming a referenced component, then accept a literal edit.
+            previous = yamada.validation.ShadowVerification.enable(true);
+            restore = onCleanup(@() yamada.validation.ShadowVerification.enable(previous));
+            document = yamada.source.AppSourceParser.parseText(sourceFindingFixture());
+            document.renameComponent(document.getComponentByName("Menu").Id, "NewMenu");
+
+            reference = yamada.source.AppSourceParser.parseText(document.CurrentText);
+            testCase.verifyEqual(string({document.UnknownRegions.Text}), string({reference.UnknownRegions.Text}));
+            testCase.verifyEqual([document.UnknownRegions.Span], [reference.UnknownRegions.Span]);
+            testCase.verifySubstring(strjoin(string({document.UnknownRegions.Text}), newline), "app.NewMenu");
+
+            % Shadow verification compares the regions with a reparse and raises on a mismatch.
+            button = document.getComponentByName("Button");
+            document.setProperty(button.Id, struct("Path", "Position", "Value", {[20 30 110 23]}));
+            testCase.verifyEqual(button.getProperty("Position").LiteralValue, [20 30 110 23]);
+            clear restore
+        end
+
+        % Guarantee: the BOM notice of an opened file stays through edits and validation and ends when the document is saved, which writes no BOM; the source findings stay throughout.
+        % Failure mode: an edit or a validation drops the notice while the file still has its BOM, or the notice outlives the save that removed the BOM, or the save drops source findings with it.
+        function byteOrderMarkNoticeEndsAtSave(testCase)
+            % byteOrderMarkNoticeEndsAtSave Keep the BOM notice until a save writes the file without it.
+            folder = string(testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder);
+            path = fullfile(folder, "SourceFindingApp.m");
+            file = fopen(path, "w"); closeFile = onCleanup(@() fclose(file));
+            fwrite(file, [uint8([239 187 191]) unicode2native(sourceFindingFixture(), "UTF-8")]);
+            clear closeFile
+            document = yamada.source.AppSourceParser.parseFile(path);
+            opened = ["source-expression|Button", "source-expression|Target", "utf8-bom|"];
+            testCase.assertEqual(findingKeys(document), opened);
+
+            % Edits and validation describe the source, not the bytes that were read.
+            document.setProperty(document.getComponentByName("Button").Id, struct("Path", "Position", "Value", {[20 30 110 23]}));
+            document.validatePropertyCommit();
+            yamada.validation.ModelValidator.validate(document);
+            testCase.verifyEqual(findingKeys(document), opened);
+
+            % The saved file has no BOM, so only the notice ends.
+            document.confirmSavedSource(yamada.model.SavedSourceCheckpoint(document, document.CurrentText, path));
+            testCase.verifyEqual(findingKeys(document), opened(1:2));
+        end
+
+        % Guarantee: an operation's reports and a complete preview render replace their own earlier reports, so repeating either shows each report once, and validation keeps them.
+        % Failure mode: a repeated save or render appends another copy of the same report, or validation erases the reports of the last render.
+        function reportsReplaceOnlyTheirOwnReports(testCase)
+            % reportsReplaceOnlyTheirOwnReports Repeat operation reports and complete renders without duplicating them.
+            document = yamada.source.AppSourceParser.parseText(sourceFindingFixture());
+            published = document.Diagnostics;
+            report = yamada.model.Diagnostic("class-name-report", "warning", "Report of one save.");
+            preview = yamada.model.Diagnostic("preview-position-unknown", "warning", "Report of one render.", ...
+                document.getComponentByName("Button").Id);
+            for attempt = 1:2
+                document.presentOutput(string.empty, report);
+                document.presentPreview(preview, true);
+                testCase.verifyEqual(document.Diagnostics, [published report preview], "attempt " + attempt);
+            end
+
+            % Validation keeps both; a render without reports and an operation without reports clear only their own.
+            yamada.validation.ModelValidator.validate(document);
+            testCase.verifyEqual(document.Diagnostics, [published report preview]);
+            document.presentPreview(yamada.model.Diagnostic.empty, true);
+            testCase.verifyEqual(document.Diagnostics, [published report]);
+            document.presentOutput(string.empty, yamada.model.Diagnostic.empty);
+            testCase.verifyEqual(document.Diagnostics, published);
         end
     end
 end
