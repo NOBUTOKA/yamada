@@ -55,6 +55,77 @@ classdef SourceClassifier < handle
         BoundByName dictionary = dictionary(string([]), [])
         % BoundById - Position in Bound of the record with each identity.
         BoundById dictionary = dictionary(string([]), [])
+        % Previous - Record of the classification this one may reuse, as record returns it.
+        Previous struct = struct([])
+        % PreviousMapping - Edited statement each statement of Previous maps to, 0 for none.
+        PreviousMapping double = zeros(1, 0)
+        % PreviousCreations - Creation target of Previous for each edited statement it maps to.
+        PreviousCreations dictionary = dictionary(double([]), double([]))
+        % PreviousVisits - Visit target of Previous for each edited statement and run.
+        PreviousVisits dictionary = dictionary(string([]), double([]))
+        % Logging - Whether reads are being recorded for the target under evaluation.
+        Logging logical = false
+        % LogKeys - Inputs the target under evaluation read.
+        LogKeys string = strings(1, 0)
+        % LogValues - Value of each input when it was read.
+        LogValues string = strings(1, 0)
+        % Templates - Arguments of each finding the target under evaluation produced.
+        Templates struct = struct("Stage", {}, "Site", {}, "Rule", {}, "Message", {}, "Owner", {}, "Preserved", {})
+        % Creations - Record of each creation target, in creation order.
+        Creations struct = struct([])
+        % Visits - Record of each visit target, in visit order.
+        Visits struct = struct([])
+        % Created - Records whose creation a visit before the current one ran.
+        Created dictionary = dictionary(string([]), true(0))
+        % CurrentAxes - Name of the axes an implicit call targets at the current visit.
+        CurrentAxes string = ""
+        % Consumed - Visits of each statement that reached a created record so far.
+        Consumed double = zeros(1, 0)
+        % VisitCounts - Number of visits of each statement.
+        VisitCounts double = zeros(1, 0)
+        % Contribution - What the visit under evaluation contributes to the flags.
+        Contribution struct = struct("Implicit", false, "AxesSetting", false, "Reviewed", false)
+        % Bindings - Binder requests of the visit under evaluation, replayed when it is reused.
+        Bindings struct = struct("Kind", {}, "RecordId", {}, "Assignment", {}, "Certain", {}, ...
+            "Ordinal", {}, "Effects", {}, "Implicit", {}, "Target", {}, "Key", {})
+        % Tracking - Whether the targets keep the order of Previous, so state that no target changed reads as before.
+        Tracking logical = false
+        % Diverged - State keys whose value may differ from the value at the same point of Previous.
+        Diverged dictionary = dictionary(string([]), true(0))
+        % Reached - Whether the initialization order runs each statement.
+        Reached logical = false(1, 0)
+        % UnresolvedAt - Whether each statement starts a call the initialization order left unresolved.
+        UnresolvedAt logical = false(1, 0)
+        % Facts - Per-statement fingerprint of the facts the rules read, and the source-wide keys, as record stores them.
+        Facts struct = struct()
+        % Replayable - Whether each creation target of Previous may be replayed in a run: its statement and the source-wide facts are unchanged.
+        ReplayCreation logical = false(1, 0)
+        % ReplayVisit - Whether each visit of Previous may be replayed in a run, by visit of Previous.
+        ReplayVisit logical = false(1, 0)
+        % SettingIndex - Settings the binder holds by record, path, and span, once read.
+        SettingIndex
+        % HasSettingIndex - Whether SettingIndex was read.
+        HasSettingIndex logical = false
+        % RecordKeys - recordKey of each record read so far, by identity.
+        RecordKeys dictionary = dictionary(string([]), string([]))
+        % MethodNames - Names of the class's methods, once read.
+        MethodNames string = strings(1, 0)
+        % MethodKey - MethodNames joined, as reads record it.
+        MethodKey string = ""
+        % HasMethodNames - Whether MethodNames was read.
+        HasMethodNames logical = false
+        % CreatedNow - Record whose creation the visit under evaluation ran, if any.
+        CreatedNow string = ""
+        % AxesWritten - Whether the visit under evaluation set CurrentAxes.
+        AxesWritten logical = false
+        % Reused - Number of creation and visit targets whose recorded result was reused.
+        Reused double = [0 0]
+        % UnresolvedStarts - Starts of the calls the initialization order left unresolved, once read.
+        UnresolvedStarts double = zeros(1, 0)
+        % HasUnresolvedStarts - Whether UnresolvedStarts was read.
+        HasUnresolvedStarts logical = false
+        % CatalogKey - Identity of the catalog this source is classified with, once read.
+        CatalogKey string = ""
         % RuleMemo - Memo of the registries this source is classified with, once read.
         RuleMemo yamada.source.SourceRuleMemo = yamada.source.SourceRuleMemo.empty
         % Unresolved - Whether a statement leaves initialization unresolved.
@@ -70,7 +141,10 @@ classdef SourceClassifier < handle
             % SourceClassifier Prepare the rules for one source and one binder.
             %   CONTEXT holds Statements, Order, Certain, Layout,
             %   PathDiagnostics, Occurrences, Prefix, and Document, and
-            %   optionally Catalog and Declarations. BINDER holds the
+            %   optionally Catalog, Declarations, and Previous with Mapping:
+            %   the record of an earlier classification and, for each of its
+            %   statements, the edited statement it maps to (0 for none).
+            %   BINDER holds the
             %   function handles Create, Creation, Assignment, Record, and
             %   Effects, and optionally RecordsSettings, true for a binder
             %   that records the factory settings of each creation it binds.
@@ -92,6 +166,9 @@ classdef SourceClassifier < handle
             if isfield(context, "Catalog"), obj.Catalog = context.Catalog; obj.HasCatalog = true; end
             if isfield(context, "Declarations"), obj.Declarations = context.Declarations; obj.HasDeclarations = true; end
             obj.Binder = binder;
+            if isfield(context, "Previous") && ~isempty(context.Previous)
+                obj.adoptPrevious(context.Previous, context.Mapping);
+            end
         end
 
         function result = classify(obj)
@@ -120,9 +197,25 @@ classdef SourceClassifier < handle
             obj.BoundByName = dictionary(string([]), []); obj.BoundById = dictionary(string([]), []);
             creationOrder = unique(obj.Order, "stable");
             creationOrder = [creationOrder setdiff(1:numel(obj.Statements), creationOrder, "stable")];
-            for index = creationOrder
-                findings = [findings obj.creationFindings(index)];
+            obj.Creations = struct("Statement", {}, "Keys", {}, "Values", {}, "Templates", {}, ...
+                "Unresolved", {}, "RecordId", {}, "RecordName", {}, "RecordKey", {}, "StateKeys", {}, "Replayable", {});
+            obj.Facts = obj.facts();
+            if ~isempty(obj.Previous), obj.prepareReuse(creationOrder); end
+            position = 1;
+            while position <= numel(creationOrder)
+                % A run of targets whose inputs are all unchanged is replayed at once.
+                last = obj.replayableRun(creationOrder, position);
+                if last >= position
+                    [runFindings, replayed] = obj.replayCreations(creationOrder(position:last));
+                    findings = [findings runFindings];
+                    obj.CompletedStatements = [obj.CompletedStatements creationOrder(position:position + replayed - 1)];
+                    position = position + replayed;
+                    if position > last, continue, end
+                end
+                index = creationOrder(position);
+                findings = [findings obj.creationTarget(index)];
                 obj.CompletedStatements(end + 1) = index;
+                position = position + 1;
             end
 
             % Each initialization visit is classified with the state of the visits before it.
@@ -135,8 +228,9 @@ classdef SourceClassifier < handle
                 ~isempty(finding.Diagnostic) && ~isempty(finding.Diagnostic.SourceSpan) && ...
                 any(flags.Reviewed == finding.Diagnostic.SourceSpan.StartOffset), findings);
             findings(reviewed) = [];
+            unresolved = obj.Unresolved || any([obj.Creations.Unresolved]);
             result = struct("Findings", findings, ...
-                "HasUnresolvedInitialization", obj.Unresolved || any(~ismember(unresolvedOffsets, flags.Reviewed)), ...
+                "HasUnresolvedInitialization", unresolved || any(~ismember(unresolvedOffsets, flags.Reviewed)), ...
                 "HasAxesSettingCalls", flags.HasAxesSettingCalls, "HasImplicitAxesCalls", flags.HasImplicitAxesCalls);
         end
 
@@ -155,10 +249,27 @@ classdef SourceClassifier < handle
             completed = struct("Statements", sort(obj.CompletedStatements), ...
                 "Visits", sort(obj.CompletedVisits));
         end
+
+        function record = record(obj)
+            % record Return what a later classification needs to reuse this one's results.
+            %   Creations and Visits hold, for each target, the inputs its
+            %   rules read with their values, the findings it produced as
+            %   templates, its contribution to the flags, and its effects on
+            %   the state of later targets. Reused counts the creation and
+            %   visit targets this classification took from an earlier one.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
+            arguments (Output)
+                record (1, 1) struct
+            end
+            record = struct("Creations", {obj.Creations}, "Visits", {obj.Visits}, "Reused", obj.Reused, ...
+                "Facts", obj.Facts, "Certain", obj.Certain);
+        end
     end
 
     methods (Static)
-        function [findings, flags, completed] = reclassify(document, carried)
+        function [findings, flags, completed, record] = reclassify(document, carried, previous)
             % reclassify Classify every statement of an edited source against the records the edit published.
             %   CARRIED is the source part of the annotations that
             %   yamada.model.SourceLocationUpdate.annotations prepared before
@@ -169,15 +280,20 @@ classdef SourceClassifier < handle
             %   them, so FINDINGS and FLAGS, the document flags the
             %   statements contribute, are those of a parse of the edited
             %   text. COMPLETED holds the Statements and Visits whose rules
-            %   ran to the end.
+            %   ran to the end or whose recorded result was reused. PREVIOUS
+            %   is the record of the classification of the source before the
+            %   edit, or empty; CARRIED.Mapping maps its statements to the
+            %   edited ones. RECORD is this classification's own record.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 carried (1, 1) struct
+                previous struct = struct([])
             end
             arguments (Output)
                 findings (1, :) yamada.model.SourceFinding
                 flags (1, 1) struct
                 completed (1, 1) struct
+                record (1, 1) struct
             end
             analysis = carried.Analysis;
             trace = carried.Trace;
@@ -185,11 +301,15 @@ classdef SourceClassifier < handle
             context = struct("Statements", analysis.Statements, "Order", trace.Order, "Certain", trace.Certain, ...
                 "Layout", analysis.Layout, "PathDiagnostics", trace.Diagnostics, "Occurrences", occurrences.Values, ...
                 "Prefix", occurrences.Prefix, "Document", document);
+            if ~isempty(previous)
+                context.Previous = previous; context.Mapping = carried.Mapping;
+            end
             classifier = yamada.source.SourceClassifier(context, yamada.source.SourceClassifier.modelBinder(document));
             result = classifier.classify();
             findings = result.Findings;
             flags = rmfield(result, "Findings");
             completed = classifier.completed();
+            record = classifier.record();
         end
 
         function binder = modelBinder(document)
@@ -207,7 +327,8 @@ classdef SourceClassifier < handle
             binder = struct("Create", @(plan) yamada.source.SourceClassifier.boundCreation(document, plan), ...
                 "Creation", @(varargin) [], ...
                 "Assignment", @yamada.source.SourceClassifier.boundAssignment, ...
-                "Record", @(varargin) [], "Effects", @yamada.source.SourceClassifier.boundEffects);
+                "Record", @(varargin) [], "Effects", @yamada.source.SourceClassifier.boundEffects, ...
+                "SettingIndex", @() yamada.source.SourceClassifier.settingIndex(document));
         end
 
         function catalog = catalogContext(statements, runningRelease)
@@ -234,7 +355,7 @@ classdef SourceClassifier < handle
                 catalogFolder = fileparts(catalogRoot);
                 indexPath = fullfile(catalogFolder, "availability.json");
                 if isfile(indexPath)
-                    catalog.Availability = jsondecode(fileread(indexPath));
+                    catalog.Availability = yamada.source.SourceClassifier.readAvailability(indexPath);
                     catalog.Unavailable = catalog.Availability.variants(~ismember( ...
                         string({catalog.Availability.variants.id}), catalog.VariantIds));
                     catalog.UnavailableFactories = string({catalog.Unavailable.factory});
@@ -358,6 +479,7 @@ classdef SourceClassifier < handle
             catalog = obj.catalog();
             registry = catalog.Registry;
             reached = ismember(index, obj.Order);
+            obj.note("reached", string(reached));
             syntax = obj.creationSyntax(statement);
 
             % An unregistered factory is preserved as source.
@@ -383,7 +505,11 @@ classdef SourceClassifier < handle
             declaredType = definition.DeclaredType;
             declarationSpan = omal.SourceSpan.empty;
             declarations = obj.declarations();
-            if isKey(declarations, creation.Name)
+            declared = isKey(declarations, creation.Name);
+            declaredKey = "none";
+            if declared, declaredKey = "type:" + declarations(creation.Name).DeclaredType; end
+            obj.note("declaration:" + creation.Name, declaredKey);
+            if declared
                 % An untyped declaration keeps the catalog type in the model only.
                 declaration = declarations(creation.Name);
                 if strlength(declaration.DeclaredType) > 0, declaredType = declaration.DeclaredType; end
@@ -415,6 +541,8 @@ classdef SourceClassifier < handle
                     unavailableRelease = parent.Metadata.UnavailableRelease;
                 end
             end
+            % The target of a ColorBar depends on the document's records, which no recorded input names.
+            if creation.Factory == "colorbar", obj.note("document", string(java.util.UUID.randomUUID())); end
             if creation.Factory == "colorbar" && (parentId == "" || ...
                     ~yamada.model.SubtreePlacementPlanner.accepts(obj.Document, parent, definition, obj.unboundIds()))
                 obj.Unresolved = true;
@@ -436,10 +564,7 @@ classdef SourceClassifier < handle
                     failure, creation.Name, true);
                 return
             end
-            obj.Names(end + 1) = component.Name;
-            obj.Bound(end + 1) = component;
-            if ~isKey(obj.BoundByName, component.Name), obj.BoundByName(component.Name) = numel(obj.Bound); end
-            obj.BoundById(component.Id) = numel(obj.Bound);
+            obj.bind(component);
             for property = skippedProperties
                 if registry.isUnavailableSourceProperty(definition.Id, property), continue, end
                 findings(end + 1) = obj.finding(index, "creation", 0, "source-creation-property", ...
@@ -460,99 +585,899 @@ classdef SourceClassifier < handle
             end
             findings = yamada.model.SourceFinding.empty(1, 0);
             flags = struct("HasAxesSettingCalls", false, "HasImplicitAxesCalls", false, "Reviewed", zeros(1, 0));
-            created = strings(1, 0);
-            currentAxes = "";
-            blockedCallNames = string({obj.Layout.Methods.Name});
-            unresolvedOffsets = obj.unresolvedOffsets();
+            obj.Created = dictionary(string([]), true(0));
+            obj.CurrentAxes = "";
             passes = zeros(1, numel(obj.Statements));
-            consumed = passes;
-            visitCounts = accumarray(reshape(obj.Order, [], 1), 1, [numel(obj.Statements) 1])';
+            obj.Consumed = passes;
+            obj.VisitCounts = accumarray(reshape(obj.Order, [], 1), 1, [numel(obj.Statements) 1])';
+            obj.Visits = struct("Statement", {}, "Pass", {}, "Keys", {}, "Values", {}, "Templates", {}, ...
+                "CreatedId", {}, "AxesWritten", {}, "AxesAfter", {}, "Consumed", {}, "Implicit", {}, "AxesSetting", {}, "Reviewed", {}, ...
+                "Bindings", {}, "StateKeys", {}, "Replayable", {});
+            % The site is which run of its statement each visit is, so other statements never shift it.
+            pass = zeros(1, numel(obj.Order));
+            for visit = 1:numel(obj.Order)
+                passes(obj.Order(visit)) = passes(obj.Order(visit)) + 1;
+                pass(visit) = passes(obj.Order(visit));
+            end
+            visit = 1;
+            while visit <= numel(obj.Order)
+                % A run of visits whose inputs are all unchanged is replayed at once.
+                last = obj.replayableVisits(visit, pass);
+                if last >= visit
+                    [runFindings, runFlags, replayed] = obj.replayVisits(visit:last, pass(visit:last));
+                    findings = [findings runFindings];
+                    flags.HasAxesSettingCalls = flags.HasAxesSettingCalls || runFlags.HasAxesSettingCalls;
+                    flags.HasImplicitAxesCalls = flags.HasImplicitAxesCalls || runFlags.HasImplicitAxesCalls;
+                    flags.Reviewed = [flags.Reviewed runFlags.Reviewed];
+                    obj.CompletedVisits = [obj.CompletedVisits visit:visit + replayed - 1];
+                    visit = visit + replayed;
+                    if visit > last, continue, end
+                end
+                index = obj.Order(visit);
+                findings = [findings obj.visitTarget(visit, index, pass(visit))];
+                target = obj.Visits(end);
+                flags.HasAxesSettingCalls = flags.HasAxesSettingCalls || target.AxesSetting;
+                flags.HasImplicitAxesCalls = flags.HasImplicitAxesCalls || target.Implicit;
+                if target.Reviewed, flags.Reviewed(end + 1) = obj.Statements(index).Span.StartOffset; end
+                obj.CompletedVisits(end + 1) = visit;
+                visit = visit + 1;
+            end
+        end
+
+        function findings = creationTarget(obj, index)
+            % creationTarget Classify one creation target, reusing its earlier result when every input it read is unchanged.
+            %   The rules read the state only through recorded reads, so a
+            %   target whose recorded inputs all read the same again takes
+            %   the same path and produces the same findings, contribution,
+            %   and binding. Otherwise the rules run again and record anew.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                index (1, 1) double
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+            end
+            earlier = [];
+            if ~isempty(obj.Previous) && isKey(obj.PreviousCreations, index)
+                earlier = obj.Previous.Creations(obj.PreviousCreations(index));
+                [component, valid] = obj.reboundRecord(earlier, index);
+                if valid && obj.readsAgain(earlier.Keys, earlier.Values, index, 0)
+                    % Replay the binding and rebuild the findings at the edited statement.
+                    if ~isempty(component)
+                        obj.bind(component);
+                        % Later targets that read this record see whether its attributes changed.
+                        if obj.keyOf(component) ~= earlier.RecordKey
+                            obj.diverge(["bound:" + component.Name, "bound-id:" + component.Id]);
+                        end
+                    else
+                        creation = obj.creationOf(obj.Statements(index).Text);
+                        if ~isempty(creation), obj.assertUnbound(obj.Statements(index), creation.Name); end
+                    end
+                    findings = obj.rebuild(earlier.Templates, index);
+                    earlier.Statement = index;
+                    obj.Creations(end + 1) = earlier;
+                    obj.Reused(1) = obj.Reused(1) + 1;
+                    return
+                end
+            end
+            obj.startReads();
+            obj.note("text", obj.Statements(index).Text);
+            obj.Unresolved = false;
+            bound = numel(obj.Bound);
+            findings = obj.creationFindings(index);
+            recordId = ""; recordName = ""; recordKey = "none";
+            if numel(obj.Bound) > bound
+                recordId = obj.Bound(end).Id; recordName = obj.Bound(end).Name; recordKey = obj.keyOf(obj.Bound(end));
+            end
+            [stateKeys, replayable] = yamada.source.SourceClassifier.stateKeys(obj.LogKeys);
+            obj.Creations(end + 1) = struct("Statement", index, "Keys", obj.LogKeys, "Values", obj.LogValues, ...
+                "Templates", obj.Templates, "Unresolved", obj.Unresolved, "RecordId", recordId, ...
+                "RecordName", recordName, "RecordKey", recordKey, "StateKeys", stateKeys, "Replayable", replayable);
+            obj.Unresolved = false;
+            obj.Logging = false;
+            % A binding that differs from the earlier one changes what later targets read.
+            if obj.Tracking
+                target = obj.Creations(end);
+                if isempty(earlier) || earlier.RecordId ~= target.RecordId || earlier.RecordKey ~= target.RecordKey || ...
+                        earlier.RecordName ~= target.RecordName
+                    obj.diverge(yamada.source.SourceClassifier.creationEffects(target));
+                    if ~isempty(earlier), obj.diverge(yamada.source.SourceClassifier.creationEffects(earlier)); end
+                end
+            end
+        end
+
+        function findings = visitTarget(obj, visit, index, pass)
+            % visitTarget Classify one visit, reusing its earlier result when every input it read is unchanged.
+            %   A reused visit replays its effects on the visit state: the
+            %   record it created, the axes an implicit call targets after
+            %   it, and whether it reached a created record.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                visit (1, 1) double
+                index (1, 1) double
+                pass (1, 1) double
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+            end
+            key = string(index) + ":" + string(pass);
+            earlier = [];
+            if ~isempty(obj.Previous) && isKey(obj.PreviousVisits, key)
+                earlier = obj.Previous.Visits(obj.PreviousVisits(key));
+                if obj.readsAgain(earlier.Keys, earlier.Values, index, visit) && ...
+                        obj.bindsAgain(earlier.Bindings, index, visit)
+                    if earlier.CreatedId ~= "", obj.Created(earlier.CreatedId) = true; end
+                    if earlier.AxesWritten, obj.CurrentAxes = earlier.AxesAfter; end
+                    obj.Consumed(index) = obj.Consumed(index) + earlier.Consumed;
+                    findings = obj.rebuild(earlier.Templates, index);
+                    earlier.Statement = index;
+                    obj.Visits(end + 1) = earlier;
+                    obj.Reused(2) = obj.Reused(2) + 1;
+                    return
+                end
+            end
+            obj.startReads();
+            obj.Bindings = obj.Bindings([]);
+            obj.note("text", obj.Statements(index).Text);
+            obj.note("visit", obj.visitKey(index, visit));
+            obj.Contribution = struct("Implicit", false, "AxesSetting", false, "Reviewed", false);
+            obj.AxesWritten = false;
+            obj.CreatedNow = "";
+            consumedBefore = obj.Consumed(index);
+            findings = obj.visitOne(visit, index, pass);
+            createdId = obj.CreatedNow;
+            [stateKeys, replayable] = yamada.source.SourceClassifier.stateKeys(obj.LogKeys);
+            obj.Visits(end + 1) = struct("Statement", index, "Pass", pass, "Keys", obj.LogKeys, ...
+                "Values", obj.LogValues, "Templates", obj.Templates, "CreatedId", createdId, ...
+                "AxesWritten", obj.AxesWritten, "AxesAfter", obj.CurrentAxes, "Consumed", obj.Consumed(index) - consumedBefore, ...
+                "Implicit", obj.Contribution.Implicit, "AxesSetting", obj.Contribution.AxesSetting, ...
+                "Reviewed", obj.Contribution.Reviewed, "Bindings", obj.Bindings, ...
+                "StateKeys", stateKeys, "Replayable", replayable);
+            obj.Logging = false;
+            % Effects that differ from the earlier visit's change what later visits read.
+            if obj.Tracking
+                target = obj.Visits(end);
+                if isempty(earlier) || earlier.CreatedId ~= target.CreatedId || earlier.AxesWritten ~= target.AxesWritten || ...
+                        earlier.AxesAfter ~= target.AxesAfter || earlier.Consumed ~= target.Consumed
+                    obj.diverge(yamada.source.SourceClassifier.visitEffects(target, index));
+                    if ~isempty(earlier), obj.diverge(yamada.source.SourceClassifier.visitEffects(earlier, index)); end
+                end
+            end
+        end
+
+        function findings = visitOne(obj, visit, index, pass)
+            % visitOne Apply the initialization rules to one visit, updating the visit state.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                visit (1, 1) double
+                index (1, 1) double
+                pass (1, 1) double
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+            end
+            findings = yamada.model.SourceFinding.empty(1, 0);
+            statement = obj.Statements(index);
+            single = obj.Certain(visit) && obj.VisitCounts(index) == 1;
+            unresolvedCall = obj.isUnresolvedCall(index);
+            creation = obj.creationOf(statement.Text);
+            if ~isempty(creation)
+                component = obj.boundNamed(creation.Name);
+                if ~isempty(component)
+                    obj.Binder.Creation(component, visit, index, single);
+                    obj.Created(component.Id) = true;
+                    obj.CreatedNow = component.Id;
+                    if any(component.Factory == ["axes", "uiaxes", "polaraxes", "geoaxes"])
+                        obj.writeAxes("");
+                        if single, obj.writeAxes(component.Name); end
+                    elseif component.Factory == "uifigure"
+                        obj.writeAxes("");
+                    end
+                end
+            end
+            assignment = obj.assignmentOf(statement.Text);
+            if ~isempty(assignment) && (assignment.Path == "CurrentAxes" || unresolvedCall)
+                % An unmodeled selection or call invalidates the implicit target.
+                obj.writeAxes("");
+            end
+            if isempty(assignment)
+                % Capture reviewed call effects without executing source or granting write ownership.
+                call = yamada.source.AxesSettingPlacement.recognizeCall(statement, obj.methodNames());
+                command = call.Command; tokens = call.Tokens; target = call.Target;
+                if strlength(command) > 0 || contains(statement.Text, "(")
+                    if call.IsSelection
+                        selected = obj.boundNamed(target);
+                        obj.writeAxes("");
+                        if ~isempty(selected) && obj.isCreated(selected.Id) && ...
+                                any(selected.Factory == ["axes", "uiaxes", "polaraxes", "geoaxes"]) && single
+                            obj.writeAxes(target);
+                            obj.Contribution.Reviewed = true;
+                        end
+                        return
+                    end
+                    implicit = strlength(target) == 0;
+                    if implicit && ~isempty(tokens)
+                        obj.Contribution.Implicit = true;
+                        target = obj.currentAxes();
+                    end
+                    if implicit && ~isempty(tokens) && (strlength(target) == 0 || ~obj.Certain(visit))
+                        findings(end + 1) = obj.finding(index, "initialization", pass, "unresolved-axes-target", ...
+                            "No unique axes target can be inferred for this setting.", "", false);
+                    end
+                    targetComponent = obj.boundNamed(target);
+                    if ~isempty(tokens) && ~isempty(targetComponent) && obj.isCreated(targetComponent.Id) && ...
+                            ~call.IsBlocked && single
+                        effects = yamada.source.AxesSettingPlacement.callEffects(call, targetComponent.Factory, implicit);
+                        if ~isempty(effects.Paths)
+                            if implicit
+                                findings(end + 1) = obj.finding(index, "initialization", pass, "implicit-axes-target", ...
+                                    "Axes setting uses an implicit target inferred as " + target + ".", targetComponent.Id, false);
+                            end
+                            obj.Contribution.AxesSetting = true;
+                            obj.bindEffects(index, targetComponent, effects, implicit, target);
+                            obj.Contribution.Reviewed = true;
+                            return
+                        end
+                    end
+                end
+                % Report command syntax whose effects remain unmodeled, unless an unresolved target was reported.
+                if strlength(command) > 0 && (isempty(tokens) || strlength(target) > 0)
+                    findings(end + 1) = obj.finding(index, "initialization", pass, "implicit-axes-target", ...
+                        "Axes setting """ + command + """ has no explicit target; its effects are preserved but not modeled.", "", false);
+                end
+                if unresolvedCall
+                    obj.writeAxes("");
+                end
+                return
+            end
+            component = obj.boundNamed(assignment.ComponentName);
+            isCreated = ~isempty(component) && obj.isCreated(component.Id);
+            if isCreated, obj.Consumed(index) = obj.Consumed(index) + 1; end
+            findings = obj.assignmentFindings(statement, index, visit, pass, ...
+                assignment, component, isCreated, obj.Consumed(index));
+        end
+
+        function writeAxes(obj, name)
+            % writeAxes Set the axes an implicit call targets after this visit, recording that the visit set it.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                name (1, 1) string
+            end
+            obj.CurrentAxes = name;
+            obj.AxesWritten = true;
+        end
+
+        function startReads(obj)
+            % startReads Begin recording the reads and findings of one target.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
+            obj.Logging = true;
+            obj.LogKeys = strings(1, 0);
+            obj.LogValues = strings(1, 0);
+            obj.Templates = obj.Templates([]);
+        end
+
+        function note(obj, key, value)
+            % note Record that the target under evaluation read KEY with VALUE.
+            %   The first read of a key is kept: the state a target reads
+            %   does not change while its rules run, except for state the
+            %   target itself writes after reading it.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                key (1, 1) string
+                value (1, 1) string
+            end
+            if ~obj.Logging || any(obj.LogKeys == key), return, end
+            obj.LogKeys(end + 1) = key;
+            obj.LogValues(end + 1) = value;
+        end
+
+        function same = readsAgain(obj, keys, values, index, visit)
+            % readsAgain Tell whether every recorded input reads the same value in the current state.
+            %   INDEX is the target's statement and VISIT its visit, 0 for a
+            %   creation target. An input this classifier cannot read again
+            %   never matches.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                keys (1, :) string
+                values (1, :) string
+                index (1, 1) double
+                visit (1, 1) double
+            end
+            arguments (Output)
+                same (1, 1) logical
+            end
+            same = false;
+            % Reads that check a record are not reads of the target under evaluation.
+            logging = obj.Logging; obj.Logging = false;
+            restore = onCleanup(@() obj.setLogging(logging)); %#ok<NASGU>
+            for position = 1:numel(keys)
+                key = keys(position);
+                kind = key; name = ""; if contains(key, ":"), kind = extractBefore(key, ":"); name = extractAfter(key, ":"); end
+                % State that no target changed since Previous reads as it did then.
+                if obj.Tracking && any(kind == ["ordinal", "axes", "created", "bound", "bound-id"])
+                    stateKey = key;
+                    if kind == "ordinal", stateKey = "ordinal:" + string(index); end
+                    if ~isKey(obj.Diverged, stateKey), continue, end
+                end
+                switch kind
+                    case "text", current = obj.Statements(index).Text;
+                    case "visit", current = string(obj.Certain(visit)) + "|" + string(obj.VisitCounts(index));
+                    case "reached", current = string(obj.Reached(index));
+                    case "unresolved", current = string(obj.UnresolvedAt(index));
+                    case "ordinal", current = string(obj.Consumed(index) + 1);
+                    case "catalog", current = obj.CatalogKey;
+                    case "methods", current = obj.MethodKey;
+                    case "axes", current = obj.CurrentAxes;
+                    case "created", current = string(isKey(obj.Created, name));
+                    case "bound", current = obj.keyOf(obj.boundNamed(name));
+                    case "bound-id", current = obj.keyOf(obj.boundWithId(name));
+                    case "declaration"
+                        declarations = obj.declarations();
+                        current = "none";
+                        if isKey(declarations, name), current = "type:" + declarations(name).DeclaredType; end
+                    otherwise
+                        return
+                end
+                if current ~= values(position), return, end
+            end
+            same = true;
+        end
+
+        function setLogging(obj, value)
+            % setLogging Restore whether reads are recorded.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                value (1, 1) logical
+            end
+            obj.Logging = value;
+        end
+
+        function key = visitKey(obj, index, visit)
+            % visitKey Describe the visit facts the rules read: its certainty and how often its statement runs.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                index (1, 1) double
+                visit (1, 1) double
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            key = string(obj.Certain(visit)) + "|" + string(obj.VisitCounts(index));
+        end
+
+        function result = isUnresolvedCall(obj, index)
+            % isUnresolvedCall Tell, recording the read, whether the initialization order left a call of this statement unresolved.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                index (1, 1) double
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = any(obj.unresolvedOffsets() == obj.Statements(index).Span.StartOffset);
+            obj.note("unresolved", string(result));
+        end
+
+        function result = isCreated(obj, id)
+            % isCreated Tell, recording the read, whether a visit before this one created the record ID.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                id (1, 1) string
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = isKey(obj.Created, id);
+            obj.note("created:" + id, string(result));
+        end
+
+        function name = currentAxes(obj)
+            % currentAxes Return, recording the read, the axes an implicit call targets at this visit.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
+            arguments (Output)
+                name (1, 1) string
+            end
+            name = obj.CurrentAxes;
+            obj.note("axes", name);
+        end
+
+        function names = methodNames(obj)
+            % methodNames Return, recording the read, the names of the class's methods, which shadow call names.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
+            arguments (Output)
+                names (1, :) string
+            end
+            if ~obj.HasMethodNames
+                obj.MethodNames = reshape(string({obj.Layout.Methods.Name}), 1, []);
+                obj.MethodKey = strjoin(obj.MethodNames, ",");
+                obj.HasMethodNames = true;
+            end
+            names = obj.MethodNames;
+            obj.note("methods", obj.MethodKey);
+        end
+
+        function key = keyOf(obj, component)
+            % keyOf Return recordKey of a bound record, computed once per record in this classification.
+            %   The records a classification reads do not change while it
+            %   runs, so one key per identity serves every read.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                component yamada.model.ComponentRecord {mustBeScalarOrEmpty}
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            if isempty(component), key = "none"; return, end
+            if isKey(obj.RecordKeys, component.Id), key = obj.RecordKeys(component.Id); return, end
+            key = yamada.source.SourceClassifier.recordKey(component);
+            obj.RecordKeys(component.Id) = key;
+        end
+
+        function bind(obj, component)
+            % bind Add a record to the records bound so far.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            obj.Names(end + 1) = component.Name;
+            obj.Bound(end + 1) = component;
+            if ~isKey(obj.BoundByName, component.Name), obj.BoundByName(component.Name) = numel(obj.Bound); end
+            obj.BoundById(component.Id) = numel(obj.Bound);
+        end
+
+        function [component, valid] = reboundRecord(obj, earlier, index)
+            % reboundRecord Find again the record an earlier creation target bound, at its edited statement.
+            %   The record must still exist under the same identity, with its
+            %   creation at the edited statement. A target that bound
+            %   nothing is valid with an empty record.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                earlier (1, 1) struct
+                index (1, 1) double
+            end
+            arguments (Output)
+                component yamada.model.ComponentRecord {mustBeScalarOrEmpty}
+                valid (1, 1) logical
+            end
+            component = yamada.model.ComponentRecord.empty;
+            valid = true;
+            if earlier.RecordId == "", return, end
+            component = obj.Document.getComponent(earlier.RecordId);
+            valid = ~isempty(component) && isequal(component.SourceSpans.Creation, obj.Statements(index).Span);
+        end
+
+        function findings = rebuild(obj, templates, index)
+            % rebuild Produce the findings of recorded templates at a statement, as the rules produce them.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                templates struct
+                index (1, 1) double
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+            end
+            findings = yamada.model.SourceFinding.empty(1, 0);
+            for template = reshape(templates, 1, [])
+                findings(end + 1) = obj.finding(index, template.Stage, template.Site, template.Rule, ...
+                    template.Message, template.Owner, template.Preserved);
+            end
+        end
+
+        function setting = bindAssignment(obj, index, visit, component, assignment, certain, ordinal)
+            % bindAssignment Ask the binder for the setting of one assignment visit, recording the request.
+            %   The setting's value kind, expression, and availability are
+            %   inputs of the rules, so they are recorded with the request.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                index (1, 1) double
+                visit (1, 1) double
+                component (1, 1) yamada.model.ComponentRecord
+                assignment (1, 1) struct
+                certain (1, 1) logical
+                ordinal (1, 1) double
+            end
+            arguments (Output)
+                setting (1, 1) yamada.model.PropertySetting
+            end
+            setting = obj.Binder.Assignment(obj.Statements(index), index, visit, component, assignment, certain, ordinal);
+            if ~obj.Logging, return, end
+            obj.Bindings(end + 1) = struct("Kind", "assignment", "RecordId", component.Id, "Assignment", assignment, ...
+                "Certain", certain, "Ordinal", ordinal, "Effects", [], "Implicit", false, "Target", "", ...
+                "Key", yamada.source.SourceClassifier.settingKey(setting));
+        end
+
+        function bindEffects(obj, index, target, effects, implicit, targetName)
+            % bindEffects Ask the binder to check the settings of a reviewed axes call, recording the request.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                index (1, 1) double
+                target (1, 1) yamada.model.ComponentRecord
+                effects (1, 1) struct
+                implicit (1, 1) logical
+                targetName (1, 1) string
+            end
+            obj.Binder.Effects(obj.Statements(index), index, target, effects, implicit, targetName);
+            if ~obj.Logging, return, end
+            obj.Bindings(end + 1) = struct("Kind", "effects", "RecordId", target.Id, "Assignment", [], ...
+                "Certain", false, "Ordinal", 0, "Effects", effects, "Implicit", implicit, "Target", targetName, "Key", "");
+        end
+
+        function same = bindsAgain(obj, bindings, index, visit)
+            % bindsAgain Repeat a reused visit's binder requests and tell whether each binds as before.
+            %   A binder that cannot bind raises, as it does when the rules
+            %   run, so a reused visit is checked as strictly as a
+            %   classified one.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                bindings struct
+                index (1, 1) double
+                visit (1, 1) double
+            end
+            arguments (Output)
+                same (1, 1) logical
+            end
+            same = false;
+            logging = obj.Logging; obj.Logging = false;
+            restore = onCleanup(@() obj.setLogging(logging)); %#ok<NASGU>
+            for binding = reshape(bindings, 1, [])
+                component = obj.boundWithId(binding.RecordId);
+                if isempty(component), return, end
+                if binding.Kind == "assignment"
+                    setting = obj.bindAssignment(index, visit, component, binding.Assignment, ...
+                        binding.Certain, binding.Ordinal);
+                    if yamada.source.SourceClassifier.settingKey(setting) ~= binding.Key, return, end
+                else
+                    obj.bindEffects(index, component, binding.Effects, binding.Implicit, binding.Target);
+                end
+            end
+            same = true;
+        end
+
+        function prepareReuse(obj, creationOrder)
+            % prepareReuse Read once the facts every reuse check compares, and find where state may differ from Previous.
+            %   Tracking holds when the targets that map to Previous run in
+            %   its order. Then a state key differs from its value at the
+            %   same point of Previous only through a target whose effects
+            %   differ: one classified anew with other effects, or one of
+            %   Previous that no longer runs. The effects of the latter are
+            %   marked diverged from the start.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                creationOrder (1, :) double
+            end
+            count = numel(obj.Statements);
+
+            % Each target that maps to Previous must keep its relative order.
+            earlierCreations = zeros(1, 0);
+            for index = creationOrder
+                if isKey(obj.PreviousCreations, index), earlierCreations(end + 1) = obj.PreviousCreations(index); end
+            end
+            passes = zeros(1, count);
+            visitKeys = strings(1, numel(obj.Order));
+            earlierVisits = zeros(1, 0);
             for visit = 1:numel(obj.Order)
                 index = obj.Order(visit);
-                statement = obj.Statements(index);
-                % The site is which run of this statement this visit is, so other statements never shift it.
                 passes(index) = passes(index) + 1;
-                pass = passes(index);
-                single = obj.Certain(visit) && visitCounts(index) == 1;
-                creation = obj.creationOf(statement.Text);
-                if ~isempty(creation)
-                    component = obj.boundNamed(creation.Name);
-                    if ~isempty(component)
-                        obj.Binder.Creation(component, visit, index, single);
-                        created(end + 1) = component.Id;
-                        if any(component.Factory == ["axes", "uiaxes", "polaraxes", "geoaxes"])
-                            currentAxes = "";
-                            if single, currentAxes = component.Name; end
-                        elseif component.Factory == "uifigure"
-                            currentAxes = "";
-                        end
-                    end
+                visitKeys(visit) = string(index) + ":" + string(passes(index));
+                if isKey(obj.PreviousVisits, visitKeys(visit)), earlierVisits(end + 1) = obj.PreviousVisits(visitKeys(visit)); end
+            end
+            obj.Tracking = all(diff(earlierCreations) > 0) && all(diff(earlierVisits) > 0);
+            if ~obj.Tracking, return, end
+
+            % A target replays in a run when its statement's facts and the source-wide facts are unchanged.
+            before = obj.Previous.Facts;
+            if isfield(before, "Statements") && before.Catalog == obj.Facts.Catalog && ...
+                    before.Methods == obj.Facts.Methods && before.Declarations == obj.Facts.Declarations
+                mapping = obj.PreviousMapping;
+                same = false(1, numel(before.Statements));
+                mapped = find(mapping(1:min(end, numel(same))) > 0);
+                same(mapped) = before.Statements(mapped) == obj.Facts.Statements(mapping(mapped));
+                creations = obj.Previous.Creations;
+                old = [creations.Statement];
+                obj.ReplayCreation = same(old) & [creations.Replayable];
+                visits = obj.Previous.Visits;
+                old = [visits.Statement];
+                obj.ReplayVisit = same(old) & [visits.Replayable];
+            end
+
+            % The effects of targets of Previous that no longer run differ from the start.
+            for position = setdiff(1:numel(obj.Previous.Creations), earlierCreations)
+                obj.diverge(yamada.source.SourceClassifier.creationEffects(obj.Previous.Creations(position)));
+            end
+            for position = setdiff(1:numel(obj.Previous.Visits), earlierVisits)
+                target = obj.Previous.Visits(position);
+                index = NaN;
+                if target.Statement <= numel(obj.PreviousMapping) && obj.PreviousMapping(target.Statement) > 0
+                    index = obj.PreviousMapping(target.Statement);
                 end
-                assignment = obj.assignmentOf(statement.Text);
-                if ~isempty(assignment) && (assignment.Path == "CurrentAxes" || ...
-                        any(unresolvedOffsets == statement.Span.StartOffset))
-                    % An unmodeled selection or call invalidates the implicit target.
-                    currentAxes = "";
+                obj.diverge(yamada.source.SourceClassifier.visitEffects(target, index));
+            end
+        end
+
+        function diverge(obj, keys)
+            % diverge Mark state keys whose value may differ from Previous at this point and later.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                keys (1, :) string
+            end
+            for key = keys
+                obj.Diverged(key) = true;
+            end
+        end
+
+        function facts = facts(obj)
+            % facts Fingerprint the facts the rules read of each statement, and the source-wide ones.
+            %   A statement's fingerprint joins its text, whether the
+            %   initialization order runs it, whether it starts a call that
+            %   order left unresolved, and how often it runs. The
+            %   source-wide facts are the catalog, the method names, and the
+            %   text of the property blocks the declarations come from.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
+            arguments (Output)
+                facts (1, 1) struct
+            end
+            count = numel(obj.Statements);
+            obj.Reached = false(1, count);
+            obj.Reached(unique(obj.Order)) = true;
+            if count == 0
+                starts = zeros(1, 0);
+            else
+                spans = [obj.Statements.Span]; starts = [spans.StartOffset];
+            end
+            obj.UnresolvedAt = ismember(starts, obj.unresolvedOffsets());
+            counts = accumarray(reshape(obj.Order, [], 1), 1, [count 1])';
+            texts = reshape(string({obj.Statements.Text}), 1, []);
+            statements = texts + char(1) + string(obj.Reached) + char(1) + string(obj.UnresolvedAt) + char(1) + string(counts);
+            obj.catalog();
+            obj.methodNames();
+            blocks = struct("Start", {}, "End", {}, "Assignable", {});
+            if isfield(obj.Layout, "PropertyBlocks"), blocks = obj.Layout.PropertyBlocks; end
+            declarations = strings(1, 0);
+            for block = reshape(blocks, 1, [])
+                declarations(end + 1) = string(block.Assignable) + char(2) + strjoin(texts(block.Start + 1:block.End - 1), char(1));
+            end
+            if ~isfield(obj.Layout, "PropertyBlocks")
+                % Declarations read without known blocks are not fingerprinted, so they never match.
+                declarations = string(java.util.UUID.randomUUID());
+            end
+            facts = struct("Statements", statements, "Catalog", obj.CatalogKey, "Methods", obj.MethodKey, ...
+                "Declarations", strjoin(declarations, char(3)));
+        end
+
+        function last = replayableRun(obj, order, first)
+            % replayableRun Return the last position of the run of creation targets from FIRST that replay, FIRST - 1 for none.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                order (1, :) double
+                first (1, 1) double
+            end
+            arguments (Output)
+                last (1, 1) double
+            end
+            last = first - 1;
+            if isempty(obj.ReplayCreation), return, end
+            checkState = numEntries(obj.Diverged) > 0;
+            for position = first:numel(order)
+                index = order(position);
+                if ~isKey(obj.PreviousCreations, index), return, end
+                earlier = obj.PreviousCreations(index);
+                if ~obj.ReplayCreation(earlier), return, end
+                if checkState && obj.readsDiverged(obj.Previous.Creations(earlier).StateKeys, index), return, end
+                last = position;
+            end
+        end
+
+        function last = replayableVisits(obj, first, pass)
+            % replayableVisits Return the last visit of the run from FIRST that replays, FIRST - 1 for none.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                first (1, 1) double
+                pass (1, :) double
+            end
+            arguments (Output)
+                last (1, 1) double
+            end
+            last = first - 1;
+            if isempty(obj.ReplayVisit), return, end
+            checkState = numEntries(obj.Diverged) > 0;
+            before = obj.Previous.Certain;
+            for visit = first:numel(obj.Order)
+                index = obj.Order(visit);
+                key = string(index) + ":" + string(pass(visit));
+                if ~isKey(obj.PreviousVisits, key), return, end
+                earlier = obj.PreviousVisits(key);
+                if ~obj.ReplayVisit(earlier) || before(earlier) ~= obj.Certain(visit), return, end
+                if checkState && obj.readsDiverged(obj.Previous.Visits(earlier).StateKeys, index), return, end
+                last = visit;
+            end
+        end
+
+        function result = readsDiverged(obj, keys, index)
+            % readsDiverged Tell whether a target reads a state key marked diverged.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                keys (1, :) string
+                index (1, 1) double
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            keys(keys == "ordinal") = "ordinal:" + string(index);
+            result = ~isempty(keys) && any(isKey(obj.Diverged, keys));
+        end
+
+        function [findings, replayed] = replayCreations(obj, indices)
+            % replayCreations Replay a run of creation targets of Previous at the edited statements INDICES.
+            %   A record a target bound must still be bound to its statement
+            %   under the same identity; the run stops before a target whose
+            %   record is not, and the rules classify that target. A statement
+            %   that bound none must still have no record, as the binder
+            %   requires when the rules run. REPLAYED counts the targets
+            %   replayed.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                indices (1, :) double
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+                replayed (1, 1) double
+            end
+            findings = yamada.model.SourceFinding.empty(1, 0);
+            positions = obj.PreviousCreations(indices);
+            targets = obj.Previous.Creations(positions);
+            replayed = numel(targets);
+            % Only targets that bound a record or produced findings have anything to replay.
+            active = find(string({targets.RecordId}) ~= "" | ~arrayfun(@(target) isempty(target.Templates), targets));
+            for k = active
+                target = targets(k);
+                index = indices(k);
+                if target.RecordId ~= ""
+                    [component, valid] = obj.reboundRecord(target, index);
+                    if ~valid, replayed = k - 1; break, end
+                    obj.bind(component);
+                    % Later targets that read this record see whether its attributes changed.
+                    if obj.keyOf(component) ~= target.RecordKey
+                        % Later targets of the run were accepted without this change, so the run ends here.
+                        obj.diverge(["bound:" + component.Name, "bound-id:" + component.Id]);
+                        replayed = k;
+                    end
+                elseif ~isempty(target.Templates)
+                    creation = obj.creationOf(obj.Statements(index).Text);
+                    if ~isempty(creation), obj.assertUnbound(obj.Statements(index), creation.Name); end
                 end
-                if isempty(assignment)
-                    % Capture reviewed call effects without executing source or granting write ownership.
-                    call = yamada.source.AxesSettingPlacement.recognizeCall(statement, blockedCallNames);
-                    command = call.Command; tokens = call.Tokens; target = call.Target;
-                    if strlength(command) > 0 || contains(statement.Text, "(")
-                        if call.IsSelection
-                            selected = obj.boundNamed(target);
-                            currentAxes = "";
-                            if ~isempty(selected) && any(created == selected.Id) && ...
-                                    any(selected.Factory == ["axes", "uiaxes", "polaraxes", "geoaxes"]) && single
-                                currentAxes = target;
-                                flags.Reviewed(end + 1) = statement.Span.StartOffset;
-                            end
-                            obj.CompletedVisits(end + 1) = visit;
-                            continue
-                        end
-                        implicit = strlength(target) == 0;
-                        if implicit && ~isempty(tokens)
-                            flags.HasImplicitAxesCalls = true;
-                            target = currentAxes;
-                        end
-                        if implicit && ~isempty(tokens) && (strlength(target) == 0 || ~obj.Certain(visit))
-                            findings(end + 1) = obj.finding(index, "initialization", pass, "unresolved-axes-target", ...
-                                "No unique axes target can be inferred for this setting.", "", false);
-                        end
-                        targetComponent = obj.boundNamed(target);
-                        if ~isempty(tokens) && ~isempty(targetComponent) && any(created == targetComponent.Id) && ...
-                                ~call.IsBlocked && single
-                            effects = yamada.source.AxesSettingPlacement.callEffects(call, targetComponent.Factory, implicit);
-                            if ~isempty(effects.Paths)
-                                if implicit
-                                    findings(end + 1) = obj.finding(index, "initialization", pass, "implicit-axes-target", ...
-                                        "Axes setting uses an implicit target inferred as " + target + ".", targetComponent.Id, false);
-                                end
-                                flags.HasAxesSettingCalls = true;
-                                obj.Binder.Effects(statement, index, targetComponent, effects, implicit, target);
-                                flags.Reviewed(end + 1) = statement.Span.StartOffset;
-                                obj.CompletedVisits(end + 1) = visit;
-                                continue
-                            end
-                        end
-                    end
-                    % Report command syntax whose effects remain unmodeled, unless an unresolved target was reported.
-                    if strlength(command) > 0 && (isempty(tokens) || strlength(target) > 0)
-                        findings(end + 1) = obj.finding(index, "initialization", pass, "implicit-axes-target", ...
-                            "Axes setting """ + command + """ has no explicit target; its effects are preserved but not modeled.", "", false);
-                    end
-                    if any(unresolvedOffsets == statement.Span.StartOffset)
-                        currentAxes = "";
-                    end
-                    obj.CompletedVisits(end + 1) = visit;
-                    continue
+                if ~isempty(target.Templates), findings = [findings obj.rebuild(target.Templates, index)]; end
+                if replayed == k, break, end
+            end
+            targets = targets(1:replayed);
+            statements = num2cell(indices(1:replayed));
+            [targets.Statement] = statements{:};
+            obj.Creations = [obj.Creations targets];
+            obj.Reused(1) = obj.Reused(1) + replayed;
+        end
+
+        function [findings, flags, replayed] = replayVisits(obj, visits, passes)
+            % replayVisits Replay a run of visits of Previous, with their effects on the visit state.
+            %   Each binder request a visit made is checked again; the run
+            %   stops before a visit whose settings no longer bind as before,
+            %   and the rules classify that visit. REPLAYED counts the
+            %   visits replayed.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                visits (1, :) double
+                passes (1, :) double
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+                flags (1, 1) struct
+                replayed (1, 1) double
+            end
+            findings = yamada.model.SourceFinding.empty(1, 0);
+            flags = struct("HasAxesSettingCalls", false, "HasImplicitAxesCalls", false, "Reviewed", zeros(1, 0));
+            indices = obj.Order(visits);
+            keys = string(indices) + ":" + string(passes);
+            positions = obj.PreviousVisits(keys);
+            targets = obj.Previous.Visits(positions);
+            % The run ends before the first visit whose settings no longer bind as before.
+            bound = obj.bindsQuickly(targets, indices, visits);
+            replayed = numel(targets);
+            if ~all(bound), replayed = find(~bound, 1) - 1; end
+            targets = targets(1:replayed);
+            indices = indices(1:replayed);
+            if replayed == 0, return, end
+            % Apply the run's effects on the visit state in the order the visits made them.
+            created = string({targets.CreatedId});
+            created = created(created ~= "");
+            if ~isempty(created), obj.Created(created) = true; end
+            written = find([targets.AxesWritten], 1, "last");
+            if ~isempty(written), obj.CurrentAxes = targets(written).AxesAfter; end
+            obj.Consumed = obj.Consumed + reshape(accumarray(reshape(indices, [], 1), ...
+                reshape([targets.Consumed], [], 1), [numel(obj.Consumed) 1]), 1, []);
+            flags.HasAxesSettingCalls = any([targets.AxesSetting]);
+            flags.HasImplicitAxesCalls = any([targets.Implicit]);
+            reviewed = indices([targets.Reviewed]);
+            if ~isempty(reviewed)
+                spans = [obj.Statements(reviewed).Span];
+                flags.Reviewed = [spans.StartOffset];
+            end
+            for k = find(~arrayfun(@(target) isempty(target.Templates), targets))
+                findings = [findings obj.rebuild(targets(k).Templates, indices(k))];
+            end
+            statements = num2cell(indices);
+            [targets.Statement] = statements{:};
+            obj.Visits = [obj.Visits targets];
+            obj.Reused(2) = obj.Reused(2) + replayed;
+        end
+
+        function bound = bindsQuickly(obj, targets, indices, visits)
+            % bindsQuickly Check the binder requests of replayed visits against the settings the binder holds.
+            %   BOUND tells, for each visit, whether each request binds as
+            %   before. A binder that offers an index of its assignment
+            %   settings is read once per classification; other requests
+            %   are repeated through the binder.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                targets struct
+                indices (1, :) double
+                visits (1, :) double
+            end
+            arguments (Output)
+                bound (1, :) logical
+            end
+            bound = true(1, numel(targets));
+            counts = arrayfun(@(target) numel(target.Bindings), targets);
+            if ~any(counts), return, end
+            bindings = [targets.Bindings];
+            owners = repelem(1:numel(targets), reshape(counts, 1, []));
+            indexed = isfield(obj.Binder, "SettingIndex");
+            assignment = string({bindings.Kind}) == "assignment" & indexed;
+            if any(assignment)
+                if ~obj.HasSettingIndex
+                    obj.SettingIndex = obj.Binder.SettingIndex();
+                    obj.HasSettingIndex = true;
                 end
-                component = obj.boundNamed(assignment.ComponentName);
-                isCreated = ~isempty(component) && any(created == component.Id);
-                if isCreated, consumed(index) = consumed(index) + 1; end
-                findings = [findings obj.assignmentFindings(statement, index, visit, pass, ...
-                    assignment, component, isCreated, consumed(index))];
-                obj.CompletedVisits(end + 1) = visit;
+                selected = bindings(assignment);
+                spans = [obj.Statements(indices(owners(assignment))).Span];
+                paths = arrayfun(@(binding) binding.Assignment.Path, selected);
+                keys = string({selected.RecordId}) + "|" + paths + "|" + string([spans.StartOffset]) + "|" + ...
+                    string([spans.EndOffset]) + "|" + string([selected.Ordinal]);
+                same = isKey(obj.SettingIndex, keys);
+                same(same) = obj.SettingIndex(keys(same)) == string({selected(same).Key});
+                failed = accumarray(reshape(owners(assignment), [], 1), reshape(~same, [], 1), [numel(targets) 1], @any);
+                bound = bound & ~reshape(failed, 1, []);
+            end
+            for k = reshape(unique(owners(~assignment)), 1, [])
+                bound(k) = bound(k) && obj.bindsAgain(targets(k).Bindings, indices(k), visits(k));
+            end
+        end
+
+        function adoptPrevious(obj, previous, mapping)
+            % adoptPrevious Index an earlier classification's targets by the edited statements they map to.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                previous (1, 1) struct
+                mapping (1, :) double
+            end
+            obj.Previous = previous;
+            obj.PreviousMapping = mapping;
+            for position = 1:numel(previous.Creations)
+                old = previous.Creations(position).Statement;
+                if old <= numel(mapping) && mapping(old) > 0
+                    obj.PreviousCreations(mapping(old)) = position;
+                end
+            end
+            for position = 1:numel(previous.Visits)
+                old = previous.Visits(position).Statement;
+                if old <= numel(mapping) && mapping(old) > 0
+                    obj.PreviousVisits(string(mapping(old)) + ":" + string(previous.Visits(position).Pass)) = position;
+                end
             end
         end
 
@@ -575,7 +1500,7 @@ classdef SourceClassifier < handle
                 findings (1, :) yamada.model.SourceFinding
             end
             findings = yamada.model.SourceFinding.empty(1, 0);
-            registry = yamada.model.ComponentRegistry.current();
+            registry = obj.catalog().Registry;
             if isempty(component)
                 findings(end + 1) = obj.finding(index, "initialization", pass, "unknown-assignment-component", ...
                     "Property assignment has no supported component record.", assignment.ComponentName, true);
@@ -601,7 +1526,8 @@ classdef SourceClassifier < handle
             end
             % Certainty comes from the initialization order, so the rules never read it back from a record.
             certain = obj.Certain(visit);
-            setting = obj.Binder.Assignment(statement, index, visit, component, assignment, certain, ordinal);
+            obj.note("ordinal", string(ordinal));
+            setting = obj.bindAssignment(index, visit, component, assignment, certain, ordinal);
             if component.isReleaseUnavailable()
                 obj.Binder.Record(component, setting, false);
                 return
@@ -655,6 +1581,10 @@ classdef SourceClassifier < handle
             arguments (Output)
                 finding (1, 1) yamada.model.SourceFinding
             end
+            if obj.Logging
+                obj.Templates(end + 1) = struct("Stage", stage, "Site", site, "Rule", rule, ...
+                    "Message", message, "Owner", owner, "Preserved", preserved);
+            end
             statement = obj.Statements(index);
             diagnostic = yamada.model.Diagnostic(rule, "warning", message, owner, statement.Span);
             region = yamada.model.UnknownSourceRegion.empty;
@@ -688,11 +1618,16 @@ classdef SourceClassifier < handle
             arguments (Output)
                 offsets (1, :) double
             end
+            if ~isempty(obj.UnresolvedStarts) || obj.HasUnresolvedStarts
+                offsets = obj.UnresolvedStarts;
+                return
+            end
             offsets = zeros(1, 0);
             for diagnostic = obj.PathDiagnostics
                 if diagnostic.Code ~= "unresolved-initialization-call" || isempty(diagnostic.SourceSpan), continue, end
                 offsets(end + 1) = diagnostic.SourceSpan.StartOffset;
             end
+            obj.UnresolvedStarts = offsets; obj.HasUnresolvedStarts = true;
         end
 
         function component = boundNamed(obj, name)
@@ -707,6 +1642,7 @@ classdef SourceClassifier < handle
             component = yamada.model.ComponentRecord.empty;
             if strlength(name) == 0, return, end
             if isKey(obj.BoundByName, name), component = obj.Bound(obj.BoundByName(name)); end
+            if obj.Logging, obj.note("bound:" + name, obj.keyOf(component)); end
         end
 
         function component = boundWithId(obj, id)
@@ -720,6 +1656,7 @@ classdef SourceClassifier < handle
             end
             component = yamada.model.ComponentRecord.empty;
             if isKey(obj.BoundById, id), component = obj.Bound(obj.BoundById(id)); end
+            if obj.Logging, obj.note("bound-id:" + id, obj.keyOf(component)); end
         end
 
         function ids = unboundIds(obj)
@@ -874,6 +1811,10 @@ classdef SourceClassifier < handle
                 obj.HasCatalog = true;
             end
             catalog = obj.Catalog;
+            if obj.CatalogKey == ""
+                obj.CatalogKey = yamada.source.SourceClassifier.catalogKey(catalog);
+            end
+            obj.note("catalog", obj.CatalogKey);
         end
 
         function declarations = declarations(obj)
@@ -896,6 +1837,155 @@ classdef SourceClassifier < handle
     end
 
     methods (Static, Access = private)
+        function key = recordKey(component)
+            % recordKey Describe the attributes of a bound record that the rules read.
+            %   Arguments that cannot be written as JSON give a key that
+            %   never matches another, so such a record is never reused.
+            arguments (Input)
+                component yamada.model.ComponentRecord {mustBeScalarOrEmpty}
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            if isempty(component), key = "none"; return, end
+            try
+                arguments = string(jsonencode(component.CreationArguments));
+            catch
+                arguments = "unwritable:" + string(java.util.UUID.randomUUID());
+            end
+            key = strjoin([component.Id, component.Name, component.Factory, component.ParentId, arguments, ...
+                string(component.isReleaseUnavailable())], "|");
+        end
+
+        function availability = readAvailability(indexPath)
+            % readAvailability Read an availability index, once per file and modification time.
+            arguments (Input)
+                indexPath (1, 1) string
+            end
+            arguments (Output)
+                availability
+            end
+            persistent cache
+            if isempty(cache), cache = dictionary(string([]), {}); end
+            listing = dir(indexPath);
+            key = indexPath + "|" + string(listing.datenum) + "|" + string(listing.bytes);
+            if isKey(cache, key), availability = cache(key); availability = availability{1}; return, end
+            availability = jsondecode(fileread(indexPath));
+            if numEntries(cache) > 64, cache = dictionary(string([]), {}); end
+            cache(key) = {availability};
+        end
+
+        function [keys, replayable] = stateKeys(keys)
+            % stateKeys Return the state keys among recorded reads, and whether every read is of a kind a run can replay.
+            %   A run replays a target whose other reads are facts of its
+            %   statement or of the whole source, which the run compares
+            %   by fingerprint.
+            arguments (Input)
+                keys (1, :) string
+            end
+            arguments (Output)
+                keys (1, :) string
+                replayable (1, 1) logical
+            end
+            kinds = keys;
+            hasName = contains(keys, ":");
+            kinds(hasName) = extractBefore(keys(hasName), ":");
+            replayable = all(ismember(kinds, ["text", "visit", "reached", "unresolved", "catalog", "methods", ...
+                "declaration", "ordinal", "axes", "created", "bound", "bound-id"]));
+            keys = keys(ismember(kinds, ["ordinal", "axes", "created", "bound", "bound-id"]));
+        end
+
+        function index = settingIndex(document)
+            % settingIndex Return the settingKey of each assignment setting an edited document holds.
+            %   The key joins the record, the path, the span, and the
+            %   setting's place among the settings of that record, path, and
+            %   span in Sequence order, so the ORDINAL-th visit reads the
+            %   entry boundAssignment returns for it.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                index dictionary
+            end
+            index = dictionary(string([]), string([]));
+            components = document.Components;
+            groups = arrayfun(@(component) component.Settings, components, "UniformOutput", false);
+            counts = cellfun(@numel, groups);
+            settings = [groups{:}];
+            if isempty(settings), return, end
+            owners = repelem(string({components.Id}), counts);
+            keep = string({settings.Method}) == "assignment" & ~arrayfun(@(item) isempty(item.SourceSpan), settings);
+            settings = settings(keep);
+            owners = owners(keep);
+            if isempty(settings), return, end
+            spans = [settings.SourceSpan];
+            groupKeys = owners + "|" + string({settings.Path}) + "|" + string([spans.StartOffset]) + "|" + string([spans.EndOffset]);
+            % Rank each setting within its group by Sequence.
+            [~, order] = sortrows([reshape(findgroups(groupKeys), [], 1) reshape([settings.Sequence], [], 1)]);
+            groupKeys = groupKeys(order); settings = settings(order);
+            ranks = ones(1, numel(groupKeys));
+            for k = 2:numel(groupKeys)
+                if groupKeys(k) == groupKeys(k - 1), ranks(k) = ranks(k - 1) + 1; end
+            end
+            values = string({settings.ValueKind}) + "|" + string({settings.SourceExpression}) + "|" + string([settings.IsReleaseUnavailable]);
+            index(groupKeys + "|" + string(ranks)) = values;
+        end
+
+        function keys = creationEffects(target)
+            % creationEffects Return the state keys a creation target's binding writes.
+            arguments (Input)
+                target (1, 1) struct
+            end
+            arguments (Output)
+                keys (1, :) string
+            end
+            keys = strings(1, 0);
+            if target.RecordId ~= "", keys = ["bound:" + target.RecordName, "bound-id:" + target.RecordId]; end
+        end
+
+        function keys = visitEffects(target, index)
+            % visitEffects Return the state keys a visit writes; INDEX is its edited statement, NaN for none.
+            %   A statement that maps to no edited statement has no later
+            %   visit whose count could read the difference.
+            arguments (Input)
+                target (1, 1) struct
+                index (1, 1) double
+            end
+            arguments (Output)
+                keys (1, :) string
+            end
+            keys = strings(1, 0);
+            if target.CreatedId ~= "", keys(end + 1) = "created:" + target.CreatedId; end
+            if target.AxesWritten, keys(end + 1) = "axes"; end
+            if target.Consumed > 0
+                if ~isnan(index), keys(end + 1) = "ordinal:" + string(index); end
+            end
+        end
+
+        function key = settingKey(setting)
+            % settingKey Describe the attributes of a bound setting that the rules read.
+            arguments (Input)
+                setting (1, 1) yamada.model.PropertySetting
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            key = setting.ValueKind + "|" + setting.SourceExpression + "|" + string(setting.IsReleaseUnavailable);
+        end
+
+        function key = catalogKey(catalog)
+            % catalogKey Identify a source catalog: its registries and the availability read for the source.
+            arguments (Input)
+                catalog (1, 1) struct
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            memo = yamada.source.SourceRuleMemo.shared(catalog.Registry, catalog.SourceRegistry);
+            key = strjoin([memo.Id, strjoin(string(catalog.UnavailableFactories), ","), ...
+                strjoin(string(catalog.VariantIds), ",")], "|");
+        end
+
         function syntax = readCreationSyntax(statement, catalog)
             % readCreationSyntax Read what creationSyntax remembers, from one statement and the catalog alone.
             arguments (Input)
@@ -977,9 +2067,10 @@ classdef SourceClassifier < handle
             arguments (Output)
                 setting (1, 1) yamada.model.PropertySetting
             end
+            % Compare spans only of the settings that the method and path already select.
             settings = component.Settings;
-            matches = settings(string({settings.Method}) == "assignment" & string({settings.Path}) == assignment.Path & ...
-                arrayfun(@(item) isequal(item.SourceSpan, statement.Span), settings));
+            matches = settings(string({settings.Method}) == "assignment" & string({settings.Path}) == assignment.Path);
+            matches = matches(arrayfun(@(item) isequal(item.SourceSpan, statement.Span), matches));
             if numel(matches) < ordinal
                 error("yamada:SourceClassifier:UnboundStatement", ...
                     "The edited document binds no setting of %s.%s to this assignment.", component.Name, assignment.Path);

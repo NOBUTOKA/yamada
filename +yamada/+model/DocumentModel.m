@@ -144,6 +144,8 @@ classdef DocumentModel < handle
         HasPublishedInputStamp logical = false
         % The source state whose classification SourceFindings holds, once its grounds were checked.
         ClassifiedSourceId string = ""
+        % The record of the classification SourceFindings holds, which the next edit's classification may reuse.
+        ClassificationRecord struct = struct([])
         SourceAnalysisData yamada.source.SourceAnalysis = yamada.source.SourceAnalysis.empty
         InputClock yamada.model.InputChangeClock = yamada.model.InputChangeClock.empty
         Evaluation yamada.model.EvaluationContext = yamada.model.EvaluationContext.empty
@@ -440,7 +442,7 @@ classdef DocumentModel < handle
                 "History", "HistoryIndex", "HistoryLimit", "RootComponentId", "Components", ...
                 "CallbackEdits", "IsDirty", "SavedSource", "ParseNotice", "CurrentSource", "AppliedEdits", ...
                 "SourceTracking", "SourceInputRevision", "HasPublishedInputStamp", "ClassifiedSourceId", ...
-                "SourceAnalysisData", "InputClock", "SavedHistoryIndex", ...
+                "ClassificationRecord", "SourceAnalysisData", "InputClock", "SavedHistoryIndex", ...
                 "HasSavedHistoryCheckpoint", "StructureClock", "SettingStore", "ShadowReplay"];
         end
 
@@ -769,6 +771,7 @@ classdef DocumentModel < handle
                 "A candidate's classification was not checked for the source being published.");
             obj.publishSourceClassification(candidate.SourceFindings);
             obj.ClassifiedSourceId = state.StateId;
+            obj.ClassificationRecord = candidate.ClassificationRecord;
         end
 
         function diagnostics = boundFindings(obj, parsed, diagnostics)
@@ -852,13 +855,20 @@ classdef DocumentModel < handle
                 carried (1, 1) struct
                 published (1, 1) yamada.model.CurrentSourceState
             end
-            [findings, flags, completed] = yamada.source.SourceClassifier.reclassify(obj, carried);
+            % The earlier record is reusable only for the statements it was made from.
+            previous = obj.ClassificationRecord;
+            if ~isempty(previous) && ~isequal(previous.Texts, string({carried.Before.Statements.Text}))
+                previous = struct([]);
+            end
+            [findings, flags, completed, record] = yamada.source.SourceClassifier.reclassify(obj, carried, previous);
             yamada.model.DocumentModel.verifySourceClassification(carried, published, findings, completed);
             for field = string(fieldnames(flags))'
                 obj.Metadata.(field) = flags.(field);
             end
             obj.publishSourceClassification(findings);
             obj.ClassifiedSourceId = published.StateId;
+            record.Texts = string({carried.Analysis.Statements.Text});
+            obj.ClassificationRecord = record;
         end
     end
 
@@ -1156,13 +1166,17 @@ classdef DocumentModel < handle
             obj.LoadDiagnostics = reshape(diagnostics, 1, []);
         end
 
-        function publishSourceFindings(obj, findings)
+        function publishSourceFindings(obj, findings, record)
             % publishSourceFindings Publish the classification of every statement of the parsed source.
+            %   RECORD is what yamada.source.SourceClassifier.record returned
+            %   for that classification, with the Texts of its statements.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 findings yamada.model.SourceFinding
+                record struct = struct([])
             end
             obj.publishSourceClassification(findings);
+            obj.ClassificationRecord = record;
         end
 
         function finishParsedSource(obj, result, fullValidation)
@@ -2300,6 +2314,7 @@ classdef DocumentModel < handle
                 "The parse classified another source than the one being published.");
             obj.publishSourceClassification(obj.boundSourceFindings(parsed));
             obj.ClassifiedSourceId = state.StateId;
+            obj.ClassificationRecord = parsed.ClassificationRecord;
             obj.publishValidationFindings(obj.boundFindings(parsed, parsed.ValidationDiagnostics));
             obj.Metadata = parsed.Metadata;
             obj.publishCurrentSource(state.withAnalysis(parsed.sourceAnalysis()));

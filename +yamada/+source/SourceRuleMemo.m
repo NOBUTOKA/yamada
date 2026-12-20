@@ -14,6 +14,8 @@ classdef SourceRuleMemo < handle
     %       value = memo.value("creation", text, @() computeFromText(text));
 
     properties (SetAccess = private)
+        % Id - Identity of this memo, which names its pair of registries.
+        Id string = ""
         % Registry - Runtime registry the remembered values were read with.
         Registry yamada.model.ComponentRegistry = yamada.model.ComponentRegistry.empty
         % SourceRegistry - Source registry the remembered values were read with.
@@ -85,6 +87,7 @@ classdef SourceRuleMemo < handle
             end
             obj.Registry = registry;
             obj.SourceRegistry = sourceRegistry;
+            obj.Id = string(java.util.UUID.randomUUID());
         end
     end
 end

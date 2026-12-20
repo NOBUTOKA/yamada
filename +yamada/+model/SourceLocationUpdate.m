@@ -283,7 +283,9 @@ classdef SourceLocationUpdate
             %   the batch, in its order, with the Statement it starts (0 for
             %   none) and its Decision: "drop" when its statement was
             %   deleted, and "replace" otherwise, since classification
-            %   derives what replaces it.
+            %   derives what replaces it. Mapping holds, for each statement
+            %   before the batch, the edited statement it maps to, 0 for
+            %   none.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
@@ -335,7 +337,7 @@ classdef SourceLocationUpdate
             end
             source = struct("Identities", identities, "Analysis", analysis, "Trace", trace, ...
                 "Statements", statements, "Decisions", decisions, "Previous", old, ...
-                "Before", before, "Batch", batch);
+                "Before", before, "Batch", batch, "Mapping", reshape(mapping, 1, []));
         end
 
         function start = findingStart(finding)

@@ -163,12 +163,15 @@ classdef AppSourceParser
             binder = struct("Create", @createComponent, "Creation", @recordCreation, ...
                 "Assignment", @assignmentSetting, "Record", @recordSetting, "Effects", @recordEffects, ...
                 "RecordsSettings", true);
-            classification = yamada.source.SourceClassifier(context, binder).classify();
+            classifier = yamada.source.SourceClassifier(context, binder);
+            classification = classifier.classify();
+            classificationRecord = classifier.record();
+            classificationRecord.Texts = string({statements.Text});
             document.Metadata.HasUnresolvedInitialization = classification.HasUnresolvedInitialization;
             document.Metadata.HasAxesSettingCalls = classification.HasAxesSettingCalls;
             document.Metadata.HasImplicitAxesCalls = classification.HasImplicitAxesCalls;
             % The classification of every statement is published at once, before validation reads it.
-            document.publishSourceFindings(classification.Findings);
+            document.publishSourceFindings(classification.Findings, classificationRecord);
             yamada.model.SourceEffectSummary.refresh(document);
 
             % Keep the Open-time range warning available to later model validation.
