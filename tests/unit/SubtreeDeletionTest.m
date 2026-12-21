@@ -6,12 +6,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
         % restoredBody - Initialization lines of a label whose settings Undo must return as recorded.
         restoredBody = struct( ...
             "repeatedPath", ["app.Target.Text = 'a';", "app.Target.Text = 'b';"], ...
+            "helperFirst", ["Run(app);", "app.Target.Text = 'after';"], ...
             "outsideSurface", "app.Target.Layout.Row = 2;")
     end
 
     methods (Test)
         % Guarantee: Undo of a deletion returns every setting of the deleted component with its recorded identity, execution order, and editability, so the edits before the deletion still undo.
-        % Failure mode: two writes to one path swap identities and the earlier edit's Undo raises StalePropertySetting, or a read-only Layout.Row of a label under the figure returns editable.
+        % Failure mode: two writes to one path swap identities and the earlier edit's Undo raises StalePropertySetting, a write inside a helper method called before a later write is applied last, or a read-only Layout.Row of a label under the figure returns editable.
         function undoRestoresEachRecordedSetting(testCase, restoredBody)
             % undoRestoresEachRecordedSetting Edit, delete a label, then undo both steps and redo them.
             % A called helper method writes the label inside the initialization path.
