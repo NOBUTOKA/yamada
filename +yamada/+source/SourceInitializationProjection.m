@@ -3,8 +3,10 @@ classdef SourceInitializationProjection
     %   Only changed target assignments are interpreted. Other statements retain their
     %   exact text and scope, and ambiguous insertion visits use the established analyzer.
     methods (Static)
-        function [result, proven] = project(before, after, batch, trace, name)
+        function [result, proven, mapping] = project(before, after, batch, trace, name)
             % project Relocate visits and splice inert assignments without retracing unrelated methods.
+            %   MAPPING gives the statement of AFTER each statement of BEFORE
+            %   corresponds to, or 0, once the statements are matched.
             arguments (Input)
                 before (1, 1) yamada.source.SourceAnalysis
                 after (1, 1) yamada.source.SourceAnalysis
@@ -15,9 +17,11 @@ classdef SourceInitializationProjection
             arguments (Output)
                 result (1, 1) struct
                 proven (1, 1) logical
+                mapping (1, :) double
             end
             result = struct();
             proven = false;
+            mapping = zeros(1, 0);
             assert(before.Layout.Valid && after.Layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
             if isempty(before.Statements), return, end
             old = before.Statements;

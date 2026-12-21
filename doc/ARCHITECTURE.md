@@ -1178,6 +1178,7 @@ Editor commands update the source and the model locally from known patches inste
 - `SourceLocationUpdate` is the common writer of surviving positions; statement code offsets are relative to their statement.
 - Structural commands bind their patches from the loaded lexical, scope, and call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only inserted callback methods, and keeps established call expansions and opaque boundaries.
 - A projected initialization trace replaces tracing only while it reads as a trace of the whole initialization. A trace that tracing stopped at its static visit limit, or a projection longer than that limit, is never projected, so such an edit takes the full path or is rejected.
+- Source classification reads the execution order and certainty from the projected trace, so an edit that adds, removes, or moves statements compares its projection with the trace `InitializationSourceAnalyzer.analyze` reads from the edited statements: visits, certainty, returns, and call diagnostics. A mismatch rejects the projection; an edit that keeps every statement one to one needs no comparison, because the projection already proved that each statement keeps its method, block, and role.
 - Insertion, Delete, Cut, callbacks, and moves publish their exact patches and bindings without reparsing the class.
 - `DocumentValidationProof` carries validated definitions, states, and diagnostics across exact publication, indexed candidates, and confirmed saves.
 

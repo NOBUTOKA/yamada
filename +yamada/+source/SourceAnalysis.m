@@ -279,6 +279,9 @@ classdef SourceAnalysis < handle
             assert(grounded, "yamada:SourceLiteralTransaction:WiderProof", "%s", reason);
             execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace, execution.Owners);
             analysis.Trace = execution.Trace; analysis.Execution = execution;
+            % The classifier reads this trace, so it must be the one a parse of the edited source reads.
+            [confirmed, reason] = analysis.confirmsTrace(execution.Trace, mapping);
+            assert(confirmed, "yamada:SourceLiteralTransaction:WiderProof", "%s", reason);
             analysis.assertConsistent();
         end
 
@@ -541,6 +544,9 @@ classdef SourceAnalysis < handle
             analysis.Trace = analysis.Execution.Trace; analysis.HasTrace = true;
             owners = analysis.Execution.Owners;
             analysis.TraceOffsets = sort(arrayfun(@(item) item.Span.StartOffset, analysis.Statements(owners(owners > 0))));
+            % The classifier reads this trace, so it must be the one a parse of the edited source reads.
+            [confirmed, reason] = analysis.confirmsTrace(analysis.Trace, mapping);
+            assert(confirmed, "yamada:EditorSourceProjection:ChangedCall", "%s", reason);
             analysis.assertTraced();
         end
 
@@ -731,8 +737,11 @@ classdef SourceAnalysis < handle
             if ~all(valid), return, end
             starts = cellfun(@(span) span.StartOffset, mapped);
             if ~isequal(starts, offsets), return, end
-            [trace, projected] = yamada.source.SourceInitializationProjection.project(previous, obj, batch, previous.Trace, name);
+            [trace, projected, mapping] = yamada.source.SourceInitializationProjection.project(previous, obj, batch, previous.Trace, name);
             if ~projected, return, end
+            % The classifier reads this trace, so a projection a parse would not read is analyzed afresh instead.
+            obj.TraceOffsets = offsets;
+            if ~obj.confirmsTrace(trace, mapping), projected = false; return, end
             obj.Trace = trace;
             obj.TraceOffsets = offsets;
             obj.HasTrace = true;
@@ -1148,6 +1157,44 @@ classdef SourceAnalysis < handle
             diagnostics = diagnostics(order);
         end
 
+        function [confirmed, reason] = confirmsTrace(obj, trace, mapping)
+            % confirmsTrace Return whether TRACE is the trace a parse of OBJ reads with its trace offsets.
+            %   MAPPING gives the statement of OBJ each statement before the
+            %   edit corresponds to, or 0. An edit that keeps every statement
+            %   in place, one to one, changes no statement's method, block,
+            %   or role, which inheritsTrace proved, so the analysis would
+            %   repeat the projected trace. Any other edit adds, removes, or
+            %   moves statements, so the projection is compared with the
+            %   trace yamada.source.InitializationSourceAnalyzer.analyze
+            %   reads from the edited statements: the visits, their
+            %   certainty, their returns, and the call diagnostics.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                trace (1, 1) struct
+                mapping (1, :) double
+            end
+            arguments (Output)
+                confirmed (1, 1) logical
+                reason (1, 1) string
+            end
+            confirmed = true; reason = "";
+            if isequal(mapping, 1:numel(obj.Statements)), return, end
+
+            % Read the edited statements as a parse reads them with the same creations.
+            [order, diagnostics, certain, returns] = yamada.source.InitializationSourceAnalyzer.analyze( ...
+                obj.Statements, obj.Layout, obj.TraceOffsets);
+            key = @yamada.source.SourceAnalysis.diagnosticKeys;
+            if ~isequal(double(trace.Order(:)'), double(order(:)'))
+                confirmed = false; reason = "The projected trace visits other statements than the edited source runs.";
+            elseif ~isequal(logical(trace.Certain(:)'), logical(certain(:)'))
+                confirmed = false; reason = "The projected trace reads another execution certainty than the edited source has.";
+            elseif ~isequal(double(trace.Returns(:)'), double(returns(:)'))
+                confirmed = false; reason = "The projected trace returns from calls elsewhere than the edited source does.";
+            elseif ~isequal(key(trace.Diagnostics), key(diagnostics))
+                confirmed = false; reason = "The projected trace reports other initialization calls than the edited source has.";
+            end
+        end
+
         function assertTraced(obj)
             % assertTraced Require the trace an editor projection attached to key existing statements.
             %   withEditorPatches calls it last. withPatches checked the
@@ -1532,6 +1579,23 @@ classdef SourceAnalysis < handle
     end
 
     methods (Static, Access = private)
+        function keys = diagnosticKeys(diagnostics)
+            % diagnosticKeys Return the code, message, and span of each diagnostic as sorted comparable text.
+            arguments (Input)
+                diagnostics yamada.model.Diagnostic
+            end
+            arguments (Output)
+                keys (1, :) string
+            end
+            keys = strings(1, numel(diagnostics));
+            for index = 1:numel(diagnostics)
+                span = diagnostics(index).SourceSpan; offsets = "";
+                if ~isempty(span), offsets = span.StartOffset + ":" + span.EndOffset; end
+                keys(index) = diagnostics(index).Code + "|" + diagnostics(index).Message + "|" + offsets;
+            end
+            keys = sort(keys);
+        end
+
         function values = statementValues(statements)
             % statementValues Return the text, range, code offsets, blocks, and form of each statement as plain values.
             arguments (Input)
