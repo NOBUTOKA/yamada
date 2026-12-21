@@ -818,43 +818,6 @@ classdef DocumentModel < handle
             obj.ClassificationRecord = candidate.ClassificationRecord;
         end
 
-        function diagnostics = boundFindings(obj, parsed, diagnostics)
-            % boundFindings Rename the component identities of a parse's diagnostics to the live records of the same names.
-            %   A diagnostic whose identity names no record of the parse, such
-            %   as an unresolved name, is kept as written.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                parsed (1, 1) yamada.model.DocumentModel
-                diagnostics yamada.model.Diagnostic
-            end
-            arguments (Output)
-                diagnostics yamada.model.Diagnostic
-            end
-            for index = 1:numel(diagnostics)
-                other = parsed.getComponent(diagnostics(index).ComponentId);
-                if isempty(other), continue, end
-                diagnostics(index) = diagnostics(index).relocated(obj.getComponentByName(other.Name).Id, ...
-                    diagnostics(index).SourceSpan);
-            end
-        end
-
-        function findings = boundSourceFindings(obj, parsed)
-            % boundSourceFindings Return a parse's source classification bound to the live records of the same names.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                parsed (1, 1) yamada.model.DocumentModel
-            end
-            arguments (Output)
-                findings yamada.model.SourceFinding
-            end
-            findings = parsed.SourceFindings;
-            for index = 1:numel(findings)
-                if isempty(findings(index).Diagnostic), continue, end
-                findings(index) = findings(index).withOutputs( ...
-                    obj.boundFindings(parsed, findings(index).Diagnostic), findings(index).Region);
-            end
-        end
-
         function diagnostics = reportValidation(obj, diagnostics)
             % reportValidation Precede validation findings with the Open-time release warning, as validate reports them.
             arguments (Input)
@@ -1027,6 +990,43 @@ classdef DocumentModel < handle
             for identity = reshape(carried.Identities, 1, []), occurrences(identity.Index) = identity.Occurrence; end
             assert(isequal(record.Occurrences, reshape(occurrences, 1, [])), id, ...
                 "The record keys findings with other statement identities than the edit carried.");
+        end
+
+        function diagnostics = boundFindings(diagnostics, joined)
+            % boundFindings Give a parse's diagnostics the identities of the live records JOINED pairs with its records.
+            %   JOINED maps each record identity of the parse to the live
+            %   record publishParsedSource proved it reads as. A diagnostic
+            %   whose identity names no record of the parse, such as an
+            %   unresolved name, is kept as written.
+            arguments (Input)
+                diagnostics yamada.model.Diagnostic
+                joined dictionary
+            end
+            arguments (Output)
+                diagnostics yamada.model.Diagnostic
+            end
+            for index = 1:numel(diagnostics)
+                id = diagnostics(index).ComponentId;
+                if strlength(id) == 0 || ~isKey(joined, id), continue, end
+                diagnostics(index) = diagnostics(index).relocated(joined(id), diagnostics(index).SourceSpan);
+            end
+        end
+
+        function findings = boundSourceFindings(parsed, joined)
+            % boundSourceFindings Return a parse's source classification with the live identities JOINED gives (boundFindings).
+            arguments (Input)
+                parsed (1, 1) yamada.model.DocumentModel
+                joined dictionary
+            end
+            arguments (Output)
+                findings yamada.model.SourceFinding
+            end
+            findings = parsed.SourceFindings;
+            for index = 1:numel(findings)
+                if isempty(findings(index).Diagnostic), continue, end
+                findings(index) = findings(index).withOutputs( ...
+                    yamada.model.DocumentModel.boundFindings(findings(index).Diagnostic, joined), findings(index).Region);
+            end
         end
 
         function names = definedMethods(document)
@@ -2403,10 +2403,12 @@ classdef DocumentModel < handle
             end
             assert(numel(parsed.Components) == numel(obj.Components), ...
                 "yamada:DocumentModel:SourceComponentMismatch", "Current source must retain the committed component set.");
-            % Validate the complete join before changing any live record.
+            % Validate the complete join before changing any live record; findings follow this join.
+            joined = dictionary(string([]), string([]));
             for component = obj.Components
                 other = parsed.getComponentByName(component.Name);
                 assert(~isempty(other) && component.Factory == other.Factory);
+                joined(other.Id) = component.Id;
             end
             for component = obj.Components
                 other = parsed.getComponentByName(component.Name);
@@ -2438,14 +2440,14 @@ classdef DocumentModel < handle
             % joined by name. The load findings describe the file and stay.
             assert(parsed.CurrentText == state.Text, "yamada:DocumentModel:UnclassifiedSource", ...
                 "The parse classified another source than the one being published.");
-            obj.publishSourceClassification(obj.boundSourceFindings(parsed));
+            obj.publishSourceClassification(yamada.model.DocumentModel.boundSourceFindings(parsed, joined));
             % A parse classifies its own records, which the live records now read as; it decided no earlier findings.
             obj.ClassifiedSource = struct("StateId", state.StateId, "BeforeText", missing, ...
                 "Previous", yamada.model.SourceFinding.empty(1, 0), "Registry", {yamada.model.ComponentRegistry.current()}, ...
                 "Model", yamada.source.SourceClassifier.bindingDigest(obj), "Findings", obj.SourceFindings, ...
                 "Flags", yamada.model.DocumentModel.classificationFlags(parsed.Metadata));
             obj.ClassificationRecord = parsed.ClassificationRecord;
-            obj.publishValidationFindings(obj.boundFindings(parsed, parsed.ValidationDiagnostics));
+            obj.publishValidationFindings(yamada.model.DocumentModel.boundFindings(parsed.ValidationDiagnostics, joined));
             obj.Metadata = parsed.Metadata;
             obj.publishCurrentSource(state.withAnalysis(parsed.sourceAnalysis()));
             obj.adoptValidationProof(parsed.captureValidationProof());
