@@ -265,7 +265,7 @@ classdef SourceAnalysis < handle
             analysis.Execution = execution;
             analysis.projectMethodReferences(obj, mapping);
             % The projected trace holds only while no edit changes how the trace reads a statement.
-            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previousTrace, previousOwners, execution.Owners, mappings);
+            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previousTrace, execution.Trace, previousOwners, execution.Owners, mappings);
             assert(grounded, "yamada:SourceLiteralTransaction:WiderProof", "%s", reason);
             execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace, execution.Owners);
             analysis.Trace = execution.Trace; analysis.Execution = execution;
@@ -507,7 +507,7 @@ classdef SourceAnalysis < handle
             execution = yamada.source.EditorSourceProjection.execution(obj, analysis, batch, components);
             % The projected trace holds only while no edit changes how the trace reads a statement.
             mapping = yamada.source.EditorSourceProjection.statementMap(obj, analysis, batch);
-            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previous.Trace, previous.Owners, execution.Owners);
+            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previous.Trace, execution.Trace, previous.Owners, execution.Owners);
             assert(grounded, "yamada:EditorSourceProjection:ChangedCall", "%s", reason);
             execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace, execution.Owners);
             analysis.rememberExecution(execution);
@@ -838,12 +838,13 @@ classdef SourceAnalysis < handle
             end
         end
 
-        function [grounded, reason] = inheritsTrace(obj, current, mapping, trace, owners, currentOwners, renames)
+        function [grounded, reason] = inheritsTrace(obj, current, mapping, trace, projected, owners, currentOwners, renames)
             % inheritsTrace Return whether a trace of OBJ projected to CURRENT keeps the reading of every statement.
             %   MAPPING gives the statement of CURRENT each statement of OBJ
             %   corresponds to, or 0. TRACE is the trace of OBJ the projection
-            %   started from, and OWNERS and CURRENTOWNERS the creation
-            %   statements that key the trace before and after the edit.
+            %   started from, PROJECTED the trace projected to CURRENT, and
+            %   OWNERS and CURRENTOWNERS the creation statements that key the
+            %   trace before and after the edit.
             %   RENAMES maps renamed methods and components.
             %
             %   The trace reads a statement by its method, its straight-line
@@ -858,11 +859,16 @@ classdef SourceAnalysis < handle
             %   whose report refreshCallDiagnostics rebuilds. Statements of
             %   methods the trace never visits are read only once a traced
             %   statement calls them, which the roles cover.
+            %
+            %   A trace analyze stopped at its visit limit holds only the
+            %   visits before the limit, so neither it nor a projection longer
+            %   than the limit reads as a trace of the whole initialization.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 current (1, 1) yamada.source.SourceAnalysis
                 mapping (1, :) double
                 trace (1, 1) struct
+                projected (1, 1) struct
                 owners (1, :) double
                 currentOwners (1, :) double
                 renames struct = struct("OldName", {}, "NewName", {})
@@ -873,6 +879,14 @@ classdef SourceAnalysis < handle
             end
             grounded = false;
             renamed = @(names) yamada.source.SourceAnalysis.renamed(names, renames);
+
+            % Only a whole trace projects to a whole trace; analyze stops one past its visit limit.
+            limit = yamada.source.InitializationSourceAnalyzer.visitLimit();
+            if any(arrayfun(@(diagnostic) diagnostic.Code == "initialization-trace-limit", trace.Diagnostics)) || ...
+                    numel(projected.Order) > limit
+                reason = "The trace reaches the static visit limit.";
+                return
+            end
 
             % Every corresponding statement keeps its method and straight-line certainty.
             kept = find(mapping > 0);

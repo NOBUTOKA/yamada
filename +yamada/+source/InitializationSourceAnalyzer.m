@@ -83,6 +83,14 @@ classdef InitializationSourceAnalyzer
             end
         end
 
+        function limit = visitLimit()
+            % visitLimit Return how many visits a trace holds before analyze stops it with initialization-trace-limit.
+            arguments (Output)
+                limit (1, 1) double
+            end
+            limit = 10000;
+        end
+
         function [order, diagnostics, certain, returns] = analyze(statements, scopes, creationOffsets)
             % analyze Return statement visits in conservative constructor call order.
             arguments (Input)
@@ -138,7 +146,7 @@ classdef InitializationSourceAnalyzer
                 order(end + 1) = index; %#ok<AGROW>
                 certain(end + 1) = frame.IsCertain && scopes.Valid && scopes.StraightLine(index); %#ok<AGROW>
                 returns(end + 1) = numel(order); %#ok<AGROW>
-                if numel(order) > 10000
+                if numel(order) > yamada.source.InitializationSourceAnalyzer.visitLimit()
                     diagnostics(end + 1) = yamada.model.Diagnostic("initialization-trace-limit", "warning", ...
                         "Initialization tracing exceeded its static visit limit.", "", statements(index).Span); %#ok<AGROW>
                     return
