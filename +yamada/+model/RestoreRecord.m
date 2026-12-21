@@ -24,6 +24,8 @@ classdef RestoreRecord
         Findings struct = struct([])
         % Validated tells whether the document held a complete validation of its current inputs.
         Validated logical = false
+        % Reusable tells whether that validation found no error, so a document with the same inputs needs no other.
+        Reusable logical = false
     end
 
     methods (Access = ?yamada.model.operation.SubtreeEdit)
@@ -39,6 +41,7 @@ classdef RestoreRecord
             obj.Components = yamada.model.RestoreRecord.componentValues(document);
             obj.Findings = yamada.model.RestoreRecord.findingValues(document);
             obj.Validated = document.hasCurrentValidation();
+            obj.Reusable = obj.Validated && ~yamada.validation.ModelValidator.hasErrors(document.ValidationDiagnostics);
         end
     end
 
@@ -51,6 +54,10 @@ classdef RestoreRecord
                 state (1, 1) yamada.model.CurrentSourceState
             end
             yamada.model.RestoreRecord.assertSame(state.Text == obj.Text, "the source text");
+            % Classification reads the initialization trace with the source. It derives the axes-call
+            % flag from the setting syntaxes compared below, so that flag is compared after it.
+            actual = yamada.model.RestoreRecord.findingValues(candidate);
+            yamada.model.RestoreRecord.assertSame(isequaln(actual.Trace, obj.Findings.Trace), "the initialization trace");
             actual = yamada.model.RestoreRecord.componentValues(candidate);
             yamada.model.RestoreRecord.assertSame(numel(actual) == numel(obj.Components) && ...
                 isequal(string({actual.Id}), string({obj.Components.Id})), "the components or their order");
@@ -61,6 +68,23 @@ classdef RestoreRecord
                         yamada.model.RestoreRecord.firstDifference(actual(index).(field), obj.Components(index).(field)));
                 end
             end
+        end
+
+        function reusable = provesPublication(obj)
+            % provesPublication Return whether a candidate that passed assertBinding needs no classification or validation.
+            %   Classification and validation read only the source, its
+            %   initialization trace, the catalog, and the values
+            %   assertBinding compares, so a candidate that holds them
+            %   reproduces the recorded document's findings. That document
+            %   was published classified; its validation must be complete
+            %   and without errors to stand for the candidate's.
+            arguments (Input)
+                obj (1, 1) yamada.model.RestoreRecord
+            end
+            arguments (Output)
+                reusable (1, 1) logical
+            end
+            reusable = obj.Reusable;
         end
 
         function assertPublication(obj, candidate)
@@ -90,7 +114,7 @@ classdef RestoreRecord
             end
             values = struct("Id", {}, "Name", {}, "Factory", {}, "DeclaredType", {}, "Origin", {}, ...
                 "IsEditable", {}, "ParentId", {}, "Children", {}, "SourceSpans", {}, "Creation", {}, ...
-                "Settings", {}, "Properties", {}, "Diagnostics", {});
+                "Settings", {}, "Properties", {}, "Diagnostics", {}, "Metadata", {});
             for component = document.Components
                 % Explicit values name the setting they come from, and keep their own findings.
                 properties = struct("Path", {}, "ValueKind", {}, "LiteralValue", {}, "SourceExpression", {}, ...
@@ -107,7 +131,8 @@ classdef RestoreRecord
                     "DeclaredType", component.DeclaredType, "Origin", component.Origin, "IsEditable", component.IsEditable, ...
                     "ParentId", component.ParentId, "Children", component.Children, "SourceSpans", component.SourceSpans, ...
                     "Creation", {component.CreationArguments}, "Settings", component.settingSnapshot(), ...
-                    "Properties", properties, "Diagnostics", yamada.model.RestoreRecord.diagnosticKeys(component.Diagnostics));
+                    "Properties", properties, "Diagnostics", yamada.model.RestoreRecord.diagnosticKeys(component.Diagnostics), ...
+                    "Metadata", component.Metadata);
             end
         end
 

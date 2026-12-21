@@ -3725,6 +3725,8 @@ classdef DocumentModel < handle
                 [candidate, state, context] = obj.rebindComponentPublication(transition.Candidate, transition.Batch, ...
                     transition.Names, transition.StateId, obj, transition.Changed, transition.Prior);
                 restored.assertBinding(candidate, state);
+                % A candidate equal to the validated document needs no classification; Shadow still checks it.
+                if restored.provesPublication() && ~yamada.validation.ShadowVerification.isEnabled(), return, end
                 obj.classifyComponentPublication(candidate, state, context);
                 restored.assertPublication(candidate);
             catch cause
