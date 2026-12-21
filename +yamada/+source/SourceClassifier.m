@@ -401,13 +401,18 @@ classdef SourceClassifier < handle
             %   creation to its record, an assignment visit to its setting,
             %   and a reviewed axes call to one setting per effect. Otherwise
             %   the binder raises yamada:SourceClassifier:UnboundStatement.
+            %   Creations are found by name in an index of the records the
+            %   document holds when the binder is made. Classification reads
+            %   the records and changes none, so the index stays valid for
+            %   the binder's one classification, and is not kept after it.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
                 binder (1, 1) struct
             end
-            binder = struct("Create", @(plan) yamada.source.SourceClassifier.boundCreation(document, plan), ...
+            positions = yamada.source.SourceClassifier.namePositions(document.Components);
+            binder = struct("Create", @(plan) yamada.source.SourceClassifier.boundCreation(document, plan, positions), ...
                 "Creation", @(varargin) [], ...
                 "Assignment", @yamada.source.SourceClassifier.boundAssignment, ...
                 "Record", @(varargin) [], "Effects", @yamada.source.SourceClassifier.boundEffects, ...
@@ -2027,22 +2032,46 @@ classdef SourceClassifier < handle
                 "ParentName", parentName, "CreationArguments", {creationArguments}, "Skipped", string(skippedProperties));
         end
 
-        function [component, failure] = boundCreation(document, plan)
+        function [component, failure] = boundCreation(document, plan, positions)
             % boundCreation Find the record an edited document binds to an accepted creation statement.
+            %   POSITIONS maps each record name of DOCUMENT to the position of
+            %   the first record with that name (namePositions), the record
+            %   DocumentModel.getComponentByName returns. Only that record can
+            %   bind the creation; a later record with the same name is not
+            %   searched.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 plan (1, 1) struct
+                positions dictionary
             end
             arguments (Output)
                 component yamada.model.ComponentRecord {mustBeScalarOrEmpty}
                 failure (1, 1) string
             end
             failure = "";
-            component = document.getComponentByName(plan.Name);
+            component = yamada.model.ComponentRecord.empty;
+            name = string(plan.Name);
+            if isKey(positions, name), component = document.Components(positions(name)); end
             if isempty(component) || ~isequal(component.SourceSpans.Creation, plan.Statement.Span)
                 error("yamada:SourceClassifier:UnboundStatement", ...
                     "The edited document binds no record to the creation of %s.", plan.Name);
             end
+        end
+
+        function positions = namePositions(components)
+            % namePositions Map each record name to the position of the first record with that name.
+            %   Names compare exactly, case included, as
+            %   DocumentModel.getComponentByName compares them.
+            arguments (Input)
+                components yamada.model.ComponentRecord
+            end
+            arguments (Output)
+                positions dictionary
+            end
+            positions = dictionary(string([]), double([]));
+            if isempty(components), return, end
+            [names, first] = unique(string({components.Name}), "stable");
+            positions = dictionary(names(:), first(:));
         end
 
         function setting = boundAssignment(statement, ~, ~, component, assignment, ~, ordinal)
