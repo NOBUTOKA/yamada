@@ -909,14 +909,20 @@ classdef DocumentModel < handle
                 caller = "unknown";
                 if ~isempty(stack), caller = string(stack(1).name); end
             end
-            obj.reclassifySource(carried, state);
+            obj.reclassifySource(carried, state, obj.ClassificationRecord);
             obj.publishSourceState(state, caller);
         end
 
-        function reclassifySource(obj, carried, published)
+        function reclassifySource(obj, carried, published, previous)
             % reclassifySource Classify an edited source against the records the edit published.
             %   carried is the Source part of the annotations, and published
-            %   the source state the edit publishes next. Call it once
+            %   the source state the edit publishes next. PREVIOUS is the
+            %   classification record of the document that holds the
+            %   published state before the edit, or an empty struct array
+            %   when it has none. A structuralCandidate inherits that record
+            %   from the document it was made from. The caller names it, so
+            %   no record is read implicitly from the document being
+            %   classified. Call it once
             %   every record, setting, and span of the edited source is
             %   published, and before the source effect summary is refreshed.
             %   The edited records decide what became of each statement the
@@ -931,10 +937,10 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 carried (1, 1) struct
                 published (1, 1) yamada.model.CurrentSourceState
+                previous struct
             end
             carried = yamada.model.SourceLocationUpdate.resolveStatements(carried, obj);
             % The earlier record is reusable only for the statements it was made from.
-            previous = obj.ClassificationRecord;
             if ~isempty(previous) && ~isequal(previous.Texts, string({carried.Before.Statements.Text}))
                 previous = struct([]);
             end
@@ -2150,6 +2156,9 @@ classdef DocumentModel < handle
             candidate.SourceAnalysisData = obj.SourceAnalysisData;
             candidate.CurrentSource = obj.CurrentSource;
             candidate.SourceOwners = obj.SourceOwners;
+            % The classification record is inherited as a value, so a classification of the candidate
+            % compares its targets with it. ClassifiedSource, the ground of publication, is not.
+            candidate.ClassificationRecord = obj.ClassificationRecord;
             candidate.SourceTracking = obj.SourceTracking;
             candidate.ParseNotice = obj.ParseNotice;
             candidate.PlanBaseline = obj.PlanBaseline;
@@ -3032,7 +3041,7 @@ classdef DocumentModel < handle
             candidate.Metadata.InitializationContext = struct("Order",trace.Order,"Certain",trace.Certain, ...
                 "Returns",trace.Returns,"Layout",state.Analysis.Layout);
             % Axes calls change the axes flags, so every statement is classified again.
-            candidate.reclassifySource(annotations.Source, state);
+            candidate.reclassifySource(annotations.Source, state, obj.ClassificationRecord);
             candidate.publishCurrentSource(state);
             baseline = obj.planBaseline();
             diagnostics = candidate.finishPlannedValidation(baseline,owner.Id,batch);
@@ -3225,6 +3234,10 @@ classdef DocumentModel < handle
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit, ?yamada.source.PropertyInsertionPlanner, ?yamada.source.PropertySourcePlan, ?yamada.source.SubtreeReparentSourceEdits})
         function [candidate, state] = editedSourceCandidate(obj, text, edits, stateId, callback, relocatedIds)
             % editedSourceCandidate Bind only changed owners against projected lexical and initialization indexes.
+            %   The classification of the candidate compares its targets
+            %   with the classification record of this document, which a
+            %   structuralCandidate inherits from the document it was made
+            %   from.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 text (1, 1) string
@@ -3367,7 +3380,7 @@ classdef DocumentModel < handle
                 if ~all(retained), candidate.verifyAxesCallOwnership(text); end
             end
             % Every statement is classified again against the records the edit left.
-            candidate.reclassifySource(annotations.Source, state);
+            candidate.reclassifySource(annotations.Source, state, obj.ClassificationRecord);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             if isempty(fieldnames(callback))
@@ -3502,7 +3515,7 @@ classdef DocumentModel < handle
             % Changed owners read their settings from the edited source before it is published.
             allocator.rebindChangedOwners(candidate, changed, state, batch, prior);
             % Every statement is classified again, so findings of removed records leave with them.
-            candidate.reclassifySource(annotations.Source, state);
+            candidate.reclassifySource(annotations.Source, state, obj.ClassificationRecord);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
