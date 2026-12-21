@@ -435,8 +435,8 @@ classdef DocumentModel < handle
             % Validate before committing metadata or advancing the saved history position.
             checkpoint.assertCurrent(obj);
             if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
-                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
-                    obj.HistoryIndex, checkpoint.ClassName);
+                % The checkpoint renamed the history before the file was written.
+                [text, history] = checkpoint.renamedHistory(obj);
                 batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
                 obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
                 obj.History = history;

@@ -283,6 +283,29 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             testCase.verifyEqual(document.getComponent(pasted.Id), pasted);
         end
 
+        % Guarantee: Save As under a class name of another length rebases the records a deletion restores, so its Undo and Redo return the axes and its implicit call with their identities.
+        % Failure mode: the restored records keep positions of the source before Save As, and Undo of the deletion rejects the implicit xticks call or gives its settings new identities.
+        function savedClassIdentityRebasesDeletedRecords(testCase)
+            % savedClassIdentityRebasesDeletedRecords Delete axes with an implicit call, save under a longer name, then replay.
+            source = strjoin(["classdef PlotApp < handle", "properties", "UIFigure", "Plot", "end", ...
+                "methods", "function app = PlotApp", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Plot = uiaxes(app.UIFigure);", "xticks([1 2]);", "end", "end", "end"], string(newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            registry = yamada.model.ComponentRegistry.current();
+            opened = EditAssertions.capture(document);
+            document.removeSubtree(document.getComponentByName("Plot").Id);
+            deleted = EditAssertions.capture(document);
+            name = "PlotAppSavedUnderALongerName";
+            renamed = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, name);
+            document.confirmSavedSource(yamada.model.SavedSourceCheckpoint(document, renamed, name + ".m"));
+            document.undo(); verifyBindings(testCase, document, registry);
+            testCase.verifyEqual(EditAssertions.capture(document).SettingIds, opened.SettingIds);
+            document.redo(); verifyBindings(testCase, document, registry);
+            testCase.verifyEqual(EditAssertions.capture(document).ComponentIds, deleted.ComponentIds);
+            document.undo(); verifyBindings(testCase, document, registry);
+            testCase.verifyEqual(EditAssertions.capture(document).SettingIds, opened.SettingIds);
+        end
+
     end
 end
 

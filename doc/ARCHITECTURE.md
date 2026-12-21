@@ -1412,6 +1412,7 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - `confirmSavedSource` runs as an edit transaction. It rejects a document while an edit or another save confirmation is running, or after a failed restore, before it changes anything; it claims the document while it runs, so a listener woken by its reparse cannot start an edit; and a confirmation that fails partway restores the document.
 - `OriginalText` serves the original side of Diff, not current offsets. `CurrentSourceState` keeps a publication revision separate from the history `StateId`.
 - Save As rebases class identity, history patches, and setting ranges across Undo/Redo without adding an Undo step. Output normalization keeps its own saved positions and never replaces the working source.
+- `SavedSourceCheckpoint` renames the history before the file is written, so a history that cannot follow the new name blocks the save. The records a deletion or insertion restores move to the renamed source before or after that step and must select the same statements there. Confirming the save adopts the renamed history only while the history is still the one the checkpoint renamed.
 
 **Details**
 
