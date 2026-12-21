@@ -147,6 +147,9 @@ testCase.verifyEqual(actual.Model, expected.Model, step + " did not restore the 
 testCase.verifyEqual(actual.States, expected.States, step + " did not restore the effective states.");
 testCase.verifyEqual(actual.LoadEvidence, expected.LoadEvidence, ...
     step + " did not keep the diagnostics of opening the file.");
+% History replays one document, so each component and setting keeps the identity it had.
+testCase.verifyEqual(actual.ComponentIds, expected.ComponentIds, step + " did not restore the component identities.");
+testCase.verifyEqual(actual.SettingIds, expected.SettingIds, step + " did not restore the setting identities.");
 end
 
 function completed = editAssertionStep(testCase, document, step)
@@ -201,12 +204,15 @@ states = struct("Key", {}, "Values", {});
 for index = 1:numel(components)
     component = components(index);
     settings = struct("Path", {}, "ValueKind", {}, "LiteralValue", {}, "SourceExpression", {}, ...
-        "Method", {}, "Syntax", {}, "IsCertain", {}, "IsEditable", {}, "IsReleaseUnavailable", {});
+        "Method", {}, "Syntax", {}, "IsCertain", {}, "IsEditable", {}, "IsReleaseUnavailable", {}, ...
+        "Sequence", {}, "Span", {});
+    % The execution sequence and source range tell repeated settings of one path apart.
     for setting = component.Settings
         settings(end + 1) = struct("Path", setting.Path, "ValueKind", setting.ValueKind, ...
             "LiteralValue", {setting.LiteralValue}, "SourceExpression", setting.SourceExpression, ...
             "Method", setting.Method, "Syntax", setting.Syntax, "IsCertain", setting.IsCertain, ...
-            "IsEditable", setting.IsEditable, "IsReleaseUnavailable", setting.IsReleaseUnavailable); %#ok<AGROW>
+            "IsEditable", setting.IsEditable, "IsReleaseUnavailable", setting.IsReleaseUnavailable, ...
+            "Sequence", setting.Sequence, "Span", editAssertionSpanRange(setting.SourceSpan)); %#ok<AGROW>
     end
     % Callback bindings and handler methods are read from source like every other setting.
     callbacks = struct("Name", {}, "State", {}, "Reason", {}, "HandlerName", {});

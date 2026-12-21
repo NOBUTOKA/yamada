@@ -419,6 +419,38 @@ classdef SourceClassifier < handle
                 "SettingIndex", @() yamada.source.SourceClassifier.settingIndex(document));
         end
 
+        function editable = isEditableAssignment(registry, component, parentFactory, path)
+            % isEditableAssignment Return whether a property assignment of COMPONENT under PARENTFACTORY is editable source.
+            %   This is the rule applyAssignmentRules applies when a parse
+            %   records the assignment, for binders that read it again.
+            arguments (Input)
+                registry (1, 1) yamada.model.ComponentRegistry
+                component (1, 1) yamada.model.ComponentRecord
+                parentFactory (1, 1) string
+                path (1, 1) string
+            end
+            arguments (Output)
+                editable (1, 1) logical
+            end
+            editable = false;
+            if component.isReleaseUnavailable(), return, end
+            properties = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
+            editable = yamada.source.SourceClassifier.editableOnSurface(component, properties, path);
+        end
+
+        function editable = editableOnSurface(component, properties, path)
+            % editableOnSurface Return whether PATH lies on the direct-parent property surface PROPERTIES of an available component.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+                properties yamada.model.PropertyDefinition
+                path (1, 1) string
+            end
+            arguments (Output)
+                editable (1, 1) logical
+            end
+            editable = ~component.isReleaseUnavailable() && any(string({properties.Path}) == path);
+        end
+
         function catalog = catalogContext(statements, runningRelease)
             % catalogContext Read the source availability that decides which factories a source may use.
             %   Availability is read when the registry projects a release
@@ -1598,7 +1630,7 @@ classdef SourceClassifier < handle
                 obj.report("initialization", pass, "source-release-value", ...
                     "This property's value is unavailable in the loaded MATLAB catalog and was retained as source.", component.Id, false);
             end
-            if ~any(effectivePaths == assignment.Path)
+            if ~yamada.source.SourceClassifier.editableOnSurface(component, effectiveProperties, assignment.Path)
                 obj.Binder.Record(component, setting, false);
                 if ~setting.IsReleaseUnavailable && ~registry.isFigureTool(component.Factory)
                     obj.report("initialization", pass, "context-inapplicable-property", ...

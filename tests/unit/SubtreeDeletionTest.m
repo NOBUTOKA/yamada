@@ -2,7 +2,37 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
     % SubtreeDeletionTest Verify atomic subtree deletion and conservative source ownership.
     %   Tests exercise generated and opened documents without running application code.
 
+    properties (TestParameter)
+        % restoredBody - Initialization lines of a label whose settings Undo must return as recorded.
+        restoredBody = struct( ...
+            "repeatedPath", ["app.Target.Text = 'a';", "app.Target.Text = 'b';"], ...
+            "outsideSurface", "app.Target.Layout.Row = 2;")
+    end
+
     methods (Test)
+        % Guarantee: Undo of a deletion returns every setting of the deleted component with its recorded identity, execution order, and editability, so the edits before the deletion still undo.
+        % Failure mode: two writes to one path swap identities and the earlier edit's Undo raises StalePropertySetting, or a read-only Layout.Row of a label under the figure returns editable.
+        function undoRestoresEachRecordedSetting(testCase, restoredBody)
+            % undoRestoresEachRecordedSetting Edit, delete a label, then undo both steps and redo them.
+            % A called helper method writes the label inside the initialization path.
+            helper = strings(1, 0);
+            if any(restoredBody == "Run(app);"), helper = ["function Run(app)", "app.Target.Text = 'inside';", "end"]; end
+            source = strjoin(["classdef RestoreApp < handle", "properties", "UIFigure", "Button", "Target", "end", ...
+                "methods", "function app = RestoreApp", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Target = uilabel(app.UIFigure);", restoredBody, "end", ...
+                helper, "end", "end"], string(newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            opened = EditAssertions.capture(document);
+            document.setProperty(document.getComponentByName("Button").Id, struct("Path", "Text", "Value", {'edited'}));
+            edited = EditAssertions.capture(document);
+            document.removeSubtree(document.getComponentByName("Target").Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, edited, EditAssertions.capture(document));
+            % The edit before the deletion undoes and redoes over the restored settings.
+            document.undo();
+            EditAssertions.verifyReplay(testCase, document, opened, edited);
+        end
+
         function deletesNestedTreeAsOneHistoryStep(testCase)
             % deletesNestedTreeAsOneHistoryStep Preserve exact collection and child ordering on undo.
             % Guarantee: deleting a subtree is one undo step that restores exact collection and child order.
