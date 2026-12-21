@@ -22,6 +22,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             if id == document.RootComponentId
                 error("yamada:DocumentModel:RootDeletion", "The root component cannot be deleted.");
             end
+            % Undo must give back the document as it is now, recorded before it changes.
+            restored = yamada.model.RestoreRecord(document);
             snapshot = yamada.model.SubtreeSnapshot(document, id, false);
             ids = string({snapshot.Records.Id});
             removed = document.Components(ismember(string({document.Components.Id}), ids));
@@ -48,7 +50,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 "ChangedOwners", changed, "ChangedSettings", recorded, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             % Only a deletion whose Undo restores the subtree on the edited source is committed.
-            document.assertUndoable(edit);
+            document.assertUndoable(edit, restored);
             document.recordPublishedEdit(edit);
         end
 

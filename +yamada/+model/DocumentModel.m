@@ -1042,9 +1042,11 @@ classdef DocumentModel < handle
             %   CLAIMED marks the PREVIOUS occurrences already taken. When
             %   RESTORING, the occurrence must be the one unclaimed setting of
             %   the same path and method at the same statement, told apart by
-            %   its value range when the statement sets the path twice; no
-            %   such occurrence rejects the restore. Otherwise a path set once
-            %   keeps its identity and any other setting is new.
+            %   its value range when the statement sets the path twice, and
+            %   the setting takes its whole recorded identity, statement and
+            %   initialization scope included; no such occurrence rejects the
+            %   restore. Otherwise a path set once keeps its identity and any
+            %   other setting is new.
             arguments (Input)
                 setting (1, 1) yamada.model.PropertySetting
                 previous yamada.model.PropertySetting
@@ -1068,6 +1070,11 @@ classdef DocumentModel < handle
                 end
                 assert(nnz(at) == 1, "yamada:DocumentModel:UnsafeSubtreeEdit", ...
                     "A restored setting of %s must read exactly one recorded occurrence.", setting.Path);
+                recorded = previous(at);
+                setting = setting.withHistoryIdentity(struct("Id", recorded.Id, "SourceSnapshotId", recorded.SourceSnapshotId, ...
+                    "StatementId", recorded.StatementId, "InitializationScopeId", recorded.InitializationScopeId));
+                claimed(at) = true;
+                return
             else
                 at = same;
                 if nnz(at) ~= 1 || any(claimed(at)), return, end
@@ -3553,8 +3560,10 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit})
-        function [candidate, state] = prepareComponentPublication(obj, candidate, batch, names, stateId, allocator, changed, prior)
-            % prepareComponentPublication Bind emitted statements and rebase existing records without whole-source parsing.
+        function [candidate, state, context] = rebindComponentPublication(obj, candidate, batch, names, stateId, allocator, changed, prior)
+            % rebindComponentPublication Bind emitted statements and rebase existing records without whole-source parsing.
+            %   CONTEXT carries what classifyComponentPublication needs to
+            %   classify and validate the rebound candidate.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 candidate (1, 1) yamada.model.DocumentModel
@@ -3568,6 +3577,7 @@ classdef DocumentModel < handle
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
+                context (1, 1) struct
             end
             changedNames = strings(1, 0);
             for id = changed, changedNames(end + 1) = obj.getComponent(id).Name; end %#ok<AGROW>
@@ -3596,12 +3606,23 @@ classdef DocumentModel < handle
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             % Changed owners read their settings from the edited source before it is published.
             allocator.rebindChangedOwners(candidate, changed, state, batch, prior);
+            ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
+            context = struct("Source", annotations.Source, "Ids", ids, "Batch", batch);
+        end
+
+        function classifyComponentPublication(obj, candidate, state, context)
+            % classifyComponentPublication Classify, summarize, and validate a candidate rebindComponentPublication prepared.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                candidate (1, 1) yamada.model.DocumentModel
+                state (1, 1) yamada.model.CurrentSourceState
+                context (1, 1) struct
+            end
             % Every statement is classified again, so findings of removed records leave with them.
-            candidate.reclassifySource(annotations.Source, state, obj.ClassificationRecord);
+            candidate.reclassifySource(context.Source, state, obj.ClassificationRecord);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
-            ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
-            diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), ids, batch);
+            diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), context.Ids, context.Batch);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
             end
@@ -3685,18 +3706,27 @@ classdef DocumentModel < handle
     end
 
     methods (Access = ?yamada.model.operation.SubtreeEdit)
-        function assertUndoable(obj, edit)
-            % assertUndoable Reject a subtree edit applied to this document whose Undo would not replay.
+        function assertUndoable(obj, edit, restored)
+            % assertUndoable Reject a subtree edit applied to this document whose Undo would not give back RESTORED.
             %   The edit is applied but not yet recorded, so its Undo is
             %   prepared, as applyComponentHistory prepares it, on the edited
-            %   document, and a rejection leaves restoring the document to
-            %   the enclosing yamada.model.EditTransaction.
+            %   document. RESTORED records the document before the edit;
+            %   the rebound candidate must hold its components and settings,
+            %   and the classified one its findings. A rejection leaves
+            %   restoring the document to the enclosing
+            %   yamada.model.EditTransaction.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 edit (1, 1) struct
+                restored (1, 1) yamada.model.RestoreRecord
             end
             try
-                obj.prepareComponentHistory(edit, false);
+                transition = obj.componentHistoryTransition(edit, false);
+                [candidate, state, context] = obj.rebindComponentPublication(transition.Candidate, transition.Batch, ...
+                    transition.Names, transition.StateId, obj, transition.Changed, transition.Prior);
+                restored.assertBinding(candidate, state);
+                obj.classifyComponentPublication(candidate, state, context);
+                restored.assertPublication(candidate);
             catch cause
                 exception = MException("yamada:DocumentModel:UnsafeSubtreeEdit", ...
                     "The edit is rejected because its Undo would not restore the source: %s", cause.message);
@@ -3774,8 +3804,9 @@ classdef DocumentModel < handle
         function [candidate, state, changed, children, order, adding] = prepareComponentHistory(obj, edit, forward)
             % prepareComponentHistory Prepare the candidate that replaying a subtree edit publishes, leaving this document unchanged.
             %   applyComponentHistory publishes the candidate. A deletion
-            %   prepares its own Undo here before it is committed, so no
-            %   deletion is recorded that its Undo would then reject.
+            %   prepares its own Undo through the same phases before it is
+            %   committed, so no deletion is recorded that its Undo would
+            %   then reject.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 edit (1, 1) struct
@@ -3788,6 +3819,24 @@ classdef DocumentModel < handle
                 children (1, :) string
                 order (1, :) string
                 adding (1, 1) logical
+            end
+            transition = obj.componentHistoryTransition(edit, forward);
+            [candidate, state, context] = obj.rebindComponentPublication(transition.Candidate, transition.Batch, ...
+                transition.Names, transition.StateId, obj, transition.Changed, transition.Prior);
+            obj.classifyComponentPublication(candidate, state, context);
+            changed = transition.Changed; children = transition.Children;
+            order = transition.Order; adding = transition.Adding;
+        end
+
+        function transition = componentHistoryTransition(obj, edit, forward)
+            % componentHistoryTransition Build the unbound candidate and source patch of one subtree history step.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            arguments (Output)
+                transition (1, 1) struct
             end
             % A deletion patch also edits the statements of these surviving owners.
             changed = strings(1, 0); prior = struct("Id", {}, "Settings", {}); order = strings(1, 0);
@@ -3813,7 +3862,8 @@ classdef DocumentModel < handle
             end
             parent.replaceChildren(children);
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            [candidate, state] = obj.prepareComponentPublication(candidate, batch, names, stateId, obj, changed, prior);
+            transition = struct("Candidate", candidate, "Batch", batch, "Names", names, "StateId", stateId, ...
+                "Changed", changed, "Prior", {prior}, "Children", children, "Order", order, "Adding", adding);
         end
 
         function applyIdentifierHistory(obj, edit, forward)
@@ -4015,6 +4065,19 @@ classdef DocumentModel < handle
         end
     end
 
+    methods (Access = {?yamada.model.DocumentModel, ?yamada.model.RestoreRecord})
+        function ready = hasCurrentValidation(obj)
+            % hasCurrentValidation Require a fully checked baseline for carrying unrelated validation through a local patch.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                ready (1, 1) logical
+            end
+            ready = ~isempty(obj.Validation) && obj.Validation.isComplete(obj) && obj.Validation.isTracked();
+        end
+    end
+
     methods (Access = private)
         function resetSourceInput(obj)
             % resetSourceInput Invalidate derived revisions after an explicit input replacement.
@@ -4073,17 +4136,6 @@ classdef DocumentModel < handle
                 error("yamada:DocumentModel:UnsafeInitialSource", "%s", strjoin(string({diagnostics.Message}), newline));
             end
             obj.publishParsedSource(state, candidate, true);
-        end
-
-        function ready = hasCurrentValidation(obj)
-            % hasCurrentValidation Require a fully checked baseline for carrying unrelated validation through a local patch.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            arguments (Output)
-                ready (1, 1) logical
-            end
-            ready = ~isempty(obj.Validation) && obj.Validation.isComplete(obj) && obj.Validation.isTracked();
         end
 
         function evidence = validationEvidence(obj)
