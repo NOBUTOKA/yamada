@@ -910,8 +910,11 @@ classdef DocumentModel < handle
             if ~isempty(previous) && ~isequal(previous.Texts, string({carried.Before.Statements.Text}))
                 previous = struct([]);
             end
-            [findings, flags, record] = yamada.source.SourceClassifier.reclassify(obj, carried, previous);
-            yamada.model.DocumentModel.verifySourceClassification(obj, carried, published, findings, flags, record);
+            record = yamada.source.SourceClassifier.reclassify(obj, carried, previous);
+            yamada.model.DocumentModel.verifySourceClassification(obj, carried, published, record);
+            % The published findings and flags are composed from the checked target log, and from nothing else.
+            [findings, flags] = yamada.source.SourceClassifier.assemble(carried.Analysis.Statements, ...
+                carried.Trace.Diagnostics, record);
             for field = string(fieldnames(flags))'
                 obj.Metadata.(field) = flags.(field);
             end
@@ -929,12 +932,12 @@ classdef DocumentModel < handle
     end
 
     methods (Static, Access = private)
-        function verifySourceClassification(document, carried, published, findings, flags, record)
+        function verifySourceClassification(document, carried, published, record)
             % verifySourceClassification Refuse a source classification whose grounds do not bind its result.
             %   DOCUMENT is the edited document, CARRIED the Source part of
             %   the annotations with resolved statements, PUBLISHED the
-            %   source state the edit publishes next, and FINDINGS, FLAGS,
-            %   and RECORD what
+            %   source state the edit publishes next, and RECORD the target
+            %   log that
             %   yamada.source.SourceClassifier.reclassify returned for
             %   CARRIED. The checks join, in turn, the decisions to the
             %   findings the document holds, each decision to the evidence
@@ -946,8 +949,6 @@ classdef DocumentModel < handle
                 document (1, 1) yamada.model.DocumentModel
                 carried (1, 1) struct
                 published (1, 1) yamada.model.CurrentSourceState
-                findings (1, :) yamada.model.SourceFinding
-                flags (1, 1) struct
                 record (1, 1) struct
             end
             id = "yamada:DocumentModel:UnprovenClassification";
@@ -992,13 +993,6 @@ classdef DocumentModel < handle
             for identity = reshape(carried.Identities, 1, []), occurrences(identity.Index) = identity.Occurrence; end
             assert(isequal(record.Occurrences, reshape(occurrences, 1, [])), id, ...
                 "The record keys findings with other statement identities than the edit carried.");
-
-            % The published findings and flags are exactly those the recorded targets produce.
-            [expected, expectedFlags] = yamada.source.SourceClassifier.assemble(carried, record);
-            assert(isequal(findings, expected), id, ...
-                "The findings differ from those the recorded targets produce.");
-            assert(isequal(flags, expectedFlags), id, ...
-                "The flags differ from those the recorded targets contribute.");
         end
 
         function flags = classificationFlags(metadata)
@@ -1012,21 +1006,6 @@ classdef DocumentModel < handle
             flags = struct("HasUnresolvedInitialization", false, "HasAxesSettingCalls", false, "HasImplicitAxesCalls", false);
             for field = string(fieldnames(flags))'
                 if isfield(metadata, field), flags.(field) = metadata.(field); end
-            end
-        end
-
-        function starts = findingStarts(findings)
-            % findingStarts Return where each finding's statement starts, or NaN for a finding outside any statement.
-            arguments (Input)
-                findings (1, :) yamada.model.SourceFinding
-            end
-            arguments (Output)
-                starts (1, :) double
-            end
-            starts = nan(1, numel(findings));
-            for index = 1:numel(findings)
-                start = yamada.model.SourceLocationUpdate.findingStart(findings(index));
-                if ~isempty(start), starts(index) = start; end
             end
         end
     end

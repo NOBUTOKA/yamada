@@ -16,7 +16,7 @@ classdef SourceClassifier < handle
     %   yamada:SourceClassifier:UnboundStatement rather than guess.
     %
     %   Example:
-    %       [findings, flags] = yamada.source.SourceClassifier.reclassify(document, carried);
+    %       record = yamada.source.SourceClassifier.reclassify(document, carried);
 
     %#ok<*AGROW> Findings are accumulated in the order the rules apply.
 
@@ -182,11 +182,25 @@ classdef SourceClassifier < handle
                 result (1, 1) struct
             end
 
-            % The initialization order reports its own calls and returns first.
-            findings = yamada.source.SourceClassifier.pathFindings(obj.PathDiagnostics, obj.Statements, ...
-                obj.Occurrences, obj.Prefix);
+            obj.classifyTargets();
 
-            % Creation statements are classified in initialization order, then in file order.
+            % The findings and flags are composed from the target log alone, as an edit publishes them.
+            [findings, flags] = yamada.source.SourceClassifier.assemble(obj.Statements, obj.PathDiagnostics, obj.record());
+            result = struct("Findings", findings, "HasUnresolvedInitialization", flags.HasUnresolvedInitialization, ...
+                "HasAxesSettingCalls", flags.HasAxesSettingCalls, "HasImplicitAxesCalls", flags.HasImplicitAxesCalls);
+        end
+
+        function classifyTargets(obj)
+            % classifyTargets Apply the rules to every creation target and visit, recording each in the target log.
+            %   Creation statements are classified in initialization order,
+            %   then in file order, and each visit with the state of the
+            %   visits before it. The rules record what each target reads,
+            %   its finding templates, its contribution to the flags, and
+            %   its effects; nothing else of a target is kept, so record
+            %   holds everything its findings and flags are composed from.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+            end
             obj.Names = strings(1, 0); obj.Bound = yamada.model.ComponentRecord.empty; obj.Unresolved = false;
             obj.BoundByName = dictionary(string([]), []); obj.BoundById = dictionary(string([]), []);
             obj.Targets = yamada.source.SourceClassifier.targetsOf(numel(obj.Statements), obj.Order);
@@ -200,31 +214,13 @@ classdef SourceClassifier < handle
                 % A run of targets whose inputs are all unchanged is replayed at once.
                 last = obj.replayableRun(creationOrder, position);
                 if last >= position
-                    [runFindings, replayed] = obj.replayCreations(creationOrder(position:last));
-                    findings = [findings runFindings];
-                    position = position + replayed;
+                    position = position + obj.replayCreations(creationOrder(position:last));
                     if position > last, continue, end
                 end
-                index = creationOrder(position);
-                findings = [findings obj.creationTarget(index)];
+                obj.creationTarget(creationOrder(position));
                 position = position + 1;
             end
-
-            % Each initialization visit is classified with the state of the visits before it.
-            [visitFindings, flags] = obj.visitAll();
-            findings = [findings visitFindings];
-
-            % Reviewed calls have a finite setting contract; their unresolved-call reports leave.
-            unresolvedOffsets = obj.unresolvedOffsets();
-            reviewed = arrayfun(@(finding) finding.Rule == "unresolved-initialization-call" && ...
-                ~isempty(finding.Diagnostic) && ~isempty(finding.Diagnostic.SourceSpan) && ...
-                any(flags.Reviewed == finding.Diagnostic.SourceSpan.StartOffset), findings);
-            findings(reviewed) = [];
-            unresolved = obj.Unresolved || any([obj.Creations.Unresolved]);
-            result = struct("Findings", findings, ...
-                "HasUnresolvedInitialization", unresolved || any(~ismember(unresolvedOffsets, flags.Reviewed)), ...
-                "HasAxesSettingCalls", flags.HasAxesSettingCalls, "HasImplicitAxesCalls", flags.HasImplicitAxesCalls);
-        end
+            obj.visitAll();
         end
 
         function record = record(obj)
@@ -248,7 +244,7 @@ classdef SourceClassifier < handle
     end
 
     methods (Static)
-        function [findings, flags, record] = reclassify(document, carried, previous)
+        function record = reclassify(document, carried, previous)
             % reclassify Classify every statement of an edited source against the records the edit published.
             %   CARRIED is the source part of the annotations that
             %   yamada.model.SourceLocationUpdate.annotations prepared before
@@ -268,8 +264,6 @@ classdef SourceClassifier < handle
                 previous struct = struct([])
             end
             arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-                flags (1, 1) struct
                 record (1, 1) struct
             end
             analysis = carried.Analysis;
@@ -282,9 +276,7 @@ classdef SourceClassifier < handle
                 context.Previous = previous; context.Mapping = carried.Mapping;
             end
             classifier = yamada.source.SourceClassifier(context, yamada.source.SourceClassifier.modelBinder(document));
-            result = classifier.classify();
-            findings = result.Findings;
-            flags = rmfield(result, "Findings");
+            classifier.classifyTargets();
             record = classifier.record();
         end
 
@@ -312,7 +304,7 @@ classdef SourceClassifier < handle
             targets = struct("Creations", reshape(creations, 1, []), "Passes", pass);
         end
 
-        function [findings, flags] = assemble(carried, record)
+        function [findings, flags] = assemble(statements, pathDiagnostics, record)
             % assemble Compose the findings and flags a classification publishes from its record alone.
             %   CARRIED is what reclassify classified and RECORD what its
             %   classification returned. The findings are the path findings
@@ -323,16 +315,16 @@ classdef SourceClassifier < handle
             %   target contributed. No rule runs, so a published result that
             %   differs from this one was not produced by the recorded targets.
             arguments (Input)
-                carried (1, 1) struct
+                statements omal.SourceStatement
+                pathDiagnostics yamada.model.Diagnostic
                 record (1, 1) struct
             end
             arguments (Output)
                 findings (1, :) yamada.model.SourceFinding
                 flags (1, 1) struct
             end
-            statements = carried.Analysis.Statements;
             occurrences = record.Occurrences;
-            findings = yamada.source.SourceClassifier.pathFindings(carried.Trace.Diagnostics, statements, ...
+            findings = yamada.source.SourceClassifier.pathFindings(pathDiagnostics, statements, ...
                 occurrences, record.Prefix);
 
             % Each target's findings come from its templates at its statement.
@@ -351,7 +343,7 @@ classdef SourceClassifier < handle
                 reviewed(end + 1) = statements(visit.Statement).Span.StartOffset; %#ok<AGROW>
             end
             unresolvedStarts = zeros(1, 0);
-            for diagnostic = reshape(carried.Trace.Diagnostics, 1, [])
+            for diagnostic = reshape(pathDiagnostics, 1, [])
                 if diagnostic.Code ~= "unresolved-initialization-call" || isempty(diagnostic.SourceSpan), continue, end
                 unresolvedStarts(end + 1) = diagnostic.SourceSpan.StartOffset; %#ok<AGROW>
             end
@@ -554,16 +546,12 @@ classdef SourceClassifier < handle
     end
 
     methods (Access = private)
-        function findings = creationFindings(obj, index)
-            % creationFindings Apply the creation rules to one statement and bind the component they accept.
+        function applyCreationRules(obj, index)
+            % applyCreationRules Apply the creation rules to one statement and bind the component they accept.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
                 index (1, 1) double
             end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
-            findings = yamada.model.SourceFinding.empty(1, 0);
             statement = obj.Statements(index);
             creation = obj.creationOf(statement.Text);
             if isempty(creation), return, end
@@ -575,14 +563,14 @@ classdef SourceClassifier < handle
 
             % An unregistered factory is preserved as source.
             if ~syntax.Registered
-                findings(end + 1) = obj.finding(index, "creation", 0, "unsupported-factory", ...
+                obj.report("creation", 0, "unsupported-factory", ...
                     "Component factory is not registered and was retained as source.", creation.Name, true);
                 obj.assertUnbound(statement, creation.Name);
                 return
             end
             if ~syntax.Supported
                 obj.Unresolved = obj.Unresolved || reached;
-                findings(end + 1) = obj.finding(index, "creation", 0, "nonliteral-creation-argument", ...
+                obj.report("creation", 0, "nonliteral-creation-argument", ...
                     "Component creation has an unsupported argument and was retained as source.", creation.Name, true);
                 obj.assertUnbound(statement, creation.Name);
                 return
@@ -606,7 +594,7 @@ classdef SourceClassifier < handle
                 if strlength(declaration.DeclaredType) > 0, declaredType = declaration.DeclaredType; end
                 declarationSpan = declaration.Span;
             else
-                findings(end + 1) = obj.finding(index, "creation", 0, "missing-component-declaration", ...
+                obj.report("creation", 0, "missing-component-declaration", ...
                     "Component creation has no matching property declaration.", creation.Name, false);
             end
             parentId = "";
@@ -622,7 +610,7 @@ classdef SourceClassifier < handle
                 parent = obj.boundNamed(parentName);
                 if isempty(parent)
                     obj.Unresolved = obj.Unresolved || reached;
-                    findings(end + 1) = obj.finding(index, "creation", 0, "missing-parent", ...
+                    obj.report("creation", 0, "missing-parent", ...
                         "Component parent is not available from supported prior source.", creation.Name, true);
                     obj.assertUnbound(statement, creation.Name);
                     return
@@ -637,7 +625,7 @@ classdef SourceClassifier < handle
             if creation.Factory == "colorbar" && (parentId == "" || ...
                     ~yamada.model.SubtreePlacementPlanner.accepts(obj.Document, parent, definition, obj.unboundIds()))
                 obj.Unresolved = true;
-                findings(end + 1) = obj.finding(index, "creation", 0, "unresolved-colorbar-target", ...
+                obj.report("creation", 0, "unresolved-colorbar-target", ...
                     "ColorBar has no unique supported axes target.", creation.Name, true);
                 obj.assertUnbound(statement, creation.Name);
                 return
@@ -651,19 +639,19 @@ classdef SourceClassifier < handle
             [component, failure] = obj.Binder.Create(plan);
             if isempty(component)
                 obj.Unresolved = obj.Unresolved || reached;
-                findings(end + 1) = obj.finding(index, "creation", 0, "invalid-component-creation", ...
+                obj.report("creation", 0, "invalid-component-creation", ...
                     failure, creation.Name, true);
                 return
             end
             obj.bind(component);
             for property = skippedProperties
                 if registry.isUnavailableSourceProperty(definition.Id, property), continue, end
-                findings(end + 1) = obj.finding(index, "creation", 0, "source-creation-property", ...
+                obj.report("creation", 0, "source-creation-property", ...
                     "Creation property was retained as source and omitted from Safe Preview.", component.Id, false);
             end
         end
 
-        function [findings, flags] = visitAll(obj)
+        function visitAll(obj)
             % visitAll Apply the initialization rules to every visit in order.
             %   A visit enters the target log only where its rules end or
             %   its replay succeeds, so a visit the loop skips or leaves
@@ -671,12 +659,6 @@ classdef SourceClassifier < handle
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
             end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-                flags (1, 1) struct
-            end
-            findings = yamada.model.SourceFinding.empty(1, 0);
-            flags = struct("HasAxesSettingCalls", false, "HasImplicitAxesCalls", false, "Reviewed", zeros(1, 0));
             obj.Created = dictionary(string([]), true(0));
             obj.CurrentAxes = "";
             passes = zeros(1, numel(obj.Statements));
@@ -691,25 +673,15 @@ classdef SourceClassifier < handle
                 % A run of visits whose inputs are all unchanged is replayed at once.
                 last = obj.replayableVisits(visit, pass);
                 if last >= visit
-                    [runFindings, runFlags, replayed] = obj.replayVisits(visit:last, pass(visit:last));
-                    findings = [findings runFindings];
-                    flags.HasAxesSettingCalls = flags.HasAxesSettingCalls || runFlags.HasAxesSettingCalls;
-                    flags.HasImplicitAxesCalls = flags.HasImplicitAxesCalls || runFlags.HasImplicitAxesCalls;
-                    flags.Reviewed = [flags.Reviewed runFlags.Reviewed];
-                    visit = visit + replayed;
+                    visit = visit + obj.replayVisits(visit:last, pass(visit:last));
                     if visit > last, continue, end
                 end
-                index = obj.Order(visit);
-                findings = [findings obj.visitTarget(visit, index, pass(visit))];
-                target = obj.Visits(end);
-                flags.HasAxesSettingCalls = flags.HasAxesSettingCalls || target.AxesSetting;
-                flags.HasImplicitAxesCalls = flags.HasImplicitAxesCalls || target.Implicit;
-                if target.Reviewed, flags.Reviewed(end + 1) = obj.Statements(index).Span.StartOffset; end
+                obj.visitTarget(visit, obj.Order(visit), pass(visit));
                 visit = visit + 1;
             end
         end
 
-        function findings = creationTarget(obj, index)
+        function creationTarget(obj, index)
             % creationTarget Classify one creation target, reusing its earlier result when every input it read is unchanged.
             %   The rules read the state only through recorded reads, so a
             %   target whose recorded inputs all read the same again takes
@@ -719,15 +691,12 @@ classdef SourceClassifier < handle
                 obj (1, 1) yamada.source.SourceClassifier
                 index (1, 1) double
             end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
             earlier = [];
             if ~isempty(obj.Previous) && isKey(obj.PreviousCreations, index)
                 earlier = obj.Previous.Creations(obj.PreviousCreations(index));
                 [component, valid] = obj.reboundRecord(earlier, index);
                 if valid && obj.readsAgain(earlier.Keys, earlier.Values, index, 0)
-                    % Replay the binding and rebuild the findings at the edited statement.
+                    % Replay the binding; the findings are composed from the recorded templates.
                     if ~isempty(component)
                         % The record keeps its identity and attributes, so later targets read it as before.
                         obj.bind(component);
@@ -735,7 +704,6 @@ classdef SourceClassifier < handle
                         creation = obj.creationOf(obj.Statements(index).Text);
                         if ~isempty(creation), obj.assertUnbound(obj.Statements(index), creation.Name); end
                     end
-                    findings = obj.rebuild(earlier.Templates, index);
                     earlier.Statement = index;
                     obj.Creations(end + 1) = earlier;
                     obj.Reused(1) = obj.Reused(1) + 1;
@@ -746,7 +714,7 @@ classdef SourceClassifier < handle
             obj.note("text", obj.Statements(index).Text);
             obj.Unresolved = false;
             bound = numel(obj.Bound);
-            findings = obj.creationFindings(index);
+            obj.applyCreationRules(index);
             recordId = ""; recordName = ""; recordKey = "none";
             if numel(obj.Bound) > bound
                 recordId = obj.Bound(end).Id; recordName = obj.Bound(end).Name; recordKey = obj.keyOf(obj.Bound(end));
@@ -768,7 +736,7 @@ classdef SourceClassifier < handle
             end
         end
 
-        function findings = visitTarget(obj, visit, index, pass)
+        function visitTarget(obj, visit, index, pass)
             % visitTarget Classify one visit, reusing its earlier result when every input it read is unchanged.
             %   A reused visit replays its effects on the visit state: the
             %   record it created, the axes an implicit call targets after
@@ -779,9 +747,6 @@ classdef SourceClassifier < handle
                 index (1, 1) double
                 pass (1, 1) double
             end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
             key = string(index) + ":" + string(pass);
             earlier = [];
             if ~isempty(obj.Previous) && isKey(obj.PreviousVisits, key)
@@ -791,7 +756,6 @@ classdef SourceClassifier < handle
                     if earlier.CreatedId ~= "", obj.Created(earlier.CreatedId) = true; end
                     if earlier.AxesWritten, obj.CurrentAxes = earlier.AxesAfter; end
                     obj.Consumed(index) = obj.Consumed(index) + earlier.Consumed;
-                    findings = obj.rebuild(earlier.Templates, index);
                     earlier.Statement = index;
                     obj.Visits(end + 1) = earlier;
                     obj.Reused(2) = obj.Reused(2) + 1;
@@ -806,7 +770,7 @@ classdef SourceClassifier < handle
             obj.AxesWritten = false;
             obj.CreatedNow = "";
             consumedBefore = obj.Consumed(index);
-            findings = obj.visitOne(visit, index, pass);
+            obj.visitOne(visit, index, pass);
             createdId = obj.CreatedNow;
             [stateKeys, replayable] = yamada.source.SourceClassifier.stateKeys(obj.LogKeys);
             obj.Visits(end + 1) = struct("Statement", index, "Pass", pass, "Keys", obj.LogKeys, ...
@@ -827,7 +791,7 @@ classdef SourceClassifier < handle
             end
         end
 
-        function findings = visitOne(obj, visit, index, pass)
+        function visitOne(obj, visit, index, pass)
             % visitOne Apply the initialization rules to one visit, updating the visit state.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
@@ -835,10 +799,6 @@ classdef SourceClassifier < handle
                 index (1, 1) double
                 pass (1, 1) double
             end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
-            findings = yamada.model.SourceFinding.empty(1, 0);
             statement = obj.Statements(index);
             single = obj.Certain(visit) && obj.VisitCounts(index) == 1;
             unresolvedCall = obj.isUnresolvedCall(index);
@@ -883,7 +843,7 @@ classdef SourceClassifier < handle
                         target = obj.currentAxes();
                     end
                     if implicit && ~isempty(tokens) && (strlength(target) == 0 || ~obj.Certain(visit))
-                        findings(end + 1) = obj.finding(index, "initialization", pass, "unresolved-axes-target", ...
+                        obj.report("initialization", pass, "unresolved-axes-target", ...
                             "No unique axes target can be inferred for this setting.", "", false);
                     end
                     targetComponent = obj.boundNamed(target);
@@ -892,7 +852,7 @@ classdef SourceClassifier < handle
                         effects = yamada.source.AxesSettingPlacement.callEffects(call, targetComponent.Factory, implicit);
                         if ~isempty(effects.Paths)
                             if implicit
-                                findings(end + 1) = obj.finding(index, "initialization", pass, "implicit-axes-target", ...
+                                obj.report("initialization", pass, "implicit-axes-target", ...
                                     "Axes setting uses an implicit target inferred as " + target + ".", targetComponent.Id, false);
                             end
                             obj.Contribution.AxesSetting = true;
@@ -904,7 +864,7 @@ classdef SourceClassifier < handle
                 end
                 % Report command syntax whose effects remain unmodeled, unless an unresolved target was reported.
                 if strlength(command) > 0 && (isempty(tokens) || strlength(target) > 0)
-                    findings(end + 1) = obj.finding(index, "initialization", pass, "implicit-axes-target", ...
+                    obj.report("initialization", pass, "implicit-axes-target", ...
                         "Axes setting """ + command + """ has no explicit target; its effects are preserved but not modeled.", "", false);
                 end
                 if unresolvedCall
@@ -915,7 +875,7 @@ classdef SourceClassifier < handle
             component = obj.boundNamed(assignment.ComponentName);
             isCreated = ~isempty(component) && obj.isCreated(component.Id);
             if isCreated, obj.Consumed(index) = obj.Consumed(index) + 1; end
-            findings = obj.assignmentFindings(statement, index, visit, pass, ...
+            obj.applyAssignmentRules(statement, index, visit, pass, ...
                 assignment, component, isCreated, obj.Consumed(index));
         end
 
@@ -1152,23 +1112,6 @@ classdef SourceClassifier < handle
                 return
             end
             valid = ~isempty(component) && component.Id == earlier.RecordId && obj.keyOf(component) == earlier.RecordKey;
-        end
-
-        function findings = rebuild(obj, templates, index)
-            % rebuild Produce the findings of recorded templates at a statement, as the rules produce them.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceClassifier
-                templates struct
-                index (1, 1) double
-            end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
-            findings = yamada.model.SourceFinding.empty(1, 0);
-            for template = reshape(templates, 1, [])
-                findings(end + 1) = obj.finding(index, template.Stage, template.Site, template.Rule, ...
-                    template.Message, template.Owner, template.Preserved);
-            end
         end
 
         function setting = bindAssignment(obj, index, visit, component, assignment, certain, ordinal)
@@ -1416,7 +1359,7 @@ classdef SourceClassifier < handle
             result = ~isempty(keys) && any(isKey(obj.Diverged, keys));
         end
 
-        function [findings, replayed] = replayCreations(obj, indices)
+        function replayed = replayCreations(obj, indices)
             % replayCreations Replay a run of creation targets of Previous at the edited statements INDICES.
             %   A record a target bound must bind again as reboundRecord
             %   requires; the run stops before a target whose record does
@@ -1429,10 +1372,8 @@ classdef SourceClassifier < handle
                 indices (1, :) double
             end
             arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
                 replayed (1, 1) double
             end
-            findings = yamada.model.SourceFinding.empty(1, 0);
             positions = obj.PreviousCreations(indices);
             targets = obj.Previous.Creations(positions);
             replayed = numel(targets);
@@ -1449,7 +1390,6 @@ classdef SourceClassifier < handle
                     creation = obj.creationOf(obj.Statements(index).Text);
                     if ~isempty(creation), obj.assertUnbound(obj.Statements(index), creation.Name); end
                 end
-                if ~isempty(target.Templates), findings = [findings obj.rebuild(target.Templates, index)]; end
             end
             targets = targets(1:replayed);
             statements = num2cell(indices(1:replayed));
@@ -1458,7 +1398,7 @@ classdef SourceClassifier < handle
             obj.Reused(1) = obj.Reused(1) + replayed;
         end
 
-        function [findings, flags, replayed] = replayVisits(obj, visits, passes)
+        function replayed = replayVisits(obj, visits, passes)
             % replayVisits Replay a run of visits of Previous, with their effects on the visit state.
             %   Each binder request a visit made is checked again; the run
             %   stops before a visit whose settings no longer bind as before,
@@ -1470,12 +1410,8 @@ classdef SourceClassifier < handle
                 passes (1, :) double
             end
             arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-                flags (1, 1) struct
                 replayed (1, 1) double
             end
-            findings = yamada.model.SourceFinding.empty(1, 0);
-            flags = struct("HasAxesSettingCalls", false, "HasImplicitAxesCalls", false, "Reviewed", zeros(1, 0));
             indices = obj.Order(visits);
             keys = string(indices) + ":" + string(passes);
             positions = obj.PreviousVisits(keys);
@@ -1495,16 +1431,6 @@ classdef SourceClassifier < handle
             if ~isempty(written), obj.CurrentAxes = targets(written).AxesAfter; end
             obj.Consumed = obj.Consumed + reshape(accumarray(reshape(indices, [], 1), ...
                 reshape([targets.Consumed], [], 1), [numel(obj.Consumed) 1]), 1, []);
-            flags.HasAxesSettingCalls = any([targets.AxesSetting]);
-            flags.HasImplicitAxesCalls = any([targets.Implicit]);
-            reviewed = indices([targets.Reviewed]);
-            if ~isempty(reviewed)
-                spans = [obj.Statements(reviewed).Span];
-                flags.Reviewed = [spans.StartOffset];
-            end
-            for k = find(~arrayfun(@(target) isempty(target.Templates), targets))
-                findings = [findings obj.rebuild(targets(k).Templates, indices(k))];
-            end
             statements = num2cell(indices);
             [targets.Statement] = statements{:};
             obj.Visits = [obj.Visits targets];
@@ -1576,8 +1502,8 @@ classdef SourceClassifier < handle
             end
         end
 
-        function findings = assignmentFindings(obj, statement, index, visit, pass, assignment, component, created, ordinal)
-            % assignmentFindings Apply the assignment rules to one visit and record the setting it writes.
+        function applyAssignmentRules(obj, statement, index, visit, pass, assignment, component, created, ordinal)
+            % applyAssignmentRules Apply the assignment rules to one visit and record the setting it writes.
             %   ORDINAL counts the visits of this statement that reached a
             %   created component, this one included.
             arguments (Input)
@@ -1591,20 +1517,16 @@ classdef SourceClassifier < handle
                 created (1, 1) logical
                 ordinal (1, 1) double
             end
-            arguments (Output)
-                findings (1, :) yamada.model.SourceFinding
-            end
-            findings = yamada.model.SourceFinding.empty(1, 0);
             registry = obj.catalog().Registry;
             if isempty(component)
-                findings(end + 1) = obj.finding(index, "initialization", pass, "unknown-assignment-component", ...
+                obj.report("initialization", pass, "unknown-assignment-component", ...
                     "Property assignment has no supported component record.", assignment.ComponentName, true);
                 return
             end
 
             % Preserve initialization writes that execute before supported creation.
             if ~created
-                findings(end + 1) = obj.finding(index, "initialization", pass, "assignment-before-creation", ...
+                obj.report("initialization", pass, "assignment-before-creation", ...
                     "Property assignment precedes supported component creation and was retained as source.", component.Id, true);
                 return
             end
@@ -1629,13 +1551,13 @@ classdef SourceClassifier < handle
             end
             effectivePaths = string({effectiveProperties.Path});
             if setting.IsReleaseUnavailable && any(effectivePaths == assignment.Path)
-                findings(end + 1) = obj.finding(index, "initialization", pass, "source-release-value", ...
+                obj.report("initialization", pass, "source-release-value", ...
                     "This property's value is unavailable in the loaded MATLAB catalog and was retained as source.", component.Id, false);
             end
             if ~any(effectivePaths == assignment.Path)
                 obj.Binder.Record(component, setting, false);
                 if ~setting.IsReleaseUnavailable && ~registry.isFigureTool(component.Factory)
-                    findings(end + 1) = obj.finding(index, "initialization", pass, "context-inapplicable-property", ...
+                    obj.report("initialization", pass, "context-inapplicable-property", ...
                         "Property assignment is preserved read-only outside its direct-parent context.", component.Id, false);
                 end
                 return
@@ -1643,7 +1565,7 @@ classdef SourceClassifier < handle
             % Preserve every occurrence; conditional writes remain uncertain projections.
             obj.Binder.Record(component, setting, true);
             if ~certain
-                findings(end + 1) = obj.finding(index, "initialization", pass, "conflicting-property-assignment", ...
+                obj.report("initialization", pass, "conflicting-property-assignment", ...
                     "Initialization ownership is conditional or repeated; the setting remains read-only.", component.Id, true);
             end
             % Known deferred registrations retain source ownership without generic expression warnings.
@@ -1656,16 +1578,18 @@ classdef SourceClassifier < handle
                 isfield(schema, "kind") && string(schema.kind) == "callback" && ...
                 strlength(yamada.source.CallbackSourceAnalyzer.bindingHandler(setting.SourceExpression)) > 0;
             if setting.ValueKind == "expression" && ~infrastructure && ~callbackBinding
-                findings(end + 1) = obj.finding(index, "initialization", pass, "source-expression", ...
+                obj.report("initialization", pass, "source-expression", ...
                     "Property expression was retained as read-only source text.", component.Id, true);
             end
         end
 
-        function finding = finding(obj, index, stage, site, rule, message, owner, preserved)
-            % finding Key one rule's warning at a statement, with the statement as its region when it is preserved.
+        function report(obj, stage, site, rule, message, owner, preserved)
+            % report Record one rule's warning in the template of the target being classified.
+            %   assemble makes the finding at the target's statement, with
+            %   the statement as its region when it is preserved. Rules run
+            %   only inside a target, which logs its templates.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
-                index (1, 1) double
                 stage (1, 1) string
                 site (1, 1) double
                 rule (1, 1) string
@@ -1673,15 +1597,9 @@ classdef SourceClassifier < handle
                 owner (1, 1) string
                 preserved (1, 1) logical
             end
-            arguments (Output)
-                finding (1, 1) yamada.model.SourceFinding
-            end
-            if obj.Logging
-                obj.Templates(end + 1) = struct("Stage", stage, "Site", site, "Rule", rule, ...
-                    "Message", message, "Owner", owner, "Preserved", preserved);
-            end
-            finding = yamada.source.SourceClassifier.findingAt(obj.Statements(index), obj.Occurrences(index), ...
-                struct("Stage", stage, "Site", site, "Rule", rule, "Message", message, "Owner", owner, "Preserved", preserved));
+            assert(obj.Logging, "yamada:SourceClassifier:UnloggedRule", "A rule ran outside a classification target.");
+            obj.Templates(end + 1) = struct("Stage", stage, "Site", site, "Rule", rule, ...
+                "Message", message, "Owner", owner, "Preserved", preserved);
         end
 
         function offsets = unresolvedOffsets(obj)
