@@ -128,18 +128,18 @@ classdef ShadowVerification
             end
         end
 
-        function verifyAnalysis(state)
+        function verifyAnalysis(state, caller)
             % verifyAnalysis Require a published source analysis to equal a parse of its text.
             %   Only a state prepared from an earlier one is compared, since a
             %   parsed state holds the parse itself. The parse runs on its own
-            %   document, and the function that published the state is
-            %   recorded for reachedPaths.
+            %   document. CALLER, the edit path that called the document's
+            %   publication entry, is recorded for reachedPaths; the
+            %   document names it, so helpers inside the publication do not
+            %   change it.
             arguments (Input)
                 state (1, 1) yamada.model.CurrentSourceState
+                caller (1, 1) string
             end
-            stack = dbstack(2);
-            caller = "unknown";
-            if ~isempty(stack), caller = string(stack(1).name); end
             yamada.validation.ShadowVerification.reachedState(true, caller);
 
             % Parse the published text independently, with the execution index its records give.

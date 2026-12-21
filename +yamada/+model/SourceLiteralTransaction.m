@@ -186,7 +186,7 @@ classdef SourceLiteralTransaction
             owner.synchronizeSourceSettings(obj.Settings, obj.FactoryArguments);
             document.publishAnnotations(obj.Annotations);
             document.Metadata = obj.Metadata;
-            document.reclassifySource(obj.Annotations.Source, obj.AfterSource);
+            document.publishReclassifiedSource(obj.Annotations.Source, obj.AfterSource);
         end
     end
     methods (Static, Access = private)

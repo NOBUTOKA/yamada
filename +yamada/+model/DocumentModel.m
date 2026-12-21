@@ -885,6 +885,34 @@ classdef DocumentModel < handle
             obj.publishValidationFindings(annotations.Validation);
         end
 
+        function publishReclassifiedSource(obj, carried, state)
+            % publishReclassifiedSource Classify the edited source of this document and publish it, as one step.
+            %   CARRIED is the Source part of the annotations and STATE the
+            %   source state the edit publishes. Call it once every record,
+            %   setting, and span of the edited source is published.
+            %   Nothing runs between the check of the classification and
+            %   the publication, so neither the records the check read nor
+            %   the findings and flags it accepted can change in between,
+            %   and the publication does not compare them again.
+            %   publishCurrentSource still compares them for a state whose
+            %   classification another document, or an earlier step,
+            %   checked.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                carried (1, 1) struct
+                state (1, 1) yamada.model.CurrentSourceState
+            end
+            % Shadow verification records the edit path that publishes, named before any helper runs.
+            caller = "";
+            if yamada.validation.ShadowVerification.isEnabled()
+                stack = dbstack(1);
+                caller = "unknown";
+                if ~isempty(stack), caller = string(stack(1).name); end
+            end
+            obj.reclassifySource(carried, state);
+            obj.publishSourceState(state, caller);
+        end
+
         function reclassifySource(obj, carried, published)
             % reclassifySource Classify an edited source against the records the edit published.
             %   carried is the Source part of the annotations, and published
@@ -2464,8 +2492,7 @@ classdef DocumentModel < handle
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             % A rename changes statement text, so every statement is classified again like any edit.
-            obj.reclassifySource(annotations.Source, state);
-            obj.publishCurrentSource(state);
+            obj.publishReclassifiedSource(annotations.Source, state);
             % An identifier change preserves settings, execution order and every literal value.
             if ready
                 context = obj.evaluationContext();
@@ -2792,7 +2819,6 @@ classdef DocumentModel < handle
             % Deferred checks compare against the accepted state before this edit.
             if deferred, baseline = obj.planBaseline(); end
             prepared.applyModel(obj);
-            obj.publishCurrentSource(prepared.AfterSource);
             [updates, token] = prepared.inputProjection();
             currentContext = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
                 updates, id, string({changes.Path}), token);
@@ -2884,7 +2910,6 @@ classdef DocumentModel < handle
             % Check the combined final state on the applied document against the accepted one.
             baseline = obj.planBaseline();
             prepared.applyModel(obj);
-            obj.publishCurrentSource(prepared.AfterSource);
             obj.validateAppliedLiterals(baseline, rmfield(prepared.Specs, ["Placements", "RemovedIds"]), prepared.Batch, true);
             owners = struct("ComponentId", {}, "Changes", {}, "SettingIdentities", {}, "Insertions", {});
             for index = 1:numel(prepared.Specs)
@@ -3550,9 +3575,9 @@ classdef DocumentModel < handle
             % Changed owners read their settings from the edited source before it is published.
             obj.rebindChangedOwners(obj, changed, state, batch);
             % Every statement is classified again, so findings of removed records leave with them.
-            obj.reclassifySource(annotations.Source, state);
+            % The effect summary reads the published records, not the classification, so it may come first.
             yamada.model.SourceEffectSummary.refresh(obj);
-            obj.publishCurrentSource(state);
+            obj.publishReclassifiedSource(annotations.Source, state);
 
             % Check the changed owners against the state accepted before the edit.
             diagnostics = obj.finishPlannedValidation(previous, unique([inserted removed changed], "stable"), batch);
@@ -3740,8 +3765,7 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.reclassifySource(annotations.Source, state);
-            obj.publishCurrentSource(state);
+            obj.publishReclassifiedSource(annotations.Source, state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, ...
                 previousContext, updates, edit.ComponentId, string({edit.Changes.Path}), token);
             changed = struct("ComponentId", {}, "Path", {});
@@ -3815,8 +3839,7 @@ classdef DocumentModel < handle
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.reclassifySource(annotations.Source, state);
-            obj.publishCurrentSource(state);
+            obj.publishReclassifiedSource(annotations.Source, state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
                 updates, ids, unique(string({edit.Changes.Path})), token);
             obj.carryHistoryValidation(previousContext, carryValidation, evidence, batch, edit.Changes);
@@ -4026,6 +4049,13 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
             end
+            % Shadow verification records the edit path that publishes, named before any helper runs.
+            caller = "";
+            if yamada.validation.ShadowVerification.isEnabled()
+                stack = dbstack(1);
+                caller = "unknown";
+                if ~isempty(stack), caller = string(stack(1).name); end
+            end
             % A state an edit prepared is published only with a classification checked for that
             % state, the current catalog, and records that read as they did when it was checked.
             if ~isempty(state.Adoption)
@@ -4040,6 +4070,20 @@ classdef DocumentModel < handle
                     isequal(yamada.model.DocumentModel.classificationFlags(obj.Metadata), stamp.Flags), ...
                     "yamada:DocumentModel:UnclassifiedSource", ...
                     "The findings or flags changed after the classification was checked.");
+            end
+            obj.publishSourceState(state, caller);
+        end
+
+        function publishSourceState(obj, state, caller)
+            % publishSourceState Publish STATE as the current source, after its classification was accepted.
+            %   publishCurrentSource compares the classification stamp
+            %   first; publishReclassifiedSource publishes right after its
+            %   own check. CALLER is the function that called that entry,
+            %   which shadow verification records as the publishing path.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                state (1, 1) yamada.model.CurrentSourceState
+                caller (1, 1) string
             end
             obj.PlannedValidation = false;
             obj.CurrentSource = state;
@@ -4065,7 +4109,7 @@ classdef DocumentModel < handle
             assert(~isempty(clock));
             % Tests compare every analysis an edit prepared with a parse of the same text.
             if yamada.validation.ShadowVerification.isEnabled() && ~isempty(state.Adoption)
-                yamada.validation.ShadowVerification.verifyAnalysis(state);
+                yamada.validation.ShadowVerification.verifyAnalysis(state, caller);
             end
         end
 
