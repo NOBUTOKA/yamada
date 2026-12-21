@@ -159,6 +159,55 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             end
         end
 
+        % Guarantee: after a deletion, its Undo, and its Redo, every remaining statement is classified as a parse of the current source classifies it, and the axes call flags describe the remaining calls.
+        % Failure mode: an edit only moves or drops earlier findings, so an assignment keeps assignment-before-creation after its target is deleted, a deleted Button takes unrelated findings with it, or one of two rules of a remaining statement, or the axes flags stay set after the last axes call leaves.
+        function deletionClassifiesRemainingStatements(testCase)
+            % deletionClassifiesRemainingStatements Compare source findings and axes flags with a parse at each history step.
+            previous = yamada.validation.ShadowVerification.enable(true);
+            restore = onCleanup(@() yamada.validation.ShadowVerification.enable(previous));
+            cases = struct( ...
+                "Body", {"app.Target.Text = 'hi';" + newline + "app.Target = uilabel(app.UIFigure);", ...
+                "app.Target = uilabel(app.UIFigure);" + newline + "if true" + newline + "app.Target.Text = someText;" + newline + "end", ...
+                "app.Target.Text = 1;", "app.Target = uineverknown(app.UIFigure);", ...
+                "app.Target = uiaxes(app.UIFigure);" + newline + "xticks(app.Target, [1 2]);"}, ...
+                "Deleted", {"Target", "Button", "Button", "Button", "Target"}, ...
+                "Before", {"assignment-before-creation", ["conflicting-property-assignment", "source-expression"], ...
+                "unknown-assignment-component", ["unresolved-initialization-call", "unsupported-factory"], strings(1, 0)}, ...
+                "After", {"unknown-assignment-component", ["conflicting-property-assignment", "source-expression"], ...
+                "unknown-assignment-component", ["unresolved-initialization-call", "unsupported-factory"], strings(1, 0)}, ...
+                "Axes", {[false false], [false false], [false false], [false false], [true false]});
+            for item = cases
+                document = yamada.source.AppSourceParser.parseText(auditSource(item.Body));
+                verifyClassified(testCase, document, item.Before, item.Axes, item.Body + " opened");
+                document.removeSubtree(document.getComponentByName(item.Deleted).Id);
+                verifyClassified(testCase, document, item.After, [false false], item.Body + " deleted");
+                document.undo();
+                verifyClassified(testCase, document, item.Before, item.Axes, item.Body + " undone");
+                document.redo();
+                verifyClassified(testCase, document, item.After, [false false], item.Body + " redone");
+            end
+            clear restore
+        end
+
+        % Guarantee: pasting a copy classifies the statements the paste adds, and its Undo and Redo match a parse of their source.
+        % Failure mode: the copied statements, which had no findings before the paste, publish none, so their diagnostics and regions are missing until the file is reopened.
+        function pasteClassifiesCopiedStatements(testCase)
+            % pasteClassifiesCopiedStatements Paste a tab group whose selection keeps source findings.
+            previous = yamada.validation.ShadowVerification.enable(true);
+            restore = onCleanup(@() yamada.validation.ShadowVerification.enable(previous));
+            document = yamada.source.AppSourceParser.parseText(sourceFindingFixture());
+            document.pasteSubtree(document.copySubtree(document.getComponentByName("Target").Id), document.RootComponentId);
+            testCase.verifyEqual(nnz([document.SourceDiagnostics.Code] == "source-expression"), 3);
+            EditAssertions.verifySource(testCase, document);
+            document.undo();
+            testCase.verifyEqual(nnz([document.SourceDiagnostics.Code] == "source-expression"), 2);
+            EditAssertions.verifySource(testCase, document);
+            document.redo();
+            testCase.verifyEqual(nnz([document.SourceDiagnostics.Code] == "source-expression"), 3);
+            EditAssertions.verifySource(testCase, document);
+            clear restore
+        end
+
         % Guarantee: a rename gives each region its statement's edited text as the parser records it, so the next correct edit passes Shadow verification.
         % Failure mode: a renamed region keeps the statement terminator, and Shadow verification rejects the next edit as a source findings mismatch.
         function renameKeepsRegionTextAsParsed(testCase)
@@ -241,6 +290,38 @@ source = strjoin(["classdef SourceFindingApp < handle", "properties", "UIFigure"
     "app.Menu = uicontextmenu(app.UIFigure);", "app.Button = uibutton(app.UIFigure);", ...
     "app.Button.Position = [10 10 100 22];", "app.Button.ContextMenu = app.Menu;", ...
     "app.Target = uilabel(app.UIFigure);", "app.Target.Text = someText;", "end", "end", "end"], sprintf("\r\n"));
+end
+
+function source = auditSource(body)
+% auditSource Return an app whose initialization runs BODY after a figure and a Button, without executing it.
+arguments (Input)
+    body (1, 1) string
+end
+arguments (Output)
+    source (1, 1) string
+end
+source = strjoin(["classdef AuditApp < handle", "properties", "UIFigure", "Button", "Target", "end", ...
+    "methods", "function app = AuditApp", "createComponents(app);", "end", ...
+    "function createComponents(app)", "app.UIFigure = uifigure('Visible','off');", ...
+    "app.Button = uibutton(app.UIFigure);", "app.Button.Position = [10 10 100 22];", body, ...
+    "end", "end", "end"], string(newline));
+end
+
+function verifyClassified(testCase, document, codes, axes, step)
+% verifyClassified Require the source finding codes and axes call flags, and agreement with a parse of the current source.
+arguments (Input)
+    testCase (1, 1) matlab.unittest.TestCase
+    document (1, 1) yamada.model.DocumentModel
+    codes (1, :) string
+    axes (1, 2) logical
+    step (1, 1) string
+end
+actual = strings(1, 0);
+for diagnostic = document.SourceDiagnostics, actual(end + 1) = diagnostic.Code; end %#ok<AGROW>
+testCase.verifyEqual(actual, codes, step + ": source findings differ.");
+testCase.verifyEqual([document.Metadata.HasAxesSettingCalls document.Metadata.HasImplicitAxesCalls], axes, ...
+    step + ": axes call flags differ from the remaining calls.");
+EditAssertions.verifySource(testCase, document);
 end
 
 function keys = findingKeys(document)

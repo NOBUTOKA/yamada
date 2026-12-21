@@ -86,6 +86,13 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
                     document.redo();
                     testCase.verifyEqual(button.getProperty("Text").LiteralValue, "Go");
                     steps = 1;
+                case "ConfirmSave"
+                    document.setProperty(button.Id, struct("Path", "Text", "Value", {"Go"}));
+                    history = document.HistoryIndex;
+                    document.confirmSavedSource(yamada.model.SavedSourceCheckpoint(document, document.CurrentText, ...
+                        fullfile(tempdir, document.ClassName + ".m")));
+                    testCase.verifyFalse(document.IsDirty);
+                    steps = 0;
                 otherwise
                     testCase.assertFail(sprintf("EditKind ""%s"" has no public operation case.", Kind));
             end
@@ -350,6 +357,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditTransactionTest < matl
                     document.undo();
                 case "Redo"
                     document.redo();
+                case "ConfirmSave"
+                    document.confirmSavedSource(yamada.model.SavedSourceCheckpoint(document, document.CurrentText, ...
+                        fullfile(tempdir, document.ClassName + ".m")));
                 otherwise
                     error("EditTransactionTest:NoOperation", "EditKind ""%s"" has no operation case.", kind);
             end

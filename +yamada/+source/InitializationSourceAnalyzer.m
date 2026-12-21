@@ -42,6 +42,55 @@ classdef InitializationSourceAnalyzer
             result = true;
         end
 
+        function key = role(statement, scopes, creation)
+            % role Describe how one statement takes part in initialization tracing.
+            %   The key is "" for a statement that the trace only visits: no
+            %   call, return, or argument declaration. A statement the trace
+            %   reads as a component creation (CREATION) is "creation". A call
+            %   that analyze cannot follow is "diagnostic:" and its reason; the
+            %   trace only visits it and reports the reason at it. Any other key
+            %   names how analyze changes the order at the statement, so two
+            %   statements with equal keys change the trace in the same way
+            %   wherever they are visited. SCOPES is the layout analyze reads.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+                scopes (1, 1) struct
+                creation (1, 1) logical
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            code = strtrim(statement.Text);
+            if creation
+                key = "creation";
+            elseif ~isempty(regexp(code, '^arguments\s*(?:\(\s*(?:Input|Output|Repeating)\s*\))?\s*$', 'once')) || ...
+                    any(statement.Blocks == "arguments")
+                key = "declaration";
+            elseif ~isempty(regexp(code, '^return\s*$', 'once'))
+                key = "return";
+            else
+                % The same names as analyze, so the call reads as analyze reads it.
+                names = unique(scopes.InstanceNames, 'stable');
+                blockedNames = names;
+                if isfield(scopes, "Methods"), blockedNames = unique([names string({scopes.Methods.Name})]); end
+                [target, reason] = yamada.source.InitializationSourceAnalyzer.callTarget(statement, names, blockedNames);
+                key = "";
+                if strlength(target) > 0
+                    key = "call:" + target + "|" + reason;
+                elseif strlength(reason) > 0
+                    key = "diagnostic:" + reason;
+                end
+            end
+        end
+
+        function limit = visitLimit()
+            % visitLimit Return how many visits a trace holds before analyze stops it with initialization-trace-limit.
+            arguments (Output)
+                limit (1, 1) double
+            end
+            limit = 10000;
+        end
+
         function [order, diagnostics, certain, returns] = analyze(statements, scopes, creationOffsets)
             % analyze Return statement visits in conservative constructor call order.
             arguments (Input)
@@ -97,7 +146,7 @@ classdef InitializationSourceAnalyzer
                 order(end + 1) = index; %#ok<AGROW>
                 certain(end + 1) = frame.IsCertain && scopes.Valid && scopes.StraightLine(index); %#ok<AGROW>
                 returns(end + 1) = numel(order); %#ok<AGROW>
-                if numel(order) > 10000
+                if numel(order) > yamada.source.InitializationSourceAnalyzer.visitLimit()
                     diagnostics(end + 1) = yamada.model.Diagnostic("initialization-trace-limit", "warning", ...
                         "Initialization tracing exceeded its static visit limit.", "", statements(index).Span); %#ok<AGROW>
                     return

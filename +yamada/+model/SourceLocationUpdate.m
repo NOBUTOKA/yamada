@@ -149,8 +149,23 @@ classdef SourceLocationUpdate
             end
         end
 
+        function assertApplicable(obj)
+            % assertApplicable Require that the prepared positions can be applied without rebinding syntax.
+            %   A caller that applies the update right after preparing it
+            %   from the same component, with nothing written in between,
+            %   needs only this check: the component still reads as the
+            %   update was prepared from.
+            arguments (Input)
+                obj (1, 1) yamada.model.SourceLocationUpdate
+            end
+            assert(obj.CanApply, "yamada:SourceLocationUpdate:NeedsRescan", "Changed token ownership requires syntax rebinding.");
+        end
+
         function assertCurrent(obj, component)
             % assertCurrent Validate every component input before any transaction member is published.
+            %   A caller that cannot show that nothing was written to the
+            %   component since preparation compares every input the update
+            %   was prepared from.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLocationUpdate
                 component (1, 1) yamada.model.ComponentRecord
@@ -227,74 +242,245 @@ classdef SourceLocationUpdate
     end
 
     methods (Static)
-        function annotations = annotations(document, batch, analysis)
-            % annotations Relocate preserved findings and opaque-statement boundaries before publication.
-            %   The struct holds the source classification (Source) and the
-            %   validation findings (Validation), each carried apart to the
-            %   edited source. Load and presentation findings are not source
-            %   positions and stay where they are. With the analysis of the
-            %   edited source, a region whose statement the batch edits in
-            %   place takes that statement's edited text.
+        function annotations = annotations(document, batch, analysis, trace)
+            % annotations Carry the source classification and validation findings to an edited source.
+            %   The struct holds the source part (Source) and the validation
+            %   findings (Validation). Validation findings move to their
+            %   edited positions. Load and presentation findings are not
+            %   source positions and stay where they are.
+            %
+            %   Source holds what yamada.source.SourceClassifier.reclassify
+            %   needs once the document holds the edited records: Identities,
+            %   the occurrence identity each edited statement keeps from the
+            %   statement it maps to, and the edited Analysis and
+            %   initialization Trace. Every statement is classified again, so
+            %   no finding before the batch survives on its own. Source also
+            %   records the grounds that yamada.model.DocumentModel checks
+            %   before it publishes the classification: Statements, the state
+            %   of each statement before the batch; Previous, the findings
+            %   before the batch; FindingStatements, the statement each of
+            %   them starts; and Before and Batch, the analysis and the batch
+            %   the states were decided from.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
-                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty} = yamada.source.SourceAnalysis.empty
+                analysis (1, 1) yamada.source.SourceAnalysis
+                trace (1, 1) struct
             end
             arguments (Output)
                 annotations (1, 1) struct
             end
-            source = yamada.model.SourceLocationUpdate.relocateFindings(document.SourceFindings, batch, analysis);
+            source = yamada.model.SourceLocationUpdate.carrySource(document, batch, analysis, trace);
             validation = yamada.model.SourceLocationUpdate.relocateDiagnostics(document.ValidationDiagnostics, batch);
             annotations = struct("Source", source, "Validation", validation);
         end
 
-        function findings = relocateFindings(previousFindings, batch, analysis)
-            % relocateFindings Move each source finding's diagnostic and region together across a proven patch.
-            %   A record whose statement the batch deletes leaves whole; every
-            %   other record keeps its key and moves both outputs.
+        function source = carrySource(document, batch, analysis, trace)
+            % carrySource Record what the batch tells of each statement and finding before it.
+            %   The batch maps a statement before it to an edited statement
+            %   by position and text:
+            %
+            %   unchanged - it maps to exactly one edited statement with the
+            %               same text.
+            %   changed   - it maps to one edited statement whose text
+            %               differs.
+            %   unmapped  - it maps to no edited statement. What became of
+            %               it is decided only once the edit published its
+            %               records (resolveStatements): an edit that moves
+            %               a statement removes it and inserts it again, so
+            %               the batch alone cannot tell a move from a
+            %               deletion.
+            %
+            %   Every statement of the edited source is classified again, so
+            %   classification decides every finding: a statement that maps
+            %   to an edited statement passes its occurrence identity on, and
+            %   the findings classification derives for it keep their keys.
+            %
+            %   Statements has one element per statement before the batch,
+            %   with its State, the Owner key (statementOwners) of the record
+            %   or setting that owned it when its source was published, and
+            %   Covered, whether an
+            %   edit that inserts no text covers its whole range.
+            %   FindingStatements has one element per finding before the
+            %   batch, in its order: the statement it starts, 0 for none. A
+            %   finding drops when that statement is deleted
+            %   (resolveStatements); classification replaces every other one.
+            %   Mapping holds,
+            %   for each statement before the batch, the edited statement it
+            %   maps to, 0 for none.
             arguments (Input)
-                previousFindings yamada.model.SourceFinding
+                document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
-                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty} = yamada.source.SourceAnalysis.empty
+                analysis (1, 1) yamada.source.SourceAnalysis
+                trace (1, 1) struct
             end
             arguments (Output)
-                findings yamada.model.SourceFinding
+                source (1, 1) struct
             end
-            findings = yamada.model.SourceFinding.empty(1, 0);
-            for finding = reshape(previousFindings, 1, [])
-                diagnostic = yamada.model.SourceLocationUpdate.relocateDiagnostics(finding.Diagnostic, batch);
-                region = yamada.model.SourceLocationUpdate.relocateRegion(finding.Region, batch, analysis);
-                if numel(diagnostic) < numel(finding.Diagnostic) || numel(region) < numel(finding.Region), continue, end
-                findings(end + 1) = finding.withOutputs(diagnostic, region); %#ok<AGROW>
+
+            % Join the statements before and after the batch by position and text.
+            before = document.sourceAnalysis();
+            mapping = yamada.source.EditorSourceProjection.statementMap(before, analysis, batch);
+            unchanged = false(size(mapping));
+            for index = find(mapping > 0)
+                unchanged(index) = before.Statements(index).Text == analysis.Statements(mapping(index)).Text;
+            end
+            covered = false(size(mapping));
+            for index = find(mapping == 0)
+                span = before.Statements(index).Span;
+                covered(index) = any(arrayfun(@(edit) strlength(edit.Text) == 0 && ...
+                    edit.Start <= span.StartOffset && edit.End >= span.EndOffset, batch.Edits));
+            end
+            states = repmat("unmapped", size(mapping));
+            states(mapping > 0 & unchanged) = "unchanged";
+            states(mapping > 0 & ~unchanged) = "changed";
+            % An edit may change the records before this call, so the owners are those of the publication.
+            owners = document.publishedOwners(before);
+            statements = struct("State", num2cell(states), "Owner", num2cell(owners), "Covered", num2cell(covered), ...
+                "MovedTo", num2cell(zeros(size(states))));
+
+            % Each finding names the statement it starts, once and in its order; its statement's state decides it.
+            spans = [before.Statements.Span];
+            starts = [spans.StartOffset];
+            identities = struct("Index", {}, "Occurrence", {});
+            old = document.SourceFindings;
+            findingStatements = zeros(1, numel(old));
+            for position = 1:numel(old)
+                finding = old(position);
+                start = yamada.model.SourceLocationUpdate.findingStart(finding);
+                index = zeros(1, 0);
+                if ~isempty(start), index = find(starts == start, 1); end
+                if isempty(index), continue, end
+                findingStatements(position) = index;
+                if mapping(index) > 0 && finding.Occurrence ~= "" && ~any([identities.Index] == mapping(index))
+                    % The edited statement is classified under the identity its findings had.
+                    identities(end + 1) = struct("Index", mapping(index), "Occurrence", finding.Occurrence); %#ok<AGROW>
+                end
+            end
+            source = struct("Identities", identities, "Analysis", analysis, "Trace", trace, ...
+                "Statements", statements, "FindingStatements", findingStatements, "Previous", old, ...
+                "Before", before, "Batch", batch, "Mapping", reshape(mapping, 1, []));
+        end
+
+        function carried = resolveStatements(carried, document)
+            % resolveStatements Decide what became of each unmapped statement from the records the edit published.
+            %   DOCUMENT holds the edited records. An unmapped statement is
+            %
+            %   moved     - its owner (statementOwners) owns an edited
+            %               statement, MovedTo.
+            %   deleted   - it had an owner, an edit that inserts no text
+            %               covers it, and the owner neither owns an edited
+            %               statement nor exists any longer.
+            %   unmatched - otherwise: nothing proves it moved or deleted.
+            %
+            %   A finding of a deleted statement drops; classification of
+            %   the edited source replaces every other one, a moved
+            %   statement's included. This is the only place that decides
+            %   the states: the edited owners it reads are kept in
+            %   EditedOwners, one per edited statement, for the publication
+            %   of the edited source.
+            arguments (Input)
+                carried (1, 1) struct
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                carried (1, 1) struct
+            end
+            edited = yamada.model.SourceLocationUpdate.statementOwners(document, carried.Analysis.Statements);
+            for index = find(string({carried.Statements.State}) == "unmapped")
+                statement = carried.Statements(index);
+                target = find(edited == statement.Owner & statement.Owner ~= "", 1);
+                if ~isempty(target)
+                    carried.Statements(index).State = "moved";
+                    carried.Statements(index).MovedTo = target;
+                elseif statement.Owner ~= "" && statement.Covered && ...
+                        ~yamada.model.SourceLocationUpdate.ownerExists(document, statement.Owner)
+                    carried.Statements(index).State = "deleted";
+                else
+                    carried.Statements(index).State = "unmatched";
+                end
+            end
+            carried.EditedOwners = edited;
+        end
+
+        function owners = statementOwners(document, statements)
+            % statementOwners Name the record or setting DOCUMENT binds to each of STATEMENTS.
+            %   A statement that creates a record is owned by "component:"
+            %   and the record's Id; one a setting spans exactly by
+            %   "setting:" and the setting's Id; any other by "". Identities
+            %   outlive the statements, so an owner names the same statement
+            %   before and after an edit that moves it.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                statements omal.SourceStatement
+            end
+            arguments (Output)
+                owners (1, :) string
+            end
+            owners = strings(1, numel(statements));
+            if isempty(statements), return, end
+            spans = [statements.Span];
+            bounds = [reshape([spans.StartOffset], [], 1) reshape([spans.EndOffset], [], 1)];
+            components = reshape(document.Components, 1, []);
+            if isempty(components), return, end
+
+            % Settings first, so a creation owns its statement over the settings written in it.
+            groups = arrayfun(@(component) reshape(component.Settings, 1, []), components, "UniformOutput", false);
+            settings = [groups{:}];
+            if ~isempty(settings)
+                settings = settings(~arrayfun(@(setting) isempty(setting.SourceSpan), settings));
+            end
+            if ~isempty(settings)
+                settingSpans = [settings.SourceSpan];
+                [found, index] = ismember([reshape([settingSpans.StartOffset], [], 1) ...
+                    reshape([settingSpans.EndOffset], [], 1)], bounds, "rows");
+                owners(index(found)) = "setting:" + string([settings(found).Id]);
+            end
+            creations = arrayfun(@(component) component.SourceSpans.Creation, components, "UniformOutput", false);
+            created = ~cellfun(@isempty, creations);
+            if any(created)
+                creationStarts = cellfun(@(span) span.StartOffset, creations(created));
+                [found, index] = ismember(creationStarts, bounds(:, 1));
+                ids = string({components(created).Id});
+                owners(index(found)) = "component:" + ids(found);
             end
         end
 
-        function region = relocateRegion(previous, batch, analysis)
-            % relocateRegion Move one unknown region, or drop it when the batch deletes its statement.
+        function exists = ownerExists(document, owner)
+            % ownerExists Test whether the record or setting an owner key names is still in DOCUMENT.
             arguments (Input)
-                previous yamada.model.UnknownSourceRegion {mustBeScalarOrEmpty}
-                batch (1, 1) yamada.source.SourcePatchBatch
-                analysis yamada.source.SourceAnalysis {mustBeScalarOrEmpty}
+                document (1, 1) yamada.model.DocumentModel
+                owner (1, 1) string
             end
             arguments (Output)
-                region yamada.model.UnknownSourceRegion
+                exists (1, 1) logical
             end
-            region = yamada.model.UnknownSourceRegion.empty;
-            if isempty(previous), return, end
-            [span, valid] = batch.mapSpan(previous.Span);
-            if ~valid && any(arrayfun(@(edit) strlength(edit.Text) == 0 && edit.Start <= previous.Span.StartOffset && ...
-                    edit.End >= previous.Span.EndOffset, batch.Edits)), return, end
-            assert(valid, "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
-            text = previous.Text;
-            % A replacement inside the statement changes the text the region preserves.
-            inside = arrayfun(@(edit) edit.End >= edit.Start && edit.Start >= previous.Span.StartOffset && ...
-                edit.End <= previous.Span.EndOffset, batch.Edits);
-            if any(inside) && ~isempty(analysis)
-                index = analysis.statementIndices(span);
-                assert(isscalar(index), "yamada:SourceLiteralTransaction:WiderProof", "Opaque statement ownership changed.");
-                text = analysis.Statements(index).Text;
+            id = extractAfter(owner, ":");
+            if startsWith(owner, "component:")
+                exists = ~isempty(document.getComponent(id));
+                return
             end
-            region = yamada.model.UnknownSourceRegion(text, span, previous.Reason);
+            exists = false;
+            for component = reshape(document.Components, 1, [])
+                settings = component.Settings;
+                if ~isempty(settings) && any(string([settings.Id]) == id), exists = true; return, end
+            end
+        end
+
+        function start = findingStart(finding)
+            % findingStart Return where the statement of a finding starts, from its region or else its diagnostic.
+            arguments (Input)
+                finding (1, 1) yamada.model.SourceFinding
+            end
+            arguments (Output)
+                start double
+            end
+            start = zeros(1, 0);
+            if ~isempty(finding.Region)
+                start = finding.Region.Span.StartOffset;
+            elseif ~isempty(finding.Diagnostic) && ~isempty(finding.Diagnostic.SourceSpan)
+                start = finding.Diagnostic.SourceSpan.StartOffset;
+            end
         end
 
         function diagnostics = relocateDiagnostics(previousDiagnostics, batch)

@@ -18,6 +18,9 @@ classdef EditTransaction < handle
     %           yamada.model.EditKind.SetProperties, ...
     %           @() yamada.model.operation.PropertyEdit.setProperties(obj, componentId, changes));
     %
+    %   yamada.model.DocumentModel.confirmSavedSource runs a save confirmation
+    %   the same way, so a confirmation that fails partway is restored too.
+    %
     %   Tests may also call run with a body of their own, because no public
     %   command can make an edit body fail after it has changed state.
 
@@ -57,11 +60,17 @@ classdef EditTransaction < handle
             % edit receives a model the source does not record; the check reads
             % two revisions and never scans the document.
             published = document.hasPublishedModel();
+            % A published document's records read as its source, so they name each statement's owner.
+            if published, document.recordSourceOwners(); end
             try
                 [varargout{1:nargout}] = action();
                 if published && ~document.hasPublishedModel()
                     error("yamada:EditTransaction:UnpublishedResult", "%s", ...
                         "The " + string(kind) + " edit changed the document without publishing the matching source.");
+                end
+                % Tests compare the classification every edit publishes with a parse of the same text.
+                if published && yamada.validation.ShadowVerification.isEnabled()
+                    yamada.validation.ShadowVerification.verifyClassification(document);
                 end
             catch original
                 yamada.model.EditTransaction.restoreAfter(before, original);
