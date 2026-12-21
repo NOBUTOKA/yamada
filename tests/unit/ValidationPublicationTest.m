@@ -208,6 +208,23 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             clear restore
         end
 
+        % Guarantee: a literal edit beside a creation that binds no component classifies that creation as a parse does.
+        % Failure mode: the edit reads the initialization order with the creations of bound components alone, so the failed creation also publishes unresolved-initialization-call and Shadow verification rejects the correct edit. literalEditMovesSourceFindingsWhole edits beside creations that all bind.
+        function literalEditBesideFailedCreation(testCase)
+            % literalEditBesideFailedCreation Edit a Button beside each creation rule that binds no component.
+            previous = yamada.validation.ShadowVerification.enable(true);
+            restore = onCleanup(@() yamada.validation.ShadowVerification.enable(previous));
+            cases = struct("Body", {"app.Target = uilabel(app.Absent);", "app.Target = uibutton(app.UIFigure, style);", ...
+                "app.Target = colorbar(app.UIFigure);"}, ...
+                "Code", {"missing-parent", "nonliteral-creation-argument", "unresolved-colorbar-target"});
+            for item = cases
+                document = yamada.source.AppSourceParser.parseText(auditSource(item.Body));
+                document.setProperty(document.getComponentByName("Button").Id, struct("Path", "Position", "Value", {[20 30 110 23]}));
+                verifyClassified(testCase, document, item.Code, [false false], item.Body + " edited");
+            end
+            clear restore
+        end
+
         % Guarantee: a rename gives each region its statement's edited text as the parser records it, so the next correct edit passes Shadow verification.
         % Failure mode: a renamed region keeps the statement terminator, and Shadow verification rejects the next edit as a source findings mismatch.
         function renameKeepsRegionTextAsParsed(testCase)

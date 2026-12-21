@@ -504,6 +504,45 @@ classdef SourceClassifier < handle
             end
         end
 
+        function diagnostics = parsedPathDiagnostics(statements, diagnostics)
+            % parsedPathDiagnostics Leave the path reports a parse does not make at creation statements.
+            %   A parse reads the initialization order with every statement
+            %   that assigns a recognized factory (catalogContext) as a
+            %   creation, so it reports no unresolved call there, even when
+            %   the creation fails and binds no record. An edit reads the
+            %   order with the creations of the records alone, which leaves
+            %   a failed creation as an unresolved call. The order is the
+            %   same, since a factory call names no method the order could
+            %   follow; only these reports differ, and they are removed here
+            %   so the edit classifies with the reports of a parse.
+            arguments (Input)
+                statements omal.SourceStatement
+                diagnostics yamada.model.Diagnostic
+            end
+            arguments (Output)
+                diagnostics yamada.model.Diagnostic
+            end
+            if isempty(diagnostics) || isempty(statements), return, end
+            spans = [statements.Span];
+            starts = [spans.StartOffset];
+            % Only the statements with an unresolved-call report are read against the catalog.
+            reported = false(1, numel(diagnostics));
+            indices = zeros(1, numel(diagnostics));
+            for position = 1:numel(diagnostics)
+                diagnostic = diagnostics(position);
+                if diagnostic.Code ~= "unresolved-initialization-call" || isempty(diagnostic.SourceSpan), continue, end
+                index = find(starts == diagnostic.SourceSpan.StartOffset, 1);
+                if isempty(index) || isempty(yamada.source.SourceClassifier.creationMatch(statements(index).Text)), continue, end
+                reported(position) = true; indices(position) = index;
+            end
+            if ~any(reported), return, end
+            candidates = unique(indices(reported));
+            catalog = yamada.source.SourceClassifier.catalogContext(statements(candidates));
+            creations = false(1, numel(diagnostics));
+            creations(reported) = ismember(starts(indices(reported)), catalog.CreationOffsets);
+            diagnostics(creations) = [];
+        end
+
         function creation = creationMatch(text)
             % creationMatch Match one direct app component factory assignment.
             arguments (Input)
