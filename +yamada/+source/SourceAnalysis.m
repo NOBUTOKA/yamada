@@ -182,16 +182,17 @@ classdef SourceAnalysis < handle
             beforeOrder = trace.Order;
             counts = execution.Counts;
             counts = counts + constructorDelta;
-            insertionVisits = zeros(size(anchors));
+            insertionVisits = zeros(size(anchors)); anchorCertain = false(size(anchors));
             for index = 1:numel(anchors)
                 if addedKinds(index) == "declaration", continue, end
                 anchor = find(beforeOrder == anchors(index));
                 assert(isscalar(anchor), "yamada:SourceLiteralTransaction:WiderProof", "Insertion needs one execution visit.");
                 insertionVisits(index) = trace.Returns(anchor);
+                anchorCertain(index) = trace.Certain(anchor);
             end
             surviving = find(mapping(beforeOrder) > 0);
             executable = find(addedKinds ~= "declaration");
-            insertionVisits = insertionVisits(executable);
+            insertionVisits = insertionVisits(executable); anchorCertain = anchorCertain(executable);
             visitKeys = [surviving insertionVisits];
             added = [false(size(surviving)) true(size(insertionVisits))];
             [~, order] = sortrows([visitKeys(:) added(:) (1:numel(visitKeys))'], [1 2 3]);
@@ -250,6 +251,13 @@ classdef SourceAnalysis < handle
             analysis.indexStatements();
             % The layout is compiled again from the edited statements; it needs no proof of what the edits left.
             analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
+            % An added statement runs as certainly as the frame of its anchor, and only on a straight
+            % line of its own block, as yamada.source.InitializationSourceAnalyzer.analyze reads it.
+            if ~isempty(newPositions)
+                trace.Certain(newPositions) = anchorCertain & analysis.Layout.Valid & ...
+                    analysis.Layout.StraightLine(addedPositions(executable));
+                execution.Trace.Certain = trace.Certain;
+            end
             % Facts carry over only for statements whose text and line start the batch left, as for editor patches.
             assert(numel(addedOwner) == numel(addedPositions));
             analysis.compileStatementFacts(obj, batch);
