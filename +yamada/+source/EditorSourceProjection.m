@@ -5,6 +5,8 @@ classdef EditorSourceProjection
     methods (Static)
         function mapping = statementMap(before, after, batch)
             % statementMap Join surviving statement ranges without comparing or parsing their bodies.
+            %   AFTER derives the map once for its inputs and returns it to
+            %   every later reader of the same update.
             arguments (Input)
                 before (1, 1) yamada.source.SourceAnalysis
                 after (1, 1) yamada.source.SourceAnalysis
@@ -13,27 +15,8 @@ classdef EditorSourceProjection
             arguments (Output)
                 mapping (1, :) double
             end
-            [spans, valid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, before.Statements));
-            ranges = [after.Statements.Span];
-            starts = [ranges.StartOffset]; ends = [ranges.EndOffset];
-            mapping = zeros(1, numel(spans));
-            % Statements do not overlap, so a range names at most one edited statement.
-            if any(valid)
-                mapped = [spans{valid}];
-                [~, match] = ismember([[mapped.StartOffset]; [mapped.EndOffset]]', [starts; ends]', "rows");
-                mapping(valid) = match';
-            end
-            % A neighboring insertion may change only the CR/trivia owned by a statement end.
-            for index = find(mapping == 0)
-                offsets = before.Statements(index).CodeOffsets;
-                if isempty(offsets), continue, end
-                [span, survives] = batch.mapSpan(omal.SourceSpan(offsets(1), offsets(end)));
-                if ~survives, continue, end
-                for candidate = find(starts == span.StartOffset)
-                    current = after.Statements(candidate).CodeOffsets;
-                    if ~isempty(current) && current(end) == span.EndOffset, mapping(index) = candidate; break, end
-                end
-            end
+            mapping = after.recallStatementMap(before, batch, ...
+                @() yamada.source.EditorSourceProjection.deriveStatementMap(before, after, batch));
         end
 
         function names = changedMembers(analysis, positions)
@@ -171,6 +154,39 @@ classdef EditorSourceProjection
     end
 
     methods (Static, Access = private)
+        function mapping = deriveStatementMap(before, after, batch)
+            % deriveStatementMap Join surviving statement ranges, as statementMap returns them.
+            arguments (Input)
+                before (1, 1) yamada.source.SourceAnalysis
+                after (1, 1) yamada.source.SourceAnalysis
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            arguments (Output)
+                mapping (1, :) double
+            end
+            [spans, valid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, before.Statements));
+            ranges = [after.Statements.Span];
+            starts = [ranges.StartOffset]; ends = [ranges.EndOffset];
+            mapping = zeros(1, numel(spans));
+            % Statements do not overlap, so a range names at most one edited statement.
+            if any(valid)
+                mapped = [spans{valid}];
+                [~, match] = ismember([[mapped.StartOffset]; [mapped.EndOffset]]', [starts; ends]', "rows");
+                mapping(valid) = match';
+            end
+            % A neighboring insertion may change only the CR/trivia owned by a statement end.
+            for index = find(mapping == 0)
+                offsets = before.Statements(index).CodeOffsets;
+                if isempty(offsets), continue, end
+                [span, survives] = batch.mapSpan(omal.SourceSpan(offsets(1), offsets(end)));
+                if ~survives, continue, end
+                for candidate = find(starts == span.StartOffset)
+                    current = after.Statements(candidate).CodeOffsets;
+                    if ~isempty(current) && current(end) == span.EndOffset, mapping(index) = candidate; break, end
+                end
+            end
+        end
+
         function result = frame(before, after, mapping, trace, first, last, certain, calls)
             % frame Project one already-proven method invocation, retaining its existing nested calls.
             %   A new statement is admitted only as an assignment or as a reviewed axes call

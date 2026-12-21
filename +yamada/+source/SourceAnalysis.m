@@ -33,6 +33,8 @@ classdef SourceAnalysis < handle
         NameIndex struct = struct()
         StatementStarts double = []
         StatementEnds double = []
+        % The statement map last derived into this analysis, with the inputs it was derived from, until it is published.
+        StatementMapMemo struct = struct([])
     end
 
     methods
@@ -514,7 +516,7 @@ classdef SourceAnalysis < handle
             analysis.Trace = analysis.Execution.Trace; analysis.HasTrace = true;
             owners = analysis.Execution.Owners;
             analysis.TraceOffsets = sort(arrayfun(@(item) item.Span.StartOffset, analysis.Statements(owners(owners > 0))));
-            analysis.assertConsistent();
+            analysis.assertTraced();
         end
 
         function result = matches(obj, source)
@@ -658,11 +660,17 @@ classdef SourceAnalysis < handle
     methods (Access = ?yamada.model.DocumentModel)
         function markPublished(obj)
             % markPublished Freeze cached execution events once a document publishes this analysis.
+            %   The statement map the update to this analysis derived is
+            %   shared only while that update is prepared. Publication ends
+            %   it, so the map, which holds the analysis before the update,
+            %   is dropped: a published analysis keeps no earlier analysis
+            %   alive beyond what the document's history holds.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
             end
 
             obj.Published = true;
+            obj.StatementMapMemo = struct([]);
         end
     end
 
@@ -1115,6 +1123,21 @@ classdef SourceAnalysis < handle
             diagnostics = diagnostics(order);
         end
 
+        function assertTraced(obj)
+            % assertTraced Require the trace an editor projection attached to key existing statements.
+            %   withEditorPatches calls it last. withPatches checked the
+            %   statements, layout, facts, and name masks of the analysis,
+            %   and nothing it calls afterwards writes them;
+            %   rememberExecution checked the execution index and its
+            %   trace, which the trace is then set to. Only the trace
+            %   offsets are left to check.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+            end
+            assert(all(ismember(obj.TraceOffsets, obj.StatementStarts)), "yamada:SourceAnalysis:IncompleteUpdate", ...
+                "The trace is keyed by a position that starts no statement.");
+        end
+
         function assertConsistent(obj)
             % assertConsistent Require every maintained input of this analysis to describe its exact source.
             %   Each statement's code must read as the source between its code
@@ -1378,6 +1401,41 @@ classdef SourceAnalysis < handle
                     labels(end + 1) = label; %#ok<AGROW>
                 end
             end
+        end
+    end
+
+    methods (Access = ?yamada.source.EditorSourceProjection)
+        function mapping = recallStatementMap(obj, before, batch, derive)
+            % recallStatementMap Return the statement map from BEFORE through BATCH to this analysis, derived once.
+            %   The map is a value of its inputs: the statements of BEFORE,
+            %   the batch, and the statements of this analysis. It is
+            %   derived by DERIVE the first time and returned again while
+            %   all three read the same, so every reader of one update
+            %   shares the same map and its rules for ambiguous ranges.
+            %   A published analysis does not remember it: markPublished
+            %   drops it with the analysis before the update, nothing is
+            %   remembered after publication, and a later reader derives
+            %   it again.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                before (1, 1) yamada.source.SourceAnalysis
+                batch (1, 1) yamada.source.SourcePatchBatch
+                derive (1, 1) function_handle
+            end
+            arguments (Output)
+                mapping (1, :) double
+            end
+            memo = obj.StatementMapMemo;
+            if ~isempty(memo) && memo.Before == before && isequal(memo.BeforeStarts, before.StatementStarts) && ...
+                    isequal(memo.BeforeEnds, before.StatementEnds) && isequal(memo.Starts, obj.StatementStarts) && ...
+                    isequal(memo.Ends, obj.StatementEnds) && isequal(memo.Batch, batch)
+                mapping = memo.Mapping; return
+            end
+            mapping = derive();
+            if obj.Published, return, end
+            obj.StatementMapMemo = struct("Before", before, "BeforeStarts", before.StatementStarts, ...
+                "BeforeEnds", before.StatementEnds, "Starts", obj.StatementStarts, "Ends", obj.StatementEnds, ...
+                "Batch", batch, "Mapping", mapping);
         end
     end
 

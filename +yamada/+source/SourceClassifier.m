@@ -83,6 +83,8 @@ classdef SourceClassifier < handle
         Consumed double = zeros(1, 0)
         % VisitCounts - Number of visits of each statement.
         VisitCounts double = zeros(1, 0)
+        % Targets - The creation order and the pass of each visit (targetsOf), derived once per classification.
+        Targets struct = struct([])
         % Contribution - What the visit under evaluation contributes to the flags.
         Contribution struct = struct("Implicit", false, "AxesSetting", false, "Reviewed", false)
         % Bindings - Binder requests of the visit under evaluation, replayed when it is reused.
@@ -187,7 +189,8 @@ classdef SourceClassifier < handle
             % Creation statements are classified in initialization order, then in file order.
             obj.Names = strings(1, 0); obj.Bound = yamada.model.ComponentRecord.empty; obj.Unresolved = false;
             obj.BoundByName = dictionary(string([]), []); obj.BoundById = dictionary(string([]), []);
-            creationOrder = yamada.source.SourceClassifier.targetsOf(numel(obj.Statements), obj.Order).Creations;
+            obj.Targets = yamada.source.SourceClassifier.targetsOf(numel(obj.Statements), obj.Order);
+            creationOrder = obj.Targets.Creations;
             obj.Creations = struct("Statement", {}, "Keys", {}, "Values", {}, "Templates", {}, ...
                 "Unresolved", {}, "RecordId", {}, "RecordName", {}, "RecordKey", {}, "StateKeys", {}, "Replayable", {});
             obj.Facts = obj.facts();
@@ -678,12 +681,11 @@ classdef SourceClassifier < handle
             obj.CurrentAxes = "";
             passes = zeros(1, numel(obj.Statements));
             obj.Consumed = passes;
-            obj.VisitCounts = accumarray(reshape(obj.Order, [], 1), 1, [numel(obj.Statements) 1])';
             obj.Visits = struct("Statement", {}, "Pass", {}, "Keys", {}, "Values", {}, "Templates", {}, ...
                 "CreatedId", {}, "AxesWritten", {}, "AxesAfter", {}, "Consumed", {}, "Implicit", {}, "AxesSetting", {}, "Reviewed", {}, ...
                 "Bindings", {}, "StateKeys", {}, "Replayable", {});
             % The site is which run of its statement each visit is, so other statements never shift it.
-            pass = yamada.source.SourceClassifier.targetsOf(numel(obj.Statements), obj.Order).Passes;
+            pass = obj.Targets.Passes;
             visit = 1;
             while visit <= numel(obj.Order)
                 % A run of visits whose inputs are all unchanged is replayed at once.
@@ -1325,17 +1327,17 @@ classdef SourceClassifier < handle
                 facts (1, 1) struct
             end
             count = numel(obj.Statements);
-            obj.Reached = false(1, count);
-            obj.Reached(unique(obj.Order)) = true;
+            % One count of visits per statement serves the facts, reachability, and the visit rules.
+            obj.VisitCounts = accumarray(reshape(obj.Order, [], 1), 1, [count 1])';
+            obj.Reached = obj.VisitCounts > 0;
             if count == 0
                 starts = zeros(1, 0);
             else
                 spans = [obj.Statements.Span]; starts = [spans.StartOffset];
             end
             obj.UnresolvedAt = ismember(starts, obj.unresolvedOffsets());
-            counts = accumarray(reshape(obj.Order, [], 1), 1, [count 1])';
             texts = reshape(string({obj.Statements.Text}), 1, []);
-            statements = texts + char(1) + string(obj.Reached) + char(1) + string(obj.UnresolvedAt) + char(1) + string(counts);
+            statements = texts + char(1) + string(obj.Reached) + char(1) + string(obj.UnresolvedAt) + char(1) + string(obj.VisitCounts);
             obj.catalog();
             obj.methodNames();
             blocks = struct("Start", {}, "End", {}, "Assignable", {});
