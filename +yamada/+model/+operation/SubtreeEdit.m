@@ -47,6 +47,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
                 "ChangedOwners", changed, "ChangedSettings", recorded, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
+            % Only a deletion whose Undo restores the subtree on the edited source is committed.
+            document.assertUndoable(edit);
             document.recordPublishedEdit(edit);
         end
 

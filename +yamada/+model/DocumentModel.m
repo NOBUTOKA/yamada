@@ -3623,6 +3623,27 @@ classdef DocumentModel < handle
         end
     end
 
+    methods (Access = ?yamada.model.operation.SubtreeEdit)
+        function assertUndoable(obj, edit)
+            % assertUndoable Reject a subtree edit applied to this document whose Undo would not replay.
+            %   The edit is applied but not yet recorded, so its Undo is
+            %   prepared, as applyComponentHistory prepares it, on the edited
+            %   document, and a rejection leaves restoring the document to
+            %   the enclosing yamada.model.EditTransaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+            end
+            try
+                obj.prepareComponentHistory(edit, false);
+            catch cause
+                exception = MException("yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                    "The edit is rejected because its Undo would not restore the source: %s", cause.message);
+                throw(exception.addCause(cause));
+            end
+        end
+    end
+
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit})
         function result = currentModelIsBound(obj)
             % currentModelIsBound Keep model changes that the source does not yet record out of the published literal fast path.
@@ -3673,8 +3694,42 @@ classdef DocumentModel < handle
                 edit (1, 1) struct
                 forward (1, 1) logical
             end
+            [candidate, state, changed, children, order, adding] = obj.prepareComponentHistory(edit, forward);
+            ids = string({edit.Snapshot.Records.Id});
+            if adding
+                obj.Components = [obj.Components edit.InsertedComponents];
+            else
+                obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids));
+            end
+            if isfield(edit, "BeforeOrder")
+                [~, indices] = ismember(order, string({obj.Components.Id})); obj.Components = obj.Components(indices);
+            end
+            parent = obj.getComponent(edit.ParentId);
+            parent.replaceChildren(children);
+            obj.publishParsedSource(state, candidate, true);
+            if ~isempty(changed), obj.refreshChildReferenceIdentity(parent); end
+        end
+
+        function [candidate, state, changed, children, order, adding] = prepareComponentHistory(obj, edit, forward)
+            % prepareComponentHistory Prepare the candidate that replaying a subtree edit publishes, leaving this document unchanged.
+            %   applyComponentHistory publishes the candidate. A deletion
+            %   prepares its own Undo here before it is committed, so no
+            %   deletion is recorded that its Undo would then reject.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            arguments (Output)
+                candidate (1, 1) yamada.model.DocumentModel
+                state (1, 1) yamada.model.CurrentSourceState
+                changed (1, :) string
+                children (1, :) string
+                order (1, :) string
+                adding (1, 1) logical
+            end
             % A deletion patch also edits the statements of these surviving owners.
-            changed = strings(1, 0); prior = struct("Id", {}, "Settings", {});
+            changed = strings(1, 0); prior = struct("Id", {}, "Settings", {}); order = strings(1, 0);
             if isfield(edit, "ChangedOwners"), changed = edit.ChangedOwners; end
             % Undo restores their recorded settings, so each returns with its own identity.
             if ~forward && isfield(edit, "ChangedSettings"), prior = edit.ChangedSettings; end
@@ -3698,18 +3753,6 @@ classdef DocumentModel < handle
             parent.replaceChildren(children);
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
             [candidate, state] = obj.prepareComponentPublication(candidate, batch, names, stateId, obj, changed, prior);
-            if adding
-                obj.Components = [obj.Components edit.InsertedComponents];
-            else
-                obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids));
-            end
-            if isfield(edit, "BeforeOrder")
-                [~, indices] = ismember(order, string({obj.Components.Id})); obj.Components = obj.Components(indices);
-            end
-            parent = obj.getComponent(edit.ParentId);
-            parent.replaceChildren(children);
-            obj.publishParsedSource(state, candidate, true);
-            if ~isempty(changed), obj.refreshChildReferenceIdentity(parent); end
         end
 
         function applyIdentifierHistory(obj, edit, forward)
