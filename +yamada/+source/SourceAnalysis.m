@@ -302,7 +302,7 @@ classdef SourceAnalysis < handle
             end
             registry = yamada.model.ComponentRegistry.current();
             additions = omal.SourceStatement.empty;
-            anchors = []; owners = strings(1, 0); kinds = strings(1, 0); counts = [];
+            anchors = []; owners = strings(1, 0); kinds = strings(1, 0); counts = []; inferred = false(1, 0);
             removed = []; kept = []; keptShapes = struct("Owner", {}, "Kind", {}, "Count", {});
             % Inspect only statements intersecting each actual removal.
             for edit = batch.Edits
@@ -346,7 +346,7 @@ classdef SourceAnalysis < handle
                         edit.Start + shift + span.StartOffset - 1, edit.Start + shift + span.EndOffset - 1));
                     code = statement.Text;
                     % Pasted statements keep their original spacing, so use the shared reader.
-                    kind = "declaration";
+                    kind = "declaration"; implicit = false;
                     owner = yamada.source.ComponentReference.creationTargetText(code);
                     if strlength(owner) > 0
                         kind = "creation";
@@ -365,10 +365,23 @@ classdef SourceAnalysis < handle
                         declared = omal.PropertyDeclarationSyntax.read(code);
                         if ~declared.Valid || declared.HasDefault || ~any(names == declared.Name)
                             [~, owner, tokens, ~, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
+                            if strlength(owner) == 0
+                                % History restores an implicit call together with the record that held it.
+                                owner = yamada.source.AxesSettingPlacement.restoredImplicitOwner(document, names, statement);
+                                implicit = strlength(owner) > 0;
+                            end
                             component = document.getComponentByName(owner);
                             assert(any(names == owner) && ~isempty(component), "yamada:SourceAnalysis:StructuralPatch", ...
                                 "A copied axes call needs an explicit inserted target.");
-                            paths = yamada.catalog.AxesSettingFunctionCatalog.match(forms, component.Factory, tokens, false);
+                            if implicit
+                                methods = strings(1, 0);
+                                if isfield(obj.Layout, "Methods"), methods = string({obj.Layout.Methods.Name}); end
+                                call = yamada.source.AxesSettingPlacement.recognizeCall(statement, methods);
+                                effects = yamada.source.AxesSettingPlacement.callEffects(call, component.Factory, true);
+                                paths = effects.Paths;
+                            else
+                                paths = yamada.catalog.AxesSettingFunctionCatalog.match(forms, component.Factory, tokens, false);
+                            end
                             assert(~isempty(paths), "yamada:SourceAnalysis:StructuralPatch", "Unrecognized copied axes call.");
                             kind = "assignment";
                         end
@@ -382,7 +395,7 @@ classdef SourceAnalysis < handle
                         [~, ~, settings, ~, supported] = yamada.source.PropertySettingSyntax.factory(statement, definition, "candidate");
                         assert(supported); count = count + numel(settings);
                     end
-                    owners(end + 1) = owner; kinds(end + 1) = kind; counts(end + 1) = count; %#ok<AGROW>
+                    owners(end + 1) = owner; kinds(end + 1) = kind; counts(end + 1) = count; inferred(end + 1) = implicit; %#ok<AGROW>
                 end
                 shift = shift + strlength(edit.Text);
             end
@@ -408,6 +421,10 @@ classdef SourceAnalysis < handle
             if ~isempty(additions), addedSpans = [additions.Span]; end
             [analysis, projected, mapping, addedPositions] = obj.withLiteralPatches(batch, addedSpans, anchors, unique(removed), ...
                 zeros(size(execution.Counts)), execution, owners, struct("OldName", {}, "NewName", {}), kinds, counts);
+            % A restored implicit call belongs to the axes it targets, as the parser infers it.
+            for position = find(inferred)
+                analysis.recordInferredOwner(addedPositions(position), owners(position));
+            end
             % Kept statements carry their owner and events over, so each edit must preserve them.
             for index = 1:numel(kept)
                 shape = yamada.source.SourceAnalysis.statementShape(analysis.Statements(mapping(kept(index))), document);

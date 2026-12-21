@@ -4333,14 +4333,27 @@ classdef DocumentModel < handle
                     end
                     written = yamada.source.ComponentReference.targetName(code);
                     direct = written == name;
+                    syntax = "call";
                     if ~direct
                         if strlength(written) > 0, continue, end
                         [~, target, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
-                        if target ~= name, continue, end
-                        [paths, values, argumentIndices, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
-                            forms, component.Factory, tokens, false);
-                        [ownedSpans, editable] = yamada.source.AxesSettingPlacement.ownership( ...
-                            component.Factory, paths, owned, argumentIndices, tokens, spans, elements);
+                        if strlength(target) == 0
+                            % An implicit call binds only to the restored record that held it.
+                            if yamada.source.AxesSettingPlacement.restoredImplicitOwner(obj, names, statement) ~= name, continue, end
+                            methods = strings(1, 0);
+                            if isfield(analysis.Layout, "Methods"), methods = string({analysis.Layout.Methods.Name}); end
+                            effects = yamada.source.AxesSettingPlacement.callEffects( ...
+                                yamada.source.AxesSettingPlacement.recognizeCall(statement, methods), component.Factory, true);
+                            paths = effects.Paths; values = effects.Values;
+                            ownedSpans = effects.OwnedSpans; editable = effects.Editable;
+                            syntax = "implicitCall";
+                        else
+                            if target ~= name, continue, end
+                            [paths, values, argumentIndices, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
+                                forms, component.Factory, tokens, false);
+                            [ownedSpans, editable] = yamada.source.AxesSettingPlacement.ownership( ...
+                                component.Factory, paths, owned, argumentIndices, tokens, spans, elements);
+                        end
                     end
                     index = analysis.statementIndices(statement.Span); visit = find(execution.Trace.Order == index);
                     assert(isscalar(visit), "yamada:DocumentModel:UnsafeSubtreeEdit", "An emitted statement requires one initialization visit.");
@@ -4348,7 +4361,7 @@ classdef DocumentModel < handle
                         owner = analysis.Layout.Owner(index); scopes = analysis.Layout.Methods;
                         scope = scopes(string({scopes.Name}) == owner); assert(isscalar(scope));
                         for effect = 1:numel(paths)
-                            location = struct("Method", "functionCall", "Syntax", "call", ...
+                            location = struct("Method", "functionCall", "Syntax", syntax, ...
                                 "SourceSpan", statement.Span, "ValueSpan", ownedSpans{effect}, ...
                                 "SourceSnapshotId", state.StateId, "Sequence", execution.Assignment(visit) + effect - 1, ...
                                 "IsEditable", editable(effect));
