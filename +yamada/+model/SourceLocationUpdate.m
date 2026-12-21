@@ -261,17 +261,20 @@ classdef SourceLocationUpdate
         end
 
         function source = carrySource(document, batch, analysis, trace)
-            % carrySource Record what became of each statement and finding before the batch.
-            %   Each statement before the batch is in one of four states:
+            % carrySource Record what the batch tells of each statement and finding before it.
+            %   The batch maps a statement before it to an edited statement
+            %   by position and text:
             %
-            %   unchanged - the batch maps it to exactly one edited statement
-            %               with the same text.
-            %   changed   - the batch maps it to one edited statement whose
-            %               text differs.
-            %   deleted   - an edit that inserts no text covers its whole
-            %               range.
-            %   unmatched - the batch maps it to no edited statement, and no
-            %               such deletion proves it gone.
+            %   unchanged - it maps to exactly one edited statement with the
+            %               same text.
+            %   changed   - it maps to one edited statement whose text
+            %               differs.
+            %   unmapped  - it maps to no edited statement. What became of
+            %               it is decided only once the edit published its
+            %               records (resolveStatements): an edit that moves
+            %               a statement removes it and inserts it again, so
+            %               the batch alone cannot tell a move from a
+            %               deletion.
             %
             %   Every statement of the edited source is classified again, so
             %   classification decides every finding: a statement that maps
@@ -279,13 +282,15 @@ classdef SourceLocationUpdate
             %   the findings classification derives for it keep their keys.
             %
             %   Statements has one element per statement before the batch,
-            %   with its State. Decisions has one element per finding before
-            %   the batch, in its order, with the Statement it starts (0 for
-            %   none) and its Decision: "drop" when its statement was
-            %   deleted, and "replace" otherwise, since classification
-            %   derives what replaces it. Mapping holds, for each statement
-            %   before the batch, the edited statement it maps to, 0 for
-            %   none.
+            %   with its State, the Owner key (statementOwners) of the record
+            %   or setting that owned it when its source was published, and
+            %   Covered, whether an
+            %   edit that inserts no text covers its whole range. Decisions
+            %   has one element per finding before the batch, in its order,
+            %   with the Statement it starts (0 for none) and its Decision,
+            %   "replace" until resolveStatements decides it. Mapping holds,
+            %   for each statement before the batch, the edited statement it
+            %   maps to, 0 for none.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
@@ -303,19 +308,21 @@ classdef SourceLocationUpdate
             for index = find(mapping > 0)
                 unchanged(index) = before.Statements(index).Text == analysis.Statements(mapping(index)).Text;
             end
-            deleted = false(size(mapping));
+            covered = false(size(mapping));
             for index = find(mapping == 0)
                 span = before.Statements(index).Span;
-                deleted(index) = any(arrayfun(@(edit) strlength(edit.Text) == 0 && ...
+                covered(index) = any(arrayfun(@(edit) strlength(edit.Text) == 0 && ...
                     edit.Start <= span.StartOffset && edit.End >= span.EndOffset, batch.Edits));
             end
-            states = repmat("unmatched", size(mapping));
+            states = repmat("unmapped", size(mapping));
             states(mapping > 0 & unchanged) = "unchanged";
             states(mapping > 0 & ~unchanged) = "changed";
-            states(deleted) = "deleted";
-            statements = struct("State", num2cell(states));
+            % An edit may change the records before this call, so the owners are those of the publication.
+            owners = document.publishedOwners(before);
+            statements = struct("State", num2cell(states), "Owner", num2cell(owners), "Covered", num2cell(covered), ...
+                "MovedTo", num2cell(zeros(size(states))));
 
-            % A finding of a deleted statement drops; classification replaces every other one.
+            % Each finding names the statement it starts; resolveStatements decides it.
             spans = [before.Statements.Span];
             starts = [spans.StartOffset];
             identities = struct("Index", {}, "Occurrence", {});
@@ -328,9 +335,7 @@ classdef SourceLocationUpdate
                 if ~isempty(start), index = find(starts == start, 1); end
                 if isempty(index), continue, end
                 decisions(position).Statement = index;
-                if states(index) == "deleted"
-                    decisions(position).Decision = "drop";
-                elseif mapping(index) > 0 && finding.Occurrence ~= "" && ~any([identities.Index] == mapping(index))
+                if mapping(index) > 0 && finding.Occurrence ~= "" && ~any([identities.Index] == mapping(index))
                     % The edited statement is classified under the identity its findings had.
                     identities(end + 1) = struct("Index", mapping(index), "Occurrence", finding.Occurrence); %#ok<AGROW>
                 end
@@ -338,6 +343,112 @@ classdef SourceLocationUpdate
             source = struct("Identities", identities, "Analysis", analysis, "Trace", trace, ...
                 "Statements", statements, "Decisions", decisions, "Previous", old, ...
                 "Before", before, "Batch", batch, "Mapping", reshape(mapping, 1, []));
+        end
+
+        function carried = resolveStatements(carried, document)
+            % resolveStatements Decide what became of each unmapped statement from the records the edit published.
+            %   DOCUMENT holds the edited records. An unmapped statement is
+            %
+            %   moved     - its owner (statementOwners) owns an edited
+            %               statement, MovedTo.
+            %   deleted   - it had an owner, an edit that inserts no text
+            %               covers it, and the owner neither owns an edited
+            %               statement nor exists any longer.
+            %   unmatched - otherwise: nothing proves it moved or deleted.
+            %
+            %   A finding of a deleted statement drops; classification of
+            %   the edited source replaces every other one, a moved
+            %   statement's included.
+            arguments (Input)
+                carried (1, 1) struct
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                carried (1, 1) struct
+            end
+            edited = yamada.model.SourceLocationUpdate.statementOwners(document, carried.Analysis.Statements);
+            for index = find(string({carried.Statements.State}) == "unmapped")
+                statement = carried.Statements(index);
+                target = find(edited == statement.Owner & statement.Owner ~= "", 1);
+                if ~isempty(target)
+                    carried.Statements(index).State = "moved";
+                    carried.Statements(index).MovedTo = target;
+                elseif statement.Owner ~= "" && statement.Covered && ...
+                        ~yamada.model.SourceLocationUpdate.ownerExists(document, statement.Owner)
+                    carried.Statements(index).State = "deleted";
+                else
+                    carried.Statements(index).State = "unmatched";
+                end
+            end
+            for position = find([carried.Decisions.Statement] > 0)
+                if carried.Statements(carried.Decisions(position).Statement).State == "deleted"
+                    carried.Decisions(position).Decision = "drop";
+                end
+            end
+        end
+
+        function owners = statementOwners(document, statements)
+            % statementOwners Name the record or setting DOCUMENT binds to each of STATEMENTS.
+            %   A statement that creates a record is owned by "component:"
+            %   and the record's Id; one a setting spans exactly by
+            %   "setting:" and the setting's Id; any other by "". Identities
+            %   outlive the statements, so an owner names the same statement
+            %   before and after an edit that moves it.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                statements omal.SourceStatement
+            end
+            arguments (Output)
+                owners (1, :) string
+            end
+            owners = strings(1, numel(statements));
+            if isempty(statements), return, end
+            spans = [statements.Span];
+            bounds = [reshape([spans.StartOffset], [], 1) reshape([spans.EndOffset], [], 1)];
+            components = reshape(document.Components, 1, []);
+            if isempty(components), return, end
+
+            % Settings first, so a creation owns its statement over the settings written in it.
+            groups = arrayfun(@(component) reshape(component.Settings, 1, []), components, "UniformOutput", false);
+            settings = [groups{:}];
+            if ~isempty(settings)
+                settings = settings(~arrayfun(@(setting) isempty(setting.SourceSpan), settings));
+            end
+            if ~isempty(settings)
+                settingSpans = [settings.SourceSpan];
+                [found, index] = ismember([reshape([settingSpans.StartOffset], [], 1) ...
+                    reshape([settingSpans.EndOffset], [], 1)], bounds, "rows");
+                owners(index(found)) = "setting:" + string([settings(found).Id]);
+            end
+            creations = arrayfun(@(component) component.SourceSpans.Creation, components, "UniformOutput", false);
+            created = ~cellfun(@isempty, creations);
+            if any(created)
+                creationStarts = cellfun(@(span) span.StartOffset, creations(created));
+                [found, index] = ismember(creationStarts, bounds(:, 1));
+                ids = string({components(created).Id});
+                owners(index(found)) = "component:" + ids(found);
+            end
+        end
+
+        function exists = ownerExists(document, owner)
+            % ownerExists Test whether the record or setting an owner key names is still in DOCUMENT.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                owner (1, 1) string
+            end
+            arguments (Output)
+                exists (1, 1) logical
+            end
+            id = extractAfter(owner, ":");
+            if startsWith(owner, "component:")
+                exists = ~isempty(document.getComponent(id));
+                return
+            end
+            exists = false;
+            for component = reshape(document.Components, 1, [])
+                settings = component.Settings;
+                if ~isempty(settings) && any(string([settings.Id]) == id), exists = true; return, end
+            end
         end
 
         function start = findingStart(finding)

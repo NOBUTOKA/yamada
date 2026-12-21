@@ -185,18 +185,13 @@ classdef SourceClassifier < handle
             end
 
             % The initialization order reports its own calls and returns first.
-            findings = yamada.model.SourceFinding.empty(1, 0);
-            for diagnostic = obj.PathDiagnostics
-                occurrence = "";
-                if ~isempty(diagnostic.SourceSpan), occurrence = obj.occurrenceAt(diagnostic.SourceSpan.StartOffset); end
-                findings(end + 1) = yamada.model.SourceFinding(occurrence, "initialization-path", 0, diagnostic.Code, diagnostic);
-            end
+            findings = yamada.source.SourceClassifier.pathFindings(obj.PathDiagnostics, obj.Statements, ...
+                obj.Occurrences, obj.Prefix);
 
             % Creation statements are classified in initialization order, then in file order.
             obj.Names = strings(1, 0); obj.Bound = yamada.model.ComponentRecord.empty; obj.Unresolved = false;
             obj.BoundByName = dictionary(string([]), []); obj.BoundById = dictionary(string([]), []);
-            creationOrder = unique(obj.Order, "stable");
-            creationOrder = [creationOrder setdiff(1:numel(obj.Statements), creationOrder, "stable")];
+            creationOrder = yamada.source.SourceClassifier.targetsOf(numel(obj.Statements), obj.Order).Creations;
             obj.Creations = struct("Statement", {}, "Keys", {}, "Values", {}, "Templates", {}, ...
                 "Unresolved", {}, "RecordId", {}, "RecordName", {}, "RecordKey", {}, "StateKeys", {}, "Replayable", {});
             obj.Facts = obj.facts();
@@ -257,6 +252,8 @@ classdef SourceClassifier < handle
             %   templates, its contribution to the flags, and its effects on
             %   the state of later targets. Reused counts the creation and
             %   visit targets this classification took from an earlier one.
+            %   Occurrences and Prefix are the statement identities the
+            %   findings were keyed with, so assemble keys them the same way.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
             end
@@ -264,7 +261,7 @@ classdef SourceClassifier < handle
                 record (1, 1) struct
             end
             record = struct("Creations", {obj.Creations}, "Visits", {obj.Visits}, "Reused", obj.Reused, ...
-                "Facts", obj.Facts, "Certain", obj.Certain);
+                "Facts", obj.Facts, "Certain", obj.Certain, "Occurrences", obj.Occurrences, "Prefix", obj.Prefix);
         end
     end
 
@@ -310,6 +307,121 @@ classdef SourceClassifier < handle
             flags = rmfield(result, "Findings");
             completed = classifier.completed();
             record = classifier.record();
+        end
+
+        function targets = targetsOf(count, order)
+            % targetsOf Return the targets a classification of COUNT statements and the visit ORDER has, in its order.
+            %   Creations lists the statements whose creation rules run:
+            %   those the initialization reaches, in the order it first
+            %   reaches them, then the others in file order. Passes holds,
+            %   for each visit, which run of its statement the visit is.
+            arguments (Input)
+                count (1, 1) double
+                order (1, :) double
+            end
+            arguments (Output)
+                targets (1, 1) struct
+            end
+            creations = unique(order, "stable");
+            creations = [creations setdiff(1:count, creations, "stable")];
+            passes = zeros(1, count);
+            pass = zeros(1, numel(order));
+            for visit = 1:numel(order)
+                passes(order(visit)) = passes(order(visit)) + 1;
+                pass(visit) = passes(order(visit));
+            end
+            targets = struct("Creations", reshape(creations, 1, []), "Passes", pass);
+        end
+
+        function [findings, flags] = assemble(carried, record)
+            % assemble Compose the findings and flags a classification publishes from its record alone.
+            %   CARRIED is what reclassify classified and RECORD what its
+            %   classification returned. The findings are the path findings
+            %   of the trace, then each creation target's findings in record
+            %   order, then each visit's, keyed with the recorded statement
+            %   identities; reports of unresolved calls that a visit reviewed
+            %   leave, as classify removes them. The flags are those each
+            %   target contributed. No rule runs, so a published result that
+            %   differs from this one was not produced by the recorded targets.
+            arguments (Input)
+                carried (1, 1) struct
+                record (1, 1) struct
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+                flags (1, 1) struct
+            end
+            statements = carried.Analysis.Statements;
+            occurrences = record.Occurrences;
+            findings = yamada.source.SourceClassifier.pathFindings(carried.Trace.Diagnostics, statements, ...
+                occurrences, record.Prefix);
+
+            % Each target's findings come from its templates at its statement.
+            targets = [num2cell(reshape(record.Creations, 1, [])) num2cell(reshape(record.Visits, 1, []))];
+            for target = targets
+                for template = reshape(target{1}.Templates, 1, [])
+                    findings(end + 1) = yamada.source.SourceClassifier.findingAt( ...
+                        statements(target{1}.Statement), occurrences(target{1}.Statement), template); %#ok<AGROW>
+                end
+            end
+
+            % Reviewed calls leave their unresolved-call reports, as in classify.
+            visits = record.Visits;
+            reviewed = zeros(1, 0);
+            for visit = reshape(visits([visits.Reviewed]), 1, [])
+                reviewed(end + 1) = statements(visit.Statement).Span.StartOffset; %#ok<AGROW>
+            end
+            unresolvedStarts = zeros(1, 0);
+            for diagnostic = reshape(carried.Trace.Diagnostics, 1, [])
+                if diagnostic.Code ~= "unresolved-initialization-call" || isempty(diagnostic.SourceSpan), continue, end
+                unresolvedStarts(end + 1) = diagnostic.SourceSpan.StartOffset; %#ok<AGROW>
+            end
+            leaving = arrayfun(@(finding) finding.Rule == "unresolved-initialization-call" && ...
+                ~isempty(finding.Diagnostic) && ~isempty(finding.Diagnostic.SourceSpan) && ...
+                any(reviewed == finding.Diagnostic.SourceSpan.StartOffset), findings);
+            findings(leaving) = [];
+            flags = struct("HasUnresolvedInitialization", any([record.Creations.Unresolved]) || ...
+                any(~ismember(unresolvedStarts, reviewed)), ...
+                "HasAxesSettingCalls", any([visits.AxesSetting]), "HasImplicitAxesCalls", any([visits.Implicit]));
+        end
+
+        function digest = bindingDigest(document)
+            % bindingDigest Describe every attribute of DOCUMENT's records and settings that the model binder reads.
+            %   Two documents with the same digest bind every statement to
+            %   records and settings with the same attributes, so a
+            %   classification checked against one holds for the other.
+            %   Each record contributes its recordKey and creation span, and
+            %   each setting its method, path, syntax, span, sequence, and
+            %   settingKey. The binder finds records by name and identity and
+            %   orders settings by Sequence, so neither the order of the
+            %   records nor that of their settings is part of the digest.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                digest (1, 1) string
+            end
+            components = reshape(document.Components, 1, []);
+            parts = strings(1, numel(components));
+            for position = 1:numel(components)
+                component = components(position);
+                creation = component.SourceSpans.Creation;
+                span = "";
+                if ~isempty(creation), span = string(creation.StartOffset) + "-" + string(creation.EndOffset); end
+                settings = reshape(component.Settings, 1, []);
+                rows = strings(1, numel(settings));
+                for index = 1:numel(settings)
+                    setting = settings(index);
+                    where = "";
+                    if ~isempty(setting.SourceSpan)
+                        where = string(setting.SourceSpan.StartOffset) + "-" + string(setting.SourceSpan.EndOffset);
+                    end
+                    rows(index) = strjoin([setting.Method, setting.Path, string(setting.Syntax), where, ...
+                        string(setting.Sequence), yamada.source.SourceClassifier.settingKey(setting)], "|");
+                end
+                parts(position) = yamada.source.SourceClassifier.recordKey(component) + "|" + span + "{" + strjoin(sort(rows), ";") + "}";
+            end
+            digest = strjoin(sort(parts), newline);
         end
 
         function binder = modelBinder(document)
@@ -594,11 +706,7 @@ classdef SourceClassifier < handle
                 "CreatedId", {}, "AxesWritten", {}, "AxesAfter", {}, "Consumed", {}, "Implicit", {}, "AxesSetting", {}, "Reviewed", {}, ...
                 "Bindings", {}, "StateKeys", {}, "Replayable", {});
             % The site is which run of its statement each visit is, so other statements never shift it.
-            pass = zeros(1, numel(obj.Order));
-            for visit = 1:numel(obj.Order)
-                passes(obj.Order(visit)) = passes(obj.Order(visit)) + 1;
-                pass(visit) = passes(obj.Order(visit));
-            end
+            pass = yamada.source.SourceClassifier.targetsOf(numel(obj.Statements), obj.Order).Passes;
             visit = 1;
             while visit <= numel(obj.Order)
                 % A run of visits whose inputs are all unchanged is replayed at once.
@@ -644,11 +752,8 @@ classdef SourceClassifier < handle
                 if valid && obj.readsAgain(earlier.Keys, earlier.Values, index, 0)
                     % Replay the binding and rebuild the findings at the edited statement.
                     if ~isempty(component)
+                        % The record keeps its identity and attributes, so later targets read it as before.
                         obj.bind(component);
-                        % Later targets that read this record see whether its attributes changed.
-                        if obj.keyOf(component) ~= earlier.RecordKey
-                            obj.diverge(["bound:" + component.Name, "bound-id:" + component.Id]);
-                        end
                     else
                         creation = obj.creationOf(obj.Statements(index).Text);
                         if ~isempty(creation), obj.assertUnbound(obj.Statements(index), creation.Name); end
@@ -1032,10 +1137,17 @@ classdef SourceClassifier < handle
         end
 
         function [component, valid] = reboundRecord(obj, earlier, index)
-            % reboundRecord Find again the record an earlier creation target bound, at its edited statement.
-            %   The record must still exist under the same identity, with its
-            %   creation at the edited statement. A target that bound
-            %   nothing is valid with an empty record.
+            % reboundRecord Bind again, as the rules bind it, the record an earlier creation target bound.
+            %   The binder is asked for the record of the creation the
+            %   edited statement names, exactly as the rules ask it, so a
+            %   reused target binds only what whole classification binds.
+            %   The record must keep the identity and the attributes the
+            %   earlier target bound (recordKey), because the rules read
+            %   those attributes; otherwise the target is not valid and its
+            %   rules run again. A target that bound nothing is valid with
+            %   an empty record; its callers require that the statement is
+            %   still unbound. Reuse happens only with the model binder of
+            %   reclassify, which finds records and creates none.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
                 earlier (1, 1) struct
@@ -1046,10 +1158,23 @@ classdef SourceClassifier < handle
                 valid (1, 1) logical
             end
             component = yamada.model.ComponentRecord.empty;
-            valid = true;
-            if earlier.RecordId == "", return, end
-            component = obj.Document.getComponent(earlier.RecordId);
-            valid = ~isempty(component) && isequal(component.SourceSpans.Creation, obj.Statements(index).Span);
+            valid = earlier.RecordId == "";
+            if valid, return, end
+
+            % The statement must still create the record under the name the earlier target bound.
+            statement = obj.Statements(index);
+            creation = obj.creationOf(statement.Text);
+            if isempty(creation) || creation.Name ~= earlier.RecordName, return, end
+
+            % The binder of whole classification finds the record, or refuses as it refuses the rules.
+            try
+                component = obj.Binder.Create(struct("Name", creation.Name, "Statement", statement));
+            catch exception
+                if exception.identifier ~= "yamada:SourceClassifier:UnboundStatement", rethrow(exception), end
+                component = yamada.model.ComponentRecord.empty;
+                return
+            end
+            valid = ~isempty(component) && component.Id == earlier.RecordId && obj.keyOf(component) == earlier.RecordKey;
         end
 
         function findings = rebuild(obj, templates, index)
@@ -1316,9 +1441,9 @@ classdef SourceClassifier < handle
 
         function [findings, replayed] = replayCreations(obj, indices)
             % replayCreations Replay a run of creation targets of Previous at the edited statements INDICES.
-            %   A record a target bound must still be bound to its statement
-            %   under the same identity; the run stops before a target whose
-            %   record is not, and the rules classify that target. A statement
+            %   A record a target bound must bind again as reboundRecord
+            %   requires; the run stops before a target whose record does
+            %   not, and the rules classify that target. A statement
             %   that bound none must still have no record, as the binder
             %   requires when the rules run. REPLAYED counts the targets
             %   replayed.
@@ -1343,18 +1468,11 @@ classdef SourceClassifier < handle
                     [component, valid] = obj.reboundRecord(target, index);
                     if ~valid, replayed = k - 1; break, end
                     obj.bind(component);
-                    % Later targets that read this record see whether its attributes changed.
-                    if obj.keyOf(component) ~= target.RecordKey
-                        % Later targets of the run were accepted without this change, so the run ends here.
-                        obj.diverge(["bound:" + component.Name, "bound-id:" + component.Id]);
-                        replayed = k;
-                    end
                 elseif ~isempty(target.Templates)
                     creation = obj.creationOf(obj.Statements(index).Text);
                     if ~isempty(creation), obj.assertUnbound(obj.Statements(index), creation.Name); end
                 end
                 if ~isempty(target.Templates), findings = [findings obj.rebuild(target.Templates, index)]; end
-                if replayed == k, break, end
             end
             targets = targets(1:replayed);
             statements = num2cell(indices(1:replayed));
@@ -1585,29 +1703,8 @@ classdef SourceClassifier < handle
                 obj.Templates(end + 1) = struct("Stage", stage, "Site", site, "Rule", rule, ...
                     "Message", message, "Owner", owner, "Preserved", preserved);
             end
-            statement = obj.Statements(index);
-            diagnostic = yamada.model.Diagnostic(rule, "warning", message, owner, statement.Span);
-            region = yamada.model.UnknownSourceRegion.empty;
-            if preserved, region = yamada.model.UnknownSourceRegion(statement.Text, statement.Span, rule); end
-            finding = yamada.model.SourceFinding(obj.Occurrences(index), stage, site, rule, diagnostic, region);
-        end
-
-        function occurrence = occurrenceAt(obj, offset)
-            % occurrenceAt Return the identity of the statement starting at OFFSET, or a positional one.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceClassifier
-                offset (1, 1) double
-            end
-            arguments (Output)
-                occurrence (1, 1) string
-            end
-            spans = [obj.Statements.Span];
-            index = find([spans.StartOffset] == offset, 1);
-            if isempty(index)
-                occurrence = obj.Prefix + ":" + string(offset);
-            else
-                occurrence = obj.Occurrences(index);
-            end
+            finding = yamada.source.SourceClassifier.findingAt(obj.Statements(index), obj.Occurrences(index), ...
+                struct("Stage", stage, "Site", site, "Rule", rule, "Message", message, "Owner", owner, "Preserved", preserved));
         end
 
         function offsets = unresolvedOffsets(obj)
@@ -2103,6 +2200,52 @@ classdef SourceClassifier < handle
                     error("yamada:SourceClassifier:UnboundStatement", ...
                         "The edited document binds no %s setting of %s to this axes call.", path, target.Name);
                 end
+            end
+        end
+
+        function finding = findingAt(statement, occurrence, template)
+            % findingAt Make the finding a rule's TEMPLATE describes at STATEMENT, keyed with its OCCURRENCE.
+            %   The statement is the diagnostic's span, and also the region
+            %   of a preserved finding.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+                occurrence (1, 1) string
+                template (1, 1) struct
+            end
+            arguments (Output)
+                finding (1, 1) yamada.model.SourceFinding
+            end
+            diagnostic = yamada.model.Diagnostic(template.Rule, "warning", template.Message, template.Owner, statement.Span);
+            region = yamada.model.UnknownSourceRegion.empty;
+            if template.Preserved, region = yamada.model.UnknownSourceRegion(statement.Text, statement.Span, template.Rule); end
+            finding = yamada.model.SourceFinding(occurrence, template.Stage, template.Site, template.Rule, diagnostic, region);
+        end
+
+        function findings = pathFindings(diagnostics, statements, occurrences, prefix)
+            % pathFindings Report each diagnostic of the initialization order, keyed by the statement it starts.
+            %   A diagnostic at no statement start is keyed by PREFIX and its
+            %   offset, and one without a span by no statement.
+            arguments (Input)
+                diagnostics yamada.model.Diagnostic
+                statements omal.SourceStatement
+                occurrences (1, :) string
+                prefix (1, 1) string
+            end
+            arguments (Output)
+                findings (1, :) yamada.model.SourceFinding
+            end
+            findings = yamada.model.SourceFinding.empty(1, 0);
+            if isempty(diagnostics), return, end
+            spans = [statements.Span];
+            starts = [spans.StartOffset];
+            for diagnostic = reshape(diagnostics, 1, [])
+                occurrence = "";
+                if ~isempty(diagnostic.SourceSpan)
+                    offset = diagnostic.SourceSpan.StartOffset;
+                    index = find(starts == offset, 1);
+                    if isempty(index), occurrence = prefix + ":" + string(offset); else, occurrence = occurrences(index); end
+                end
+                findings(end + 1) = yamada.model.SourceFinding(occurrence, "initialization-path", 0, diagnostic.Code, diagnostic); %#ok<AGROW>
             end
         end
 
