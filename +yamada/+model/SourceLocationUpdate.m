@@ -149,8 +149,23 @@ classdef SourceLocationUpdate
             end
         end
 
+        function assertApplicable(obj)
+            % assertApplicable Require that the prepared positions can be applied without rebinding syntax.
+            %   A caller that applies the update right after preparing it
+            %   from the same component, with nothing written in between,
+            %   needs only this check: the component still reads as the
+            %   update was prepared from.
+            arguments (Input)
+                obj (1, 1) yamada.model.SourceLocationUpdate
+            end
+            assert(obj.CanApply, "yamada:SourceLocationUpdate:NeedsRescan", "Changed token ownership requires syntax rebinding.");
+        end
+
         function assertCurrent(obj, component)
             % assertCurrent Validate every component input before any transaction member is published.
+            %   A caller that cannot show that nothing was written to the
+            %   component since preparation compares every input the update
+            %   was prepared from.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLocationUpdate
                 component (1, 1) yamada.model.ComponentRecord

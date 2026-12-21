@@ -4,10 +4,6 @@ classdef SourceLiteralTransaction
     %   The caller must verify the source revision and publish AfterSource with applyModel.
 
     properties (SetAccess = private)
-        % BeforeRevision - Source revision that owned the prepared target positions.
-        BeforeRevision uint64
-        % BeforeStateId - History node against which the changes were prepared.
-        BeforeStateId string
         % Batch - Forward/inverse source edits for one atomic history entry.
         Batch yamada.source.SourcePatchBatch
         % AfterSource - Exact current source and lexical data after successful publication.
@@ -120,8 +116,6 @@ classdef SourceLiteralTransaction
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", obj.AfterSource.Analysis.Layout);
-            obj.BeforeRevision = source.Revision;
-            obj.BeforeStateId = source.StateId;
             obj.ComponentId = id;
             obj.Changes = changes;
             obj.Catalog = registry;
@@ -162,23 +156,28 @@ classdef SourceLiteralTransaction
     end
 
     methods (Access = {?yamada.model.DocumentModel, ?matlab.unittest.TestCase})
-        function applyModel(obj, document, source)
+        function applyModel(obj, document)
             % applyModel Publish a completely prepared model projection inside the document commit barrier.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLiteralTransaction
                 document (1, 1) yamada.model.DocumentModel
-                source (1, 1) yamada.model.CurrentSourceState
             end
             registry = yamada.model.ComponentRegistry.current();
-            source.assertRevision(obj.BeforeRevision, obj.BeforeStateId);
             assert(registry == obj.Catalog, ...
                 "yamada:SourceLiteralTransaction:StaleCatalog", "The catalog changed during source preparation.");
-            for update = obj.Updates
-                update.assertCurrent(document.getComponent(update.ComponentId));
-            end
+            % The document prepares and applies the transaction in one edit. A tracked input clock that
+            % has not moved shows that no component was written since preparation; without tracking,
+            % each update compares the inputs it was prepared from.
             [clock, revision, tracked] = document.inputStamp();
             assert(~obj.InputsTracked || (tracked && clock == obj.InputClock && revision == obj.InputRevision), ...
                 "yamada:SourceLiteralTransaction:StaleInputs", "The document changed during source preparation.");
+            for update = obj.Updates
+                if obj.InputsTracked
+                    update.assertApplicable();
+                else
+                    update.assertCurrent(document.getComponent(update.ComponentId));
+                end
+            end
             document.publishSettingProjection(obj.SettingProjection);
             for update = obj.Updates
                 update.applyValidated(document.getComponent(update.ComponentId));

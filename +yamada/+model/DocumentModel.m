@@ -2457,7 +2457,7 @@ classdef DocumentModel < handle
             for component = obj.Components
                 updates(end + 1) = yamada.model.SourceLocationUpdate(component, batch, ...
                     struct("SettingId", {}, "Value", {}), execution, analysis, obj.ownerSettingProjection(component, projection)); %#ok<AGROW>
-                updates(end).assertCurrent(component);
+                updates(end).assertApplicable();
             end
             state = obj.CurrentSource.withBatch(batch, stateId, analysis);
             % All range and source assertions precede the first live mutation.
@@ -2812,7 +2812,7 @@ classdef DocumentModel < handle
             deferred = isfield(validation, "Deferred");
             % Deferred checks compare against the accepted state before this edit.
             if deferred, baseline = obj.planBaseline(); end
-            prepared.applyModel(obj, before);
+            prepared.applyModel(obj);
             obj.publishCurrentSource(prepared.AfterSource);
             [updates, token] = prepared.inputProjection();
             currentContext = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
@@ -2904,7 +2904,7 @@ classdef DocumentModel < handle
             end
             % Check the combined final state on the applied document against the accepted one.
             baseline = obj.planBaseline();
-            prepared.applyModel(obj, before);
+            prepared.applyModel(obj);
             obj.publishCurrentSource(prepared.AfterSource);
             obj.validateAppliedLiterals(baseline, rmfield(prepared.Specs, ["Placements", "RemovedIds"]), prepared.Batch, true);
             owners = struct("ComponentId", {}, "Changes", {}, "SettingIdentities", {}, "Insertions", {});
@@ -3006,7 +3006,7 @@ classdef DocumentModel < handle
                 update = yamada.model.SourceLocationUpdate(component,batch, ...
                     struct("SettingId",{},"Value",{}),execution,state.Analysis, ...
                     obj.ownerSettingProjection(component,projection));
-                update.assertCurrent(component);
+                update.assertApplicable();
                 update.applyToCandidate(candidate.getComponent(component.Id));
                 updates(end+1) = update; %#ok<AGROW>
             end
@@ -3326,7 +3326,7 @@ classdef DocumentModel < handle
                 else
                     update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                         rangeExecution, analysis, obj.ownerSettingProjection(component, projection));
-                    update.assertCurrent(component);
+                    update.assertApplicable();
                     if bulkSettings
                         update.applyValidated(other);
                     else
@@ -3484,7 +3484,7 @@ classdef DocumentModel < handle
                 end
                 update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                     execution, analysis, obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component); update.applyToCandidate(other);
+                update.assertApplicable(); update.applyToCandidate(other);
             end
             candidate.bindInsertedComponents(additions, names, analysis, state, allocator);
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
@@ -3550,7 +3550,7 @@ classdef DocumentModel < handle
                 if ismember(component.Name, names) || ismember(component.Id, changed), continue, end
                 update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                     execution, analysis, obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
+                update.assertApplicable(); updates(end + 1) = update; %#ok<AGROW>
             end
 
             % Publish the rebased locations, the emitted statements and the source.
@@ -3744,7 +3744,7 @@ classdef DocumentModel < handle
                 update = yamada.model.SourceLocationUpdate(component, batch, ...
                     struct("SettingId", {}, "Value", {}), execution, state.Analysis, ...
                     obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component);
+                update.assertApplicable();
                 updates(end + 1) = update; %#ok<AGROW>
             end
             [creation, valid] = batch.mapSpan(owner.SourceSpans.Creation);
@@ -3811,7 +3811,7 @@ classdef DocumentModel < handle
                 if ismember(component.Id, ids), continue, end
                 update = yamada.model.SourceLocationUpdate(component, batch, ...
                     struct("SettingId", {}, "Value", {}), execution, state.Analysis, obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
+                update.assertApplicable(); updates(end + 1) = update; %#ok<AGROW>
             end
             % Prepare every changed owner's occurrence identities and spans before any publication.
             spans = cell(1, numel(bindings));

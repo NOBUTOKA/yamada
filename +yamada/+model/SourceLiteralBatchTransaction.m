@@ -13,8 +13,6 @@ classdef SourceLiteralBatchTransaction
         Bindings struct
     end
     properties (Access = private)
-        BeforeRevision uint64
-        BeforeStateId string
         InputClock yamada.model.InputChangeClock
         InputRevision uint64
         InputsTracked logical
@@ -37,7 +35,6 @@ classdef SourceLiteralBatchTransaction
             end
             registry = yamada.model.ComponentRegistry.current();
             [obj.InputClock, obj.InputRevision, obj.InputsTracked] = document.inputStamp();
-            obj.BeforeRevision = source.Revision; obj.BeforeStateId = source.StateId;
             obj.Catalog = registry;
             obj.Specs = struct("ComponentId", {}, "Changes", {}, "Placements", {}, "RemovedIds", {});
             edits = struct("Start", {}, "End", {}, "Text", {});
@@ -73,21 +70,27 @@ classdef SourceLiteralBatchTransaction
     end
 
     methods (Access = {?yamada.model.DocumentModel, ?matlab.unittest.TestCase})
-        function applyModel(obj, document, source)
+        function applyModel(obj, document)
             % applyModel Publish only after all source, catalog, input and occurrence guards still hold.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLiteralBatchTransaction
                 document (1, 1) yamada.model.DocumentModel
-                source (1, 1) yamada.model.CurrentSourceState
             end
             registry = yamada.model.ComponentRegistry.current();
-            source.assertRevision(obj.BeforeRevision, obj.BeforeStateId);
             assert(registry == obj.Catalog, ...
                 "yamada:SourceLiteralTransaction:StaleCatalog", "The catalog changed during source preparation.");
-            for update = obj.Updates, update.assertCurrent(document.getComponent(update.ComponentId)); end
+            % As in SourceLiteralTransaction.applyModel, a tracked clock that has not moved stands for
+            % comparing every prepared input again.
             [clock, revision, tracked] = document.inputStamp();
             assert(~obj.InputsTracked || (tracked && clock == obj.InputClock && revision == obj.InputRevision), ...
                 "yamada:SourceLiteralTransaction:StaleInputs", "The document changed during source preparation.");
+            for update = obj.Updates
+                if obj.InputsTracked
+                    update.assertApplicable();
+                else
+                    update.assertCurrent(document.getComponent(update.ComponentId));
+                end
+            end
             document.publishSettingProjection(obj.Projection);
             for update = obj.Updates, update.applyValidated(document.getComponent(update.ComponentId)); end
             for binding = obj.Bindings
