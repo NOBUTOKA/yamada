@@ -2215,10 +2215,14 @@ classdef DocumentModel < handle
                 yamada.model.EditKind.EditCallback, @() yamada.model.operation.CallbackEdit.apply(obj, componentId, name, action, requestedHandler));
         end
 
-        function candidate = structuralCandidate(obj)
+        function candidate = structuralCandidate(obj, evaluating)
             % structuralCandidate Clone mutable data and optionally inherit unchanged value resolutions.
+            %   Without EVALUATING, the candidate inherits no evaluation
+            %   states or validation, so it may be rebound but never
+            %   classified, validated, or published.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
+                evaluating (1, 1) logical = true
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
@@ -2244,6 +2248,7 @@ classdef DocumentModel < handle
             candidate.SourceTracking = obj.SourceTracking;
             candidate.ParseNotice = obj.ParseNotice;
             candidate.PlanBaseline = obj.PlanBaseline;
+            if ~evaluating, return, end
             if isempty(candidate.PlanBaseline) || obj.hasCurrentValidation()
                 % The candidate reads the source document's state only through a read-only baseline.
                 candidate.PlanBaseline = yamada.model.EvaluationBaseline.empty;
@@ -3721,12 +3726,13 @@ classdef DocumentModel < handle
                 restored (1, 1) yamada.model.RestoreRecord
             end
             try
-                transition = obj.componentHistoryTransition(edit, false);
+                % A candidate equal to the validated document needs no classification; Shadow still checks it.
+                reusable = restored.provesPublication() && ~yamada.validation.ShadowVerification.isEnabled();
+                transition = obj.componentHistoryTransition(edit, false, ~reusable);
                 [candidate, state, context] = obj.rebindComponentPublication(transition.Candidate, transition.Batch, ...
                     transition.Names, transition.StateId, obj, transition.Changed, transition.Prior);
                 restored.assertBinding(candidate, state);
-                % A candidate equal to the validated document needs no classification; Shadow still checks it.
-                if restored.provesPublication() && ~yamada.validation.ShadowVerification.isEnabled(), return, end
+                if reusable, return, end
                 obj.classifyComponentPublication(candidate, state, context);
                 restored.assertPublication(candidate);
             catch cause
@@ -3830,12 +3836,15 @@ classdef DocumentModel < handle
             order = transition.Order; adding = transition.Adding;
         end
 
-        function transition = componentHistoryTransition(obj, edit, forward)
+        function transition = componentHistoryTransition(obj, edit, forward, evaluating)
             % componentHistoryTransition Build the unbound candidate and source patch of one subtree history step.
+            %   Without EVALUATING, the candidate is only rebound, as
+            %   structuralCandidate describes.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 edit (1, 1) struct
                 forward (1, 1) logical
+                evaluating (1, 1) logical = true
             end
             arguments (Output)
                 transition (1, 1) struct
@@ -3845,7 +3854,7 @@ classdef DocumentModel < handle
             if isfield(edit, "ChangedOwners"), changed = edit.ChangedOwners; end
             % Undo restores their recorded settings, so each returns with its own identity.
             if ~forward && isfield(edit, "ChangedSettings"), prior = edit.ChangedSettings; end
-            candidate = obj.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
+            candidate = obj.structuralCandidate(evaluating); names = string({edit.Snapshot.Records.Name});
             ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
             adding = forward ~= (edit.Kind == "source-subtree-delete");
             if adding
