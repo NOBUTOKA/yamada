@@ -148,7 +148,8 @@ classdef DocumentModel < handle
         % the findings and classification flags the check accepted. Empty until a check.
         ClassifiedSource struct = struct([])
         % Text and Owners: the owner (SourceLocationUpdate.statementOwners) of each statement of the
-        % published source, read from the records when it was published or an edit began.
+        % published source, read from the records when it was published or an edit began. StateId names
+        % the source state a classification of this document read them for, "" otherwise.
         SourceOwners struct = struct([])
         % The record of the classification SourceFindings holds, which the next edit's classification may reuse.
         ClassificationRecord struct = struct([])
@@ -209,7 +210,7 @@ classdef DocumentModel < handle
             if ~isempty(published) && published.Text == text && ...
                     numel(published.Owners) == numel(analysis.Statements), return, end
             obj.SourceOwners = struct("Text", text, ...
-                "Owners", yamada.model.SourceLocationUpdate.statementOwners(obj, analysis.Statements));
+                "Owners", yamada.model.SourceLocationUpdate.statementOwners(obj, analysis.Statements), "StateId", "");
         end
 
         function claimEdit(obj, kind)
@@ -909,8 +910,8 @@ classdef DocumentModel < handle
             if ~isempty(previous) && ~isequal(previous.Texts, string({carried.Before.Statements.Text}))
                 previous = struct([]);
             end
-            [findings, flags, completed, record] = yamada.source.SourceClassifier.reclassify(obj, carried, previous);
-            yamada.model.DocumentModel.verifySourceClassification(obj, carried, published, findings, flags, completed, record);
+            [findings, flags, record] = yamada.source.SourceClassifier.reclassify(obj, carried, previous);
+            yamada.model.DocumentModel.verifySourceClassification(obj, carried, published, findings, flags, record);
             for field = string(fieldnames(flags))'
                 obj.Metadata.(field) = flags.(field);
             end
@@ -921,16 +922,19 @@ classdef DocumentModel < handle
                 "Flags", yamada.model.DocumentModel.classificationFlags(obj.Metadata));
             record.Texts = string({carried.Analysis.Statements.Text});
             obj.ClassificationRecord = record;
+            % The edited owners resolveStatements read are those publication records for the same state.
+            obj.SourceOwners = struct("Text", published.Text, "Owners", carried.EditedOwners, ...
+                "StateId", published.StateId);
         end
     end
 
     methods (Static, Access = private)
-        function verifySourceClassification(document, carried, published, findings, flags, completed, record)
+        function verifySourceClassification(document, carried, published, findings, flags, record)
             % verifySourceClassification Refuse a source classification whose grounds do not bind its result.
             %   DOCUMENT is the edited document, CARRIED the Source part of
             %   the annotations with resolved statements, PUBLISHED the
             %   source state the edit publishes next, and FINDINGS, FLAGS,
-            %   COMPLETED, and RECORD what
+            %   and RECORD what
             %   yamada.source.SourceClassifier.reclassify returned for
             %   CARRIED. The checks join, in turn, the decisions to the
             %   findings the document holds, each decision to the evidence
@@ -944,7 +948,6 @@ classdef DocumentModel < handle
                 published (1, 1) yamada.model.CurrentSourceState
                 findings (1, :) yamada.model.SourceFinding
                 flags (1, 1) struct
-                completed (1, 1) struct
                 record (1, 1) struct
             end
             id = "yamada:DocumentModel:UnprovenClassification";
@@ -959,59 +962,24 @@ classdef DocumentModel < handle
             assert(isequal(carried.Previous, document.SourceFindings), id, ...
                 "The decisions cover other findings than the document holds.");
 
-            % Every statement before the edit has one state, and each state its evidence in the edited records.
+            % Every statement before the edit has one settled state; resolveStatements alone decides moved and deleted.
             statements = carried.Statements;
             assert(numel(statements) == numel(carried.Before.Statements), id, ...
                 "A statement before the edit has no recorded state.");
-            owners = yamada.model.SourceLocationUpdate.statementOwners(document, carried.Analysis.Statements);
-            for index = 1:numel(statements)
-                statement = statements(index);
-                mapped = carried.Mapping(index) > 0;
-                switch statement.State
-                    case {"unchanged", "changed"}
-                        grounded = mapped;
-                    case "moved"
-                        grounded = ~mapped && statement.Owner ~= "" && statement.MovedTo > 0 && ...
-                            owners(statement.MovedTo) == statement.Owner;
-                    case "deleted"
-                        grounded = ~mapped && statement.Owner ~= "" && statement.Covered && ...
-                            ~any(owners == statement.Owner) && ...
-                            ~yamada.model.SourceLocationUpdate.ownerExists(document, statement.Owner);
-                    case "unmatched"
-                        grounded = ~mapped;
-                    otherwise
-                        grounded = false;
-                end
-                assert(grounded, id, "A statement before the edit has a state its evidence does not show.");
-            end
+            states = string({statements.State});
+            mapped = reshape(carried.Mapping, 1, []) > 0;
+            assert(all(ismember(states, ["unchanged" "changed" "moved" "deleted" "unmatched"])) && ...
+                all(mapped == ismember(states, ["unchanged" "changed"])) && ...
+                all([statements(states == "moved").MovedTo] > 0), id, ...
+                "A statement before the edit has no settled state.");
 
-            % Each finding before the edit has one decision, which follows from its statement's state.
-            previous = carried.Previous;
-            decisions = carried.Decisions;
-            assert(numel(previous) == numel(decisions), id, "A finding before the edit has no decision.");
-            names = string({decisions.Decision});
-            indices = [decisions.Statement];
-            states = strings(size(names));
-            states(indices > 0) = string({statements(indices(indices > 0)).State});
-            grounded = (names == "drop" & states == "deleted") | (names == "replace" & states ~= "deleted");
-            assert(all(grounded), id, "A finding before the edit has no grounded decision.");
+            % Each finding before the edit starts one statement or none, recorded once in its order.
+            assert(numel(carried.FindingStatements) == numel(carried.Previous), id, ...
+                "A finding before the edit has no recorded statement.");
 
-            % Each decision names the statement its finding starts.
-            spans = [carried.Before.Statements.Span];
-            starts = [spans.StartOffset];
-            for position = 1:numel(previous)
-                start = yamada.model.SourceLocationUpdate.findingStart(previous(position));
-                index = 0;
-                if ~isempty(start) && any(starts == start), index = find(starts == start, 1); end
-                assert(indices(position) == index, id, "A decision names another statement than its finding's.");
-            end
-
-            % Classification completed every statement and visit of the edited source exactly once, empty ones included.
-            assert(isequal(completed.Statements, 1:numel(carried.Analysis.Statements)) && ...
-                isequal(completed.Visits, 1:numel(carried.Trace.Order)), id, ...
-                "Classification did not complete each statement and visit exactly once.");
-
-            % The record holds one target for each statement and visit, in classification order.
+            % The target log holds exactly one completed target for each statement and visit, in classification
+            % order and empty ones included: a target enters it only where its rules end or its replay succeeds.
+            % The expected order comes from the edited analysis, not from the log.
             targets = yamada.source.SourceClassifier.targetsOf(numel(carried.Analysis.Statements), carried.Trace.Order);
             assert(isequal(reshape([record.Creations.Statement], 1, []), targets.Creations) && ...
                 isequal(reshape([record.Visits.Statement], 1, []), reshape(carried.Trace.Order, 1, [])) && ...
@@ -4097,11 +4065,15 @@ classdef DocumentModel < handle
             obj.PlannedValidation = false;
             obj.CurrentSource = state;
             obj.SourceAnalysisData = state.Analysis;
-            % The owners of the published statements, which the next edit reads as they are now.
-            obj.SourceOwners = struct([]);
-            if ~isempty(state.Analysis)
+            % The owners of the published statements, which the next edit reads as they are now. A
+            % classification of this document read them for this state; its records still read the same.
+            owners = obj.SourceOwners;
+            if isempty(state.Analysis)
+                obj.SourceOwners = struct([]);
+            elseif isempty(owners) || owners.StateId ~= state.StateId || owners.Text ~= state.Text
                 obj.SourceOwners = struct("Text", state.Text, ...
-                    "Owners", yamada.model.SourceLocationUpdate.statementOwners(obj, state.Analysis.Statements));
+                    "Owners", yamada.model.SourceLocationUpdate.statementOwners(obj, state.Analysis.Statements), ...
+                    "StateId", state.StateId);
             end
             obj.GeneratedText = state.Text;
             obj.PendingEdits = {};

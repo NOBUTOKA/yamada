@@ -242,10 +242,10 @@ classdef SourceLocationUpdate
             %   no finding before the batch survives on its own. Source also
             %   records the grounds that yamada.model.DocumentModel checks
             %   before it publishes the classification: Statements, the state
-            %   of each statement before the batch; Decisions, what became of
-            %   each finding before the batch; Previous, those findings; and
-            %   Before and Batch, the analysis and the batch the decisions
-            %   were made from.
+            %   of each statement before the batch; Previous, the findings
+            %   before the batch; FindingStatements, the statement each of
+            %   them starts; and Before and Batch, the analysis and the batch
+            %   the states were decided from.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 batch (1, 1) yamada.source.SourcePatchBatch
@@ -285,10 +285,12 @@ classdef SourceLocationUpdate
             %   with its State, the Owner key (statementOwners) of the record
             %   or setting that owned it when its source was published, and
             %   Covered, whether an
-            %   edit that inserts no text covers its whole range. Decisions
-            %   has one element per finding before the batch, in its order,
-            %   with the Statement it starts (0 for none) and its Decision,
-            %   "replace" until resolveStatements decides it. Mapping holds,
+            %   edit that inserts no text covers its whole range.
+            %   FindingStatements has one element per finding before the
+            %   batch, in its order: the statement it starts, 0 for none. A
+            %   finding drops when that statement is deleted
+            %   (resolveStatements); classification replaces every other one.
+            %   Mapping holds,
             %   for each statement before the batch, the edited statement it
             %   maps to, 0 for none.
             arguments (Input)
@@ -322,26 +324,26 @@ classdef SourceLocationUpdate
             statements = struct("State", num2cell(states), "Owner", num2cell(owners), "Covered", num2cell(covered), ...
                 "MovedTo", num2cell(zeros(size(states))));
 
-            % Each finding names the statement it starts; resolveStatements decides it.
+            % Each finding names the statement it starts, once and in its order; its statement's state decides it.
             spans = [before.Statements.Span];
             starts = [spans.StartOffset];
             identities = struct("Index", {}, "Occurrence", {});
             old = document.SourceFindings;
-            decisions = struct("Statement", num2cell(zeros(1, numel(old))), "Decision", "replace");
+            findingStatements = zeros(1, numel(old));
             for position = 1:numel(old)
                 finding = old(position);
                 start = yamada.model.SourceLocationUpdate.findingStart(finding);
                 index = zeros(1, 0);
                 if ~isempty(start), index = find(starts == start, 1); end
                 if isempty(index), continue, end
-                decisions(position).Statement = index;
+                findingStatements(position) = index;
                 if mapping(index) > 0 && finding.Occurrence ~= "" && ~any([identities.Index] == mapping(index))
                     % The edited statement is classified under the identity its findings had.
                     identities(end + 1) = struct("Index", mapping(index), "Occurrence", finding.Occurrence); %#ok<AGROW>
                 end
             end
             source = struct("Identities", identities, "Analysis", analysis, "Trace", trace, ...
-                "Statements", statements, "Decisions", decisions, "Previous", old, ...
+                "Statements", statements, "FindingStatements", findingStatements, "Previous", old, ...
                 "Before", before, "Batch", batch, "Mapping", reshape(mapping, 1, []));
         end
 
@@ -358,7 +360,10 @@ classdef SourceLocationUpdate
             %
             %   A finding of a deleted statement drops; classification of
             %   the edited source replaces every other one, a moved
-            %   statement's included.
+            %   statement's included. This is the only place that decides
+            %   the states: the edited owners it reads are kept in
+            %   EditedOwners, one per edited statement, for the publication
+            %   of the edited source.
             arguments (Input)
                 carried (1, 1) struct
                 document (1, 1) yamada.model.DocumentModel
@@ -380,11 +385,7 @@ classdef SourceLocationUpdate
                     carried.Statements(index).State = "unmatched";
                 end
             end
-            for position = find([carried.Decisions.Statement] > 0)
-                if carried.Statements(carried.Decisions(position).Statement).State == "deleted"
-                    carried.Decisions(position).Decision = "drop";
-                end
-            end
+            carried.EditedOwners = edited;
         end
 
         function owners = statementOwners(document, statements)

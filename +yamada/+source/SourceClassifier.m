@@ -130,10 +130,6 @@ classdef SourceClassifier < handle
         RuleMemo yamada.source.SourceRuleMemo = yamada.source.SourceRuleMemo.empty
         % Unresolved - Whether a statement leaves initialization unresolved.
         Unresolved logical = false
-        % CompletedStatements - Statements whose creation rules ran to the end.
-        CompletedStatements double = zeros(1, 0)
-        % CompletedVisits - Initialization visits whose rules ran to the end.
-        CompletedVisits double = zeros(1, 0)
     end
 
     methods
@@ -203,13 +199,11 @@ classdef SourceClassifier < handle
                 if last >= position
                     [runFindings, replayed] = obj.replayCreations(creationOrder(position:last));
                     findings = [findings runFindings];
-                    obj.CompletedStatements = [obj.CompletedStatements creationOrder(position:position + replayed - 1)];
                     position = position + replayed;
                     if position > last, continue, end
                 end
                 index = creationOrder(position);
                 findings = [findings obj.creationTarget(index)];
-                obj.CompletedStatements(end + 1) = index;
                 position = position + 1;
             end
 
@@ -228,21 +222,6 @@ classdef SourceClassifier < handle
                 "HasUnresolvedInitialization", unresolved || any(~ismember(unresolvedOffsets, flags.Reviewed)), ...
                 "HasAxesSettingCalls", flags.HasAxesSettingCalls, "HasImplicitAxesCalls", flags.HasImplicitAxesCalls);
         end
-
-        function completed = completed(obj)
-            % completed Return the statements and visits whose rules ran to the end, in ascending order.
-            %   A target appears once for each time its rules ran, so a
-            %   target classified twice appears twice. A target with no
-            %   finding is still completed: classification decided that it
-            %   produces none.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceClassifier
-            end
-            arguments (Output)
-                completed (1, 1) struct
-            end
-            completed = struct("Statements", sort(obj.CompletedStatements), ...
-                "Visits", sort(obj.CompletedVisits));
         end
 
         function record = record(obj)
@@ -266,7 +245,7 @@ classdef SourceClassifier < handle
     end
 
     methods (Static)
-        function [findings, flags, completed, record] = reclassify(document, carried, previous)
+        function [findings, flags, record] = reclassify(document, carried, previous)
             % reclassify Classify every statement of an edited source against the records the edit published.
             %   CARRIED is the source part of the annotations that
             %   yamada.model.SourceLocationUpdate.annotations prepared before
@@ -276,8 +255,7 @@ classdef SourceClassifier < handle
             %   rules run over every statement and visit as a parse runs
             %   them, so FINDINGS and FLAGS, the document flags the
             %   statements contribute, are those of a parse of the edited
-            %   text. COMPLETED holds the Statements and Visits whose rules
-            %   ran to the end or whose recorded result was reused. PREVIOUS
+            %   text. PREVIOUS
             %   is the record of the classification of the source before the
             %   edit, or empty; CARRIED.Mapping maps its statements to the
             %   edited ones. RECORD is this classification's own record.
@@ -289,7 +267,6 @@ classdef SourceClassifier < handle
             arguments (Output)
                 findings (1, :) yamada.model.SourceFinding
                 flags (1, 1) struct
-                completed (1, 1) struct
                 record (1, 1) struct
             end
             analysis = carried.Analysis;
@@ -305,7 +282,6 @@ classdef SourceClassifier < handle
             result = classifier.classify();
             findings = result.Findings;
             flags = rmfield(result, "Findings");
-            completed = classifier.completed();
             record = classifier.record();
         end
 
@@ -686,8 +662,9 @@ classdef SourceClassifier < handle
 
         function [findings, flags] = visitAll(obj)
             % visitAll Apply the initialization rules to every visit in order.
-            %   Each visit is recorded in CompletedVisits where its rules end,
-            %   so a visit the loop skips or leaves early stays incomplete.
+            %   A visit enters the target log only where its rules end or
+            %   its replay succeeds, so a visit the loop skips or leaves
+            %   early is missing from it.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
             end
@@ -717,7 +694,6 @@ classdef SourceClassifier < handle
                     flags.HasAxesSettingCalls = flags.HasAxesSettingCalls || runFlags.HasAxesSettingCalls;
                     flags.HasImplicitAxesCalls = flags.HasImplicitAxesCalls || runFlags.HasImplicitAxesCalls;
                     flags.Reviewed = [flags.Reviewed runFlags.Reviewed];
-                    obj.CompletedVisits = [obj.CompletedVisits visit:visit + replayed - 1];
                     visit = visit + replayed;
                     if visit > last, continue, end
                 end
@@ -727,7 +703,6 @@ classdef SourceClassifier < handle
                 flags.HasAxesSettingCalls = flags.HasAxesSettingCalls || target.AxesSetting;
                 flags.HasImplicitAxesCalls = flags.HasImplicitAxesCalls || target.Implicit;
                 if target.Reviewed, flags.Reviewed(end + 1) = obj.Statements(index).Span.StartOffset; end
-                obj.CompletedVisits(end + 1) = visit;
                 visit = visit + 1;
             end
         end
