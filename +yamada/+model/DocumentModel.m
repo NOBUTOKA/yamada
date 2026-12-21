@@ -1029,6 +1029,20 @@ classdef DocumentModel < handle
                 "The record keys findings with other statement identities than the edit carried.");
         end
 
+        function names = definedMethods(document)
+            % definedMethods Return the methods a callback binding of DOCUMENT may name, as reference checks read them.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                names (1, :) string
+            end
+            names = strings(1, 0);
+            analysis = document.sourceAnalysis();
+            if isfield(analysis.Layout, "Methods"), names = string({analysis.Layout.Methods.Name}); end
+            names = unique([names string({document.CallbackEdits.HandlerName})]);
+        end
+
         function flags = classificationFlags(metadata)
             % classificationFlags Return the document flags that source classification writes, false when absent.
             arguments (Input)
@@ -3395,9 +3409,14 @@ classdef DocumentModel < handle
                 if ~isempty(obj.Validation) && obj.Validation.certifies(callback.Context)
                     completed = obj.Validation.Result.Completed;
                 end
-                diagnostics = candidate.ValidationDiagnostics;
-                candidate.Validation = yamada.model.ValidationReuse(candidate, context, ...
-                    yamada.validation.ValidationResult(diagnostics, completed));
+                % The edited owner's bindings and the owners bound to a method the edit added or
+                % removed check again, so their reference findings follow the edited source.
+                owners = unique([callback.ComponentId obj.callbackReferrers(candidate)], "stable");
+                [~, result] = yamada.validation.ModelValidator.validateOwners(candidate, owners);
+                result = result.combine(yamada.validation.ValidationResult(candidate.ValidationDiagnostics, completed), candidate);
+                diagnostics = result.Diagnostics;
+                candidate.publishValidationFindings(diagnostics);
+                candidate.Validation = yamada.model.ValidationReuse(candidate, context, result);
             end
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSourceCommit", "%s", strjoin(string({diagnostics.Message}), newline));
@@ -4279,6 +4298,35 @@ classdef DocumentModel < handle
             % Finished follows success and errors alike, because the cleanup owns it.
             notice = obj.ParseNotice.announce(); %#ok<NASGU>
             [parsed, diagnostics] = yamada.source.AppSourceParser.parseText(text, filePath);
+        end
+
+        function ids = callbackReferrers(obj, candidate)
+            % callbackReferrers Return the components of CANDIDATE bound to a method that only one of the documents defines.
+            %   yamada.validation.ModelValidator.referenceWarnings reads the
+            %   methods of the class and the pending callback creations, so a
+            %   binding to a method one document defines and the other does
+            %   not may change its finding. Any expression that names such a
+            %   handler counts, which can only add owners to check.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                candidate (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                ids (1, :) string
+            end
+            changed = setxor(yamada.model.DocumentModel.definedMethods(obj), ...
+                yamada.model.DocumentModel.definedMethods(candidate));
+            ids = strings(1, 0);
+            if isempty(changed), return, end
+            for component = candidate.Components
+                for entry = component.Properties
+                    if entry.ValueKind ~= "expression", continue, end
+                    if any(changed == yamada.source.CallbackSourceAnalyzer.bindingHandler(entry.SourceExpression))
+                        ids(end + 1) = component.Id; %#ok<AGROW>
+                        break
+                    end
+                end
+            end
         end
 
         function verifyAxesCallOwnership(obj, source)

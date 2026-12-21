@@ -229,6 +229,35 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             clear restore
         end
 
+        % Guarantee: a deletion or callback edit checks again the remaining owners whose reference it adds or removes a target of, so their reference warnings match a full validation after the edit, its Undo, and its Redo.
+        % Failure mode: a deleted context menu leaves no missing-reference-target warning at the remaining ContextMenu expression, or Undo of disconnecting a missing handler does not restore missing-callback-method, because the edit only carries earlier validation findings.
+        function referenceWarningsFollowTheirTargets(testCase)
+            % referenceWarningsFollowTheirTargets Delete a referenced menu and disconnect a missing handler, then Undo and Redo.
+            previous = yamada.validation.ShadowVerification.enable(true);
+            restore = onCleanup(@() yamada.validation.ShadowVerification.enable(previous));
+            menu = yamada.source.AppSourceParser.parseText(sourceFindingFixture());
+            handler = yamada.source.AppSourceParser.parseText(auditSource( ...
+                "app.Target = uibutton(app.UIFigure);" + newline + "app.Target.ButtonPushedFcn = @app.Missing;"));
+            cases = struct("Document", {menu, handler}, ...
+                "Edit", {@(document) document.removeSubtree(document.getComponentByName("Menu").Id), ...
+                @(document) document.applyCallbackAction(document.getComponentByName("Target").Id, "ButtonPushedFcn", "Disconnect")}, ...
+                "Before", {["source-expression|Button", "source-expression|Target"], "missing-callback-method|Target"}, ...
+                "After", {["source-expression|Button", "source-expression|Target", "missing-reference-target|Button"], strings(1, 0)});
+            for item = cases
+                document = item.Document;
+                testCase.assertEqual(findingKeys(document), item.Before);
+                before = EditAssertions.capture(document);
+                item.Edit(document);
+                testCase.verifyEqual(findingKeys(document), item.After, "edit");
+                EditAssertions.verifySource(testCase, document);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+                testCase.verifyEqual(findingKeys(document), item.After, "redo");
+                document.undo();
+                testCase.verifyEqual(findingKeys(document), item.Before, "undo");
+            end
+            clear restore
+        end
+
         % Guarantee: a rename gives each region its statement's edited text as the parser records it, so the next correct edit passes Shadow verification.
         % Failure mode: a renamed region keeps the statement terminator, and Shadow verification rejects the next edit as a source findings mismatch.
         function renameKeepsRegionTextAsParsed(testCase)

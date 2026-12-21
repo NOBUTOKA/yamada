@@ -433,6 +433,13 @@ classdef EvaluationContext < handle
                     parent = owner.ParentId;
                 end
             end
+            % A reference check reads the names and factories of other components, so an owner
+            % whose reference names a component the edit added, removed, renamed, or retyped checks again.
+            touched = setxor(string({before.Name}) + "|" + string({before.Factory}), ...
+                string({after.Name}) + "|" + string({after.Factory}));
+            if ~isempty(touched)
+                checked = [checked yamada.model.EvaluationContext.referringOwners(after, extractBefore(touched, "|"))];
+            end
             for field = ["HasUnresolvedLifecycleEffects", "HasUnresolvedExecutableEffects", "HasUnrecognizedSetter"]
                 old = isfield(obj.Key.Metadata, field) && obj.Key.Metadata.(field);
                 current = isfield(document.Metadata, field) && document.Metadata.(field);
@@ -713,6 +720,30 @@ classdef EvaluationContext < handle
             end
             members = document.Components;
             records = struct("Id", {members.Id}, "ParentId", {members.ParentId}, "Factory", {members.Factory});
+        end
+
+        function ids = referringOwners(members, names)
+            % referringOwners Return the components whose ContextMenu expression names one of NAMES.
+            %   yamada.validation.ModelValidator.referenceWarnings reads the
+            %   named target of such an expression, so these owners' checks
+            %   depend on the components NAMES name.
+            arguments (Input)
+                members yamada.model.ComponentRecord
+                names (1, :) string
+            end
+            arguments (Output)
+                ids (1, :) string
+            end
+            ids = strings(1, 0);
+            for member = members
+                for entry = member.Properties
+                    if entry.Path ~= "ContextMenu" || entry.ValueKind ~= "expression", continue, end
+                    if any(names == yamada.source.ComponentReference.expressionName(entry.SourceExpression))
+                        ids(end + 1) = member.Id; %#ok<AGROW>
+                        break
+                    end
+                end
+            end
         end
 
         function ids = descendants(members, id)
