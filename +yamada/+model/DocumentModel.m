@@ -1017,6 +1017,23 @@ classdef DocumentModel < handle
             end
         end
 
+        function rejected = isEditRejection(exception)
+            % isEditRejection Tell whether an exception means that yamada refuses a candidate edit by design.
+            %   A trial may give up its candidate only for these. Any other
+            %   exception is a defect, which the caller must not hide.
+            arguments (Input)
+                exception (1, 1) MException
+            end
+            arguments (Output)
+                rejected (1, 1) logical
+            end
+            rejected = any(string(exception.identifier) == ["yamada:DocumentModel:UnsafePropertyEdit", ...
+                "yamada:DocumentModel:UnsafeSubtreeEdit", "yamada:ComponentRecord:ReadOnlyProperty", ...
+                "yamada:PropertyInsertionPlanner:UnsafePlacement", "yamada:PropertySourcePlan:UnsafeCombinedPlacement", ...
+                "yamada:FactoryCallEditor:UnsafeSource", "yamada:SourceSettingRebinder:NeedsModelParse", ...
+                "yamada:SourceLiteralTransaction:WiderProof", "yamada:SourceLiteralTransaction:InvalidValue"]);
+        end
+
         function settings = preparedIdentity(settings, previous)
             % preparedIdentity Give the settings of a new component the identities its prepared record reserved.
             %   A path the record and the source each set once keeps its
@@ -1824,7 +1841,8 @@ classdef DocumentModel < handle
             % Resolve the candidate initialization states.
             try
                 parsed = obj.preflightPropertyChanges(componentId, changes);
-            catch
+            catch exception
+                if ~yamada.model.DocumentModel.isEditRejection(exception), rethrow(exception); end
                 % A later stored value outside new Limits is clamped as a running component would.
                 parsed = yamada.model.DocumentModel.empty;
                 clamped = yamada.model.DocumentModel.clampedChanges(changes, candidates, before);
@@ -1832,7 +1850,8 @@ classdef DocumentModel < handle
                     try
                         parsed = obj.preflightPropertyChanges(componentId, clamped);
                         changes = clamped;
-                    catch
+                    catch exception
+                        if ~yamada.model.DocumentModel.isEditRejection(exception), rethrow(exception); end
                     end
                 end
                 if isempty(parsed), return, end
@@ -1851,7 +1870,8 @@ classdef DocumentModel < handle
                 kept = [changes struct("Path", path, "Value", {old.EffectiveValue})];
                 try
                     parsed = obj.preflightPropertyChanges(componentId, kept);
-                catch
+                catch exception
+                    if ~yamada.model.DocumentModel.isEditRejection(exception), rethrow(exception); end
                     continue
                 end
                 changes = kept;
