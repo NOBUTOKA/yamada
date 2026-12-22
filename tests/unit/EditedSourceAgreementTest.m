@@ -41,6 +41,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
             testCase.verifyEdit(document, @() document.applyCallbackAction(component.Id, "ButtonPushedFcn", "New", "Fresh"));
             testCase.verifyFalse(component.getProperty("Position").IsEditable);
         end
+
+        % Guarantee: editing one property keeps an argument that the creation call names twice as uncertain as opening the source does.
+        % Failure mode: the edit marks both arguments certain, so the editor shows a value for a property whose result is unknown. Parser tests check only the opened document.
+        function editKeepsRepeatedArgumentUncertain(testCase)
+            % editKeepsRepeatedArgumentUncertain Edit the font size of a label created with two Text arguments.
+            document = yamada.source.AppSourceParser.parseText(appSource( ...
+                ["app.Target = uilabel(app.UIFigure, 'Text', 'a', 'Text', 'b');", "app.Target.FontSize = 12;"], "Target"));
+            id = document.getComponentByName("Target").Id;
+            testCase.verifyEdit(document, @() document.commitPropertyChanges(id, struct("Path", "FontSize", "Value", 14)));
+        end
     end
 
     methods (Access = private)

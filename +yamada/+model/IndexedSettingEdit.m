@@ -230,6 +230,9 @@ classdef IndexedSettingEdit
                 values = arrayfun(@(item) yamada.model.IndexedSettingEdit.valueOrder(item), settings);
                 [~, order] = sortrows([starts(:) values(:)], [1 2]); settings = settings(order);
                 constructor = string({settings.Method}) == "nameValue";
+                % A name the factory call repeats stays uncertain however certainly the call runs.
+                certain = true(1, numel(settings));
+                certain(constructor) = yamada.source.PropertySettingSyntax.certainArguments(string({settings(constructor).Path}));
                 oldConstructor = original([original.FactoryArgumentIndex] > 0);
                 factoryArguments = component.CreationArguments;
                 if ~isempty(oldConstructor), factoryArguments = factoryArguments(1:min([oldConstructor.FactoryArgumentIndex]) - 2); end
@@ -247,7 +250,7 @@ classdef IndexedSettingEdit
                         continue
                     end
                     assert(isscalar(visit), "yamada:SourceLiteralTransaction:WiderProof", "A setting needs one owned execution visit.");
-                    record.Location.IsCertain = execution.Trace.Certain(visit);
+                    record.Location.IsCertain = certain(index) && execution.Trace.Certain(visit);
                     if constructor(index)
                         ordinal = ordinal + 1;
                         record.Location.Sequence = execution.Creation(visit) + ordinal;

@@ -99,14 +99,24 @@ classdef PropertySettingSyntax
             end
 
             % Duplicate keys in one constructor are not treated as ordinary sequential writes.
-            paths = string({settings.Path});
-            for index = 1:numel(settings)
-                if nnz(paths == paths(index)) > 1
-                    record = settings(index).toStruct();
-                    record.Location.IsCertain = false;
-                    settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                end
+            certain = yamada.source.PropertySettingSyntax.certainArguments(string({settings.Path}));
+            for index = find(~certain)
+                record = settings(index).toStruct();
+                record.Location.IsCertain = false;
+                settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
             end
+        end
+
+        function certain = certainArguments(paths)
+            % certainArguments Return which name-value arguments of one factory call set their property by themselves.
+            %   A name that one call repeats leaves every occurrence uncertain.
+            arguments (Input)
+                paths (1, :) string
+            end
+            arguments (Output)
+                certain (1, :) logical
+            end
+            certain = arrayfun(@(path) nnz(paths == path) == 1, paths);
         end
 
         function [name, target, tokens, spans, forms] = axesCall(statement)
