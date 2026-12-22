@@ -250,6 +250,8 @@ Input and setting-store revisions only advance, so no result computed during the
 
 [`PropertySetting`](../+yamada/+model/PropertySetting.m) is the immutable record of one original occurrence or one pending generated setting. An original occurrence keeps its literal or expression, its syntax, its source spans, its source snapshot, its initializer, its execution order, and its certainty. A pending setting has no source spans.
 
+One value token in the source can produce several occurrences. A statement that initialization runs more than once, as in a helper method called twice, records one occurrence per visit, each with its own identity, execution order, and certainty. One call argument can also give several paths their values, as `axis` gives `XLim` and `YLim` elements of one vector. The editor names one occurrence as the target of an edit, but the token is the value of each occurrence of the same path and method that reads it, so a literal edit writes the requested value into every one of them. An occurrence of a component the edit does not bind would keep its old value, so such an edit takes the wider path.
+
 `ComponentRecord.getSettings(path)` returns a property's occurrences. `PropertyEntry` owns the current requested value and its link to the target setting; `CreationArguments` projects factory inputs from that state.
 
 `RoundTripGenerator` replaces an owned value token, and [`FactoryCallEditor`](../+yamada/+source/FactoryCallEditor.m) keeps the surrounding constructor tokens, comments, and unknown arguments.
