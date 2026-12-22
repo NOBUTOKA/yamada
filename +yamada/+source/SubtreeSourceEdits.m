@@ -51,7 +51,7 @@ classdef SubtreeSourceEdits
             source = document.CurrentText;
             analysis = document.sourceAnalysis();
             fragments = struct("Offset", {}, "Owner", {}, "Text", {}, "Name", {}, ...
-                "Parent", {}, "References", {}, "Path", {}, "PlacementArguments", {}, "AxesCall", {}, "Sequence", {});
+                "Parent", {}, "References", {}, "Path", {}, "PlacementArguments", {}, "AxesCall", {}, "CommandWords", {}, "Sequence", {});
             placement = [yamada.model.PositionGeometry.RectanglePaths, "Layout.Row", "Layout.Column"];
             for record = snapshot.Records
                 % Use the statement index to deduplicate factory name-value settings.
@@ -77,7 +77,7 @@ classdef SubtreeSourceEdits
                     if strlength(name) == 0
                         [name, ~, nameSpan] = yamada.source.ComponentReference.propertyTarget(statement);
                     end
-                    nameRange = [];
+                    nameRange = []; words = zeros(0, 2);
                     if strlength(name) > 0
                         nameRange = [nameSpan.StartOffset nameSpan.EndOffset] - start + 1;
                     end
@@ -88,9 +88,16 @@ classdef SubtreeSourceEdits
                         item.SourceSpan.StartOffset == start, current));
                     if isempty(nameRange)
                         % Reviewed axes calls retain their arguments, with an explicit copied target.
+                        command = yamada.source.PropertySettingSyntax.axesCommand(statement);
                         open = find(code == '(', 1);
                         [~, target] = yamada.source.PropertySettingSyntax.leadingReference(statement);
-                        if isempty(target)
+                        if strlength(command) > 0
+                            % Command syntax cannot name a target, so its copy is the equivalent call.
+                            [~, ~, arguments] = yamada.source.PropertySettingSyntax.axesCommandCall(statement);
+                            words = [[arguments.StartOffset]' [arguments.EndOffset]'] - start + 1;
+                            boundary = statement.CodeOffsets(strlength(command)) - start + 2;
+                            nameRange = [boundary boundary - 1];
+                        elseif isempty(target)
                             boundary = statement.CodeOffsets(open) - start + 2;
                             nameRange = [boundary boundary - 1];
                         else
@@ -131,7 +138,7 @@ classdef SubtreeSourceEdits
                     fragments(end + 1) = struct("Offset", start, "Owner", record.Id, "Text", raw, ...
                         "Name", nameRange, "Parent", parentRange, "References", references, ...
                         "Path", path, "PlacementArguments", placementArguments, ...
-                        "AxesCall", strlength(name) == 0, "Sequence", sequence); %#ok<AGROW>
+                        "AxesCall", strlength(name) == 0, "CommandWords", words, "Sequence", sequence); %#ok<AGROW>
                 end
             end
             [~, order] = sortrows([[fragments.Sequence]' [fragments.Offset]']);
@@ -162,8 +169,16 @@ classdef SubtreeSourceEdits
                 if fragment.AxesCall && fragment.Name(2) < fragment.Name(1)
                     % An axes call that omitted its target receives an explicit copied one.
                     name = "app." + name + ", ";
+                    if ~isempty(fragment.CommandWords), name = "(" + strip(name); end
                 end
                 edits = struct("Start", fragment.Name(1), "End", fragment.Name(2), "Text", name);
+                % Each word of a command is the character vector MATLAB passes.
+                for word = 1:size(fragment.CommandWords, 1)
+                    range = fragment.CommandWords(word, :);
+                    closing = "',"; if word == size(fragment.CommandWords, 1), closing = "')"; end
+                    edits = [edits struct("Start", {range(1), range(2) + 1}, "End", {range(1) - 1, range(2)}, ...
+                        "Text", {"'", closing})]; %#ok<AGROW>
+                end
                 if ~isempty(fragment.Parent)
                     if owner == 1
                         parent = document.getComponent(parentId).Name;

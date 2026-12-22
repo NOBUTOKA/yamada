@@ -78,6 +78,20 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
             reparsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
             testCase.verifyEqual(string({document.Components.Name}), string({reparsed.Components.Name}));
         end
+
+        % Guarantee: pasting axes that command syntax configures applies the same command to the copy.
+        % Failure mode: Paste stops with an index error, or the copied command configures other axes. Clipboard tests copy axes whose calls name them.
+        function pasteCopiesAxesCommands(testCase)
+            % pasteCopiesAxesCommands Copy axes followed by a grid command that names no axes.
+            document = yamada.source.AppSourceParser.parseText(appSource( ...
+                ["app.Target = uiaxes(app.UIFigure);", "grid on", "app.Target.Position = [1 1 90 90];"], "Target"));
+            id = document.getComponentByName("Target").Id;
+            clipboard = document.copySubtree(id);
+            testCase.verifyEdit(document, @() document.pasteSubtree(clipboard, document.RootComponentId));
+            copy = document.Components(end);
+            testCase.assertEqual(copy.Factory, "uiaxes");
+            testCase.verifyEqual(string(copy.getSettings("XGrid").LiteralValue), "on");
+        end
     end
 
     methods (Access = private)
