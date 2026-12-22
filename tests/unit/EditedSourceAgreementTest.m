@@ -51,6 +51,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
             id = document.getComponentByName("Target").Id;
             testCase.verifyEdit(document, @() document.commitPropertyChanges(id, struct("Path", "FontSize", "Value", 14)));
         end
+
+        % Guarantee: the resize warning of a child follows its parent's name and AutoResizeChildren value.
+        % Failure mode: the warning keeps the old parent name after a rename, or stays absent or stale after the parent's value changes. Other validation tests change the component that the finding names.
+        function childWarningFollowsItsParent(testCase)
+            % childWarningFollowsItsParent Rename the parent of a normalized panel, then turn its resizing off and on.
+            document = yamada.source.AppSourceParser.parseText(appSource(["app.Holder = uipanel(app.UIFigure);", ...
+                "app.Target = uipanel(app.Holder);", "app.Target.Units = 'normalized';", ...
+                "app.Target.Position = [0.1 0.1 0.2 0.2];"], ["Holder", "Target"]));
+            id = document.getComponentByName("Holder").Id;
+            testCase.assertTrue(any(contains(string({document.Diagnostics.Message}), "Holder")));
+            testCase.verifyEdit(document, @() document.renameComponent(id, "Frame"));
+            for value = ["off", "on"]
+                testCase.verifyEdit(document, @() document.commitPropertyChanges(id, struct("Path", "AutoResizeChildren", "Value", char(value))));
+            end
+        end
     end
 
     methods (Access = private)

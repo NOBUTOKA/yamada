@@ -433,6 +433,15 @@ classdef EvaluationContext < handle
                     parent = owner.ParentId;
                 end
             end
+            % The Units warning of a child names its parent and reads the parent's AutoResizeChildren.
+            for index = find(ismember(ids, checked))
+                old = find(oldIds == ids(index), 1); member = after(index);
+                if isempty(member.Children) || isempty(old), continue, end
+                if ~isequaln(yamada.model.EvaluationContext.childResizeInputs(before(old), before(old).Settings), ...
+                        yamada.model.EvaluationContext.childResizeInputs(member, member.settingSnapshot()))
+                    checked = [checked reshape(member.Children, 1, [])]; %#ok<AGROW>
+                end
+            end
             % A reference check reads the names and factories of other components, so an owner
             % whose reference names a component the edit added, removed, renamed, or retyped checks again.
             touched = setxor(string({before.Name}) + "|" + string({before.Factory}), ...
@@ -720,6 +729,34 @@ classdef EvaluationContext < handle
             end
             members = document.Components;
             records = struct("Id", {members.Id}, "ParentId", {members.ParentId}, "Factory", {members.Factory});
+        end
+
+        function inputs = childResizeInputs(component, settings)
+            % childResizeInputs Return what yamada.validation.ModelValidator.autoResizeUnits reads of a child's parent.
+            %   COMPONENT is a record or its frozen struct, and SETTINGS the
+            %   snapshot of its settings. Locations are left out, because an
+            %   edit elsewhere moves them without changing the warning.
+            arguments (Input)
+                component (1, 1) {mustBeA(component, ["yamada.model.ComponentRecord", "struct"])}
+                settings (1, :) struct
+            end
+            arguments (Output)
+                inputs (1, 1) struct
+            end
+            occurrences = {};
+            for setting = settings(string({settings.Path}) == "AutoResizeChildren")
+                location = setting.Location; expression = "";
+                if isfield(location, "SourceExpression"), expression = location.SourceExpression; end
+                occurrences{end + 1} = {setting.Value, expression, location.IsCertain, location.IsReleaseUnavailable}; %#ok<AGROW>
+            end
+            % An entry may hold a requested value that no source setting records yet.
+            requested = {};
+            for entry = reshape(component.Properties, 1, [])
+                if entry.Path ~= "AutoResizeChildren", continue, end
+                requested = {entry.ValueKind, entry.LiteralValue, entry.SourceExpression};
+            end
+            inputs = struct("Name", component.Name, "ParentId", component.ParentId, "Factory", component.Factory, ...
+                "CreationArguments", {component.CreationArguments}, "Occurrences", {occurrences}, "Requested", {requested});
         end
 
         function ids = referringOwners(members, names)

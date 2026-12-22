@@ -2544,8 +2544,16 @@ classdef DocumentModel < handle
                 if ready
                     % The relocated validation findings still hold; other findings are no validation evidence.
                     % The rename rejected an invalid or colliding name, so every completed check still holds.
-                    obj.Validation = yamada.model.ValidationReuse(obj, context, ...
-                        yamada.validation.ValidationResult(validation, evidence.Completed));
+                    result = yamada.validation.ValidationResult(validation, evidence.Completed);
+                    % A message may still name the component by its old name, so its owner's checks repeat.
+                    owners = unique(string([validation.ComponentId]));
+                    owners = owners(ismember(owners, string({obj.Components.Id})));
+                    if ~isempty(owners)
+                        [~, checked] = yamada.validation.ModelValidator.validateOwners(obj, owners);
+                        result = checked.combine(result, obj);
+                        obj.publishValidationFindings(result.Diagnostics);
+                    end
+                    obj.Validation = yamada.model.ValidationReuse(obj, context, result);
                     obj.PlannedValidation = true; obj.PlannedScope = struct("Checked", strings(1, 0), "Invalidated", strings(1, 0));
                 end
             end
