@@ -3257,6 +3257,30 @@ classdef DocumentModel < handle
             parent.replaceChildren(children);
         end
 
+        function ids = creationOrder(obj)
+            % creationOrder Return the component IDs in the order a parse of the current source creates the records.
+            %   Every component must own a creation statement of the
+            %   published source, as every component of a published document does.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                ids (1, :) string
+            end
+            analysis = obj.sourceAnalysis();
+            statements = zeros(1, numel(obj.Components)); offsets = statements;
+            for index = 1:numel(obj.Components)
+                creation = obj.Components(index).SourceSpans.Creation;
+                statements(index) = analysis.statementIndices(creation);
+                offsets(index) = creation.StartOffset;
+            end
+            targets = yamada.source.SourceClassifier.targetsOf( ...
+                numel(analysis.Statements), analysis.initialization(offsets).Order);
+            [~, ranks] = ismember(statements, targets.Creations);
+            [~, order] = sort(ranks);
+            ids = string({obj.Components(order).Id});
+        end
+
         function reorderComponents(obj, indices)
             % reorderComponents Put the components of this document in a new order.
             arguments (Input)

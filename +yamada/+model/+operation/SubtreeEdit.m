@@ -341,8 +341,6 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                     % The model lists the destination's children in the order the edited source creates them.
                     if ~isempty(placedDocument) && ~isequal(children, candidateNewParent.Children)
                         candidate.orderChildren(parentId, children);
-                        hierarchy = yamada.model.SubtreeSnapshot(candidate, candidate.RootComponentId);
-                        orderedIds = string({hierarchy.Records.Id});
                     end
                 end
                 if isempty(placedDocument)
@@ -356,8 +354,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             afterRoot = afterSnapshot.Records(1);
             afterParents = struct("Id", {oldParent.Id, newParent.Id}, ...
                 "Children", {candidateOldParent.Children, candidateNewParent.Children});
-            currentIds = string({document.Components.Id});
-            [~, indices] = ismember(orderedIds, currentIds);
+            % The document lists its components as a parse of the edited source creates them.
+            [~, indices] = ismember(placedDocument.creationOrder(), string({document.Components.Id}));
             afterComponents = document.Components(indices);
 
             % Apply only validated changes, retaining existing component handles.

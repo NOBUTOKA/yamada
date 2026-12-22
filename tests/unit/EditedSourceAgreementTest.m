@@ -66,6 +66,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
                 testCase.verifyEdit(document, @() document.commitPropertyChanges(id, struct("Path", "AutoResizeChildren", "Value", char(value))));
             end
         end
+
+        % Guarantee: moving a component to another parent leaves the components in the order in which opening the source lists them.
+        % Failure mode: the document lists the components by hierarchy until it is reopened. The other move tests compare the tree, not the document's component list.
+        function moveKeepsComponentsInCreationOrder(testCase)
+            % moveKeepsComponentsInCreationOrder Move a grid child into an earlier panel.
+            document = yamada.source.AppSourceParser.parseText(appSource(["app.Holder = uipanel(app.UIFigure);", ...
+                "app.Grid = uigridlayout(app.UIFigure);", "app.Target = uilabel(app.Grid);"], ["Holder", "Grid", "Target"]));
+            ids = [document.getComponentByName("Target").Id, document.getComponentByName("Holder").Id];
+            testCase.verifyEdit(document, @() document.reparentSubtree(ids(1), ids(2), [1 2 30 20]));
+            reparsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
+            testCase.verifyEqual(string({document.Components.Name}), string({reparsed.Components.Name}));
+        end
     end
 
     methods (Access = private)
