@@ -69,15 +69,24 @@ classdef SourceInitializationProjection
             end
             order = zeros(1, 0);
             certain = false(1, 0);
+            continues = false(1, 0);
+            frameCertain = false(1, 0);
+            known = false(1, 0);
             oldToNew = zeros(size(trace.Order));
             for visit = 1:numel(trace.Order)
                 inserted = insertions{visit};
                 order = [order inserted]; %#ok<AGROW>
-                certain = [certain repmat(trace.Certain(visit), 1, numel(inserted))]; %#ok<AGROW>
+                certain = [certain false(1, numel(inserted))]; %#ok<AGROW>
+                continues = [continues true(1, numel(inserted))]; %#ok<AGROW>
+                frameCertain = [frameCertain false(1, numel(inserted))]; %#ok<AGROW>
+                known = [known false(1, numel(inserted))]; %#ok<AGROW>
                 index = mapping(trace.Order(visit));
                 if index > 0
                     order(end + 1) = index; %#ok<AGROW>
                     certain(end + 1) = trace.Certain(visit); %#ok<AGROW>
+                    continues(end + 1) = trace.Continues(visit); %#ok<AGROW>
+                    frameCertain(end + 1) = trace.FrameCertain(visit); %#ok<AGROW>
+                    known(end + 1) = true; %#ok<AGROW>
                     oldToNew(visit) = numel(order);
                 end
             end
@@ -94,7 +103,10 @@ classdef SourceInitializationProjection
                 if ~valid, return, end
                 diagnostics(index) = diagnostics(index).relocated(diagnostics(index).ComponentId, span);
             end
-            result = struct("Order", order, "Diagnostics", diagnostics, "Certain", certain, "Returns", returns);
+            result = struct("Order", order, "Diagnostics", diagnostics, "Certain", certain, "Returns", returns, ...
+                "Continues", continues, "FrameCertain", frameCertain);
+            % An inserted assignment runs as certainly as the frame state it follows, not as its successor.
+            result = yamada.source.InitializationSourceAnalyzer.completeContinuation(result, known, after.Layout);
             proven = true;
         end
     end

@@ -182,23 +182,25 @@ classdef SourceAnalysis < handle
             beforeOrder = trace.Order;
             counts = execution.Counts;
             counts = counts + constructorDelta;
-            insertionVisits = zeros(size(anchors)); anchorCertain = false(size(anchors));
+            % An insertion runs right after its anchor only when the anchor runs once and its method
+            % goes on past it; the frame state, not the anchor's own certainty, says how certainly.
+            insertionVisits = zeros(size(anchors));
             anchored = true;
             for index = 1:numel(anchors)
                 if addedKinds(index) == "declaration", continue, end
                 anchor = find(beforeOrder == anchors(index));
-                if ~isscalar(anchor), anchored = false; break, end
+                if ~isscalar(anchor) || ~trace.Continues(anchor), anchored = false; break, end
                 insertionVisits(index) = trace.Returns(anchor);
-                anchorCertain(index) = trace.Certain(anchor);
             end
             surviving = find(mapping(beforeOrder) > 0);
             executable = find(addedKinds ~= "declaration");
-            insertionVisits = insertionVisits(executable); anchorCertain = anchorCertain(executable);
+            insertionVisits = insertionVisits(executable);
             ranks = 1:numel(surviving) + numel(executable);
+            traced = struct([]);
             if ~anchored
                 % The statement before an insertion does not run it, as when an edit emptied the
                 % method it returns to, so the edited source places it as the initialization runs it.
-                [insertionVisits, anchorCertain, placed] = yamada.source.SourceAnalysis.tracedInsertions( ...
+                [insertionVisits, traced, placed] = yamada.source.SourceAnalysis.tracedInsertions( ...
                     statements, obj.TraceOffsets, batch, additions(addedKinds == "creation"), ...
                     mapping(beforeOrder(surviving)), surviving, addedPositions(executable));
                 ranks(numel(surviving) + 1:end) = placed;
@@ -208,7 +210,9 @@ classdef SourceAnalysis < handle
             [~, order] = sortrows([visitKeys(:) added(:) ranks(:)], [1 2 3]);
             physical = [mapping(beforeOrder(surviving)) addedPositions(executable)];
             currentOrder = physical(order);
-            certain = [trace.Certain(surviving) trace.Certain(insertionVisits)]; certain = certain(order);
+            certain = [trace.Certain(surviving) false(size(insertionVisits))]; certain = certain(order);
+            continues = [trace.Continues(surviving) true(size(insertionVisits))]; continues = continues(order);
+            frameCertain = [trace.FrameCertain(surviving) false(size(insertionVisits))]; frameCertain = frameCertain(order);
             currentCounts = [counts(surviving) addedCounts(executable)]; currentCounts = currentCounts(order);
             creation = [execution.Creation(surviving) > 0 addedKinds(executable) == "creation"]; creation = creation(order);
             assignment = [execution.Assignment(surviving) > 0 addedKinds(executable) == "assignment"]; assignment = assignment(order);
@@ -227,7 +231,8 @@ classdef SourceAnalysis < handle
                 if ~isempty(extend), returns(oldVisit(visit)) = max([returns(oldVisit(visit)) newPositions(extend)]); end
             end
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(trace.Diagnostics, batch);
-            trace = struct("Order", currentOrder, "Certain", certain, "Returns", returns, "Diagnostics", diagnostics);
+            trace = struct("Order", currentOrder, "Certain", certain, "Returns", returns, "Diagnostics", diagnostics, ...
+                "Continues", continues, "FrameCertain", frameCertain);
             last = cumsum(currentCounts);
             previousExecution = execution;
             execution.Trace = trace; execution.Counts = currentCounts;
@@ -261,12 +266,19 @@ classdef SourceAnalysis < handle
             analysis.indexStatements();
             % The layout is compiled again from the edited statements; it needs no proof of what the edits left.
             analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
-            % An added statement runs as certainly as the frame of its anchor, and only on a straight
-            % line of its own block, as yamada.source.InitializationSourceAnalyzer.analyze reads it.
+            % An added statement runs as certainly as the frame state it follows, and only on a
+            % straight line of its own block, as yamada.source.InitializationSourceAnalyzer.analyze
+            % reads it; a trace of the edited source already read that for each added visit.
             if ~isempty(newPositions)
-                trace.Certain(newPositions) = anchorCertain & analysis.Layout.Valid & ...
-                    analysis.Layout.StraightLine(addedPositions(executable));
-                execution.Trace.Certain = trace.Certain;
+                if isempty(traced)
+                    trace = yamada.source.InitializationSourceAnalyzer.completeContinuation( ...
+                        trace, ~added(order), analysis.Layout);
+                else
+                    trace.Certain(newPositions) = traced.Certain;
+                    trace.Continues(newPositions) = traced.Continues;
+                    trace.FrameCertain(newPositions) = traced.FrameCertain;
+                end
+                execution.Trace = trace;
             end
             % Facts carry over only for statements whose text and line start the batch left, as for editor patches.
             assert(numel(addedOwner) == numel(addedPositions));
@@ -688,10 +700,10 @@ classdef SourceAnalysis < handle
                 return
             end
             % Replace the single retained trace only after analysis succeeds.
-            [order, diagnostics, certain, returns] = yamada.source.InitializationSourceAnalyzer.analyze( ...
+            [order, diagnostics, certain, returns, continues, frameCertain] = yamada.source.InitializationSourceAnalyzer.analyze( ...
                 obj.Statements, obj.Layout, creationOffsets);
             trace = struct("Order", order, "Diagnostics", diagnostics, ...
-                "Certain", certain, "Returns", returns);
+                "Certain", certain, "Returns", returns, "Continues", continues, "FrameCertain", frameCertain);
             obj.Trace = trace;
             obj.TraceOffsets = creationOffsets;
             obj.HasTrace = true;
@@ -1177,7 +1189,8 @@ classdef SourceAnalysis < handle
             %   moves statements, so the projection is compared with the
             %   trace yamada.source.InitializationSourceAnalyzer.analyze
             %   reads from the edited statements: the visits, their
-            %   certainty, their returns, and the call diagnostics.
+            %   certainty, their returns, the frame state each leaves, and
+            %   the call diagnostics.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 trace (1, 1) struct
@@ -1191,7 +1204,7 @@ classdef SourceAnalysis < handle
             if isequal(mapping, 1:numel(obj.Statements)), return, end
 
             % Read the edited statements as a parse reads them with the same creations.
-            [order, diagnostics, certain, returns] = yamada.source.InitializationSourceAnalyzer.analyze( ...
+            [order, diagnostics, certain, returns, continues, frameCertain] = yamada.source.InitializationSourceAnalyzer.analyze( ...
                 obj.Statements, obj.Layout, obj.TraceOffsets);
             key = @yamada.source.SourceAnalysis.diagnosticKeys;
             if ~isequal(double(trace.Order(:)'), double(order(:)'))
@@ -1200,6 +1213,9 @@ classdef SourceAnalysis < handle
                 confirmed = false; reason = "The projected trace reads another execution certainty than the edited source has.";
             elseif ~isequal(double(trace.Returns(:)'), double(returns(:)'))
                 confirmed = false; reason = "The projected trace returns from calls elsewhere than the edited source does.";
+            elseif ~isequal(logical(trace.Continues(:)'), logical(continues(:)')) || ...
+                    ~isequal(logical(trace.FrameCertain(:)'), logical(frameCertain(:)'))
+                confirmed = false; reason = "The projected trace continues its methods otherwise than the edited source does.";
             elseif ~isequal(key(trace.Diagnostics), key(diagnostics))
                 confirmed = false; reason = "The projected trace reports other initialization calls than the edited source has.";
             end
@@ -1287,6 +1303,8 @@ classdef SourceAnalysis < handle
             end
             count = numel(trace.Order);
             assert(numel(trace.Certain) == count && numel(trace.Returns) == count && ...
+                isfield(trace, "Continues") && isfield(trace, "FrameCertain") && ...
+                numel(trace.Continues) == count && numel(trace.FrameCertain) == count && ...
                 all(trace.Order >= 1 & trace.Order <= numel(obj.Statements)) && ...
                 all(trace.Returns >= 1:count & trace.Returns <= count), id, ...
                 "The initialization trace visits a statement that does not exist.");
@@ -1589,15 +1607,17 @@ classdef SourceAnalysis < handle
     end
 
     methods (Static, Access = private)
-        function [keys, certain, placed] = tracedInsertions(statements, traceOffsets, batch, creations, survivingStatements, survivingVisits, addedStatements)
+        function [keys, states, placed] = tracedInsertions(statements, traceOffsets, batch, creations, survivingStatements, survivingVisits, addedStatements)
             % tracedInsertions Place added statements where the edited initialization runs them.
             %   The edited STATEMENTS are traced with the creations the edit
             %   keeps (TRACEOFFSETS carried by BATCH) and adds (CREATIONS).
             %   SURVIVINGVISITS are the visits before the edit whose statements,
             %   SURVIVINGSTATEMENTS after it, survive, in their order. Each of
             %   ADDEDSTATEMENTS gets as KEYS the surviving visit it runs after,
-            %   or 0 before all of them, with its CERTAIN execution and the
-            %   position it is PLACED at among the edited visits. The
+            %   or 0 before all of them, with the STATES of its visit (its
+            %   Certain execution and the Continues and FrameCertain state it
+            %   leaves its method in) and the position it is PLACED at among
+            %   the edited visits. The
             %   surviving visits must run in the same order, and each added
             %   statement once, or the edit needs a wider proof.
             arguments (Input)
@@ -1611,17 +1631,20 @@ classdef SourceAnalysis < handle
             end
             arguments (Output)
                 keys (1, :) double
-                certain (1, :) logical
+                states (1, 1) struct
                 placed (1, :) double
             end
             % Trace the edited statements with the creations the edit keeps and adds.
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, traceOffsets));
             offsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) arrayfun(@(item) item.StartOffset, creations)]);
             layout = yamada.source.ClassSourceLayout.analyze(statements);
-            [order, ~, visitCertain] = yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, offsets);
+            [order, ~, visitCertain, ~, visitContinues, visitFrameCertain] = ...
+                yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, offsets);
 
             % Walk the edited visits, matching the surviving ones in order.
-            keys = zeros(size(addedStatements)); certain = false(size(addedStatements)); placed = zeros(size(addedStatements));
+            keys = zeros(size(addedStatements)); placed = zeros(size(addedStatements));
+            states = struct("Certain", false(size(addedStatements)), "Continues", false(size(addedStatements)), ...
+                "FrameCertain", false(size(addedStatements)));
             next = 1; last = 0;
             for visit = 1:numel(order)
                 if next <= numel(survivingStatements) && order(visit) == survivingStatements(next)
@@ -1631,7 +1654,9 @@ classdef SourceAnalysis < handle
                 position = find(addedStatements == order(visit));
                 assert(isscalar(position) && placed(position) == 0, "yamada:SourceLiteralTransaction:WiderProof", ...
                     "The edited initialization runs a statement the edit neither kept nor added once.");
-                keys(position) = last; certain(position) = visitCertain(visit); placed(position) = visit;
+                keys(position) = last; placed(position) = visit;
+                states.Certain(position) = visitCertain(visit); states.Continues(position) = visitContinues(visit);
+                states.FrameCertain(position) = visitFrameCertain(visit);
             end
             assert(next > numel(survivingStatements) && all(placed > 0), "yamada:SourceLiteralTransaction:WiderProof", ...
                 "The edited initialization runs the kept or added statements in another order.");

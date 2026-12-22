@@ -57,7 +57,13 @@ classdef EditorSourceProjection
             projected = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, 1, numel(trace.Order), true, calls);
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(trace.Diagnostics, batch);
             current = struct("Order", projected.Order, "Certain", projected.Certain, ...
-                "Returns", projected.Returns, "Diagnostics", diagnostics);
+                "Returns", projected.Returns, "Diagnostics", diagnostics, ...
+                "Continues", true(size(projected.Order)), "FrameCertain", false(size(projected.Order)));
+            % Kept visits leave their methods as before; an added assignment leaves the state it found.
+            kept = projected.OldRows > 0;
+            current.Continues(kept) = trace.Continues(projected.OldRows(kept));
+            current.FrameCertain(kept) = trace.FrameCertain(projected.OldRows(kept));
+            current = yamada.source.InitializationSourceAnalyzer.completeContinuation(current, kept, after.Layout);
             count = numel(current.Order); counts = zeros(1, count);
             creation = zeros(1, count); assignment = zeros(1, count); owners = zeros(1, numel(components));
             creationCounts = zeros(size(owners));

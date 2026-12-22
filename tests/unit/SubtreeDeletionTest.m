@@ -8,6 +8,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             "repeatedPath", ["app.Target.Text = 'a';", "app.Target.Text = 'b';"], ...
             "helperFirst", ["Run(app);", "app.Target.Text = 'after';"], ...
             "outsideSurface", "app.Target.Layout.Row = 2;")
+        % precedingBlock - Initialization lines that close a block right before the deleted label.
+        precedingBlock = struct( ...
+            "branch", ["if isempty(app.Button)", "app.Button.Text = 'none';", "end"], ...
+            "loop", ["for k = 1:2", "app.Button.Text = 'loop';", "end"])
     end
 
     methods (Test)
@@ -32,6 +36,21 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeDeletionTest < matl
             % The edit before the deletion undoes and redoes over the restored settings.
             document.undo();
             EditAssertions.verifyReplay(testCase, document, opened, edited);
+        end
+
+        % Guarantee: a component created right after a closed block is deleted, and Undo restores it as certainly as the constructor runs it.
+        % Failure mode: the restored creation takes the certainty of the block's end statement, so the deletion is rejected as one whose Undo would not restore the source.
+        function deletesComponentAfterClosedBlock(testCase, precedingBlock)
+            % deletesComponentAfterClosedBlock Delete a label after a block, then undo and redo the deletion.
+            source = strjoin(["classdef RestoreApp < handle", "properties", "UIFigure", "Button", "Target", "end", ...
+                "methods", "function app = RestoreApp", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Button = uibutton(app.UIFigure);", precedingBlock, "app.Target = uilabel(app.UIFigure);", ...
+                "app.Target.Text = 'after';", "end", "end", "end"], string(newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            opened = EditAssertions.capture(document);
+            document.removeSubtree(document.getComponentByName("Target").Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, opened, EditAssertions.capture(document));
         end
 
         function deletesNestedTreeAsOneHistoryStep(testCase)
