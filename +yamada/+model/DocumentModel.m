@@ -328,7 +328,7 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
-        function rebindChangedOwners(obj, target, changed, state, batch, prior)
+        function rebindChangedOwners(obj, target, changed, state, batch, prior, recordedIds)
             % rebindChangedOwners Read again the settings of owners whose statements an edit changed.
             %   TARGET holds the records, which may be this document or a
             %   candidate of it; this document reserves the setting identities.
@@ -336,6 +336,8 @@ classdef DocumentModel < handle
             %   BATCH carries to its own. PRIOR instead gives recorded
             %   settings already in the edited source, as Undo restores them.
             %   Settings whose statements cannot be carried pair up in order.
+            %   RECORDEDIDS lists, for a history replay, the identities each
+            %   owner had in the source the replay returns to.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 target (1, 1) yamada.model.DocumentModel
@@ -343,58 +345,36 @@ classdef DocumentModel < handle
                 state (1, 1) yamada.model.CurrentSourceState
                 batch (1, 1) yamada.source.SourcePatchBatch
                 prior struct = struct("Id", {}, "Settings", {})
+                recordedIds struct = struct("ComponentId", {}, "Identities", {})
             end
             identity = yamada.source.SourcePatchBatch(state.Text);
+            if isempty(changed), return, end
+            execution = yamada.model.SourceSettingRebinder.executionSequences(target, state, identity);
             for id = changed
-                other = target.getComponent(id); old = other.Settings;
+                other = target.getComponent(id);
                 % Choose the previous occurrences and the patch that carries them to the edited source.
                 recorded = prior(string({prior.Id}) == id);
+                previous = other.Settings; carrier = batch;
                 if isscalar(recorded)
-                    previous = recorded.Settings; carrier = identity;
-                else
-                    previous = other.settingSnapshot(); carrier = batch;
-                end
-                other.applyProjectedSettings(old(string({old.Method}) == "functionCall"));
-                [settings, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(target, other, state, identity, state.Analysis);
-
-                % Pair settings by carried statement first, then the rest in order.
-                % Locations differ in their optional fields, so read them one by one.
-                locations = {previous.Location};
-                paths = string({previous.Path}); methods = strings(1, numel(previous));
-                spans = cell(1, numel(previous)); carried = false(1, numel(previous));
-                for index = 1:numel(previous)
-                    methods(index) = locations{index}.Method;
-                    if isempty(locations{index}.SourceSpan), continue, end
-                    [spans{index}, carried(index)] = carrier.mapSpan(locations{index}.SourceSpan);
-                end
-                taken = false(1, numel(previous)); pairs = zeros(1, numel(settings));
-                for index = 1:numel(settings)
-                    setting = settings(index);
-                    same = find(~taken & carried & paths == setting.Path & methods == setting.Method);
-                    match = same(arrayfun(@(k) isequaln(spans{k}, setting.SourceSpan), same));
-                    % Two occurrences of one path in one statement differ by their value range.
-                    if numel(match) > 1
-                        match = match(arrayfun(@(k) yamada.model.DocumentModel.sameSpan( ...
-                            locations{k}.ValueSpan, setting.ValueSpan), match));
+                    previous = yamada.model.PropertySetting.empty; carrier = identity;
+                    for record = recorded.Settings
+                        previous(end + 1) = yamada.model.PropertySetting(record.Path, record.Value, record.Location); %#ok<AGROW>
                     end
-                    if ~isempty(match), pairs(index) = match(1); taken(match(1)) = true; end
                 end
+                current = yamada.model.SourceSettingRebinder.read(target, other, state.Analysis, execution, state.StateId, ...
+                    other.SourceSpans.Creation, yamada.model.SourceSettingRebinder.implicitCalls(previous, carrier));
+                [settings, complete] = yamada.model.SourceSettingRebinder.identify(current.Settings, previous, carrier);
                 % Restored settings are the recorded ones, so each pairs at its own statement.
-                assert(~isscalar(recorded) || (all(pairs > 0) && all(taken)), "yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                assert(~isscalar(recorded) || complete, "yamada:DocumentModel:UnsafeSubtreeEdit", ...
                     "A restored owner must return every setting it recorded, each at its own statement.");
-                for index = find(pairs == 0)
-                    setting = settings(index);
-                    match = find(~taken & ~carried & paths == setting.Path & methods == setting.Method, 1);
-                    if ~isempty(match), pairs(index) = match; taken(match) = true; end
-                end
-                for index = find(pairs > 0)
-                    record = settings(index).toStruct(); location = locations{pairs(index)};
-                    record.Location.Id = location.Id; record.Location.SourceSnapshotId = location.SourceSnapshotId;
-                    record.Location.StatementId = location.StatementId; record.Location.InitializationScopeId = location.InitializationScopeId;
-                    settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
+                replayed = recordedIds(string({recordedIds.ComponentId}) == id);
+                if isscalar(replayed)
+                    assert(numel(replayed.Identities) == numel(settings), "yamada:DocumentModel:StalePropertySetting", ...
+                        "A replayed owner must return every setting it recorded.");
+                    settings = yamada.model.SourcePropertyHistory.restoreIdentities(settings, replayed.Identities);
                 end
                 settings = obj.canonicalizeSettings(settings);
-                other.synchronizeSourceSettings(settings, factoryArguments);
+                other.synchronizeSourceSettings(settings, current.FactoryArguments);
             end
         end
 
@@ -1037,64 +1017,24 @@ classdef DocumentModel < handle
             end
         end
 
-        function [setting, claimed] = recordedIdentity(setting, previous, claimed, restoring)
-            % recordedIdentity Give a rebound setting the identity of the recorded occurrence it reads.
-            %   CLAIMED marks the PREVIOUS occurrences already taken. When
-            %   RESTORING, the occurrence must be the one unclaimed setting of
-            %   the same path and method at the same statement, told apart by
-            %   its value range when the statement sets the path twice, and
-            %   the setting takes its whole recorded identity, statement and
-            %   initialization scope included; no such occurrence rejects the
-            %   restore. Otherwise a path set once keeps its identity and any
-            %   other setting is new.
+        function settings = preparedIdentity(settings, previous)
+            % preparedIdentity Give the settings of a new component the identities its prepared record reserved.
+            %   A path the record and the source each set once keeps its
+            %   identity; any other setting is new.
             arguments (Input)
-                setting (1, 1) yamada.model.PropertySetting
+                settings yamada.model.PropertySetting
                 previous yamada.model.PropertySetting
-                claimed (1, :) logical
-                restoring (1, 1) logical
             end
             arguments (Output)
-                setting (1, 1) yamada.model.PropertySetting
-                claimed (1, :) logical
+                settings yamada.model.PropertySetting
             end
-            same = string({previous.Path}) == setting.Path & string({previous.Method}) == setting.Method;
-            if restoring
-                at = same & ~claimed;
-                for index = find(at)
-                    at(index) = yamada.model.DocumentModel.sameSpan(previous(index).SourceSpan, setting.SourceSpan);
-                end
-                if nnz(at) > 1
-                    for index = find(at)
-                        at(index) = yamada.model.DocumentModel.sameSpan(previous(index).ValueSpan, setting.ValueSpan);
-                    end
-                end
-                assert(nnz(at) == 1, "yamada:DocumentModel:UnsafeSubtreeEdit", ...
-                    "A restored setting of %s must read exactly one recorded occurrence.", setting.Path);
-                recorded = previous(at);
-                setting = setting.withHistoryIdentity(struct("Id", recorded.Id, "SourceSnapshotId", recorded.SourceSnapshotId, ...
-                    "StatementId", recorded.StatementId, "InitializationScopeId", recorded.InitializationScopeId));
-                claimed(at) = true;
-                return
-            else
-                at = same;
-                if nnz(at) ~= 1 || any(claimed(at)), return, end
+            keys = string({settings.Method}) + "|" + string({settings.Path});
+            recorded = string({previous.Method}) + "|" + string({previous.Path});
+            for index = 1:numel(settings)
+                at = find(recorded == keys(index));
+                if ~isscalar(at) || nnz(keys == keys(index)) ~= 1, continue, end
+                settings(index) = settings(index).withIdentity(previous(at).Id, previous(at).SourceSnapshotId);
             end
-            setting = setting.withIdentity(previous(at).Id, previous(at).SourceSnapshotId);
-            claimed(at) = true;
-        end
-
-        function same = sameSpan(first, second)
-            % sameSpan Return whether two optional source spans select the same range.
-            arguments (Input)
-                first omal.SourceSpan
-                second omal.SourceSpan
-            end
-            arguments (Output)
-                same (1, 1) logical
-            end
-            same = isempty(first) && isempty(second);
-            if isempty(first) || isempty(second), return, end
-            same = first.StartOffset == second.StartOffset && first.EndOffset == second.EndOffset;
         end
 
         function names = definedMethods(document)
@@ -3321,12 +3261,13 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit, ?yamada.source.PropertyInsertionPlanner, ?yamada.source.PropertySourcePlan, ?yamada.source.SubtreeReparentSourceEdits})
-        function [candidate, state] = editedSourceCandidate(obj, text, edits, stateId, callback, relocatedIds)
+        function [candidate, state] = editedSourceCandidate(obj, text, edits, stateId, callback, relocatedIds, recordedIds)
             % editedSourceCandidate Bind only changed owners against projected lexical and initialization indexes.
             %   The classification of the candidate compares its targets
             %   with the classification record of this document, which a
             %   structuralCandidate inherits from the document it was made
-            %   from.
+            %   from. RECORDEDIDS restores setting identities on replay; see
+            %   rebindChangedOwners.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 text (1, 1) string
@@ -3334,6 +3275,7 @@ classdef DocumentModel < handle
                 stateId (1, 1) string = ""
                 callback (1, 1) struct = struct()
                 relocatedIds (1, :) string = strings(1, 0)
+                recordedIds struct = struct("ComponentId", {}, "Identities", {})
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
@@ -3461,7 +3403,7 @@ classdef DocumentModel < handle
                 candidate.Metadata = rmfield(candidate.Metadata, "ResolvingCombinedPropertySource");
             end
             candidate.OriginalText = state.Text;
-            obj.rebindChangedOwners(candidate, changed, state, batch);
+            obj.rebindChangedOwners(candidate, changed, state, batch, struct("Id", {}, "Settings", {}), recordedIds);
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 % Property-token edits preserve creation spans; relocation may change the current axes.
                 spans = arrayfun(@(component) {component.SourceSpans.Creation}, obj.Components);
@@ -3532,7 +3474,18 @@ classdef DocumentModel < handle
                 else
                     state = before.withBatch(batch, "", parsedCandidate.sourceAnalysis());
                 end
+                ids = string({obj.Components.Id});
+                settings = {obj.Components.Settings};
+                if edit.Kind == "subtree-reparent"
+                    % The moved root already shows its new state, so its recorded state names the earlier occurrences.
+                    earlier = yamada.model.PropertySetting.empty;
+                    for record = edit.BeforeRoot.Settings
+                        earlier(end + 1) = yamada.model.PropertySetting(record.Path, record.Value, record.Location); %#ok<AGROW>
+                    end
+                    settings{ids == edit.RootId} = earlier;
+                end
                 obj.publishParsedSource(state, parsedCandidate, true);
+                edit.OwnerIdentities = yamada.model.SourcePropertyHistory.ownerIdentities(ids, settings, {obj.Components.Settings});
                 edit.SourceForward = batch.Edits;
                 edit.SourceInverse = batch.InverseEdits;
                 edit.SourceBeforeId = before.StateId;
@@ -4538,111 +4491,46 @@ classdef DocumentModel < handle
                 allocator (1, 1) yamada.model.DocumentModel
                 restoring (1, 1) logical = false
             end
-            registry = yamada.model.ComponentRegistry.current();
             if isempty(statements), return, end
             execution = analysis.executionIndex();
+            unchanged = yamada.source.SourcePatchBatch(state.Text);
             for name = names
                 component = obj.getComponentByName(name); if isempty(component), continue, end
-                previous = component.Settings; claimed = false(1, numel(previous));
-                settings = yamada.model.PropertySetting.empty;
-                declaration = omal.SourceSpan.empty; creation = declaration;
-                arguments = component.CreationArguments;
-                definition = registry.sourceDefinition(component);
-                % Assignments outside the direct-parent surface stay read-only, as the parser records them.
-                parentFactory = ""; parent = obj.getComponent(component.ParentId);
-                if ~isempty(parent), parentFactory = parent.Factory; end
+                % Locate the emitted declaration and factory, and the implicit calls this record held.
+                declaration = omal.SourceSpan.empty; creation = declaration; implicit = declaration;
                 for statement = statements
-                    code = statement.Text;
-                    declared = omal.PropertyDeclarationSyntax.read(code);
+                    declared = omal.PropertyDeclarationSyntax.read(statement.Text);
                     if declared.Valid && ~declared.HasDefault && declared.Name == name
-                        declaration = statement.Span; continue
-                    end
-                    written = yamada.source.ComponentReference.targetName(code);
-                    direct = written == name;
-                    syntax = "call";
-                    if ~direct
-                        if strlength(written) > 0, continue, end
-                        [~, target, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
-                        if strlength(target) == 0
-                            % An implicit call binds only to the restored record that held it.
-                            if yamada.source.AxesSettingPlacement.restoredImplicitOwner(obj, names, statement) ~= name, continue, end
-                            methods = strings(1, 0);
-                            if isfield(analysis.Layout, "Methods"), methods = string({analysis.Layout.Methods.Name}); end
-                            effects = yamada.source.AxesSettingPlacement.callEffects( ...
-                                yamada.source.AxesSettingPlacement.recognizeCall(statement, methods), component.Factory, true);
-                            paths = effects.Paths; values = effects.Values;
-                            ownedSpans = effects.OwnedSpans; editable = effects.Editable;
-                            syntax = "implicitCall";
-                        else
-                            if target ~= name, continue, end
-                            [paths, values, argumentIndices, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
-                                forms, component.Factory, tokens, false);
-                            [ownedSpans, editable] = yamada.source.AxesSettingPlacement.ownership( ...
-                                component.Factory, paths, owned, argumentIndices, tokens, spans, elements);
-                        end
-                    end
-                    index = analysis.statementIndices(statement.Span); visit = find(execution.Trace.Order == index);
-                    assert(isscalar(visit), "yamada:DocumentModel:UnsafeSubtreeEdit", "An emitted statement requires one initialization visit.");
-                    if ~direct
-                        owner = analysis.Layout.Owner(index); scopes = analysis.Layout.Methods;
-                        scope = scopes(string({scopes.Name}) == owner); assert(isscalar(scope));
-                        for effect = 1:numel(paths)
-                            location = struct("Method", "functionCall", "Syntax", syntax, ...
-                                "SourceSpan", statement.Span, "ValueSpan", ownedSpans{effect}, ...
-                                "SourceSnapshotId", state.StateId, "Sequence", execution.Assignment(visit) + effect - 1, ...
-                                "IsEditable", editable(effect));
-                            setting = yamada.model.PropertySetting(paths(effect), values{effect}, location).withScope(owner, scope.Span);
-                            [setting, claimed] = yamada.model.DocumentModel.recordedIdentity(setting, previous, claimed, restoring);
-                            settings(end + 1) = allocator.canonicalizeSettings(setting); %#ok<AGROW>
-                        end
-                        continue
-                    end
-                    if yamada.source.ComponentReference.creationTargetText(code) == name
+                        declaration = statement.Span;
+                    elseif yamada.source.ComponentReference.creationTargetText(statement.Text) == name
                         creation = statement.Span;
-                        [parentName, arguments, factorySettings, ~, supported] = yamada.source.PropertySettingSyntax.factory(statement, definition, state.StateId);
-                        parent = obj.getComponent(component.ParentId);
-                        root = component.Id == obj.RootComponentId && component.Factory == "uifigure" && isempty(parent) && parentName == "";
-                        assert(supported && (root || ~isempty(parent) && parentName == parent.Name), ...
-                            "yamada:DocumentModel:UnsafeSubtreeEdit", "Emitted factories must match the prepared parent and positional arguments.");
-                        component.Metadata.InitializationCreationSequence = execution.Creation(visit);
-                        component.Metadata.InitializationCreationCertain = execution.Trace.Certain(visit);
-                        owner = analysis.Layout.Owner(index); scopes = analysis.Layout.Methods;
-                        scope = scopes(string({scopes.Name}) == owner); assert(isscalar(scope));
-                        for factoryIndex = 1:numel(factorySettings)
-                            setting = registry.protectSourceSetting(definition.Id, factorySettings(factoryIndex));
-                            record = setting.toStruct();
-                            record.Location.IsEditable = record.Location.IsEditable && ~component.isReleaseUnavailable();
-                            record.Location.Sequence = execution.Creation(visit) + factoryIndex;
-                            captured = yamada.model.PropertySetting(record.Path, record.Value, record.Location).withScope(owner, scope.Span);
-                            [captured, claimed] = yamada.model.DocumentModel.recordedIdentity(captured, previous, claimed, restoring);
-                            settings(end + 1) = allocator.canonicalizeSettings(captured); %#ok<AGROW>
-                        end
-                        continue
+                    elseif yamada.source.AxesSettingPlacement.restoredImplicitOwner(obj, names, statement) == name
+                        implicit(end + 1) = statement.Span; %#ok<AGROW>
                     end
-                    setting = yamada.source.PropertySettingSyntax.assignment(statement, state.StateId, ...
-                        execution.Assignment(visit), execution.Trace.Certain(visit));
-                    setting = registry.protectSourceSetting(definition.Id, setting);
-                    if ~yamada.source.SourceClassifier.isEditableAssignment(registry, component, parentFactory, setting.Path)
-                        record = setting.toStruct();
-                        record.Location.IsEditable = false;
-                        setting = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                    end
-                    owner = analysis.Layout.Owner(index); methods = analysis.Layout.Methods;
-                    scope = methods(string({methods.Name}) == owner);
-                    assert(isscalar(scope)); setting = setting.withScope(owner, scope.Span);
-                    [setting, claimed] = yamada.model.DocumentModel.recordedIdentity(setting, previous, claimed, restoring);
-                    setting = allocator.canonicalizeSettings(setting);
-                    settings(end + 1) = setting; %#ok<AGROW>
                 end
                 restoringUndeclared = component.Origin == "parsed" && isempty(component.SourceSpans.Declaration);
                 assert(~isempty(creation) && (~isempty(declaration) || restoringUndeclared), ...
                     "yamada:DocumentModel:UnsafeSubtreeEdit", "Every new component needs its declaration and factory.");
-                assert(~restoring || all(claimed), "yamada:DocumentModel:UnsafeSubtreeEdit", ...
-                    "A restored component must return every setting it recorded.");
+
+                % Read the settings as a parse of the edited source does, then carry the recorded identities.
+                current = yamada.model.SourceSettingRebinder.read(obj, component, analysis, execution, state.StateId, creation, implicit);
+                parent = obj.getComponent(component.ParentId);
+                root = component.Id == obj.RootComponentId && component.Factory == "uifigure" && isempty(parent) && current.ParentName == "";
+                assert(root || ~isempty(parent) && current.ParentName == parent.Name, ...
+                    "yamada:DocumentModel:UnsafeSubtreeEdit", "Emitted factories must match the prepared parent and positional arguments.");
+                settings = current.Settings; previous = component.Settings;
+                if restoring
+                    [settings, complete] = yamada.model.SourceSettingRebinder.identify(settings, previous, unchanged);
+                    assert(complete, "yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                        "A restored component must return every setting it recorded.");
+                else
+                    settings = yamada.model.DocumentModel.preparedIdentity(settings, previous);
+                end
+                settings = allocator.canonicalizeSettings(settings);
+                component.Metadata.InitializationCreationSequence = current.CreationSequence;
+                component.Metadata.InitializationCreationCertain = current.CreationCertain;
                 component.SourceSpans = struct("Declaration", declaration, "Creation", creation);
-                % Settings apply in the initialization order the parser records, whatever their source order.
-                [~, order] = sort([settings.Sequence]); settings = settings(order);
-                component.synchronizeSourceSettings(settings, arguments);
+                component.synchronizeSourceSettings(settings, current.FactoryArguments);
                 % Keep static reference identities on initialized entries for later structural edits.
                 for path = ["SelectedTab", "SelectedObject", "ContextMenu"]
                     entry = component.getProperty(path);
@@ -4679,7 +4567,15 @@ classdef DocumentModel < handle
             if edit.Kind == "callback" && isfield(edit, "ComponentId")
                 callback = struct("Context", obj.Evaluation, "ComponentId", edit.ComponentId);
             end
-            [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, callback);
+            % Occurrences the edit added or removed return with the identities it recorded for them.
+            recordedIds = struct("ComponentId", {}, "Identities", {});
+            if isfield(edit, "OwnerIdentities")
+                for owned = edit.OwnerIdentities
+                    identities = owned.Before; if forward, identities = owned.After; end
+                    recordedIds(end + 1) = struct("ComponentId", owned.ComponentId, "Identities", identities); %#ok<AGROW>
+                end
+            end
+            [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, callback, strings(1, 0), recordedIds);
             if isempty(fieldnames(callback))
                 obj.publishParsedSource(state, candidate, true);
             else

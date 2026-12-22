@@ -88,27 +88,31 @@ classdef EditorSourceProjection
                 owners(index) = statement;
                 old = find(mapping == statement, 1);
                 if ~isempty(old) && before.Statements(old).Text == after.Statements(statement).Text
-                    creationCounts(index) = nnz(string({component.Settings.Method}) == "nameValue");
+                    creationCounts(index) = yamada.source.VisitSettings.perCreation(component);
                 else
                     definition = registry.sourceDefinition(component);
                     [~, ~, settings, ~, supported] = yamada.source.PropertySettingSyntax.factory(after.Statements(statement), definition, "editor");
                     assert(supported); creationCounts(index) = numel(settings);
                 end
             end
-            names = string({components.Name}); sequence = 0;
+            % As in a parse, only a visit after the creation of its component writes settings of it.
+            names = string({components.Name}); sequence = 0; created = strings(1, 0);
             for visit = 1:count
                 statement = current.Order(visit); owner = find(owners == statement, 1);
                 if ~isempty(owner)
                     counts(visit) = 1 + creationCounts(owner); creation(visit) = sequence + 1;
-                elseif projected.OldRows(visit) > 0
+                    created(end + 1) = names(owner); %#ok<AGROW>
+                elseif any(created == after.Facts.ComponentName(statement))
                     old = projected.OldRows(visit);
-                    if previous.Assignment(old) > 0, counts(visit) = previous.Counts(old); assignment(visit) = sequence + 1; end
-                elseif calls.Counts(statement) > 0
-                    % A new reviewed call records one event per catalogued effect, like the parser.
-                    counts(visit) = calls.Counts(statement); assignment(visit) = sequence + 1;
-                else
-                    name = yamada.source.ComponentReference.propertyTargetText(after.Statements(statement).Text);
-                    if strlength(name) > 0 && any(names == name), counts(visit) = 1; assignment(visit) = sequence + 1; end
+                    if old > 0 && previous.Assignment(old) > 0
+                        counts(visit) = previous.Counts(old);
+                    elseif calls.Counts(statement) > 0
+                        % A new reviewed call records one event per catalogued effect when it certainly runs once.
+                        if current.Certain(visit) && nnz(current.Order == statement) == 1, counts(visit) = calls.Counts(statement); end
+                    elseif strlength(yamada.source.ComponentReference.propertyTargetText(after.Statements(statement).Text)) > 0
+                        counts(visit) = 1;
+                    end
+                    if counts(visit) > 0, assignment(visit) = sequence + 1; end
                 end
                 sequence = sequence + counts(visit);
             end

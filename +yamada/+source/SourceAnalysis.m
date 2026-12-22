@@ -193,6 +193,7 @@ classdef SourceAnalysis < handle
                 insertionVisits(index) = trace.Returns(anchor);
             end
             surviving = find(mapping(beforeOrder) > 0);
+            % Each entry is one visit of an added statement; EXECUTABLE names its addition.
             executable = find(addedKinds ~= "declaration");
             insertionVisits = insertionVisits(executable);
             ranks = 1:numel(surviving) + numel(executable);
@@ -200,10 +201,12 @@ classdef SourceAnalysis < handle
             if ~anchored
                 % The statement before an insertion does not run it, as when an edit emptied the
                 % method it returns to, so the edited source places it as the initialization runs it.
-                [insertionVisits, traced, placed] = yamada.source.SourceAnalysis.tracedInsertions( ...
+                [insertionVisits, traced, placed, visited] = yamada.source.SourceAnalysis.tracedInsertions( ...
                     statements, obj.TraceOffsets, batch, additions(addedKinds == "creation"), ...
                     mapping(beforeOrder(surviving)), surviving, addedPositions(executable));
-                ranks(numel(surviving) + 1:end) = placed;
+                % An added statement of a method that runs more than once has a visit in every run.
+                executable = executable(visited);
+                ranks = [1:numel(surviving) placed];
             end
             visitKeys = [surviving insertionVisits];
             added = [false(size(surviving)) true(size(insertionVisits))];
@@ -230,37 +233,11 @@ classdef SourceAnalysis < handle
                 extend = find(insertionVisits == target & obj.Layout.Owner(anchors(executable)) == owner);
                 if ~isempty(extend), returns(oldVisit(visit)) = max([returns(oldVisit(visit)) newPositions(extend)]); end
             end
+            % A trace of the edited source already knows where every call returns.
+            if ~isempty(traced), returns = traced.Returns; end
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(trace.Diagnostics, batch);
             trace = struct("Order", currentOrder, "Certain", certain, "Returns", returns, "Diagnostics", diagnostics, ...
                 "Continues", continues, "FrameCertain", frameCertain);
-            last = cumsum(currentCounts);
-            previousExecution = execution;
-            execution.Trace = trace; execution.Counts = currentCounts;
-            execution.Creation = zeros(size(last)); execution.Assignment = zeros(size(last));
-            execution.Creation(creation) = last(creation) - currentCounts(creation) + 1;
-            execution.Assignment(assignment) = last(assignment) - currentCounts(assignment) + 1;
-            sequenceMap = zeros(1, sum(previousExecution.Counts));
-            for visit = surviving
-                first = max(previousExecution.Creation(visit), previousExecution.Assignment(visit));
-                if first == 0, continue, end
-                current = max(execution.Creation(oldVisit(visit)), execution.Assignment(oldVisit(visit)));
-                if previousExecution.Creation(visit) > 0
-                    length = previousExecution.Counts(visit);
-                    sequenceMap(first:first + length - 1) = current + (0:length - 1);
-                else
-                    length = previousExecution.Counts(visit);
-                    sequenceMap(first:first + length - 1) = current + (0:length - 1);
-                end
-            end
-            execution.SequenceMap = sequenceMap;
-            execution.Owners = [mapping(execution.Owners) addedPositions(addedKinds == "creation")];
-            execution.Owners = execution.Owners(execution.Owners > 0);
-            [uniqueStatements, ~, groups] = unique(currentOrder);
-            occurrences = accumarray(groups(:), 1);
-            uniqueStatements = uniqueStatements(occurrences == 1);
-            [~, visits] = ismember(uniqueStatements, currentOrder);
-            ranges = [statements(uniqueStatements).Span];
-            execution.RangeStarts = [ranges.StartOffset]; execution.RangeEnds = [ranges.EndOffset]; execution.Visits = visits;
             analysis = yamada.source.SourceAnalysis();
             analysis.Source = batch.AfterText; analysis.Statements = statements;
             analysis.indexStatements();
@@ -278,8 +255,44 @@ classdef SourceAnalysis < handle
                     trace.Continues(newPositions) = traced.Continues;
                     trace.FrameCertain(newPositions) = traced.FrameCertain;
                 end
-                execution.Trace = trace;
             end
+            % An assignment or call writes settings only to a component an earlier visit created.
+            names = obj.Facts.ComponentName(beforeOrder(surviving));
+            for rename = mappings, names(names == rename.OldName) = rename.NewName; end
+            names = [names addedOwner(executable)]; names = names(order);
+            touched = unique(addedOwner(executable));
+            currentCounts = yamada.source.SourceAnalysis.settledCounts( ...
+                currentCounts, creation, names, touched, statements, trace);
+            assignment = ~creation & currentCounts > 0;
+            last = cumsum(currentCounts);
+            previousExecution = execution;
+            execution.Trace = trace; execution.Counts = currentCounts;
+            execution.Creation = zeros(size(last)); execution.Assignment = zeros(size(last));
+            execution.Creation(creation) = last(creation) - currentCounts(creation) + 1;
+            execution.Assignment(assignment) = last(assignment) - currentCounts(assignment) + 1;
+            sequenceMap = zeros(1, sum(previousExecution.Counts));
+            for visit = surviving
+                first = max(previousExecution.Creation(visit), previousExecution.Assignment(visit));
+                if first == 0, continue, end
+                current = max(execution.Creation(oldVisit(visit)), execution.Assignment(oldVisit(visit)));
+                if current == 0, continue, end
+                if previousExecution.Creation(visit) > 0
+                    length = previousExecution.Counts(visit);
+                    sequenceMap(first:first + length - 1) = current + (0:length - 1);
+                else
+                    length = previousExecution.Counts(visit);
+                    sequenceMap(first:first + length - 1) = current + (0:length - 1);
+                end
+            end
+            execution.SequenceMap = sequenceMap;
+            execution.Owners = [mapping(execution.Owners) addedPositions(addedKinds == "creation")];
+            execution.Owners = execution.Owners(execution.Owners > 0);
+            [uniqueStatements, ~, groups] = unique(currentOrder);
+            occurrences = accumarray(groups(:), 1);
+            uniqueStatements = uniqueStatements(occurrences == 1);
+            [~, visits] = ismember(uniqueStatements, currentOrder);
+            ranges = [statements(uniqueStatements).Span];
+            execution.RangeStarts = [ranges.StartOffset]; execution.RangeEnds = [ranges.EndOffset]; execution.Visits = visits;
             % Facts carry over only for statements whose text and line start the batch left, as for editor patches.
             assert(numel(addedOwner) == numel(addedPositions));
             analysis.compileStatementFacts(obj, batch);
@@ -1607,19 +1620,58 @@ classdef SourceAnalysis < handle
     end
 
     methods (Static, Access = private)
-        function [keys, states, placed] = tracedInsertions(statements, traceOffsets, batch, creations, survivingStatements, survivingVisits, addedStatements)
+        function counts = settledCounts(counts, creation, names, touched, statements, trace)
+            % settledCounts Count the settings each visit writes, as the parser counts them, after an edit placed visits.
+            %   COUNTS holds what each visit writes once its component exists.
+            %   CREATION marks the creation visits of recognized components,
+            %   and NAMES the component each visit configures. Only visits of
+            %   TOUCHED components can change, because the edit neither adds
+            %   nor moves a statement of any other component. A visit before
+            %   the creation of its component writes nothing, an assignment
+            %   after it writes one setting, and a call writes only when it
+            %   certainly runs and runs once.
+            arguments (Input)
+                counts (1, :) double
+                creation (1, :) logical
+                names (1, :) string
+                touched (1, :) string
+                statements omal.SourceStatement
+                trace (1, 1) struct
+            end
+            arguments (Output)
+                counts (1, :) double
+            end
+            for name = touched(strlength(touched) > 0)
+                created = false;
+                for visit = find(names == name)
+                    if creation(visit), created = true; continue, end
+                    index = trace.Order(visit);
+                    direct = strlength(yamada.source.ComponentReference.propertyTargetText(statements(index).Text)) > 0;
+                    if ~created || (~direct && ~(trace.Certain(visit) && nnz(trace.Order == index) == 1))
+                        counts(visit) = 0;
+                    elseif direct
+                        counts(visit) = 1;
+                    end
+                end
+            end
+        end
+
+        function [keys, states, placed, visited] = tracedInsertions(statements, traceOffsets, batch, creations, survivingStatements, survivingVisits, addedStatements)
             % tracedInsertions Place added statements where the edited initialization runs them.
             %   The edited STATEMENTS are traced with the creations the edit
             %   keeps (TRACEOFFSETS carried by BATCH) and adds (CREATIONS).
             %   SURVIVINGVISITS are the visits before the edit whose statements,
             %   SURVIVINGSTATEMENTS after it, survive, in their order. Each of
-            %   ADDEDSTATEMENTS gets as KEYS the surviving visit it runs after,
-            %   or 0 before all of them, with the STATES of its visit (its
-            %   Certain execution and the Continues and FrameCertain state it
-            %   leaves its method in) and the position it is PLACED at among
-            %   the edited visits. The
-            %   surviving visits must run in the same order, and each added
-            %   statement once, or the edit needs a wider proof.
+            %   ADDEDSTATEMENTS has one entry per visit, in execution order.
+            %   VISITED names the statement by its position in
+            %   ADDEDSTATEMENTS, and KEYS the surviving visit it runs after,
+            %   or 0 before all of them. STATES holds the Certain execution
+            %   of the visit and the Continues and FrameCertain state it
+            %   leaves its method in, with the Returns of every edited visit.
+            %   PLACED is the position of the visit among the edited visits.
+            %   The surviving visits must run in the same order, and each
+            %   added statement at least once, or the edit needs a wider
+            %   proof.
             arguments (Input)
                 statements omal.SourceStatement
                 traceOffsets double
@@ -1633,18 +1685,18 @@ classdef SourceAnalysis < handle
                 keys (1, :) double
                 states (1, 1) struct
                 placed (1, :) double
+                visited (1, :) double
             end
             % Trace the edited statements with the creations the edit keeps and adds.
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, traceOffsets));
             offsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) arrayfun(@(item) item.StartOffset, creations)]);
             layout = yamada.source.ClassSourceLayout.analyze(statements);
-            [order, ~, visitCertain, ~, visitContinues, visitFrameCertain] = ...
+            [order, ~, visitCertain, visitReturns, visitContinues, visitFrameCertain] = ...
                 yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, offsets);
 
             % Walk the edited visits, matching the surviving ones in order.
-            keys = zeros(size(addedStatements)); placed = zeros(size(addedStatements));
-            states = struct("Certain", false(size(addedStatements)), "Continues", false(size(addedStatements)), ...
-                "FrameCertain", false(size(addedStatements)));
+            keys = zeros(1, 0); placed = zeros(1, 0); visited = zeros(1, 0);
+            states = struct("Certain", false(1, 0), "Continues", false(1, 0), "FrameCertain", false(1, 0), "Returns", visitReturns);
             next = 1; last = 0;
             for visit = 1:numel(order)
                 if next <= numel(survivingStatements) && order(visit) == survivingStatements(next)
@@ -1652,13 +1704,13 @@ classdef SourceAnalysis < handle
                     continue
                 end
                 position = find(addedStatements == order(visit));
-                assert(isscalar(position) && placed(position) == 0, "yamada:SourceLiteralTransaction:WiderProof", ...
-                    "The edited initialization runs a statement the edit neither kept nor added once.");
-                keys(position) = last; placed(position) = visit;
-                states.Certain(position) = visitCertain(visit); states.Continues(position) = visitContinues(visit);
-                states.FrameCertain(position) = visitFrameCertain(visit);
+                assert(isscalar(position), "yamada:SourceLiteralTransaction:WiderProof", ...
+                    "The edited initialization runs a statement the edit neither kept nor added.");
+                visited(end + 1) = position; keys(end + 1) = last; placed(end + 1) = visit; %#ok<AGROW>
+                states.Certain(end + 1) = visitCertain(visit); states.Continues(end + 1) = visitContinues(visit);
+                states.FrameCertain(end + 1) = visitFrameCertain(visit);
             end
-            assert(next > numel(survivingStatements) && all(placed > 0), "yamada:SourceLiteralTransaction:WiderProof", ...
+            assert(next > numel(survivingStatements) && numel(unique(visited)) == numel(addedStatements), "yamada:SourceLiteralTransaction:WiderProof", ...
                 "The edited initialization runs the kept or added statements in another order.");
         end
 

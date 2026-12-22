@@ -1,0 +1,96 @@
+classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest < matlab.unittest.TestCase
+    % EditedSourceAgreementTest Verify that edited documents read as a parse of their edited source.
+    %   The sources write settings that run early, repeatedly, or without
+    %   effect, or that other components read. Each edit, its Undo, and its
+    %   Redo must leave the model that opening the resulting source gives.
+
+    methods (Test)
+        % Guarantee: a callback edit keeps reading every other setting of its component as opening the source does, whether it runs before the creation, in a repeated method, or in a repeated creation.
+        % Failure mode: the edit counts a setting that writes nothing or miscounts a repeated one, so later edits or Redo fail. Other callback tests edit components whose settings run once after their creation.
+        function callbackEditKeepsSettingsOfUnusualRuns(testCase)
+            % callbackEditKeepsSettingsOfUnusualRuns Bind a new callback beside early and repeated settings, then edit the label.
+            early = appSource(["app.Target.Text = 'early';", "app.Target = uibutton(app.UIFigure);", "app.Target.Position = [1 2 30 20];"], "Target");
+            repeated = appSource(["app.Target = uibutton(app.UIFigure);", "setup(app);", "setup(app);"], "Target", "app.Target.Text = 'a';");
+            for source = [early, repeated]
+                document = yamada.source.AppSourceParser.parseText(source);
+                id = document.getComponentByName("Target").Id;
+                testCase.verifyEdit(document, @() document.applyCallbackAction(id, "ButtonPushedFcn", "New", "Fresh"));
+                testCase.verifyEdit(document, @() document.commitPropertyChanges(id, struct("Path", "Tooltip", "Value", 't')));
+            end
+
+            % The creation itself runs twice here, and the edit belongs to another component.
+            document = yamada.source.AppSourceParser.parseText(appSource(["setup(app);", "setup(app);"], "Target", ...
+                ["app.Target = uilabel(app.UIFigure, 'Text', 'a');", "app.Target.Tooltip = 't';"]));
+            id = document.getComponentByName("Button").Id;
+            testCase.verifyEdit(document, @() document.applyCallbackAction(id, "ButtonPushedFcn", "New", "Fresh"));
+            reparsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
+            testCase.verifyEqual([document.getComponentByName("Target").Settings.Sequence], ...
+                [reparsed.getComponentByName("Target").Settings.Sequence]);
+            testCase.verifyEqual(document.getComponentByName("Target").Metadata.InitializationCreationSequence, ...
+                reparsed.getComponentByName("Target").Metadata.InitializationCreationSequence);
+        end
+
+        % Guarantee: a callback edit leaves a property that the parent's layout manages read-only.
+        % Failure mode: the edit makes the preserved assignment editable, so the Inspector offers a value that opening the source shows as read-only.
+        function callbackEditKeepsManagedPropertyReadOnly(testCase)
+            % callbackEditKeepsManagedPropertyReadOnly Bind a callback to a grid child that also assigns Position.
+            document = yamada.source.AppSourceParser.parseText(appSource(["app.Grid = uigridlayout(app.UIFigure);", ...
+                "app.Target = uibutton(app.Grid);", "app.Target.Position = [1 2 30 20];"], ["Grid", "Target"]));
+            component = document.getComponentByName("Target");
+            testCase.assertFalse(component.getProperty("Position").IsEditable);
+            testCase.verifyEdit(document, @() document.applyCallbackAction(component.Id, "ButtonPushedFcn", "New", "Fresh"));
+            testCase.verifyFalse(component.getProperty("Position").IsEditable);
+        end
+    end
+
+    methods (Access = private)
+        function verifyEdit(testCase, document, edit)
+            % verifyEdit Run one edit and compare it, its Undo, and its Redo with parses of their sources.
+            arguments (Input)
+                testCase (1, 1) EditedSourceAgreementTest
+                document (1, 1) yamada.model.DocumentModel
+                edit (1, 1) function_handle
+            end
+            before = EditAssertions.capture(document);
+            edit();
+            EditAssertions.verifySource(testCase, document, before);
+            EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+        end
+    end
+end
+
+function source = appSource(body, members, setup)
+% appSource Write an app whose createComponents runs BODY and whose setup method runs SETUP.
+arguments (Input)
+    body (1, :) string
+    members (1, :) string
+    setup (1, :) string = strings(1, 0)
+end
+arguments (Output)
+    source (1, 1) string
+end
+helper = strings(1, 0);
+if ~isempty(setup), helper = ["function setup(app)", setup, "end"]; end
+source = strjoin(["classdef AgreementApp < handle", "properties", "UIFigure", "Button", members, "end", ...
+    "methods", "function app = AgreementApp", "createComponents(app);", "end", "function createComponents(app)", ...
+    "app.UIFigure = uifigure('Visible', 'off');", "app.Button = uibutton(app.UIFigure);", body, "end", helper, "end", "end"], string(newline));
+end
+
+%{
+Copyright (C) 2026 Nobuto Kaitoh
+
+This file is part of yamada.
+
+yamada is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+yamada is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with yamada. If not, see <https://www.gnu.org/licenses/>.
+%}

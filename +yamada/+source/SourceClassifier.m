@@ -419,25 +419,6 @@ classdef SourceClassifier < handle
                 "SettingIndex", @() yamada.source.SourceClassifier.settingIndex(document));
         end
 
-        function editable = isEditableAssignment(registry, component, parentFactory, path)
-            % isEditableAssignment Return whether a property assignment of COMPONENT under PARENTFACTORY is editable source.
-            %   This is the rule applyAssignmentRules applies when a parse
-            %   records the assignment, for binders that read it again.
-            arguments (Input)
-                registry (1, 1) yamada.model.ComponentRegistry
-                component (1, 1) yamada.model.ComponentRecord
-                parentFactory (1, 1) string
-                path (1, 1) string
-            end
-            arguments (Output)
-                editable (1, 1) logical
-            end
-            editable = false;
-            if component.isReleaseUnavailable(), return, end
-            properties = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
-            editable = yamada.source.SourceClassifier.editableOnSurface(component, properties, path);
-        end
-
         function editable = editableOnSurface(component, properties, path)
             % editableOnSurface Return whether PATH lies on the direct-parent property surface PROPERTIES of an available component.
             arguments (Input)
@@ -923,8 +904,8 @@ classdef SourceClassifier < handle
                             "No unique axes target can be inferred for this setting.", "", false);
                     end
                     targetComponent = obj.boundNamed(target);
-                    if ~isempty(tokens) && ~isempty(targetComponent) && obj.isCreated(targetComponent.Id) && ...
-                            ~call.IsBlocked && single
+                    if ~isempty(tokens) && ~isempty(targetComponent) && ...
+                            yamada.source.VisitSettings.bindsCall(call, obj.isCreated(targetComponent.Id), single)
                         effects = yamada.source.AxesSettingPlacement.callEffects(call, targetComponent.Factory, implicit);
                         if ~isempty(effects.Paths)
                             if implicit
@@ -1815,11 +1796,7 @@ classdef SourceClassifier < handle
             end
             settings = yamada.model.PropertySetting.empty;
             if ~isfield(obj.Binder, "RecordsSettings") || ~obj.Binder.RecordsSettings, return, end
-            registry = obj.catalog().Registry;
-            [~, ~, settings] = yamada.source.PropertySettingSyntax.factory(statement, definition, obj.Prefix);
-            for settingIndex = 1:numel(settings)
-                settings(settingIndex) = registry.protectSourceSetting(definition.Id, settings(settingIndex));
-            end
+            settings = yamada.source.VisitSettings.factory(statement, definition, obj.Prefix);
         end
 
         function properties = effectiveProperties(obj, registry, component, parentFactory)
