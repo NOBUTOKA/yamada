@@ -92,6 +92,18 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
             testCase.assertEqual(copy.Factory, "uiaxes");
             testCase.verifyEqual(string(copy.getSettings("XGrid").LiteralValue), "on");
         end
+
+        % Guarantee: a grid edit that requests the values the grid already has changes neither the source nor the history.
+        % Failure mode: Undo gains a step that changes nothing. Other grid edit tests request different values.
+        function gridEditOfHeldValuesAddsNoHistory(testCase)
+            % gridEditOfHeldValuesAddsNoHistory Request the row heights the source already assigns.
+            document = yamada.source.AppSourceParser.parseText(appSource( ...
+                ["app.Target = uigridlayout(app.UIFigure);", "app.Target.RowHeight = {'1x', 40};"], "Target"));
+            id = document.getComponentByName("Target").Id;
+            opened = EditAssertions.capture(document);
+            document.applyGridLayoutEdit(id, struct("ComponentId", {id}, "Path", {"RowHeight"}, "Value", {{'1x', 40}}));
+            EditAssertions.verifyUnchanged(testCase, document, opened);
+        end
     end
 
     methods (Access = private)
