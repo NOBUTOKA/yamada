@@ -94,8 +94,8 @@ classdef SourceClassifier < handle
         Tracking logical = false
         % Diverged - State keys whose value may differ from the value at the same point of Previous.
         Diverged dictionary = dictionary(string([]), true(0))
-        % Reached - Whether the initialization order runs each statement.
-        Reached logical = false(1, 0)
+        % MayCreate - Whether each statement may create a component: the initialization order runs it and it declares no argument.
+        MayCreate logical = false(1, 0)
         % UnresolvedAt - Whether each statement starts a call the initialization order left unresolved.
         UnresolvedAt logical = false(1, 0)
         % Facts - Per-statement fingerprint of the facts the rules read, and the source-wide keys, as record stores them.
@@ -282,10 +282,11 @@ classdef SourceClassifier < handle
 
         function targets = targetsOf(count, order)
             % targetsOf Return the targets a classification of COUNT statements and the visit ORDER has, in its order.
-            %   Creations lists the statements whose creation rules run:
-            %   those the initialization reaches, in the order it first
-            %   reaches them, then the others in file order. Passes holds,
-            %   for each visit, which run of its statement the visit is.
+            %   Creations lists the statements in the order their creation
+            %   rules run: those the initialization reaches, in the order it
+            %   first reaches them, then the others in file order, whose
+            %   rules accept no creation. Passes holds, for each visit,
+            %   which run of its statement the visit is.
             arguments (Input)
                 count (1, 1) double
                 order (1, :) double
@@ -452,7 +453,7 @@ classdef SourceClassifier < handle
             % Only a recognized factory of a creation statement is an initialization creation.
             for index = 1:numel(statements)
                 creation = yamada.source.SourceClassifier.creationMatch(statements(index).Text);
-                if isempty(creation), continue, end
+                if isempty(creation) || yamada.source.SourceClassifier.declaresArgument(statements(index)), continue, end
                 if catalog.SourceRegistry == registry && any(catalog.UnavailableFactories == creation.Factory)
                     catalog.SourceRegistry = yamada.catalog.ComponentCatalogLoader.loadReference( ...
                         fullfile(catalogFolder, string(catalog.Availability.surfaceRelease)));
@@ -504,6 +505,19 @@ classdef SourceClassifier < handle
             end
         end
 
+        function result = declaresArgument(statement)
+            % declaresArgument Tell whether a statement of an arguments block declares an argument.
+            %   A default value such as app.Button = uibutton() in the block
+            %   reads as a creation by its text alone, but creates nothing.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = any(statement.Blocks == "arguments");
+        end
+
         function creation = creationMatch(text)
             % creationMatch Match one direct app component factory assignment.
             arguments (Input)
@@ -553,6 +567,9 @@ classdef SourceClassifier < handle
     methods (Access = private)
         function applyCreationRules(obj, index)
             % applyCreationRules Apply the creation rules to one statement and bind the component they accept.
+            %   As for assignments, only a statement the initialization runs
+            %   takes part. Any other creation is runtime behavior or a
+            %   declaration, so it stays source without a finding.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceClassifier
                 index (1, 1) double
@@ -560,10 +577,12 @@ classdef SourceClassifier < handle
             statement = obj.Statements(index);
             creation = obj.creationOf(statement.Text);
             if isempty(creation), return, end
+            if ~obj.mayCreate(index)
+                obj.assertUnbound(statement, creation.Name);
+                return
+            end
             catalog = obj.catalog();
             registry = catalog.Registry;
-            reached = ismember(index, obj.Order);
-            obj.note("reached", string(reached));
             syntax = obj.creationSyntax(statement);
 
             % An unregistered factory is preserved as source.
@@ -574,7 +593,7 @@ classdef SourceClassifier < handle
                 return
             end
             if ~syntax.Supported
-                obj.Unresolved = obj.Unresolved || reached;
+                obj.Unresolved = true;
                 obj.report("creation", 0, "nonliteral-creation-argument", ...
                     "Component creation has an unsupported argument and was retained as source.", creation.Name, true);
                 obj.assertUnbound(statement, creation.Name);
@@ -614,7 +633,7 @@ classdef SourceClassifier < handle
             if strlength(parentName) > 0
                 parent = obj.boundNamed(parentName);
                 if isempty(parent)
-                    obj.Unresolved = obj.Unresolved || reached;
+                    obj.Unresolved = true;
                     obj.report("creation", 0, "missing-parent", ...
                         "Component parent is not available from supported prior source.", creation.Name, true);
                     obj.assertUnbound(statement, creation.Name);
@@ -643,7 +662,7 @@ classdef SourceClassifier < handle
                 "Settings", obj.creationSettings(statement, definition), "UnavailableRelease", unavailableRelease, "Catalog", catalog);
             [component, failure] = obj.Binder.Create(plan);
             if isempty(component)
-                obj.Unresolved = obj.Unresolved || reached;
+                obj.Unresolved = true;
                 obj.report("creation", 0, "invalid-component-creation", ...
                     failure, creation.Name, true);
                 return
@@ -808,7 +827,7 @@ classdef SourceClassifier < handle
             single = obj.Certain(visit) && obj.VisitCounts(index) == 1;
             unresolvedCall = obj.isUnresolvedCall(index);
             creation = obj.creationOf(statement.Text);
-            if ~isempty(creation)
+            if ~isempty(creation) && obj.mayCreate(index)
                 component = obj.boundNamed(creation.Name);
                 if ~isempty(component)
                     obj.Binder.Creation(component, visit, index, single);
@@ -951,7 +970,7 @@ classdef SourceClassifier < handle
                 switch kind
                     case "text", current = obj.Statements(index).Text;
                     case "visit", current = string(obj.Certain(visit)) + "|" + string(obj.VisitCounts(index));
-                    case "reached", current = string(obj.Reached(index));
+                    case "may-create", current = string(obj.MayCreate(index));
                     case "unresolved", current = string(obj.UnresolvedAt(index));
                     case "ordinal", current = string(obj.Consumed(index) + 1);
                     case "catalog", current = obj.CatalogKey;
@@ -992,6 +1011,19 @@ classdef SourceClassifier < handle
                 key (1, 1) string
             end
             key = string(obj.Certain(visit)) + "|" + string(obj.VisitCounts(index));
+        end
+
+        function result = mayCreate(obj, index)
+            % mayCreate Tell, recording the read, whether a creation statement may create a component.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                index (1, 1) double
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = obj.MayCreate(index);
+            obj.note("may-create", string(result));
         end
 
         function result = isUnresolvedCall(obj, index)
@@ -1263,9 +1295,9 @@ classdef SourceClassifier < handle
 
         function facts = facts(obj)
             % facts Fingerprint the facts the rules read of each statement, and the source-wide ones.
-            %   A statement's fingerprint joins its text, whether the
-            %   initialization order runs it, whether it starts a call that
-            %   order left unresolved, and how often it runs. The
+            %   A statement's fingerprint joins its text, whether it may
+            %   create a component, whether it starts a call that the
+            %   initialization order left unresolved, and how often it runs. The
             %   source-wide facts are the catalog, the method names, and the
             %   text of the property blocks the declarations come from.
             arguments (Input)
@@ -1275,9 +1307,9 @@ classdef SourceClassifier < handle
                 facts (1, 1) struct
             end
             count = numel(obj.Statements);
-            % One count of visits per statement serves the facts, reachability, and the visit rules.
+            % One count of visits per statement serves the facts, the creation rules, and the visit rules.
             obj.VisitCounts = accumarray(reshape(obj.Order, [], 1), 1, [count 1])';
-            obj.Reached = obj.VisitCounts > 0;
+            obj.MayCreate = obj.VisitCounts > 0;
             if count == 0
                 starts = zeros(1, 0);
             else
@@ -1285,7 +1317,15 @@ classdef SourceClassifier < handle
             end
             obj.UnresolvedAt = ismember(starts, obj.unresolvedOffsets());
             texts = reshape(string({obj.Statements.Text}), 1, []);
-            statements = texts + char(1) + string(obj.Reached) + char(1) + string(obj.UnresolvedAt) + char(1) + string(obj.VisitCounts);
+            % Only the statements after an arguments header can declare arguments, so the rest are not read.
+            for header = find(startsWith(strip(texts), "arguments"))
+                index = header + 1;
+                while index <= count && yamada.source.SourceClassifier.declaresArgument(obj.Statements(index))
+                    obj.MayCreate(index) = false;
+                    index = index + 1;
+                end
+            end
+            statements = texts + char(1) + string(obj.MayCreate) + char(1) + string(obj.UnresolvedAt) + char(1) + string(obj.VisitCounts);
             obj.catalog();
             obj.methodNames();
             blocks = struct("Start", {}, "End", {}, "Assignable", {});
@@ -1382,8 +1422,9 @@ classdef SourceClassifier < handle
             positions = obj.PreviousCreations(indices);
             targets = obj.Previous.Creations(positions);
             replayed = numel(targets);
-            % Only targets that bound a record or produced findings have anything to replay.
-            active = find(string({targets.RecordId}) ~= "" | ~arrayfun(@(target) isempty(target.Templates), targets));
+            % Only targets that bound a record, produced findings, or left a creation as source have anything to replay.
+            active = find(string({targets.RecordId}) ~= "" | ...
+                arrayfun(@(target) ~isempty(target.Templates) || any(target.Keys == "may-create"), targets));
             for k = active
                 target = targets(k);
                 index = indices(k);
@@ -1391,7 +1432,7 @@ classdef SourceClassifier < handle
                     [component, valid] = obj.reboundRecord(target, index);
                     if ~valid, replayed = k - 1; break, end
                     obj.bind(component);
-                elseif ~isempty(target.Templates)
+                else
                     creation = obj.creationOf(obj.Statements(index).Text);
                     if ~isempty(creation), obj.assertUnbound(obj.Statements(index), creation.Name); end
                 end
