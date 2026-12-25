@@ -1976,7 +1976,7 @@ classdef SourceClassifier < handle
             kinds = keys;
             hasName = contains(keys, ":");
             kinds(hasName) = extractBefore(keys(hasName), ":");
-            replayable = all(ismember(kinds, ["text", "visit", "reached", "unresolved", "catalog", "methods", ...
+            replayable = all(ismember(kinds, ["text", "visit", "may-create", "unresolved", "catalog", "methods", ...
                 "declaration", "ordinal", "axes", "created", "bound", "bound-id"]));
             keys = keys(ismember(kinds, ["ordinal", "axes", "created", "bound", "bound-id"]));
         end
