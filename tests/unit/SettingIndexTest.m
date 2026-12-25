@@ -104,6 +104,33 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SettingIndexTest < matlab.
             for index = 1:4, document.redo(); verifyIndexes(testCase, document, registry); end
         end
 
+        % Guarantee: an edit, Undo, or Redo may leave the document without any setting.
+        % Failure mode: emptying the only storage slot raises a sorting error, so the edit or its Undo fails.
+        function theOnlySettingCanBeAddedAndRemoved(testCase)
+            % theOnlySettingCanBeAddedAndRemoved Cross between one setting and none in both directions.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            path = fullfile(folder, "OneSettingApp.m");
+            panel = @(document) document.getComponentByName("Panel").Id;
+            cases = { ...
+                "", @(document) document.setProperty(panel(document), struct("Path", "Title", "Value", {"New"})), 1; ...
+                "", @(document) document.applyCallbackAction(document.RootComponentId, "SizeChangedFcn", "New", "resized"), 1; ...
+                "app.Panel.Title = ""Only"";", @(document) document.removeSubtree(panel(document)), 0};
+            for index = 1:size(cases, 1)
+                writelines(["classdef OneSettingApp < handle", "properties", "UIFigure matlab.ui.Figure", ...
+                    "Panel matlab.ui.container.Panel", "end", "methods", "function app = OneSettingApp", ...
+                    "createComponents(app);", "end", "function createComponents(app)", "app.UIFigure = uifigure();", ...
+                    "app.Panel = uipanel(app.UIFigure);", cases{index, 1}, "end", "end", "end"], path);
+                document = yamada.source.AppSourceParser.parseFile(path);
+                before = EditAssertions.capture(document);
+                testCase.assertNumElements([document.Components.Settings], 1 - cases{index, 3});
+                edit = cases{index, 2};
+                edit(document);
+                testCase.verifyNumElements([document.Components.Settings], cases{index, 3});
+                EditAssertions.verifySource(testCase, document, before);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
+
         % Guarantee: recycled storage slots never affect order or expose deleted values.
         % Failure mode: a reused slot reorders constructor arguments or returns a deleted setting's value.
         function constructorOrderDoesNotFollowRecycledSlotNumbers(testCase)
