@@ -138,6 +138,7 @@ yamada reads literal axes setup calls supported by the release catalog, such as 
 - Callback connections are copied with the component and reuse the existing methods. A connection to a method that the destination does not define is kept with a warning and can be fixed in the Callbacks dialog.
 - Delete removes the component's declaration, initialization, and callback connections, and keeps the callback methods. A parent's selection of the deleted child is adjusted in the same Undo step.
 - References in your own code, and initialization yamada does not recognize, are not updated.
+- A move never makes initialization use a component before creating it, but it may change when an expression runs. For example, if `app.Panel.Title = app.UIFigure.Name` moves after `app.UIFigure.Name = 'new'`, the running app shows the new name. See [Limits of modeled values](#limits-of-modeled-values).
 - Components unavailable in the running release keep their source settings through these operations. Moving one within its parent still requires explicit placement settings that yamada owns.
 
 ### Callback management
@@ -204,6 +205,7 @@ The catalog includes the following persistent MATLAB UI components:
 - It does not evaluate arbitrary MATLAB expressions through `eval` or an equivalent mechanism.
 - Safe Preview applies only catalog-approved components and values that can be interpreted safely. Callbacks and HTML sources stay in the code and are skipped in the preview. Supported local image files can appear.
 - Unmanaged callbacks, expressions, and unsupported statements stay in the source where possible. Callback management changes only connections and methods it has identified.
+- An expression such as `app.Label.Text = app.UIFigure.Name` is stored as its text. yamada does not compute the value it reads when the app runs; see [Limits of modeled values](#limits-of-modeled-values).
 - Diagnostics distinguish state that cannot be previewed from state that cannot be preserved safely.
 
 Safe Preview therefore may not match the running app exactly. It shows what could be parsed safely and is not a substitute for running the app.
@@ -266,6 +268,7 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 
 - yamada models recognized initialization settings, not the effects of arbitrary code. A literal can still have effects yamada does not model; the Inspector then shows the stored value. Settings with known unsupported effects can block an edit.
 - Unknown initialization calls are kept and reported, and their effects are the user's responsibility. They do not make every component uneditable.
+- Non-literal expressions, local variables, and function results are kept as written, not evaluated. yamada does not guarantee the value an expression reads when the app runs or the order in which it reads values. An edit keeps the expression's text but may change when it runs.
 - Nonempty construction callbacks, uncataloged setters, and unsupported `Parent` or `Children` assignments remove guarantees about initial values, including those of sibling components. Registering a callback does not imply that its body ran.
 - Radio and toggle button selection follows the button group and the creation order of the buttons. Mixed radio/toggle groups and unresolved selection references are outside the supported contract. There is no editor for handle references.
 - Mismatched `Items` and `ItemsData` lengths are outside the supported editing scope.

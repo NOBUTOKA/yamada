@@ -575,11 +575,12 @@ classdef SubtreeReparentSourceEdits
             %   move, keeping their text and order, to the line that creates the
             %   root. They must all run before the parent's first child, and its
             %   own parent must exist already. The overtaken statements must all
-            %   be owned statements of createComponents that neither write what a
-            %   moved statement reads nor read what it writes (reordersDependency),
-            %   and no sibling of the parent may be overtaken, so every parent
-            %   keeps its child order. It returns an empty INSERTION when any
-            %   condition does not hold.
+            %   be owned statements of createComponents, none may create a
+            %   component that a moved statement names (namesBeforeCreation), and
+            %   no sibling of the parent may be overtaken, so every parent keeps
+            %   its child order. When a moved expression reads a value that an
+            %   overtaken statement sets is not checked. It returns an empty
+            %   INSERTION when any condition does not hold.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 analysis (1, 1) yamada.source.SourceAnalysis
@@ -650,8 +651,8 @@ classdef SubtreeReparentSourceEdits
             starts = arrayfun(@(statement) statement.Span.StartOffset, statements);
             overtaken = setdiff(find(starts >= first & starts <= last), moved);
             if any(~direct(overtaken)) || any(~ismember(starts(overtaken), owned)), return, end
-            % Each moved statement now runs before the statements it overtakes.
-            if yamada.source.SubtreeReparentSourceEdits.reordersDependency(document, analysis, moved, overtaken, "ahead")
+            % Each moved statement now runs before the statements it overtakes, so none may name what they create.
+            if yamada.source.SubtreeReparentSourceEdits.namesBeforeCreation(document, analysis, moved, overtaken)
                 return
             end
 
@@ -684,11 +685,11 @@ classdef SubtreeReparentSourceEdits
             %   whole-subtree move. KEEP lists the subtree components created
             %   before the anchor; every statement of theirs must precede it,
             %   while the components created later keep their statements. No
-            %   statement they move after may write what a moved statement reads
-            %   or read what it writes (reordersDependency). A
-            %   child-order-coupled parent with a later child keeps the root
-            %   last instead. It returns a zero ANCHOR when the move does not
-            %   apply.
+            %   statement they move after may name a component they create
+            %   (namesBeforeCreation); when an expression reads a value is not
+            %   checked. A child-order-coupled parent with a later child keeps
+            %   the root last instead. It returns a zero ANCHOR when the move
+            %   does not apply.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 analysis (1, 1) yamada.source.SourceAnalysis
@@ -754,11 +755,11 @@ classdef SubtreeReparentSourceEdits
                 end
                 keep(end + 1) = record.Id; %#ok<AGROW>
             end
-            % Each moved statement now runs after the statements up to the anchor.
+            % Each moved statement now runs after the statements up to the anchor, so none of those may name what it creates.
             moved = unique(moved);
             starts = arrayfun(@(statement) statement.Span.StartOffset, analysis.Statements);
             crossed = setdiff(find(starts > min(starts(moved)) & starts <= point), moved);
-            if yamada.source.SubtreeReparentSourceEdits.reordersDependency(document, analysis, moved, crossed, "behind")
+            if yamada.source.SubtreeReparentSourceEdits.namesBeforeCreation(document, analysis, crossed, moved)
                 keep = strings(1, 0); return
             end
 
@@ -960,88 +961,44 @@ classdef SubtreeReparentSourceEdits
             end
         end
 
-        function result = reordersDependency(document, analysis, moved, crossed, direction)
-            % reordersDependency Report whether moving statements past others can change what any of them reads.
-            %   MOVED and CROSSED index createComponents statements of ANALYSIS.
-            %   With DIRECTION "ahead" each moved statement moves before the
-            %   crossed statements that precede it; with "behind" it moves after
-            %   those that follow it. A pair conflicts when one writes a
-            %   component the other names, both write the same component, or
-            %   either one's effect is unknown (statementEffect).
+        function result = namesBeforeCreation(document, analysis, readers, creators)
+            % namesBeforeCreation Report whether a reordering lets statements name a component before its creation.
+            %   READERS and CREATORS index statements of ANALYSIS, and the move
+            %   runs every reader before every creator. The result is true when
+            %   a reader names, as app.Name in code, a component whose creation
+            %   statement is among CREATORS. Quoted text and comments name
+            %   nothing. What value an expression reads is not compared.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 analysis (1, 1) yamada.source.SourceAnalysis
-                moved (1, :) double
-                crossed (1, :) double
-                direction (1, 1) string {mustBeMember(direction, ["ahead", "behind"])}
+                readers (1, :) double
+                creators (1, :) double
             end
             arguments (Output)
                 result (1, 1) logical
             end
             result = false;
-            if isempty(moved) || isempty(crossed), return, end
-            statements = analysis.Statements;
-            direct = analysis.directInitializationScope();
-            names = string({document.Components.Name});
-            starts = arrayfun(@(statement) statement.Span.StartOffset, statements);
-            effect = @(index) yamada.source.SubtreeReparentSourceEdits.statementEffect(statements(index), direct(index), names);
+            if isempty(readers) || isempty(creators), return, end
 
-            % Compare every pair whose relative order the move reverses.
-            for c = crossed
-                [crossedTarget, crossedReads, crossedKnown] = effect(c);
-                for m = moved
-                    if (direction == "ahead" && starts(c) > starts(m)) || (direction == "behind" && starts(c) < starts(m))
-                        continue
-                    end
-                    [movedTarget, movedReads, movedKnown] = effect(m);
-                    if ~crossedKnown || ~movedKnown || crossedTarget == movedTarget || ...
-                            any(crossedReads == movedTarget) || any(movedReads == crossedTarget)
-                        result = true;
-                        return
-                    end
+            % Name the components whose creation the readers would now precede.
+            names = strings(1, 0);
+            for component = document.Components
+                if any(ismember(analysis.statementIndices(component.SourceSpans.Creation), creators))
+                    names(end + 1) = component.Name; %#ok<AGROW>
                 end
             end
-        end
+            if isempty(names), return, end
 
-        function [target, reads, known] = statementEffect(statement, direct, names)
-            % statementEffect Name the component a createComponents statement writes and those it reads.
-            %   A direct statement that creates TARGET or sets one of its
-            %   properties writes TARGET and reads every other component it
-            %   names through app. KNOWN is false for any other statement, and
-            %   when app appears other than before a component name, so the
-            %   statement may read or write anything.
-            arguments (Input)
-                statement (1, 1) omal.SourceStatement
-                direct (1, 1) logical
-                names string
+            % Look for those names as static component references in each reader.
+            statements = analysis.Statements;
+            for index = readers
+                found = yamada.source.ComponentReference.occurrences( ...
+                    yamada.source.ComponentReference.statementReading(statements(index)), names);
+                if any(yamada.source.ComponentNameRewriter.componentTargets(found))
+                    result = true;
+                    return
+                end
             end
-            arguments (Output)
-                target (1, 1) string
-                reads string
-                known (1, 1) logical
-            end
-            reads = strings(1, 0);
-            target = yamada.source.ComponentReference.creationTargetText(statement.Text);
-            if strlength(target) == 0
-                target = yamada.source.ComponentReference.propertyTargetText(statement.Text);
-            end
-            found = yamada.source.ComponentReference.occurrences( ...
-                yamada.source.ComponentReference.statementReading(statement), [names "app"]);
-            if isempty(found)
-                known = false;
-                return
-            end
-            [~, order] = sort([found.Start]);
-            found = found(order);
-            identifiers = string({found.Name});
-            owners = string({found.Owner});
-            bare = identifiers == "app" & ~[found.Dotted];
-            components = identifiers ~= "app" & [found.Dotted] & owners == "app" & ~[found.OwnerQualified];
-            named = identifiers(components);
-            % Every app must name a component, and the first one named is the target.
-            known = direct && strlength(target) > 0 && nnz(bare) == nnz(components) && ...
-                ~isempty(named) && named(1) == target;
-            if known, reads = unique(named(2:end)); end
         end
     end
 end
