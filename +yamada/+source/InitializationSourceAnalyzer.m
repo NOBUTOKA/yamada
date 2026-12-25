@@ -128,7 +128,7 @@ classdef InitializationSourceAnalyzer
                 creation = ismember(arrayfun(@(statement) statement.Span.StartOffset, statements), creationOffsets);
                 roots = unique(scopes.Owner(creation & strlength(scopes.Owner) > 0));
                 diagnostics(end + 1) = yamada.model.Diagnostic("initialization-constructor-missing", "warning", ...
-                    "No explicit constructor is available. Initial values are inferred only when one factory-owning instance method is identifiable.");
+                    "No explicit constructor is available. Components and initial values are inferred only when one factory-owning instance method is identifiable.");
                 if ~isscalar(roots), return, end
             end
             % Bound repeated calls while retaining their order and detecting recursion.
@@ -148,7 +148,7 @@ classdef InitializationSourceAnalyzer
                 returns(end + 1) = numel(order); %#ok<AGROW>
                 if numel(order) > yamada.source.InitializationSourceAnalyzer.visitLimit()
                     diagnostics(end + 1) = yamada.model.Diagnostic("initialization-trace-limit", "warning", ...
-                        "Initialization tracing exceeded its static visit limit.", "", statements(index).Span); %#ok<AGROW>
+                        "Initialization tracing exceeded its static visit limit. Components created and values set after this statement are not shown.", "", statements(index).Span); %#ok<AGROW>
                     return
                 end
                 % A definite return ends only this frame; a guarded return makes its tail uncertain.
@@ -202,7 +202,7 @@ classdef InitializationSourceAnalyzer
             if ~isempty(regexp(code, '^(arguments|function|methods|properties|classdef)(?!\w)', 'once')), return, end
             % Dynamic initialization dispatch cannot be resolved without execution.
             if ~isempty(regexp(code, '^(?:(?:\[[^\]]*\]|\w+|app\s*\.\s*\w+)\s*=\s*)?(?:feval\s*\(|app\s*\.\s*\()', 'once'))
-                reason = "Dynamic initialization dispatch cannot be resolved statically.";
+                reason = "Dynamic initialization dispatch cannot be resolved statically. Components it creates may be missing.";
                 return
             end
             % A source-bound destruction listener registers deferred behavior only.
@@ -211,7 +211,12 @@ classdef InitializationSourceAnalyzer
                 return
             end
             if ~contains(code, "@") && ~isempty(regexp(code, '(?<!\w)(eval|evalc|evalin|feval|str2func|subsref|subsasgn)\s*\(|(?<!\w)app\s*\.\s*\(', 'once'))
-                reason = "Dynamic initialization dispatch cannot be resolved statically.";
+                reason = "Dynamic initialization dispatch cannot be resolved statically. Components it creates may be missing.";
+                return
+            end
+            % A function reached through a class or package name can run any code on the app.
+            if ~isempty(regexp(code, '^(?:(?:\[[^\]]*\]|\w+|app\s*\.\s*\w+)\s*=\s*)?(?!app\s*\.)[A-Za-z]\w*(?:\s*\.\s*\w+)+\s*\(\s*app\s*[,)]', 'once'))
+                reason = "A qualified initialization call cannot be resolved statically. Components it creates may be missing.";
                 return
             end
             pattern = '^(?:(?:\[[^\]]*\]|\w+|app\s*\.\s*\w+)\s*=\s*)?(?<receiver>app\s*\.\s*)?(?<name>\w+)\s*\((?<arguments>[\s\S]*)\)$';
@@ -242,7 +247,7 @@ classdef InitializationSourceAnalyzer
                         extractBetween(reading.Text, reading.Tokens.Start(first), reading.Tokens.Stop(first)) == "app";
                     if entry.Call && (member || passed) && ...
                             isempty(regexp(code, '^function(?!\w)', 'once'))
-                        reason = "An embedded initialization call requires manual review.";
+                        reason = "An embedded initialization call requires manual review. Components it creates may be missing.";
                         return
                     end
                 end
@@ -257,7 +262,7 @@ classdef InitializationSourceAnalyzer
                     closing = find(')]}' == character, 1);
                     opening = '([{';
                     if isempty(delimiters) || delimiters(end) ~= opening(closing)
-                        reason = "A compound initialization call requires manual review.";
+                        reason = "A compound initialization call requires manual review. Components it creates may be missing.";
                         return
                     end
                     delimiters(end) = [];
@@ -285,7 +290,7 @@ classdef InitializationSourceAnalyzer
             if any(names == string(call.name))
                 target = string(call.name);
             elseif ~any(string(call.name) == string(methods("handle"))')
-                reason = "Initialization call '" + string(call.name) + "' cannot be resolved within this class.";
+                reason = "Initialization call '" + string(call.name) + "' cannot be resolved within this class. Components it creates may be missing.";
             end
         end
     end

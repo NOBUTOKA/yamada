@@ -63,7 +63,8 @@ An app can be opened on an older supported release when the bundled catalogs rec
 Supported input classes directly inherit from `handle` and own exactly one `uifigure`. All other UI components must be descendants of that figure. Applications outside this hierarchy, arbitrary inheritance graphs, dynamic construction, and AppBase input are unsupported.
 
 - Open a handle `.m` file with a common App Designer-like or programmatic structure.
-- Read supported declarations, creation calls, parent relationships, and property assignments from the source. Initialization may span helpers in the same class called from the constructor. Dynamic or recursive initialization may leave some settings unresolved.
+- Read supported declarations, creation calls, parent relationships, and property assignments from the source. Initialization may span helpers in the same class called from the constructor. Dynamic or recursive initialization may leave some components and settings unresolved, and yamada reports the calls it cannot follow.
+- A creation call becomes a component only when initialization runs it, even conditionally. A creation in a method that initialization does not call, such as a runtime callback, stays unchanged source. A default value in an `arguments` block is never a component.
 - Display parsed components in the hierarchy browser, Safe Preview, and Property Inspector.
 - Edit property assignments and components whose source ownership can be determined safely.
 - Compare the original and generated source in Diff Preview. The panes scroll together and highlight added, deleted, and modified lines. A map beside them shows all changes and the visible range; click it to jump.
