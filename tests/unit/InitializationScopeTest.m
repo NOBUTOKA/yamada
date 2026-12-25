@@ -228,9 +228,100 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) InitializationScopeTest <
             testCase.verifyEqual(options.getProperty("Value").LiteralValue, "First");
             testCase.verifyFalse(any(string({diagnostics.Code}) == "unresolved-initialization-call"));
         end
+
+        % Guarantee: a creation becomes a component exactly when initialization runs it, and an argument default never does.
+        % Failure mode: a creation in an uncalled method or an arguments block adds, duplicates, or unroots a component, or a conditional or helper creation is lost.
+        function onlyCreationsInitializationRunsBecomeComponents(testCase)
+            % onlyCreationsInitializationRunsBecomeComponents Read creations and assignments in the same scope.
+            creation = "app.Button = uibutton(app.UIFigure);";
+            defaults = ["arguments", "app.Button = uibutton();", "end"];
+            cases = { ...
+                "uncalled method", "", ["function later(app)", creation, "end"], 0; ...
+                "uncalled method without a parent", "", ["function later(app)", "app.Button = uibutton();", "end"], 0; ...
+                "also initialized", creation, ["function later(app)", creation, "end"], 1; ...
+                "after a return", ["return;", creation], strings(1, 0), 0; ...
+                "conditional", ["if app.UIFigure.Visible == ""on""", creation, "end"], strings(1, 0), 1; ...
+                "called helper", "later(app);", ["function later(app)", creation, "end"], 1; ...
+                "uncalled argument default", "", ["function later(app)", defaults, "end"], 0; ...
+                "called argument default", [creation, "app.later();"], ["function later(self, app)", ...
+                "arguments", "self", "app.Button = uibutton();", "end", "end"], 1};
+            for index = 1:size(cases, 1)
+                source = testCase.creationFixture(cases{index, 2}, cases{index, 3});
+                [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
+                testCase.verifyEqual(nnz([document.Components.Name] == "Button"), cases{index, 4}, cases{index, 1});
+                testCase.verifyEqual(nnz(ismember([document.Components.Name], ["UIFigure", "Label"])), 2, cases{index, 1});
+                testCase.verifyEmpty(diagnostics, cases{index, 1});
+                testCase.verifyEqual(document.OriginalText, source, cases{index, 1});
+            end
+        end
+
+        % Guarantee: createComponents creates components only when the constructor runs it, whatever its name suggests.
+        % Failure mode: the figure of an uncalled createComponents becomes the root, so an app that creates no figure opens as editable.
+        function uncalledCreateComponentsCreatesNoFigure(testCase)
+            % uncalledCreateComponentsCreatesNoFigure Report the missing root instead of reading an uncalled initializer.
+            source = replace(testCase.creationFixture("", strings(1, 0)), "createComponents(app);", "");
+            [document, diagnostics] = yamada.source.AppSourceParser.parseText(source);
+            testCase.verifyEmpty(document.getComponentByName("UIFigure"));
+            testCase.verifyEmpty(document.Components);
+            testCase.verifyEqual(string({diagnostics.Code}), "invalid-root-count");
+            testCase.verifyEqual(document.OriginalText, source);
+        end
+
+        % Guarantee: a call that initialization tracing cannot follow warns that components may be missing.
+        % Failure mode: a component created by a static method or a function the class does not hold disappears without a report.
+        function unfollowedCallsWarnOfMissingComponents(testCase)
+            % unfollowedCallsWarnOfMissingComponents Disclose creations that tracing cannot reach.
+            for call = ["CreationScopeApp.build(app);", "tools.build(app, 1);", "build(app);"]
+                source = testCase.creationFixture(call, strings(1, 0));
+                [~, diagnostics] = yamada.source.AppSourceParser.parseText(source);
+                testCase.assertEqual(string({diagnostics.Code}), "unresolved-initialization-call", call);
+                testCase.verifySubstring(diagnostics.Message, "Components it creates may be missing.", call);
+            end
+        end
+
+        % Guarantee: edits, Undo, and Redo keep a creation outside initialization as source, as a parse of the edited text reads it.
+        % Failure mode: an edit binds the runtime creation, or a new component declares again the member that the creation assigns.
+        function editsKeepRuntimeCreationsAsSource(testCase)
+            % editsKeepRuntimeCreationsAsSource Compare each edit and its replay with an independent parse.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            path = fullfile(folder, "CreationScopeApp.m");
+            runtime = ["function later(app)", "app.Button = uibutton(app.UIFigure);", "end"];
+            edits = {@(document) document.insertComponent("uibutton", document.RootComponentId), ...
+                @(document) document.renameComponent(document.RootComponentId, "MainFigure"), ...
+                @(document) document.applyCallbackAction(document.RootComponentId, "SizeChangedFcn", "Connect", "later")};
+            for index = 1:numel(edits)
+                source = testCase.creationFixture("", runtime);
+                writelines(source, path, LineEnding="\r\n");
+                document = yamada.source.AppSourceParser.parseFile(path);
+                before = EditAssertions.capture(document);
+                edit = edits{index};
+                edit(document);
+                testCase.verifyNotEqual(document.CurrentText, before.Text);
+                testCase.verifyEmpty(document.getComponentByName("Button"));
+                testCase.verifyEmpty(document.Diagnostics);
+                EditAssertions.verifySource(testCase, document, before);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
     end
 
     methods (Static, Access = private)
+        function source = creationFixture(tail, extra)
+            % creationFixture Build an app whose constructor runs TAIL after creating its figure and label, with EXTRA methods.
+            arguments (Input)
+                tail (1, :) string
+                extra (1, :) string
+            end
+            arguments (Output)
+                source (1, 1) string
+            end
+            source = strjoin(["classdef CreationScopeApp < handle", "properties", ...
+                "UIFigure matlab.ui.Figure", "Label matlab.ui.control.Label", "Button matlab.ui.control.Button", "end", "methods", ...
+                "function app = CreationScopeApp", "createComponents(app);", tail, "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure();", ...
+                "app.Label = uilabel(app.UIFigure);", "app.Label.Text = ""Scope"";", "end", extra, "end", "end"], sprintf("\r\n"));
+        end
+
         function source = returnFixture(tail, configure)
             % returnFixture Build owned control-flow text without evaluating constructor conditions.
             arguments (Input)

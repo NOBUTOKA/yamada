@@ -143,6 +143,10 @@ classdef AppSourceParser
                 document.publishLoadFindings(diagnostics);
                 return
             end
+            % Only a creation the initialization runs keys the trace, as only it may own a component record.
+            spans = [statements.Span];
+            starts = [spans.StartOffset];
+            creationOffsets = creationOffsets(ismember(creationOffsets, starts(unique(initializationOrder))));
             analysis = yamada.source.SourceAnalysis.fromParsed(source, statements, initializationLayout, creationOffsets, ...
                 struct("Order", initializationOrder, "Diagnostics", initializationDiagnostics, ...
                 "Certain", initializationCertain, "Returns", initializationReturns, ...
@@ -151,7 +155,6 @@ classdef AppSourceParser
             document.Metadata.InitializationContext = struct("Order", initializationOrder, ...
                 "Certain", initializationCertain, "Returns", initializationReturns, "Layout", initializationLayout);
             % The shared rules classify every statement; this parse binds the records they accept.
-            spans = [statements.Span];
             context = struct("Statements", statements, "Order", initializationOrder, ...
                 "Certain", initializationCertain, "Layout", initializationLayout, ...
                 "PathDiagnostics", initializationDiagnostics, ...
@@ -279,6 +282,7 @@ classdef AppSourceParser
             usedProperties = strings(1, 0);
             for index = reshape(unique(order, "stable"), 1, [])
                 statement = statements(index);
+                if yamada.source.SourceClassifier.declaresArgument(statement), continue, end
                 creation = yamada.source.SourceClassifier.creationMatch(statement.Text);
                 if ~isempty(creation)
                     catalog = sourceRegistry;
