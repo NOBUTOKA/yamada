@@ -250,13 +250,13 @@ classdef SourceLocationUpdate
             %   source positions and stay where they are.
             %
             %   Source holds what yamada.source.SourceClassifier.reclassify
-            %   needs once the document holds the edited records: Identities,
-            %   the occurrence identity each edited statement keeps from the
-            %   statement it maps to, and the edited Analysis and
-            %   initialization Trace. Every statement is classified again, so
-            %   no finding before the batch survives on its own. Source also
-            %   records the grounds that yamada.model.DocumentModel checks
-            %   before it publishes the classification: Statements, the state
+            %   needs once the document holds the edited records: Mapping,
+            %   the edited statement each statement before the batch maps
+            %   to, and the edited Analysis and initialization Trace. Every
+            %   statement is classified again, so no finding before the batch
+            %   survives on its own. Source also records the grounds that
+            %   yamada.model.DocumentModel checks before it publishes the
+            %   classification: Statements, the state
             %   of each statement before the batch; Previous, the findings
             %   before the batch; FindingStatements, the statement each of
             %   them starts; and Before and Batch, the analysis and the batch
@@ -292,9 +292,10 @@ classdef SourceLocationUpdate
             %               deletion.
             %
             %   Every statement of the edited source is classified again, so
-            %   classification decides every finding: a statement that maps
-            %   to an edited statement passes its occurrence identity on, and
-            %   the findings classification derives for it keep their keys.
+            %   classification decides every finding. A statement that maps
+            %   or moved to an edited statement passes its occurrence
+            %   identity on (keptOccurrences), so the findings
+            %   classification derives for it keep their keys.
             %
             %   Statements has one element per statement before the batch,
             %   with its State, the Owner key (statementOwners) of the record
@@ -345,7 +346,6 @@ classdef SourceLocationUpdate
             % Each finding names the statement it starts, once and in its order; its statement's state decides it.
             spans = [before.Statements.Span];
             starts = [spans.StartOffset];
-            identities = struct("Index", {}, "Occurrence", {});
             old = document.SourceFindings;
             findingStatements = zeros(1, numel(old));
             for position = 1:numel(old)
@@ -355,12 +355,8 @@ classdef SourceLocationUpdate
                 if ~isempty(start), index = find(starts == start, 1); end
                 if isempty(index), continue, end
                 findingStatements(position) = index;
-                if mapping(index) > 0 && finding.Occurrence ~= "" && ~any([identities.Index] == mapping(index))
-                    % The edited statement is classified under the identity its findings had.
-                    identities(end + 1) = struct("Index", mapping(index), "Occurrence", finding.Occurrence); %#ok<AGROW>
-                end
             end
-            source = struct("Identities", identities, "Analysis", analysis, "Trace", trace, ...
+            source = struct("Analysis", analysis, "Trace", trace, ...
                 "Statements", statements, "FindingStatements", findingStatements, "Previous", old, ...
                 "Before", before, "Batch", batch, "Mapping", reshape(mapping, 1, []));
         end
@@ -404,6 +400,30 @@ classdef SourceLocationUpdate
                 end
             end
             carried.EditedOwners = edited;
+        end
+
+        function kept = keptOccurrences(carried, previous)
+            % keptOccurrences Return the occurrence identity each edited statement keeps, or "" for a new statement.
+            %   CARRIED holds the states resolveStatements settled, and
+            %   PREVIOUS the classification record of the source before the
+            %   edit, or an empty struct array. Every statement that maps or
+            %   moved to an edited statement passes its identity on, whether
+            %   or not it had findings.
+            arguments (Input)
+                carried (1, 1) struct
+                previous struct
+            end
+            arguments (Output)
+                kept (1, :) string
+            end
+            kept = strings(1, numel(carried.Analysis.Statements));
+            if isempty(previous), return, end
+            targets = reshape(carried.Mapping, 1, []);
+            moved = [carried.Statements.MovedTo];
+            % A statement the batch mapped already gave its identity to that edited statement.
+            moved(ismember(moved, targets)) = 0;
+            targets(targets == 0) = moved(targets == 0);
+            kept(targets(targets > 0)) = previous.Occurrences(targets > 0);
         end
 
         function owners = statementOwners(document, statements)

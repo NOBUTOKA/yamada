@@ -2304,7 +2304,7 @@ classdef SourceClassifier < handle
         end
 
         function occurrences = carriedOccurrences(carried)
-            % carriedOccurrences Return each edited statement's identity, kept from the statement it maps to.
+            % carriedOccurrences Return each edited statement's identity, kept from the statement it maps to or moved from.
             arguments (Input)
                 carried (1, 1) struct
             end
@@ -2315,10 +2315,8 @@ classdef SourceClassifier < handle
             prefix = string(java.util.UUID.randomUUID());
             spans = [statements.Span];
             values = prefix + ":" + string([spans.StartOffset]);
-            % An edited statement keeps the identity its findings had before the edit.
-            for identity = carried.Identities
-                values(identity.Index) = identity.Occurrence;
-            end
+            kept = carried.Occurrences ~= "";
+            values(kept) = carried.Occurrences(kept);
             occurrences = struct("Values", reshape(values, 1, []), "Prefix", prefix);
         end
     end

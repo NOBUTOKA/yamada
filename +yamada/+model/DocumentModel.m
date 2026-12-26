@@ -1005,6 +1005,7 @@ classdef DocumentModel < handle
             if ~isempty(previous) && ~isequal(previous.Texts, string({carried.Before.Statements.Text}))
                 previous = struct([]);
             end
+            carried.Occurrences = yamada.model.SourceLocationUpdate.keptOccurrences(carried, previous);
             record = yamada.source.SourceClassifier.reclassify(obj, carried, previous);
             yamada.model.DocumentModel.verifySourceClassification(obj, carried, published, record);
             % The published findings and flags are composed from the checked target log, and from nothing else.
@@ -1085,7 +1086,7 @@ classdef DocumentModel < handle
             % The record keys findings with the identities the edit carried, and positions elsewhere.
             spans = [carried.Analysis.Statements.Span];
             occurrences = record.Prefix + ":" + string([spans.StartOffset]);
-            for identity = reshape(carried.Identities, 1, []), occurrences(identity.Index) = identity.Occurrence; end
+            occurrences(carried.Occurrences ~= "") = carried.Occurrences(carried.Occurrences ~= "");
             assert(isequal(record.Occurrences, reshape(occurrences, 1, [])), id, ...
                 "The record keys findings with other statement identities than the edit carried.");
         end
