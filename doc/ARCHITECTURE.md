@@ -149,6 +149,7 @@ This walk-through follows one value typed into the Inspector, for example a new 
 - Overlay move and resize gestures commit `Position` through the same batch path as Inspector rows and dialogs, so they get the same validation.
 - Only `DocumentModel` changes component membership, order, and hierarchy links. `ComponentRecord.ParentId`, `addChild`, `removeChild`, and `replaceChildren` are restricted to the document and to the builders that link detached records.
 - Value and source-binding writes are restricted to the document, its operation classes, the parser, the new-app builder, and tests, which use them to set up model states for focused checks. They are `ComponentRecord.setProperty`, `removeProperty`, `restoreProperties`, `restoreSettings`, `recordSetting`, and `synchronizeSourceSettings`, `PropertyEntry.setLiteral`, `setSourceExpression`, and `applySourceSetting`, `DocumentModel.addComponent`, and the publication steps `SourceLiteralTransaction.applyModel`, `SourceLiteralBatchTransaction.applyModel`, and `SourceLocationUpdate.applyValidated`. A published document therefore changes only through a command that publishes the matching source, and no later command has to carry an unpublished value.
+- A published document lists its components in the order in which its source creates them, as a parse does, whatever edit added or moved them.
 - Every change of component membership, order, or hierarchy advances the document's structure revision. Value edits do not.
 - A cached component lookup never returns a wrong record, even when its index is stale.
 

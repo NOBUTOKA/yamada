@@ -143,7 +143,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             % Create fresh generated records in the live document and check them there;
             % original source offsets never become edit targets.
             parent = document.getComponent(parentId); beforeChildren = parent.Children;
-            before = document.CurrentSource;
+            before = document.CurrentSource; beforeOrder = string({document.Components.Id});
             [~, batch] = document.publishAppliedComponentPatches(newNames, strings(1, 0), ...
                 @() yamada.model.operation.SubtreeEdit.attachedCopies(document, snapshot, plan, parentId, newIds, newNames));
             frozen = yamada.model.SubtreeSnapshot(document, newIds(1));
@@ -151,6 +151,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             [~, order] = ismember(newIds, string({inserted.Id})); inserted = inserted(order); component = inserted(1);
             edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
                 "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
+                "BeforeOrder", beforeOrder, "AfterOrder", string({document.Components.Id}), ...
                 "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
@@ -222,10 +223,15 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 fresh.CreationArguments = record.CreationArguments;
                 fresh.Metadata = record.Metadata;
                 fresh.IsEditable = record.IsEditable;
-                destinationId = parentId;
-                if index > 1, destinationId = newIds(oldIds == record.ParentId); end
-                document.addComponent(fresh, destinationId);
                 inserted(end + 1) = fresh; %#ok<AGROW>
+            end
+            % The copied statements keep the order of the originals, so the document lists the copies as those create them.
+            sequences = arrayfun(@(record) record.Metadata.InitializationCreationSequence, snapshot.Records);
+            [~, creationOrder] = sort(sequences);
+            for index = reshape(creationOrder, 1, [])
+                destinationId = parentId;
+                if index > 1, destinationId = newIds(oldIds == snapshot.Records(index).ParentId); end
+                document.addComponent(inserted(index), destinationId);
             end
             for change = plan.Changes
                 if change.Remove, inserted(1).removeProperty(change.Path); else, inserted(1).setProperty(change.Path, change.Value); end

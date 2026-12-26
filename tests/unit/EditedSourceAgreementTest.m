@@ -89,6 +89,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
             testCase.verifyEqual(string({document.Components.Name}), string({reparsed.Components.Name}));
         end
 
+        % Guarantee: pasting a nested subtree lists the copies in the order in which opening the source lists them, also after Undo and Redo.
+        % Failure mode: the document lists the copies by hierarchy until it is reopened. moveKeepsComponentsInCreationOrder covers existing components only, and the clipboard tests compare the tree.
+        function pasteKeepsComponentsInCreationOrder(testCase)
+            % pasteKeepsComponentsInCreationOrder Copy a group whose second tab is created before the first tab's child.
+            document = yamada.source.AppSourceParser.parseText(appSource(["app.Group = uitabgroup(app.UIFigure);", ...
+                "app.First = uitab(app.Group);", "app.Second = uitab(app.Group);", "app.Target = uilabel(app.First);"], ...
+                ["Group", "First", "Second", "Target"]));
+            clipboard = document.copySubtree(document.getComponentByName("Group").Id);
+            testCase.verifyEdit(document, @() document.pasteSubtree(clipboard, document.RootComponentId));
+            reparsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
+            expected = string({reparsed.Components.Name});
+            testCase.verifyEqual(string({document.Components.Name}), expected);
+            document.undo();
+            document.redo();
+            testCase.verifyEqual(string({document.Components.Name}), expected);
+        end
+
         % Guarantee: pasting axes that command syntax configures applies the same command to the copy.
         % Failure mode: Paste stops with an index error, or the copied command configures other axes. Clipboard tests copy axes whose calls name them.
         function pasteCopiesAxesCommands(testCase)
