@@ -213,6 +213,7 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 - A component reference is read as MATLAB reads it: `app.Second`, `app . Second`, and a reference split by a `...` continuation around the dot all name the same component. Three or more consecutive periods start a continuation, so `app....` is not a reference.
 - This applies to creation targets, parent arguments, assignment targets, and the values of `SelectedTab`, `SelectedObject`, and `ContextMenu`.
 - Renaming such a reference replaces only the name and keeps spacing, continuations, and comments.
+- Your code may use a name that no component has. Renaming a component to that name is refused when the code sets a property, creates a child, or changes axes through it after the component is created, because that code would then act on the renamed component. Code that only reads the name stays as written and then refers to the renamed component.
 - Dynamic forms such as `app.(name)`, `getfield(app, name)`, or text passed to `eval` are kept as written and are not updated by Rename, Paste, or Move.
 
 ### Canvas

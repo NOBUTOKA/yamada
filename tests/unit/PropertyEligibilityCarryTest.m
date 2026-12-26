@@ -1,6 +1,7 @@
 classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEligibilityCarryTest < matlab.unittest.TestCase
-    % PropertyEligibilityCarryTest Verify literal edits reuse only unchanged operation conditions.
-    %   Catalog effects guard reuse; property names are not an optimization allowlist.
+    % PropertyEligibilityCarryTest Verify that literal edits keep the Copy and Delete conditions of the edited component.
+    %   The conditions are read from the document each time, and an independent
+    %   copy of the edited document must give the same answers.
     properties (TestParameter)
         % Scenario - Representative literal families and layout placements.
         Scenario struct = struct("absoluteText", struct("Depth", 0, "Setting", "Tooltip"), ...
@@ -10,10 +11,10 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEligibilityCarryTe
             "nestedNumber", struct("Depth", 4, "Setting", "FontSize"))
     end
     methods (Test)
-        function newLiteralSettingsKeepCachedConditions(testCase, Scenario)
-            % newLiteralSettingsKeepCachedConditions Avoid source inspection for safe additions.
-            % Guarantee: safe literal additions reuse cached command conditions.
-            % Failure mode: every literal edit reinspects source to answer Copy and Delete availability, slowing editing.
+        function newLiteralSettingsKeepCommandConditions(testCase, Scenario)
+            % newLiteralSettingsKeepCommandConditions Compare the conditions before and after adding a literal setting.
+            % Guarantee: adding a literal setting leaves Copy and Delete as available for the component as before.
+            % Failure mode: the edit replaces or loses the component's record, so its commands are refused although it is still selected.
             [document, registry, source] = fixture(Scenario.Depth);
             Setting = Scenario.Setting;
             document.validatePropertyCommit();
