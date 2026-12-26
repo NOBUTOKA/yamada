@@ -245,6 +245,19 @@ classdef PropertySettingSyntax
             if ~safe, location.SourceExpression = valueText; end
             setting = yamada.model.PropertySetting(path, value, location);
         end
+
+        function text = valueText(statement, span)
+            % valueText Read a value range of a statement as a parse records it, without comments and line breaks.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+                span (1, 1) omal.SourceSpan
+            end
+            arguments (Output)
+                text (1, 1) string
+            end
+            offsets = statement.CodeOffsets;
+            text = extractBetween(statement.Text, find(offsets == span.StartOffset, 1), find(offsets == span.EndOffset, 1, "last"));
+        end
     end
 
     methods (Static)

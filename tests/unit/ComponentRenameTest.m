@@ -4,6 +4,25 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
     %   references, and rejection of unresolved or conflicting names.
 
     methods (Test)
+        % Guarantee: after a rename and its Undo, a reference written across a continuation shows the same expression as in the reopened source.
+        % Failure mode: the expression takes over the continuation and its comment, so the Inspector shows source that a reopened document does not.
+        function continuedReferenceReadsAsReopened(testCase)
+            % continuedReferenceReadsAsReopened Compare a continued ContextMenu reference with a parse of the edited source.
+            source = strjoin(["classdef ContinuedApp < handle", "properties", "UIFigure", "Menu", "Button", "end", "methods", ...
+                "function app = ContinuedApp", "createComponents(app);", "end", "function createComponents(app)", ...
+                "app.UIFigure = uifigure('Visible', 'off');", "app.Menu = uicontextmenu(app.UIFigure);", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Button.ContextMenu = app. ... note", "    Menu;", ...
+                "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            shown = @(item) item.getComponentByName("Button").getProperty("ContextMenu").SourceExpression;
+            opened = shown(document);
+            document.renameComponent(document.getComponentByName("Menu").Id, "Actions");
+            testCase.verifySubstring(document.CurrentText, "... note");
+            testCase.verifyEqual(shown(document), shown(yamada.source.AppSourceParser.parseText(document.CurrentText)));
+            document.undo();
+            testCase.verifyEqual(shown(document), opened);
+        end
+
         % Guarantee: only handlers proven to be default names follow a rename.
         % Failure mode: a custom or shared handler is renamed, breaking other bindings.
         function legacyGeneratedNamesMigrateOnlyDuringExplicitRename(testCase)

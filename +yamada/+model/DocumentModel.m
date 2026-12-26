@@ -2692,7 +2692,8 @@ classdef DocumentModel < handle
                         end
                     end
                     if setting.ValueKind == "expression" && ~isempty(setting.ValueSpan)
-                        record.Location.SourceExpression = extractBetween(state.Text, setting.ValueSpan.StartOffset, setting.ValueSpan.EndOffset);
+                        statement = analysis.Statements(analysis.statementIndices(setting.SourceSpan));
+                        record.Location.SourceExpression = yamada.source.PropertySettingSyntax.valueText(statement, setting.ValueSpan);
                     end
                     settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
                 end
