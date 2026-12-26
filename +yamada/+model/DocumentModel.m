@@ -770,11 +770,11 @@ classdef DocumentModel < handle
             end
 
             % Validation findings: a full check of the copy, or only what the commit certified.
-            diagnostics = yamada.model.Diagnostic.empty; pending = strings(1, 0); certified = resolve;
+            diagnostics = yamada.model.Diagnostic.empty; certified = resolve;
             if resolve
                 diagnostics = yamada.validation.ModelValidator.check(obj).Diagnostics;
             elseif ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
-                diagnostics = obj.Validation.Diagnostics; pending = obj.Validation.Pending; certified = true;
+                diagnostics = obj.Validation.Diagnostics; certified = true;
             end
             projected = struct("Code", {}, "Severity", {}, "Owner", {}, "Message", {}, "Check", {});
             for diagnostic = reshape(diagnostics, 1, [])
@@ -802,7 +802,7 @@ classdef DocumentModel < handle
             % Membership order depends on how records were materialized, not on the edit.
             [~, order] = sort(string({model.Name})); model = model(order);
             view = struct("Text", obj.CurrentText, "Model", model, "HasDiagnostics", certified, ...
-                "Diagnostics", projected, "Pending", pending, "States", states);
+                "Diagnostics", projected, "States", states);
         end
     end
 
@@ -2000,12 +2000,6 @@ classdef DocumentModel < handle
             % Only this editor post-commit path consumes proof; generation and saving still validate fully.
             % A result that does not answer every check is no proof, even for the current inputs.
             if ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
-                if ~isempty(obj.Validation.Pending)
-                    % The pending owners' checks replace only their own earlier findings.
-                    ids = string({obj.Components(ismember(string({obj.Components.Name}), obj.Validation.Pending)).Id});
-                    [~, result] = yamada.validation.ModelValidator.validateOwners(obj, ids);
-                    obj.Validation = obj.Validation.withChecked(result);
-                end
                 obj.publishValidationFindings(obj.Validation.Diagnostics);
                 diagnostics = obj.reportValidation(obj.Validation.Diagnostics);
                 return
@@ -2984,13 +2978,12 @@ classdef DocumentModel < handle
                 obj.Validation = yamada.model.ValidationReuse(obj, currentContext, validation.Result, "properties|" + id);
                 obj.publishValidationFindings(validation.Result.Diagnostics);
             elseif carryValidation && prepared.CanReuseStates
-                pending = component.Name;
-                if all(ismember(string({changes.Path}), string({beforeSettings.Path})))
-                    % Existing owned slots need no second check after their finite local proof.
-                    pending = strings(1, 0);
-                end
+                % The transaction proved the literals, not the owner's checks, so those run on the applied values.
+                [~, checked] = yamada.validation.ModelValidator.validateOwners(obj, id);
                 obj.Validation = yamada.model.ValidationReuse(obj, currentContext, yamada.validation.ValidationResult( ...
-                    yamada.model.SourceLocationUpdate.relocateDiagnostics(evidence.Diagnostics, prepared.Batch), evidence.Completed), strings(1, 0), pending);
+                    yamada.model.SourceLocationUpdate.relocateDiagnostics(evidence.Diagnostics, prepared.Batch), evidence.Completed), ...
+                    strings(1, 0)).withChecked(checked);
+                obj.publishValidationFindings(obj.Validation.Diagnostics);
             end
             edit = struct("Kind", "source-property", "ComponentId", id, "Changes", changes, ...
                 "SettingIdentities", yamada.model.SourcePropertyHistory.capture(beforeSettings, component.Settings, string({changes.Path}), ...
