@@ -138,7 +138,7 @@ yamada reads literal axes setup calls supported by the release catalog, such as 
 - Callback connections are copied with the component and reuse the existing methods. A connection to a method that the destination does not define is kept with a warning and can be fixed in the Callbacks dialog.
 - Delete removes the component's declaration, initialization, and callback connections, and keeps the callback methods. A parent's selection of the deleted child is adjusted in the same Undo step.
 - References in your own code, and initialization yamada does not recognize, are not updated.
-- Components unavailable in the running release keep their source settings through these operations. Moving one within its parent still requires explicit placement settings that yamada owns.
+- Components unavailable in the running release keep their source settings through these operations. Moving one within its parent still requires explicit placement settings that yamada owns. A component that is read-only only because its parent is unavailable cannot be moved or pasted outside that parent.
 
 ### Callback management
 

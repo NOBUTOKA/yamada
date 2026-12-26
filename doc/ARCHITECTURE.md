@@ -591,6 +591,7 @@ MATLAB exposes window activation only through `FigureActivated`, an undocumented
 - Delete and Cut remove the source ranges owned by the subtree, including unavailable descendants and their callback registrations. Callback methods stay. A surviving parent's owned child reference is repaired in the same edit.
 - Moving a container keeps its unavailable descendants and their parent relationships.
 - Moving an unavailable component itself checks the destination with its source catalog. A move within its parent needs owned, explicit placement literals and patches only their values.
+- `SubtreePlacementPlanner` refuses to move or paste a component outside its parent when only that parent makes it unavailable, because its availability, and with it every check of the component, would change.
 - Paste resolves each component in its own release's catalog. An unavailable component uses its recorded catalog only for its own definition; available components, the destination, generation, and Preview use the running catalog.
 - Availability never implies release-specific setter interactions; source changes still pass the ownership and transaction checks.
 - Open and Reload intersect the catalog availability ranges of recognized variants and explicit properties; missing bounds stay open. A running release outside the range, or conflicting bounds, produces a range diagnostic reported before all others. The range reflects observed features, not a compatibility proof.

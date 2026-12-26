@@ -119,6 +119,26 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             testCase.verifySubstring(document.CurrentText, callback);
         end
 
+        % Guarantee: a component that only its unavailable parent makes read-only cannot leave that parent by a move or a paste.
+        % Failure mode: the source becomes available there while the document still reports the component unavailable and read-only.
+        function childOfUnavailableParentCannotLeaveIt(testCase)
+            % childOfUnavailableParentCannotLeaveIt Refuse edits that would change what the component is.
+            useCatalogRelease(testCase, "R2023a");
+            source = join(["classdef ReleaseExample < handle", "properties", "Figure", "Picker", "Inner", "end", ...
+                "methods", "function app = ReleaseExample", "app.Figure = uifigure();", ...
+                "app.Picker = uicolorpicker(app.Figure);", "app.Inner = uilabel(app.Picker);", ...
+                "app.Inner.Position = [1 2 30 20];", "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            inner = document.getComponentByName("Inner");
+            testCase.assertTrue(inner.isReleaseUnavailable());
+            snapshot = document.copySubtree(inner.Id);
+            testCase.verifyError(@() document.reparentSubtree(inner.Id, document.RootComponentId), ...
+                "yamada:DocumentModel:UnsafeSubtreeEdit");
+            testCase.verifyError(@() document.pasteSubtree(snapshot, document.RootComponentId), ...
+                "yamada:SubtreePlacementPlanner:ParentUnavailable");
+            testCase.verifyEqual(document.CurrentText, source);
+        end
+
         function editorCommandsRetainBindingsAcrossSaveAndHistory(testCase, Operation)
             % editorCommandsRetainBindingsAcrossSaveAndHistory Compare every structural command with independent source loading.
             [document, registry] = fixture();

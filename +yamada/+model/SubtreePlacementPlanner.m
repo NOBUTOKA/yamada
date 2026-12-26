@@ -110,6 +110,11 @@ classdef SubtreePlacementPlanner
                     error("yamada:SubtreePlacementPlanner:InvalidParent", "The destination does not accept this construction style.");
                 end
             end
+            % A root that the running catalog knows is unavailable only through its parent, so another parent would change what it is.
+            if isfield(root.Metadata, "UnavailableRelease") && rootCatalog == registry && parentId ~= root.ParentId
+                error("yamada:SubtreePlacementPlanner:ParentUnavailable", ...
+                    "This component is read-only because its parent is unavailable in this MATLAB release, so it cannot leave that parent.");
+            end
             definitions = rootCatalog.getEffectiveProperties(root.Factory, parent.Factory, root.CreationArguments);
             if movingSourceOnly
                 % Only certain literal geometry may be changed by a structural operation.
