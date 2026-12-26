@@ -3487,6 +3487,8 @@ classdef DocumentModel < handle
             [~, reverse] = ismember(execution.Owners, fliplr(execution.Trace.Order));
             lastVisits = numel(execution.Trace.Order) + 1 - reverse;
             projectionExecution = execution; projectionExecution.ScopeMethods = analysis.Layout.Methods;
+            % Without edits the analysis is the current one, whose sequence map belongs to the edit before it.
+            if isempty(batch.Edits), projectionExecution.SequenceMap = 1:sum(execution.Counts); end
             projection = obj.prepareSettingProjection(batch, projectionExecution, changed);
             bulkSettings = false;
             if ~isempty(projected) && isfield(projection, "Before")
@@ -3495,7 +3497,7 @@ classdef DocumentModel < handle
                 bulkSettings = isfield(candidateProjection, "Before");
                 if bulkSettings, candidate.publishSettingProjection(candidateProjection); end
             end
-            rangeExecution = rmfield(execution, "Trace");
+            rangeExecution = rmfield(projectionExecution, ["Trace" "ScopeMethods"]);
             for owner = 1:numel(obj.Components)
                 component = obj.Components(owner);
                 other = candidate.Components(candidateOrder(owner));
