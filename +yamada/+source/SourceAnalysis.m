@@ -296,10 +296,14 @@ classdef SourceAnalysis < handle
             % Facts carry over only for statements whose text and line start the batch left, as for editor patches.
             assert(numel(addedOwner) == numel(addedPositions));
             analysis.compileStatementFacts(obj, batch);
-            % A renamed component keeps the statements the parser attributed to it by inference.
+            % A renamed component keeps the statements the parser attributed to it by inference. A statement
+            % that names its owner was read from its text: it may name what no component has, as after Undo.
             beforeNames = analysis.Facts.ComponentName;
             for rename = mappings
-                analysis.Facts.ComponentName(beforeNames == rename.OldName) = rename.NewName;
+                attributed = find(beforeNames == rename.OldName);
+                inferred = arrayfun(@(index) yamada.source.SourceFormatting.statementOwner( ...
+                    analysis.Statements(index).Text) == "", attributed);
+                analysis.Facts.ComponentName(attributed(inferred)) = rename.NewName;
             end
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
             analysis.refreshCodeMask(obj, mapping);

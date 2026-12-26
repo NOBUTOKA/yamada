@@ -1342,6 +1342,7 @@ Editor edits carry a known footprint through binding and publication. `EditImpac
 
 - Renames check the member list, MATLAB identifiers, and inherited members. Dynamic member access, aliases of `app`, and members of other objects keep their text and do not block a rename.
 - A rename binds no new setting or child. A name the source uses without a component is accepted while the renamed component takes over none of its statements, so a reference to it resolves. Otherwise the rename is refused as a name collision.
+- A rename and its Undo change the owner of a statement only where the parser inferred it. A statement that names its owner keeps the name written in it.
 - Only static `app.<Name>` references (including across continuations), owned default callback names, and their help text are replaced.
 - Rename and Move read references through `ComponentReference`, which reports facts about each identifier: the object before its dot and whether that object is a member, a preceding `@`, a following call and its first argument, and its tokens. Each caller decides from these facts:
   - `app.Button` follows a rename; `other.app.Button` does not.

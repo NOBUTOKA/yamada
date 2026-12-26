@@ -262,6 +262,25 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             end
         end
 
+        % Guarantee: after Undo of a rename to a name the source already used, a later edit writes what it writes without the rename.
+        % Failure mode: Undo attributes the statements of the undeclared name to the component, so an inserted setting loses its separation from them.
+        function undoneRenameLeavesUndeclaredNamesUnattributed(testCase)
+            % undoneRenameLeavesUndeclaredNamesUnattributed Compare one edit after a rename and Undo with the same edit alone.
+            texts = strings(1, 2);
+            for renamed = [false true]
+                document = ComponentRenameTest.withUndeclaredName("uipanel", "set(app.Ghost, 'Title', 'g');");
+                owner = document.getComponentByName("Owner").Id;
+                if renamed
+                    document.renameComponent(owner, "Ghost");
+                    document.undo();
+                end
+                document.commitPropertyChanges(owner, struct("Path", "Title", "Value", 't'));
+                EditAssertions.verifySource(testCase, document);
+                texts(renamed + 1) = document.CurrentText;
+            end
+            testCase.verifyEqual(texts(2), texts(1));
+        end
+
         % Guarantee: a rename updates static references written across a continuation and leaves dynamic access and aliases as written.
         % Failure mode: a rename is refused because dynamic code exists elsewhere, or it drops a continuation comment or rewrites a dynamic spelling.
         function dynamicDispatchAndAliasesKeepTheirText(testCase)
