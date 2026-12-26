@@ -2572,7 +2572,7 @@ classdef DocumentModel < handle
                 "Previous", yamada.model.SourceFinding.empty(1, 0), "Registry", {yamada.model.ComponentRegistry.current()}, ...
                 "Model", yamada.source.SourceClassifier.bindingDigest(obj), "Findings", obj.SourceFindings, ...
                 "Flags", yamada.model.DocumentModel.classificationFlags(parsed.Metadata));
-            obj.ClassificationRecord = parsed.ClassificationRecord;
+            obj.ClassificationRecord = yamada.source.SourceClassifier.withIdentities(parsed.ClassificationRecord, joined);
             obj.publishValidationFindings(yamada.model.DocumentModel.boundFindings(parsed.ValidationDiagnostics, joined));
             obj.Metadata = parsed.Metadata;
             obj.publishCurrentSource(state.withAnalysis(parsed.sourceAnalysis()));

@@ -244,6 +244,42 @@ classdef SourceClassifier < handle
     end
 
     methods (Static)
+        function record = withIdentities(record, joined)
+            % withIdentities Give a parse's classification record the identities of the live records JOINED pairs with its records.
+            %   JOINED maps each record identity of the parse to a live one,
+            %   as for the findings the parse published. The inputs a target
+            %   read name records by identity too, inside their keys and
+            %   values, so a later classification can reuse the target only
+            %   when those are replaced as well.
+            arguments (Input)
+                record (1, 1) struct
+                joined dictionary
+            end
+            arguments (Output)
+                record (1, 1) struct
+            end
+            from = keys(joined); to = values(joined);
+            if isempty(from) || isequal(from, to), return, end
+            for field = ["Creations", "Visits"]
+                targets = record.(field);
+                named = intersect(["Keys", "Values", "StateKeys", "RecordId", "RecordKey", "CreatedId"], string(fieldnames(targets)));
+                for index = 1:numel(targets)
+                    for name = reshape(named, 1, [])
+                        targets(index).(name) = replace(targets(index).(name), from, to);
+                    end
+                    % Findings name their owner, and binder requests the record they bind.
+                    for item = 1:numel(targets(index).Templates)
+                        targets(index).Templates(item).Owner = replace(targets(index).Templates(item).Owner, from, to);
+                    end
+                    if field == "Creations", continue, end
+                    for item = 1:numel(targets(index).Bindings)
+                        targets(index).Bindings(item).RecordId = replace(targets(index).Bindings(item).RecordId, from, to);
+                    end
+                end
+                record.(field) = targets;
+            end
+        end
+
         function record = reclassify(document, carried, previous)
             % reclassify Classify every statement of an edited source against the records the edit published.
             %   CARRIED is the source part of the annotations that
