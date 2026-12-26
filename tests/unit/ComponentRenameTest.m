@@ -248,6 +248,20 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             EditAssertions.verifyUnchanged(testCase, document, captured);
         end
 
+        % Guarantee: a rename to an undeclared name whose settings, children, or axes calls it would take over is refused as a name collision.
+        % Failure mode: the user sees an internal classification error, or the component silently gains settings another name was written for.
+        function namesConfiguredWithoutAComponentAreRefused(testCase)
+            % namesConfiguredWithoutAComponentAreRefused Refuse to take over source written for an undeclared name.
+            for statement = ["app.Ghost.Title = 'g';", "app.Kid = uilabel(app.Ghost);", "title(app.Ghost, 'g');"]
+                factory = "uipanel"; if startsWith(statement, "title"), factory = "uiaxes"; end
+                document = ComponentRenameTest.withUndeclaredName(factory, statement);
+                captured = EditAssertions.capture(document);
+                testCase.verifyError(@() document.renameComponent(document.getComponentByName("Owner").Id, "Ghost"), ...
+                    "yamada:DocumentModel:ComponentNameCollision", statement);
+                EditAssertions.verifyUnchanged(testCase, document, captured);
+            end
+        end
+
         % Guarantee: a rename updates static references written across a continuation and leaves dynamic access and aliases as written.
         % Failure mode: a rename is refused because dynamic code exists elsewhere, or it drops a continuation comment or rewrites a dynamic spelling.
         function dynamicDispatchAndAliasesKeepTheirText(testCase)
@@ -467,6 +481,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
     end
 
     methods (Static, Access = private)
+        function document = withUndeclaredName(factory, statement)
+            % withUndeclaredName Parse an app that creates Owner and then runs a statement on the undeclared name Ghost.
+            arguments (Input)
+                factory (1, 1) string
+                statement (1, 1) string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            document = yamada.source.AppSourceParser.parseText(strjoin(["classdef GhostApp < handle", "    properties", ...
+                "        UIFigure", "        Owner", "        Kid", "    end", "    methods", ...
+                "        function app = GhostApp", "            createComponents(app);", "        end", ...
+                "        function createComponents(app)", "            app.UIFigure = uifigure('Visible', 'off');", ...
+                "            app.Owner = " + factory + "(app.UIFigure);", "            " + statement, ...
+                "        end", "    end", "end", ""], newline));
+        end
+
         function [document, button, registry] = newButton()
             % newButton Create a small new document with one editable button.
             arguments (Output)

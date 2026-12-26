@@ -115,7 +115,17 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
 
             % Publish the patch and record it as one reversible history step.
             sourceBefore = document.CurrentSource;
-            document.publishIdentifierPatch(batch, projected, after, componentId, newName);
+            try
+                document.publishIdentifierPatch(batch, projected, after, componentId, newName);
+            catch exception
+                % A rename binds no new setting or child, so it cannot take over source written for an undeclared name.
+                if exception.identifier ~= "yamada:SourceClassifier:UnboundStatement", rethrow(exception), end
+                found = yamada.source.ComponentReference.sourceOccurrences(source, analysis.Statements, names.Code, newName);
+                if ~any(arrayfun(@(entry) entry.Owner == "app" && ~entry.OwnerQualified, found)), rethrow(exception), end
+                failure = MException("yamada:DocumentModel:ComponentNameCollision", ...
+                    "The source already uses app.%s, a name no component has. Choose another name, or change that code first.", newName);
+                throw(addCause(failure, exception));
+            end
             edit = struct("Kind", "rename", "ComponentId", componentId, ...
                 "OldName", oldName, "NewName", newName, "After", after, ...
                 "IndexedRename", true, ...
