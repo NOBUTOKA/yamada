@@ -525,7 +525,10 @@ classdef DocumentModel < handle
                 % The checkpoint renamed the history before the file was written.
                 [text, history] = checkpoint.renamedHistory(obj);
                 batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
-                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
+                % The renamed source keeps every statement, so each keeps its occurrence identity.
+                parsed = obj.parseSource(text);
+                parsed.keepOccurrences(obj, batch);
+                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId), parsed);
                 obj.History = history;
             end
             obj.SavedSource = checkpoint;
@@ -540,6 +543,27 @@ classdef DocumentModel < handle
                 obj.publishCurrentSource(obj.CurrentSource);
                 obj.adoptValidationProof(checkpoint.validationProof());
             end
+        end
+
+        function keepOccurrences(obj, previous, batch)
+            % keepOccurrences Give this parse's classification the statement identities of the document it edits.
+            %   PREVIOUS holds the source before BATCH and this document the
+            %   parse of the source after it. A statement that BATCH maps to
+            %   an edited statement passes its identity on.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                previous (1, 1) yamada.model.DocumentModel
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            mapping = yamada.source.EditorSourceProjection.statementMap(previous.sourceAnalysis(), obj.sourceAnalysis(), batch);
+            record = obj.ClassificationRecord; parsed = record.Occurrences;
+            record.Occurrences(mapping(mapping > 0)) = previous.ClassificationRecord.Occurrences(mapping > 0);
+            findings = obj.SourceFindings;
+            for index = 1:numel(findings)
+                at = find(parsed == findings(index).Occurrence, 1);
+                if ~isempty(at), findings(index) = findings(index).withOccurrence(record.Occurrences(at)); end
+            end
+            obj.publishSourceFindings(findings, record);
         end
 
         function endEditRestore(obj)

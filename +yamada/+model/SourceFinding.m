@@ -88,6 +88,18 @@ classdef SourceFinding
             obj.Region = region;
         end
 
+        function obj = withOccurrence(obj, occurrence)
+            % withOccurrence Return the same record for the statement occurrence that another parse named OCCURRENCE.
+            arguments (Input)
+                obj (1, 1) yamada.model.SourceFinding
+                occurrence (1, 1) string
+            end
+            arguments (Output)
+                obj (1, 1) yamada.model.SourceFinding
+            end
+            obj.Occurrence = occurrence;
+        end
+
         function values = diagnostics(obj)
             % diagnostics Return the diagnostics of the records, in record order.
             arguments (Input)
