@@ -3,11 +3,6 @@ classdef SubtreePlacementPlanner
     %   This utility never mutates records. Reparent and Paste share its catalog,
     %   grid occupancy, and absolute/grid conversion rules.
 
-    properties (Constant, GetAccess = {?yamada.model.DocumentEditAvailability, ?yamada.model.SourceLiteralTransaction})
-        % InputPropertyPaths - Stored settings consumed by placement and occupancy planning.
-        InputPropertyPaths string = ["Position", "Layout.Row", "Layout.Column", "RowHeight", "ColumnWidth"]
-    end
-
     methods (Static)
         function accepted = accepts(document, parent, definition, excludedIds)
             % accepts Decide catalog and child-family compatibility before constructing a placement edit.
