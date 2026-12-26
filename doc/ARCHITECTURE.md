@@ -207,7 +207,7 @@ Each guarantee a published document gives rests on its own code:
 | No component is *unbound*, that is, lacks its source statements | The publication steps of Insert, Paste, and the other edits that add components, which bind each new component to its statements |
 | No value is *unpublished*, that is, differs from its source setting | The publication steps of each operation, which write the values it changed into the source |
 
-`hasPublishedModel` checks only the first guarantee. The others hold because only publication steps stamp the revision, and each establishes them before it stamps; no boundary check verifies them.
+`hasPublishedModel` checks only the first guarantee. The others hold because only publication steps stamp the revision, and each establishes them before it stamps. The boundary completes the analysis results, as [Analysis results at an edit boundary](#analysis-results-at-an-edit-boundary) describes, but does not compare them with the source again.
 
 These conditions keep every edit boundary of a document in scope published:
 
@@ -225,6 +225,26 @@ By induction over the edits, every document the editor reads between commands is
 Inside an edit, from its first write until its publication, the live document may hold unbound components, which Insert and Paste add before binding their statements, and unpublished values, which a property or Grid Layout edit writes before generating source. An edit binds the components it adds before it ends, so no edit starts with an unbound component, and unpublished values belong to the owners the current edit changed. Candidates derive their own such state from a published document.
 
 To show that a branch is unreachable from user commands, name each caller and the document it receives. A caller that runs at a boundary on the live document may assume all four guarantees. A caller inside an edit or on a candidate may assume only what the edits that reach it establish before the call, case by case. Unpublished models remain possible inputs unless the branch is limited to the editor's documents. A change that weakens a condition here must revisit the code and tests that rely on it.
+
+### Analysis results at an edit boundary
+
+`NewAppFactory.create`, `parseFile`, and every successful edit return a published document with complete analysis results:
+
+- The source analysis, the classification record, and the owner of each statement describe the current text.
+- The validation findings answer every check that a full validation of the document runs, for the current inputs and catalog.
+- No cached evaluation, validation, callback preparation, or component lookup of an earlier revision is kept. A missing cache is computed when it is next read.
+
+`EditTransaction.run` calls `DocumentModel.finishAnalysisUpdate` after the edit body, before it checks that the document is published. The method handles every `EditKind` member and refuses one it does not name. Copy must leave the document's inputs unchanged; every other kind completes the results the same way.
+
+The operations update the results they know to change, but the boundary step does not rely on their choice. `EditImpact` compares the model inputs that `EvaluationContext` captured before and after the edit and decides which components' checks and evaluated states may differ. It holds every rule about what `ModelValidator` and `PropertyStateResolver` read, and the operations use the same rules, so no operation has rules of its own.
+
+- `ValidationReuse.Performed` lists the checks that ran on the current inputs. The step repeats each affected check that is not in it.
+- `EvaluationContext` marks the states it carried from an earlier context. The step removes each affected state that has the mark.
+- Without a current validation that answers every check, the step runs the full check. None of these parses the source.
+
+`EditImpact` ignores source positions and compares the execution order of the remaining settings instead. When a check or a policy starts to read another input, add that input there. An operation may name components it changed; that only widens the result. The step refuses source results of another text, and the refusal rolls the edit back.
+
+A failed edit restores the published findings but discards the validation evidence with the caches. The next edit or commit runs the full check again.
 
 ### Transaction and rollback
 
@@ -1284,7 +1304,7 @@ Effect classifications and evidence per property are in the [application effect 
 
 **Details**
 
-Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the components still pending a recheck. It holds a `ValidationResult`: validation findings only, so reusing it never restores or removes another finding, with the checks they answer. It reads as complete only when those checks are every check a full validation of the document runs. `validatePropertyCommit` reuses a current result only when its checks are complete in that sense, and `generationDiagnostics` bounds its check only on a completely validated baseline; otherwise each validates fully. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
+Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, the checks that ran on those inputs, and the components still pending a recheck. It holds a `ValidationResult`: validation findings only, so reusing it never restores or removes another finding, with the checks they answer. It reads as complete only when those checks are every check a full validation of the document runs. `validatePropertyCommit` reuses a current result only when its checks are complete in that sense, and `generationDiagnostics` bounds its check only on a completely validated baseline; otherwise each validates fully. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
 
 Full parsing binds its diagnostics and states to the final input and catalog revision. For eligible literals, `SourceLiteralTransaction` validates the emitted settings before publication, reuses unaffected states from that baseline, and prepares diagnostics, which `validatePropertyCommit` then publishes without validating again. Component separator formatting scans only the inserted text and its neighbors through the statement indexes of the exact `SourceAnalysis`.
 
@@ -1313,7 +1333,7 @@ Full parsing binds its diagnostics and states to the final input and catalog rev
 
 **Details**
 
-Editor edits carry a known footprint through binding and publication. `EvaluationContext.editScope` separates owners whose inputs need checking from owners whose derived states are invalidated, and `ModelValidator.validateOwners` checks those inputs; name, ID, and root invariants come from the edit plan. A move compiles the final root placement into the moved block and is bound and published once, without regenerating and reevaluating the document. Grid structural edits likewise compile track and child changes together.
+Editor edits carry a known footprint through binding and publication. `EditImpact` separates owners whose inputs need checking from owners whose derived states are invalidated, and `ModelValidator.validateOwners` checks those inputs; name, ID, and root invariants come from the edit plan. A move compiles the final root placement into the moved block and is bound and published once, without regenerating and reevaluating the document. Grid structural edits likewise compile track and child changes together.
 
 ### Paste and rename publication
 
@@ -1462,11 +1482,13 @@ Candidate validation covers dependent contracts such as limits and values, or it
 
 `ModelValidator.check` computes a `ValidationResult` without publishing it: its findings, each with `Diagnostic.Check` set, and the completed checks per owner. The checks are the class name and root count for the document, and uniqueness, identity, availability, selection, registration, hierarchy, and properties for each owner. `validate` checks every owner's structure and the properties of its scope, then publishes through the document. `validateOwners` checks only the owners it names, with the same findings a full validation reports for them; with structure checks it also completes their uniqueness, identity, and hierarchy, never the class name or root count.
 
-`ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed. `combine` also keeps the earlier completed checks of remaining components, and `covers` compares the completed checks with those a full validation of the document runs.
+`ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed. `combine` also keeps the earlier completed checks. Both drop the findings, and `combine` the completed checks, that a full validation of the document no longer runs, because the owner left or the check stopped applying to it; a check that a bounded run merely skipped is kept. `covers` compares the completed checks with those a full validation of the document runs.
 
 Planned validation of an edit reads the evidence its `EvaluationBaseline` carries, which exists only when the baseline was completely validated. With evidence, the changed owners repeat their owner checks, owners the evidence never covered also run their structure checks, and the evidence answers the rest. Without evidence, the edit runs a full check under the `unproven-baseline` fallback.
 
-A property edit proven independent completes the owner's property check again and carries the rest; a callback edit or rename carries every check, because it keeps the other inputs and rejects an invalid or colliding name.
+A property edit proven independent completes the owner's property check again and carries the rest; a callback edit or rename carries the checks whose inputs it keeps, and rejects an invalid or colliding name.
+
+Callback edits, renames, and their Undo and Redo take the owners to check again from `EditImpact`, like any other edit. A callback edit changes no property, so an error on a component outside its impact predates it and does not reject it.
 
 ## Resources and Packaging
 

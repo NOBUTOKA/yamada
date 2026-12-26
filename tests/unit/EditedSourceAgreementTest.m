@@ -42,6 +42,16 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
             testCase.verifyFalse(component.getProperty("Position").IsEditable);
         end
 
+        % Guarantee: adding or removing a creation callback updates which values of every component are known, as opening the source does.
+        % Failure mode: other components keep values read before the edit, so the Inspector shows as known a value the callback may change, or keeps it unknown after Undo. The other callback edits bind callbacks that run after construction.
+        function creationCallbackUpdatesKnownValues(testCase)
+            % creationCallbackUpdatesKnownValues Bind a CreateFcn to a grid child, then undo and redo it.
+            document = yamada.source.AppSourceParser.parseText(appSource(["app.Grid = uigridlayout(app.UIFigure);", ...
+                "app.Grid.ColumnWidth = {'1x', '1x'};", "app.Target = uilabel(app.Grid);", "app.Target.Text = 'a';"], ["Grid", "Target"]));
+            id = document.getComponentByName("Target").Id;
+            testCase.verifyEdit(document, @() document.applyCallbackAction(id, "CreateFcn", "New", "Fresh"));
+        end
+
         % Guarantee: editing one property keeps an argument that the creation call names twice as uncertain as opening the source does.
         % Failure mode: the edit marks both arguments certain, so the editor shows a value for a property whose result is unknown. Parser tests check only the opened document.
         function editKeepsRepeatedArgumentUncertain(testCase)

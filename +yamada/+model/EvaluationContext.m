@@ -14,6 +14,8 @@ classdef EvaluationContext < handle
         % Cached results are heterogeneous, so each entry is one cell value.
         Values dictionary = dictionary(string([]), {})
         Plans dictionary = dictionary(string([]), {})
+        % Carried names the states an earlier context computed, which no computation on these inputs confirmed.
+        Carried string = strings(1, 0)
         ReadDepth double = 0
         TransitionToken struct = struct()
         TransitionOwner string = ""
@@ -68,7 +70,7 @@ classdef EvaluationContext < handle
                         retained(group) = reuse;
                     end
                 end
-                if reuse, obj.Values(name) = previous.Values(name); end
+                if reuse, obj.carry(name, previous.Values{name}); end
             end
         end
 
@@ -199,6 +201,7 @@ classdef EvaluationContext < handle
                 value
             end
             obj.Values{name} = yamada.model.EvaluationContext.freeze(value, false);
+            obj.Carried(obj.Carried == name) = [];
         end
 
         function [plan, found] = configuration(obj, name, componentName)
@@ -392,71 +395,6 @@ classdef EvaluationContext < handle
     end
 
     methods (Access = {?yamada.model.DocumentModel, ?yamada.model.EvaluationBaseline})
-        function plan = editScope(obj, document, changed)
-            % editScope Derive checked owners and invalidated dependencies from a known edit footprint.
-            arguments (Input)
-                obj (1, 1) yamada.model.EvaluationContext
-                document (1, 1) yamada.model.DocumentModel
-                changed (1, :) string
-            end
-            arguments (Output)
-                plan (1, 1) struct
-            end
-            after = document.Components; ids = string({after.Id});
-            before = obj.Key.Components; oldIds = string({before.Id});
-            topologyRecords = yamada.model.EvaluationContext.records(document);
-            added = setdiff(ids, oldIds); removed = setdiff(oldIds, ids);
-            checked = intersect(unique([changed added]), ids, "stable"); affected = checked;
-            % Topology affects only the participating containers and their modeled child policies.
-            for index = 1:numel(after)
-                old = find(oldIds == ids(index), 1); member = after(index);
-                topology = isempty(old) || before(old).ParentId ~= member.ParentId || ...
-                    ~isequaln(before(old).Children, member.Children);
-                if topology
-                    affected(end + 1) = member.Id; %#ok<AGROW>
-                    if obj.Registry.couplesChildTopology(member.Factory)
-                        checked(end + 1) = member.Id; %#ok<AGROW>
-                        affected = union(affected, yamada.model.EvaluationContext.descendants(after, member.Id), "stable");
-                    end
-                end
-                if ~any(checked == member.Id), continue, end
-                affected = union(affected, ids(yamada.model.EvaluationContext.stateScope(topologyRecords, member.Id)), "stable");
-                affected = union(affected, yamada.model.EvaluationContext.descendants(after, member.Id), "stable");
-                parent = member.ParentId; visited = strings(1, 0);
-                while parent ~= ""
-                    assert(~any(visited == parent), "yamada:DocumentModel:InvalidParent", "An edited parent chain must be acyclic.");
-                    visited(end + 1) = parent; %#ok<AGROW>
-                    owner = document.getComponent(parent); if isempty(owner), break, end
-                    if obj.Registry.couplesChildTopology(owner.Factory)
-                        checked(end + 1) = owner.Id; %#ok<AGROW>
-                    end
-                    parent = owner.ParentId;
-                end
-            end
-            % The Units warning of a child names its parent and reads the parent's AutoResizeChildren.
-            for index = find(ismember(ids, checked))
-                old = find(oldIds == ids(index), 1); member = after(index);
-                if isempty(member.Children) || isempty(old), continue, end
-                if ~isequaln(yamada.model.EvaluationContext.childResizeInputs(before(old), before(old).Settings), ...
-                        yamada.model.EvaluationContext.childResizeInputs(member, member.settingSnapshot()))
-                    checked = [checked reshape(member.Children, 1, [])]; %#ok<AGROW>
-                end
-            end
-            % A reference check reads the names and factories of other components, so an owner
-            % whose reference names a component the edit added, removed, renamed, or retyped checks again.
-            touched = setxor(string({before.Name}) + "|" + string({before.Factory}), ...
-                string({after.Name}) + "|" + string({after.Factory}));
-            if ~isempty(touched)
-                checked = [checked yamada.model.EvaluationContext.referringOwners(after, extractBefore(touched, "|"))];
-            end
-            for field = ["HasUnresolvedLifecycleEffects", "HasUnresolvedExecutableEffects", "HasUnrecognizedSetter"]
-                old = isfield(obj.Key.Metadata, field) && obj.Key.Metadata.(field);
-                current = isfield(document.Metadata, field) && document.Metadata.(field);
-                if old ~= current, checked = ids; affected = ids; break, end
-            end
-            plan = struct("Checked", unique(checked, "stable"), "Invalidated", unique([affected removed], "stable"));
-        end
-
         function inheritPlannedStates(obj, baseline, affected, batch)
             % inheritPlannedStates Rebase independent cached states outside a certified edit's affected scope.
             arguments (Input)
@@ -472,13 +410,14 @@ classdef EvaluationContext < handle
             for name = keys(obj.Values)'
                 if startsWith(name, "states:"), obj.Values(name) = []; end
             end
+            obj.Carried(startsWith(obj.Carried, "states:")) = [];
             ids = string({obj.Key.Components.Id});
             for owner = values
                 id = owner.ComponentId;
                 if ~any(ids == id) || any(affected == id), continue, end
                 value = owner.Resolved;
                 value.Diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(value.Diagnostics, batch);
-                obj.Values{"states:" + id} = value;
+                obj.carry("states:" + id, value);
             end
         end
 
@@ -490,11 +429,12 @@ classdef EvaluationContext < handle
             arguments (Output)
                 values (1, :) struct
             end
-            values = struct("ComponentId", {}, "Resolved", {});
+            values = struct("ComponentId", {}, "Resolved", {}, "Carried", {});
             % Export in key order so equal caches produce equal value lists.
             for name = sort(keys(obj.Values))'
                 if startsWith(name, "states:")
-                    values(end + 1) = struct("ComponentId", extractAfter(name, "states:"), "Resolved", obj.Values{name}); %#ok<AGROW>
+                    values(end + 1) = struct("ComponentId", extractAfter(name, "states:"), "Resolved", obj.Values{name}, ...
+                        "Carried", any(obj.Carried == name)); %#ok<AGROW>
                 end
             end
         end
@@ -527,18 +467,33 @@ classdef EvaluationContext < handle
                 if ~reusable(group), continue, end
                 value = previous.Values{name};
                 value.Diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(value.Diagnostics, batch);
-                obj.Values{name} = value;
+                obj.carry(name, value);
             end
         end
 
-        function rememberValidatedStates(obj, id, resolved)
-            % rememberValidatedStates Adopt already independent values after DocumentValidationProof verifies their semantic join.
+        function rememberValidatedStates(obj, id, resolved, carried)
+            % rememberValidatedStates Adopt independent values; CARRIED marks values computed for other inputs.
             arguments (Input)
                 obj (1, 1) yamada.model.EvaluationContext
                 id (1, 1) string
                 resolved (1, 1) struct
+                carried (1, 1) logical
             end
-            obj.Values{"states:" + id} = resolved;
+            name = "states:" + id;
+            obj.Values{name} = resolved; obj.Carried(obj.Carried == name) = [];
+            if carried, obj.Carried(end + 1) = name; end
+        end
+
+        function dropCarried(obj, impact)
+            % dropCarried Remove the carried results that an edit may have changed, so their next read computes them.
+            arguments (Input)
+                obj (1, 1) yamada.model.EvaluationContext
+                impact (1, 1) yamada.model.EditImpact
+            end
+            stale = obj.Carried(ismember(obj.Carried, "states:" + impact.Invalidated) | ...
+                (~impact.IsLocal & ~startsWith(obj.Carried, "states:")));
+            for name = stale, obj.Values(name) = []; end
+            obj.Carried = setdiff(obj.Carried, stale, "stable");
         end
 
         function rememberOwnedConfiguration(obj, name, document)
@@ -587,7 +542,7 @@ classdef EvaluationContext < handle
                 if ~state && ~auxiliary, continue, end
                 value = previous.Values{name};
                 if state, value.Diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(value.Diagnostics, batch); end
-                obj.Values{name} = value;
+                obj.carry(name, value);
             end
         end
 
@@ -610,6 +565,17 @@ classdef EvaluationContext < handle
     end
 
     methods (Access = private)
+        function carry(obj, name, value)
+            % carry Retain a result of an earlier context and mark it as unconfirmed.
+            arguments (Input)
+                obj (1, 1) yamada.model.EvaluationContext
+                name (1, 1) string
+                value
+            end
+            obj.Values{name} = value;
+            if ~any(obj.Carried == name), obj.Carried(end + 1) = name; end
+        end
+
         function document = configurationDocument(~, saved, independent)
             % configurationDocument Return an isolated copy or a version-checked private read source.
             arguments (Input)
@@ -642,6 +608,45 @@ classdef EvaluationContext < handle
                 obj (1, 1) yamada.model.EvaluationContext
             end
             obj.ReadDepth = max(0, obj.ReadDepth - 1);
+        end
+    end
+
+    methods (Static, Access = ?yamada.model.EditImpact)
+        function indices = stateScope(components, id)
+            % stateScope Include ancestors and the complete subtrees of ancestors that couple child state.
+            arguments (Input)
+                components struct
+                id (1, 1) string
+            end
+            arguments (Output)
+                indices (1, :) double
+            end
+            registry = yamada.model.ComponentRegistry.current();
+            indices = zeros(1, 0);
+            if isempty(components), return, end
+            ids = string({components.Id});
+            parents = string({components.ParentId});
+            current = find(ids == id, 1);
+            ancestors = zeros(1, 0);
+            while ~isempty(current)
+                if any(ancestors == current)
+                    indices = 1:numel(components); return
+                end
+                ancestors(end + 1) = current; %#ok<AGROW>
+                current = find(ids == parents(current), 1);
+            end
+            indices = ancestors;
+            for ancestor = ancestors
+                if ~registry.couplesChildState(components(ancestor).Factory), continue, end
+                subtree = ancestor;
+                while true
+                    expanded = union(subtree, find(ismember(parents, ids(subtree))));
+                    if numel(expanded) == numel(subtree), break, end
+                    subtree = expanded;
+                end
+                indices = union(indices, subtree);
+            end
+            indices = reshape(sort(indices), 1, []);
         end
     end
 
@@ -717,124 +722,6 @@ classdef EvaluationContext < handle
                 % Cycles and duplicate identities retain the established conservative traversal.
                 if groups(index) > 0 && outer > 0, groups(index) = outer; end
             end
-        end
-
-        function records = records(document)
-            % records Read only topology needed to bound a planned edit's dependencies.
-            arguments (Input)
-                document (1, 1) yamada.model.DocumentModel
-            end
-            arguments (Output)
-                records (1, :) struct
-            end
-            members = document.Components;
-            records = struct("Id", {members.Id}, "ParentId", {members.ParentId}, "Factory", {members.Factory});
-        end
-
-        function inputs = childResizeInputs(component, settings)
-            % childResizeInputs Return what yamada.validation.ModelValidator.autoResizeUnits reads of a child's parent.
-            %   COMPONENT is a record or its frozen struct, and SETTINGS the
-            %   snapshot of its settings. Locations are left out, because an
-            %   edit elsewhere moves them without changing the warning.
-            arguments (Input)
-                component (1, 1) {mustBeA(component, ["yamada.model.ComponentRecord", "struct"])}
-                settings (1, :) struct
-            end
-            arguments (Output)
-                inputs (1, 1) struct
-            end
-            occurrences = {};
-            for setting = settings(string({settings.Path}) == "AutoResizeChildren")
-                location = setting.Location; expression = "";
-                if isfield(location, "SourceExpression"), expression = location.SourceExpression; end
-                occurrences{end + 1} = {setting.Value, expression, location.IsCertain, location.IsReleaseUnavailable}; %#ok<AGROW>
-            end
-            % An entry may hold a requested value that no source setting records yet.
-            requested = {};
-            for entry = reshape(component.Properties, 1, [])
-                if entry.Path ~= "AutoResizeChildren", continue, end
-                requested = {entry.ValueKind, entry.LiteralValue, entry.SourceExpression};
-            end
-            inputs = struct("Name", component.Name, "ParentId", component.ParentId, "Factory", component.Factory, ...
-                "CreationArguments", {component.CreationArguments}, "Occurrences", {occurrences}, "Requested", {requested});
-        end
-
-        function ids = referringOwners(members, names)
-            % referringOwners Return the components whose ContextMenu expression names one of NAMES.
-            %   yamada.validation.ModelValidator.referenceWarnings reads the
-            %   named target of such an expression, so these owners' checks
-            %   depend on the components NAMES name.
-            arguments (Input)
-                members yamada.model.ComponentRecord
-                names (1, :) string
-            end
-            arguments (Output)
-                ids (1, :) string
-            end
-            ids = strings(1, 0);
-            for member = members
-                for entry = member.Properties
-                    if entry.Path ~= "ContextMenu" || entry.ValueKind ~= "expression", continue, end
-                    if any(names == yamada.source.ComponentReference.expressionName(entry.SourceExpression))
-                        ids(end + 1) = member.Id; %#ok<AGROW>
-                        break
-                    end
-                end
-            end
-        end
-
-        function ids = descendants(members, id)
-            % descendants Follow the maintained child index without interpreting source or property values.
-            arguments (Input)
-                members yamada.model.ComponentRecord
-                id (1, 1) string
-            end
-            arguments (Output)
-                ids (1, :) string
-            end
-            ids = id; names = string({members.Id}); parents = string({members.ParentId});
-            while true
-                next = union(ids, names(ismember(parents, ids)), "stable");
-                if numel(next) == numel(ids), break, end
-                ids = next;
-            end
-        end
-
-        function indices = stateScope(components, id)
-            % stateScope Include ancestors and the complete subtrees of ancestors that couple child state.
-            arguments (Input)
-                components struct
-                id (1, 1) string
-            end
-            arguments (Output)
-                indices (1, :) double
-            end
-            registry = yamada.model.ComponentRegistry.current();
-            indices = zeros(1, 0);
-            if isempty(components), return, end
-            ids = string({components.Id});
-            parents = string({components.ParentId});
-            current = find(ids == id, 1);
-            ancestors = zeros(1, 0);
-            while ~isempty(current)
-                if any(ancestors == current)
-                    indices = 1:numel(components); return
-                end
-                ancestors(end + 1) = current; %#ok<AGROW>
-                current = find(ids == parents(current), 1);
-            end
-            indices = ancestors;
-            for ancestor = ancestors
-                if ~registry.couplesChildState(components(ancestor).Factory), continue, end
-                subtree = ancestor;
-                while true
-                    expanded = union(subtree, find(ismember(parents, ids(subtree))));
-                    if numel(expanded) == numel(subtree), break, end
-                    subtree = expanded;
-                end
-                indices = union(indices, subtree);
-            end
-            indices = reshape(sort(indices), 1, []);
         end
 
         function value = freeze(value, owned)

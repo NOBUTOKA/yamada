@@ -10,8 +10,9 @@ classdef ValidationResult
     %
     %   merge combines this run with earlier findings. An earlier finding is
     %   replaced only when this run completed the same check on the same
-    %   owner, or dropped when its owner is no longer a component of the
-    %   document. A run limited to some owners therefore keeps the findings
+    %   owner, or dropped when the check no longer applies: its owner left the
+    %   document, or a full validation no longer runs the check on the owner.
+    %   A check this run merely skipped keeps its finding. A run limited to some owners therefore keeps the findings
     %   of every other owner. combine does the same with an earlier result
     %   and also keeps the earlier completed checks, so reusable evidence
     %   states exactly which checks its findings answer. covers reports
@@ -87,13 +88,14 @@ classdef ValidationResult
             assert(all(previous.isValidation()), "yamada:ValidationResult:UnmarkedFinding", ...
                 "Only model validation findings can be merged with a validation result.");
 
-            % A finding stays until its check runs again on its owner or the owner leaves the document.
+            % A finding stays until its check runs again on its owner or no longer applies to the document.
             ids = string({document.Components.Id});
+            applicable = yamada.validation.ModelValidator.requiredChecks(document);
             keep = true(1, numel(previous));
             for index = 1:numel(previous)
                 item = previous(index);
-                removed = strlength(item.ComponentId) > 0 && ~any(ids == item.ComponentId);
-                keep(index) = ~removed && ~obj.isCompleted(item.Check, item.ComponentId);
+                applies = any(applicable == item.Check + "|" + item.ComponentId);
+                keep(index) = applies && ~obj.isCompleted(item.Check, item.ComponentId);
             end
             diagnostics = yamada.validation.ValidationResult.inOrder( ...
                 [reshape(previous(keep), 1, []) obj.Diagnostics], ids);
@@ -102,7 +104,7 @@ classdef ValidationResult
         function result = combine(obj, previous, document)
             % combine Merge this run into an earlier result, keeping the earlier checks it did not repeat.
             %   The findings merge as merge does. The completed checks are this
-            %   run's checks and the earlier checks of components that remain.
+            %   run's checks and the earlier checks that still apply to the document.
             arguments (Input)
                 obj (1, 1) yamada.validation.ValidationResult
                 previous (1, 1) yamada.validation.ValidationResult
@@ -113,9 +115,8 @@ classdef ValidationResult
             end
             diagnostics = obj.merge(previous.Diagnostics, document);
 
-            % A check of a removed component answers nothing about the document.
-            owners = extractAfter(previous.Completed, "|");
-            live = owners == "" | ismember(owners, string({document.Components.Id}));
+            % A check that a full validation no longer runs answers nothing about the document.
+            live = ismember(previous.Completed, yamada.validation.ModelValidator.requiredChecks(document));
             result = yamada.validation.ValidationResult(diagnostics, [previous.Completed(live) obj.Completed]);
         end
 

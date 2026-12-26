@@ -13,7 +13,7 @@ classdef ValidationReuse
     %   edit.
     %
     %   Example:
-    %       reuse = yamada.model.ValidationReuse(document, context, result);
+    %       reuse = yamada.model.ValidationReuse(document, context, result, result.Completed);
     %       if reuse.isComplete(document), diagnostics = reuse.Diagnostics; end
 
     properties (GetAccess = ?yamada.model.DocumentModel, SetAccess = private)
@@ -25,6 +25,8 @@ classdef ValidationReuse
         Result yamada.validation.ValidationResult = yamada.validation.ValidationResult.empty
         % Pending - Owner names whose diagnostics still need a bounded recheck.
         Pending string = strings(1, 0)
+        % Performed - Check keys that ran on Context's inputs. Result also holds checks carried from earlier inputs.
+        Performed string = strings(1, 0)
     end
 
     properties (Dependent, GetAccess = ?yamada.model.DocumentModel)
@@ -52,19 +54,22 @@ classdef ValidationReuse
     end
 
     methods (Access = ?yamada.model.DocumentModel)
-        function obj = ValidationReuse(document, context, result, pending)
+        function obj = ValidationReuse(document, context, result, performed, pending)
             % ValidationReuse Issue results for one document and the input token of one evaluation context.
+            %   PERFORMED lists the checks that ran on those inputs, so the end
+            %   of an edit repeats the affected checks that were only carried.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 context (1, 1) yamada.model.EvaluationContext
                 result (1, 1) yamada.validation.ValidationResult
+                performed (1, :) string
                 pending (1, :) string = strings(1, 0)
             end
             arguments (Output)
                 obj (1, 1) yamada.model.ValidationReuse
             end
             obj.Document = document; obj.Context = context;
-            obj.Result = result; obj.Pending = pending;
+            obj.Result = result; obj.Performed = performed; obj.Pending = pending;
             % The context certifies this document state, so coverage is decided once here.
             obj.Covered = result.covers(document);
         end
@@ -134,15 +139,17 @@ classdef ValidationReuse
             [~, result] = obj.Context.revisionToken();
         end
 
-        function obj = withChecked(obj, result)
-            % withChecked Replace the results after the pending owners have been rechecked.
+        function obj = withChecked(obj, checked)
+            % withChecked Replace earlier findings by those of the checks CHECKED ran, which include every pending owner's.
             arguments (Input)
                 obj (1, 1) yamada.model.ValidationReuse
-                result (1, 1) yamada.validation.ValidationResult
+                checked (1, 1) yamada.validation.ValidationResult
             end
             arguments (Output)
                 obj (1, 1) yamada.model.ValidationReuse
             end
+            result = checked.combine(obj.Result, obj.Document);
+            obj.Performed = union(obj.Performed, checked.Completed, "stable");
             obj.Result = result; obj.Pending = strings(1, 0);
             obj.Covered = result.covers(obj.Document);
         end

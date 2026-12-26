@@ -213,7 +213,7 @@ classdef ModelValidator
         end
     end
 
-    methods (Static, Access = ?yamada.validation.ValidationResult)
+    methods (Static, Access = {?yamada.validation.ValidationResult, ?yamada.model.DocumentModel})
         function keys = requiredChecks(document)
             % requiredChecks List every check a full validation of document completes.
             arguments (Input)

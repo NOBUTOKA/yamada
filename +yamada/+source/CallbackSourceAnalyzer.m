@@ -270,7 +270,7 @@ classdef CallbackSourceAnalyzer
         end
     end
 
-    methods (Static, Access = {?yamada.source.SourceClassifier, ?yamada.validation.ModelValidator, ?yamada.model.DocumentModel})
+    methods (Static, Access = {?yamada.source.SourceClassifier, ?yamada.validation.ModelValidator, ?yamada.model.EditImpact})
         function handler = bindingHandler(expression)
             % bindingHandler Recognize bound methods or inert two-input forwarding wrappers.
             arguments (Input)

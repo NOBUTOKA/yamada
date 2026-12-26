@@ -12,7 +12,7 @@ classdef EvaluationBaseline
     %
     %   Example:
     %       baseline = yamada.model.EvaluationBaseline(context, evidence);
-    %       scope = baseline.editScope(candidate, changedIds);
+    %       impact = baseline.editImpact(candidate.evaluationContext());
 
     properties (Access = private)
         Context yamada.model.EvaluationContext = yamada.model.EvaluationContext.empty
@@ -48,18 +48,18 @@ classdef EvaluationBaseline
             [token, tracked] = obj.Context.revisionToken();
         end
 
-        function plan = editScope(obj, document, changed)
-            % editScope Derive checked owners and invalidated dependencies against the baseline.
+        function impact = editImpact(obj, context, named)
+            % editImpact Compare the baseline's inputs with those CONTEXT captured after an edit.
             arguments (Input)
                 obj (1, 1) yamada.model.EvaluationBaseline
-                document (1, 1) yamada.model.DocumentModel
-                changed (1, :) string
+                context (1, 1) yamada.model.EvaluationContext
+                named (1, :) string = strings(1, 0)
             end
             arguments (Output)
-                plan (1, 1) struct
+                impact (1, 1) yamada.model.EditImpact
             end
 
-            plan = obj.Context.editScope(document, changed);
+            impact = yamada.model.EditImpact(obj.Context.inputs(), context.inputs(), named);
         end
     end
 

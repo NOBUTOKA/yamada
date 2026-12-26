@@ -910,7 +910,7 @@ classdef SubtreeReparentSourceEdits
                 candidate (1, 1) yamada.model.DocumentModel
             end
             batch = yamada.source.SourcePatchBatch(document.CurrentText, edits);
-            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, edits, "", struct(), movedIds);
+            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, edits, "", yamada.model.EvaluationBaseline.empty, movedIds);
             diagnostics = candidate.Diagnostics;
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "%s", strjoin(string({diagnostics.Message}), newline));
