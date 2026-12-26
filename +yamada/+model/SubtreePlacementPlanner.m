@@ -65,7 +65,7 @@ classdef SubtreePlacementPlanner
                 if ~isempty(selected) && isfield(selected.Metadata, "SubtreeReferenceId") && ...
                         string(selected.Metadata.SubtreeReferenceId) == root.Id
                     error("yamada:SubtreePlacementPlanner:InvalidParent", ...
-                        "An editor-owned SelectedTab reference requires its current tab group.");
+                        "The SelectedTab setting of the tab group names this tab, so the tab cannot leave the group.");
                 end
             end
             if root.Id == document.RootComponentId

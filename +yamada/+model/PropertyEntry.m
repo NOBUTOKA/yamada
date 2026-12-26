@@ -29,7 +29,7 @@ classdef PropertyEntry < handle
     properties (SetAccess = {?yamada.model.ComponentRecord, ?yamada.model.DocumentModel, ...
             ?yamada.model.SourceLocationUpdate, ?matlab.unittest.TestCase})
         % Metadata - Extensible property data not interpreted by the core model.
-        %   The document links a pasted reference to its copied target.
+        %   The document records the component that a static reference names.
         Metadata struct = struct()
     end
 

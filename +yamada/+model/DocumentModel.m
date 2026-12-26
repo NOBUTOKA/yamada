@@ -234,8 +234,9 @@ classdef DocumentModel < handle
             %   compares the inputs before and after the edit, repeats every
             %   affected check they only carried, and removes the affected
             %   cached results they only carried. An error leaves restoring
-            %   the document to yamada.model.EditTransaction. It publishes no
-            %   model input, so the input revision stays.
+            %   the document to yamada.model.EditTransaction. The only model
+            %   input it may write is a reference target that a publication
+            %   step left outdated.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 kind (1, 1) yamada.model.EditKind
@@ -392,6 +393,9 @@ classdef DocumentModel < handle
             assert(~isempty(record) && isequal(reshape(record.Texts, 1, []), string({analysis.Statements.Text})), ...
                 "yamada:DocumentModel:IncompleteAnalysis", "The source classification does not describe the current source.");
             obj.recordSourceOwners();
+
+            % Publication refreshes the targets before validation; one it missed makes the results below run again.
+            obj.refreshReferenceTargets();
 
             % A current result that answers every check is kept; otherwise every check runs.
             obj.validatePropertyCommit();
@@ -662,6 +666,39 @@ classdef DocumentModel < handle
             end
             obj.inputStamp();
             for index = 1:numel(settings), settings(index) = obj.SettingStore.canonicalize(settings(index)); end
+        end
+    end
+
+    methods (Access = ?yamada.source.AppSourceParser)
+        function refreshReferenceTargets(obj)
+            % refreshReferenceTargets Record the component that each static reference names now.
+            %   A deletion, rename, move, or paste changes the target of a
+            %   reference even when the statement of its owner stays, so every
+            %   owner is read, whichever edit ran. A reference the rules do not
+            %   admit keeps no target. A changed target advances the input
+            %   revision, so call this before validation results are bound.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            published = obj.hasPublishedModel();
+            for component = obj.Components
+                for path = yamada.model.SubtreeReferencePolicy.Paths
+                    entry = component.getProperty(path);
+                    if isempty(entry), continue, end
+                    target = yamada.model.SubtreeReferencePolicy.findTarget(obj, component, path, entry.SourceExpression);
+                    metadata = entry.Metadata; recorded = isfield(metadata, "SubtreeReferenceId");
+                    if isempty(target)
+                        if ~recorded, continue, end
+                        metadata = rmfield(metadata, "SubtreeReferenceId");
+                    else
+                        if recorded && metadata.SubtreeReferenceId == target.Id, continue, end
+                        metadata.SubtreeReferenceId = target.Id;
+                    end
+                    entry.Metadata = metadata;
+                end
+            end
+            % The targets are read from the published source, so the document stays published.
+            if published, obj.SourceInputRevision = obj.InputClock.Revision; end
         end
     end
 
@@ -2519,20 +2556,17 @@ classdef DocumentModel < handle
             batch = yamada.source.SourcePatchBatch(before, edits);
         end
 
-        function publishParsedSource(obj, state, parsed, requirePrepared, referring)
+        function publishParsedSource(obj, state, parsed, requirePrepared)
             % publishParsedSource Adopt a broader proof while preserving live component and occurrence identities.
-            %   REFERRING names the owners of a planned candidate whose child
-            %   reference the edit rewrote; see refreshChildReferenceIdentity.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
                 parsed yamada.model.DocumentModel = yamada.model.DocumentModel.empty
                 requirePrepared (1, 1) logical = false
-                referring (1, :) string = strings(1, 0)
             end
             if requirePrepared && ~isempty(parsed) && parsed.PlannedValidation && parsed.CurrentText == state.Text && ...
                     parsed.hasCurrentValidation()
-                obj.publishPlannedSource(state, parsed, referring); return
+                obj.publishPlannedSource(state, parsed); return
             end
             % A command-local candidate is reusable only while its exact complete source proof still holds.
             if isempty(parsed) || ~isscalar(parsed) || parsed.CurrentText ~= state.Text || ...
@@ -2601,7 +2635,7 @@ classdef DocumentModel < handle
             obj.publishValidationFindings(yamada.model.DocumentModel.boundFindings(parsed.ValidationDiagnostics, joined));
             obj.Metadata = parsed.Metadata;
             obj.publishCurrentSource(state.withAnalysis(parsed.sourceAnalysis()));
-            for id = referring, obj.refreshChildReferenceIdentity(obj.getComponent(id)); end
+            obj.refreshReferenceTargets();
             obj.adoptValidationProof(parsed.captureValidationProof());
         end
 
@@ -2670,6 +2704,8 @@ classdef DocumentModel < handle
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             % A rename changes statement text, so every statement is classified again like any edit.
             obj.publishReclassifiedSource(annotations.Source, state);
+            % The new name may give a reference its target or take it away.
+            obj.refreshReferenceTargets();
             % An identifier change preserves settings, execution order and every literal value.
             if ready
                 context = obj.evaluationContext();
@@ -2718,13 +2754,12 @@ classdef DocumentModel < handle
             end
         end
 
-        function publishPlannedSource(obj, state, candidate, referring)
+        function publishPlannedSource(obj, state, candidate)
             % publishPlannedSource Publish the known source binding delta without comparing unchanged primary values again.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
                 candidate (1, 1) yamada.model.DocumentModel
-                referring (1, :) string = strings(1, 0)
             end
             for component = obj.Components
                 other = candidate.getComponent(component.Id);
@@ -2733,8 +2768,8 @@ classdef DocumentModel < handle
             end
             obj.adoptClassification(candidate, state);
             obj.Metadata = candidate.Metadata; obj.publishCurrentSource(state);
-            % The adopted results bind to the inputs that include the refreshed identities.
-            for id = referring, obj.refreshChildReferenceIdentity(obj.getComponent(id)); end
+            % The adopted results bind to the inputs that include the refreshed targets.
+            obj.refreshReferenceTargets();
             obj.adoptPlannedResult(candidate.plannedResult());
         end
 
@@ -3285,27 +3320,6 @@ classdef DocumentModel < handle
             end
         end
 
-        function refreshChildReferenceIdentity(obj, parent)
-            % refreshChildReferenceIdentity Rebind the editor's stable tab reference after a source edit.
-            %   The write advances the input revision, so call it before
-            %   validation results are bound to the published source.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                parent (1, 1) yamada.model.ComponentRecord
-            end
-            selection = parent.getProperty("SelectedTab");
-            if isempty(selection), return, end
-            metadata = selection.Metadata;
-            if isfield(metadata, "SubtreeReferenceId"), metadata = rmfield(metadata, "SubtreeReferenceId"); end
-            % This runs after the edit is applied, so an unrecognized target drops the identity.
-            tab = yamada.model.SubtreeReferencePolicy.findTarget(obj, parent, "SelectedTab", selection.SourceExpression);
-            if ~isempty(tab), metadata.SubtreeReferenceId = tab.Id; end
-            published = obj.hasPublishedModel();
-            selection.Metadata = metadata;
-            % The identity is read from the source just published, so the document stays published.
-            if published, obj.SourceInputRevision = obj.InputClock.Revision; end
-        end
-
         function applySubtreeReparentState(obj, id, rootState, parentStates, components, pending)
             % applySubtreeReparentState Restore one validated hierarchy and placement state.
             arguments (Input)
@@ -3789,8 +3803,8 @@ classdef DocumentModel < handle
             % The effect summary reads the published records, not the classification, so it may come first.
             yamada.model.SourceEffectSummary.refresh(obj);
             obj.publishReclassifiedSource(annotations.Source, state);
-            % The check below binds its results to the inputs that include the refreshed identities.
-            for id = changed, obj.refreshChildReferenceIdentity(obj.getComponent(id)); end
+            % The check below binds its results to the inputs that include the refreshed targets.
+            obj.refreshReferenceTargets();
 
             % Check the changed owners against the state accepted before the edit.
             diagnostics = obj.finishPlannedValidation(previous, unique([inserted removed changed], "stable"), batch);
@@ -3897,7 +3911,7 @@ classdef DocumentModel < handle
             end
             parent = obj.getComponent(edit.ParentId);
             parent.replaceChildren(children);
-            obj.publishParsedSource(state, candidate, true, changed);
+            obj.publishParsedSource(state, candidate, true);
         end
 
         function [candidate, state, changed, children, order, adding] = prepareComponentHistory(obj, edit, forward)
@@ -4629,13 +4643,6 @@ classdef DocumentModel < handle
                 component.Metadata.InitializationCreationCertain = current.CreationCertain;
                 component.SourceSpans = struct("Declaration", declaration, "Creation", creation);
                 component.synchronizeSourceSettings(settings, current.FactoryArguments);
-                % Keep static reference identities on initialized entries for later structural edits.
-                for path = ["SelectedTab", "SelectedObject", "ContextMenu"]
-                    entry = component.getProperty(path);
-                    if isempty(entry) || entry.ValueKind ~= "expression", continue, end
-                    target = yamada.model.SubtreeReferencePolicy.findTarget(obj, component, path, entry.SourceExpression);
-                    if ~isempty(target), entry.Metadata.SubtreeReferenceId = target.Id; end
-                end
             end
         end
 

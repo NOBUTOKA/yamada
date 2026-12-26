@@ -185,6 +185,8 @@ classdef AppSourceParser
                     statements, initializationOrder, catalog.SourceRegistry, catalog.Availability, runningRelease);
                 if ~isempty(releaseDiagnostic), document.Metadata.SourceReleaseDiagnostic = releaseDiagnostic; end
             end
+            % Every component exists now, and validation binds to the recorded targets.
+            document.refreshReferenceTargets();
             % The release warning leads, then source findings, then this load's validation findings.
             validation = yamada.validation.ModelValidator.check(document, propertyNames);
             document.markSaved();
