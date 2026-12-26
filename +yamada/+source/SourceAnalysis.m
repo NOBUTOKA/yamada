@@ -480,10 +480,10 @@ classdef SourceAnalysis < handle
                 analysis.rememberExecution(projected);
                 return
             end
-            inserted = names;
-            if isempty(additions), inserted = strings(1, 0); end
-            deleted = strings(1, 0);
-            if ~isempty(removed), deleted = names; end
+            % Only declared names are members: a component created without a declaration reserves none.
+            inserted = yamada.source.EditorSourceProjection.changedMembers(analysis, ...
+                setdiff(1:numel(analysis.Statements), mapping(mapping > 0)));
+            deleted = yamada.source.EditorSourceProjection.changedMembers(obj, find(mapping == 0));
             analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
                 struct("OldName", {}, "NewName", {}), inserted, deleted, obj);
             analysis.refreshCodeMask(obj, mapping);

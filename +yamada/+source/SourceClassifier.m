@@ -848,10 +848,13 @@ classdef SourceClassifier < handle
             consumedBefore = obj.Consumed(index);
             obj.visitOne(visit, index, pass);
             createdId = obj.CreatedNow;
+            % Only a visit that set the current axes keeps their name, since any other visit's would age unread.
+            axesAfter = "";
+            if obj.AxesWritten, axesAfter = obj.CurrentAxes; end
             [stateKeys, replayable] = yamada.source.SourceClassifier.stateKeys(obj.LogKeys);
             obj.Visits(end + 1) = struct("Statement", index, "Pass", pass, "Keys", obj.LogKeys, ...
                 "Values", obj.LogValues, "Templates", obj.Templates, "CreatedId", createdId, ...
-                "AxesWritten", obj.AxesWritten, "AxesAfter", obj.CurrentAxes, "Consumed", obj.Consumed(index) - consumedBefore, ...
+                "AxesWritten", obj.AxesWritten, "AxesAfter", axesAfter, "Consumed", obj.Consumed(index) - consumedBefore, ...
                 "Implicit", obj.Contribution.Implicit, "AxesSetting", obj.Contribution.AxesSetting, ...
                 "Reviewed", obj.Contribution.Reviewed, "Bindings", obj.Bindings, ...
                 "StateKeys", stateKeys, "Replayable", replayable);
@@ -1238,6 +1241,8 @@ classdef SourceClassifier < handle
             end
             obj.Binder.Effects(obj.Statements(index), index, target, effects, implicit, targetName);
             if ~obj.Logging, return, end
+            % The value spans hold for this source only, and a repeated request needs none, so they are not kept.
+            effects.OwnedSpans = {};
             obj.Bindings(end + 1) = struct("Kind", "effects", "RecordId", target.Id, "Assignment", [], ...
                 "Certain", false, "Ordinal", 0, "Effects", effects, "Implicit", implicit, "Target", targetName, "Key", "");
         end
