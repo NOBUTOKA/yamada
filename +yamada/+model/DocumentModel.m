@@ -2965,9 +2965,6 @@ classdef DocumentModel < handle
             if prepared.CanReuseStates
                 currentContext.inheritLiteralStates(previousContext, id, prepared.Batch, prepared.CanPreserveDocumentStates);
             end
-            if prepared.CanReuseEligibility
-                currentContext.inheritEligibility(previousContext);
-            end
             if deferred
                 obj.validateAppliedLiterals(baseline, struct("ComponentId", id, "Changes", changes), prepared.Batch, false);
             elseif isfield(validation, "Proof") && obj.adoptValidationProof(validation.Proof, currentContext)

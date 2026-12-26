@@ -545,23 +545,6 @@ classdef EvaluationContext < handle
                 obj.carry(name, value);
             end
         end
-
-        function inheritEligibility(obj, previous)
-            % inheritEligibility Carry immutable condition answers after a document-proven local literal edit.
-            arguments (Input)
-                obj (1, 1) yamada.model.EvaluationContext
-                previous (1, 1) yamada.model.EvaluationContext
-            end
-            if obj.Registry ~= previous.Registry
-                return
-            end
-            % Reparent answers retain their measured-rectangle guard; no native geometry is copied.
-            for name = keys(previous.Values)'
-                if startsWith(name, "eligibility:")
-                    obj.Values(name) = previous.Values(name);
-                end
-            end
-        end
     end
 
     methods (Access = private)

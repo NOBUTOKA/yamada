@@ -16,8 +16,6 @@ classdef SourceLiteralTransaction
         Placements struct = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {})
         % CanReuseStates - Whether the finite proof excludes semantic effects on other component owners.
         CanReuseStates logical = true
-        % CanReuseEligibility - Whether placement and source-edit conditions retain their previous meaning.
-        CanReuseEligibility logical = true
         % CanPreserveDocumentStates - Whether unchanged document-dependent policy inputs retain their meaning.
         CanPreserveDocumentStates logical = false
     end
@@ -57,7 +55,7 @@ classdef SourceLiteralTransaction
             component = document.getComponent(id); candidate = plan.Candidate;
             parentFactory = plan.ParentFactory; definitions = plan.Definitions; edits = plan.Edits;
             obj.NeedsDocumentValidation = plan.NeedsDocumentValidation;
-            obj.CanReuseStates = plan.CanReuseStates; obj.CanReuseEligibility = plan.CanReuseEligibility;
+            obj.CanReuseStates = plan.CanReuseStates;
             obj.Placements = plan.Placements;
             edits = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, source.Analysis, document.getComponent(id).Name);
             obj.Batch = yamada.source.SourcePatchBatch(source.Text, edits);
@@ -292,7 +290,7 @@ classdef SourceLiteralTransaction
                 result (1, 1) struct
             end
             registry = yamada.model.ComponentRegistry.current();
-            needsDocumentValidation = false; canReuseStates = true; canReuseEligibility = true;
+            needsDocumentValidation = false; canReuseStates = true;
             placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
             component = document.getComponent(id);
             assert(~isempty(component) && component.IsEditable);
@@ -325,15 +323,10 @@ classdef SourceLiteralTransaction
                 assert(isscalar(definition) && definition.IsEditable && ...
                     any(definition.Application.EffectStatus == ["independent", "modeled"]), ...
                     "yamada:SourceLiteralTransaction:WiderProof", "This setting needs its coupled model scope.");
-                policy = definition.Application;
                 ownerLocal = any(localPaths == path);
                 needsDocumentValidation = needsDocumentValidation || ~ownerLocal;
                 canReuseStates = canReuseStates && ownerLocal && ...
                     (isempty(component.Children) || (~definition.AbsoluteGeometryImpact && definition.GridGeometryImpact ~= "required"));
-                dependencies = yamada.model.SubtreePlacementPlanner.InputPropertyPaths;
-                canReuseEligibility = canReuseEligibility && ...
-                    ~any(ismember([path policy.AffectedPaths], dependencies)) && ...
-                    ~(isfield(definition.ValueSchema, "kind") && string(definition.ValueSchema.kind) == "callback");
                 encoded = omal.LiteralEncoder.encode(change.Value);
                 [decoded, literal] = omal.MatlabLiteralParser.parse(encoded);
                 assert(literal && isequaln(decoded, change.Value), ...
@@ -394,7 +387,7 @@ classdef SourceLiteralTransaction
             end
             result = struct("Candidate", candidate, "ParentFactory", parentFactory, "Definitions", definitions, "Changes", changes, ...
                 "Edits", edits, "Placements", placements, "NeedsDocumentValidation", needsDocumentValidation, ...
-                "CanReuseStates", canReuseStates, "CanReuseEligibility", canReuseEligibility);
+                "CanReuseStates", canReuseStates);
         end
     end
 end
