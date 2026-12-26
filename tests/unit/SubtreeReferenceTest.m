@@ -116,6 +116,28 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             document.redo(); testCase.verifyFalse(recorded());
         end
 
+        % Guarantee: the last tab of a group can be deleted when the source sets other group properties after SelectedTab, and Undo and Redo return the same source.
+        % Failure mode: the deletion is refused because Undo would return the values of the group in another order.
+        function lastTabLeavesGroupWithLaterSettings(testCase)
+            % lastTabLeavesGroupWithLaterSettings Delete the only tab of a group whose Position follows its selection.
+            source = strjoin(["classdef LastTabApp < handle", "properties", "UIFigure", "Group", "Tab", "end", "methods", ...
+                "function app = LastTabApp", "createComponents(app);", "end", "function createComponents(app)", ...
+                "app.UIFigure = uifigure('Visible', 'off');", "app.Group = uitabgroup(app.UIFigure);", ...
+                "app.Tab = uitab(app.Group);", "app.Group.SelectedTab = app.Tab;", "app.Group.Position = [10 10 200 100];", ...
+                "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            document.removeSubtree(document.getComponentByName("Tab").Id);
+            deleted = document.CurrentText;
+            group = document.getComponentByName("Group");
+            testCase.verifyEmpty(group.Children);
+            testCase.verifyEmpty(group.getProperty("SelectedTab"));
+            document.undo();
+            testCase.verifyEqual(document.CurrentText, source);
+            testCase.verifyEqual(group.getProperty("SelectedTab").SourceExpression, "app.Tab");
+            document.redo();
+            testCase.verifyEqual(document.CurrentText, deleted);
+        end
+
         % Guarantee: deleting a tab that several writes select removes each write made before any other tab exists, retargets each later write keeping its setting identity, preserves its edited statement text after the deletion and Redo, and undoes both in one step.
         % Failure mode: one write keeps the deleted name, the retargeted write takes the removed write's identity, its preserved region keeps the deleted name, or Undo or Redo binds stale settings or new identities.
         function deletionRepairsEveryWriteOfTheSelection(testCase)

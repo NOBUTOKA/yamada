@@ -652,6 +652,9 @@ classdef ComponentRecord < handle
         % Source bindings are published only after the new source text is validated.
         function synchronizeSourceSettings(obj, settings, factoryArguments)
             % synchronizeSourceSettings Publish validated current source bindings while retaining live property handles.
+            %   The values follow the order in which the settings first name
+            %   their paths, as in a parse, so a value that leaves and returns
+            %   takes its earlier place.
             arguments (Input)
                 obj (1, 1) yamada.model.ComponentRecord
                 settings yamada.model.PropertySetting
@@ -679,6 +682,9 @@ classdef ComponentRecord < handle
                     entry.Metadata = rmfield(entry.Metadata, "PendingSettingId");
                 end
             end
+            [~, first] = unique(paths, "stable");
+            [~, order] = ismember(paths(first), string({obj.Properties.Path}));
+            if ~issorted(order), obj.Properties = obj.Properties(order); end
         end
     end
 

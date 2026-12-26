@@ -682,6 +682,7 @@ New subtree creation shares an execution-order anchor with grid event replay.
 **Conditions to preserve**
 
 - `PropertyStateResolver` keeps original explicit values, requested replacements, and effective values separate.
+- The explicit values of a component follow the order in which its settings first name their paths, after an edit as after a parse. `ComponentRecord.synchronizeSourceSettings` keeps that order.
 - In new initialization, a requested final Mode is written after its value. Parsed settings keep their order and token ownership.
 - Copy keeps automatic-mode inputs and Mode statements without claiming a computed value.
 - The `valueMode` rule does not extend to color modes, width followers, camera properties, or unreviewed geographic behavior.
