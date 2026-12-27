@@ -266,6 +266,7 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 ### Limits of modeled values
 
 - yamada models recognized initialization settings, not the effects of arbitrary code. A literal can still have effects yamada does not model; the Inspector then shows the stored value. Settings with known unsupported effects can block an edit.
+- yamada cannot always determine which function MATLAB will call when the app runs. If a user-defined function or method shadows a MATLAB function such as `zeros`, yamada may miss its side effects or show an initial value that differs from the running app.
 - Unknown initialization calls are kept and reported, and their effects are the user's responsibility. They do not make every component uneditable.
 - Nonempty construction callbacks, uncataloged setters, and unsupported `Parent` or `Children` assignments remove guarantees about initial values, including those of sibling components. Registering a callback does not imply that its body ran.
 - Radio and toggle button selection follows the button group and the creation order of the buttons. Mixed radio/toggle groups and unresolved selection references are outside the supported contract. There is no editor for handle references.
