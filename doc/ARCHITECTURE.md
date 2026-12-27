@@ -1493,6 +1493,8 @@ Candidate validation covers dependent contracts such as limits and values, or it
 
 `ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed. `combine` also keeps the earlier completed checks. Both drop the findings, and `combine` the completed checks, that a full validation of the document no longer runs, because the owner left or the check stopped applying to it; a check that a bounded run merely skipped is kept. `covers` compares the completed checks with those a full validation of the document runs.
 
+When a document adopts a validation result, it orders the findings by its own component order and check order. Candidates may traverse the same components in hierarchy order. Findings within the same check and owner retain their order and multiplicity.
+
 Planned validation of an edit reads the evidence its `EvaluationBaseline` carries, which exists only when the baseline was completely validated. With evidence, the changed owners repeat their owner checks, owners the evidence never covered also run their structure checks, and the evidence answers the rest. Without evidence, the edit runs a full check under the `unproven-baseline` fallback.
 
 A property edit proven independent completes the owner's property check again and carries the rest; a callback edit or rename carries the checks whose inputs it keeps, and rejects an invalid or colliding name.

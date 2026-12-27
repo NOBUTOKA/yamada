@@ -65,7 +65,8 @@ classdef ValidationReuse
                 obj (1, 1) yamada.model.ValidationReuse
             end
             obj.Document = document; obj.Context = context;
-            obj.Result = result; obj.Performed = performed;
+            % A candidate can visit the same owners in hierarchy order instead of document order.
+            obj.Result = result.inDocumentOrder(document); obj.Performed = performed;
             % The context certifies this document state, so coverage is decided once here.
             obj.Covered = result.covers(document);
         end

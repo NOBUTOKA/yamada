@@ -94,6 +94,29 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ScopedCommitValidationTest
             EditAssertions.verifySource(testCase, document);
         end
 
+        % Guarantee: callback edits and history publish unrelated warnings in document component order.
+        % Failure mode: a plan visits the panel subtree first and publishes B's warning before the earlier-created A's.
+        function callbackHistoryKeepsWarningOrder(testCase)
+            % callbackHistoryKeepsWarningOrder Interleave creation across parents so hierarchy order differs.
+            source = strjoin(["classdef OrderApp < handle", "properties", "UIFigure", "Panel", "A", "B", "C", "end", ...
+                "methods", "function app = OrderApp", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure();", "app.Panel = uipanel(app.UIFigure);", ...
+                "app.A = uibutton(app.UIFigure);", "app.B = uibutton(app.Panel);", "app.C = uibutton(app.UIFigure);", ...
+                "app.A.ButtonPushedFcn = @app.MissingA;", "app.B.ButtonPushedFcn = @app.MissingB;", ...
+                "end", "end", "end"], string(newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            expected = ["missing-callback-method|A", "missing-callback-method|B"];
+            testCase.assertEqual(findingKeys(document, document.ValidationDiagnostics), expected);
+
+            % Read published findings before another validation can replace them.
+            document.applyCallbackAction(document.getComponentByName("C").Id, "ButtonPushedFcn", "New", "RunC");
+            testCase.verifyEqual(findingKeys(document, document.ValidationDiagnostics), expected);
+            document.undo();
+            testCase.verifyEqual(findingKeys(document, document.ValidationDiagnostics), expected);
+            document.redo();
+            testCase.verifyEqual(findingKeys(document, document.ValidationDiagnostics), expected);
+        end
+
         % Guarantee: commit validation and generation reuse or bound their checks only on a completely validated state.
         % Failure mode: after a load that validated only Button, an accepted edit's result or generation's bounded check stands for Target as well, so Target's invalid Position is never reported.
         function partialValidationCertifiesNoOtherOwner(testCase)

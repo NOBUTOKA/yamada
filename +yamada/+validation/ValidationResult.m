@@ -133,6 +133,21 @@ classdef ValidationResult
         end
     end
 
+    methods (Access = ?yamada.model.ValidationReuse)
+        function obj = inDocumentOrder(obj, document)
+            % inDocumentOrder Keep check evidence while ordering findings for the receiving document.
+            arguments (Input)
+                obj (1, 1) yamada.validation.ValidationResult
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                obj (1, 1) yamada.validation.ValidationResult
+            end
+            if numel(obj.Diagnostics) < 2, return, end
+            obj.Diagnostics = yamada.validation.ValidationResult.inOrder(obj.Diagnostics, string({document.Components.Id}));
+        end
+    end
+
     methods (Static, Access = private)
         function diagnostics = inOrder(diagnostics, ids)
             % inOrder Sort findings by owner in document order, then by check, keeping each check's own order.

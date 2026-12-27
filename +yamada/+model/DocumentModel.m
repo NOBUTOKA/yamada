@@ -4341,7 +4341,7 @@ classdef DocumentModel < handle
             % The proof does not tell which of its results its own document only carried.
             for owner = owners, context.rememberValidatedStates(owner.ComponentId, owner.Resolved, true); end
             obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, result, strings(1, 0));
-            obj.publishValidationFindings(result.Diagnostics); adopted = true;
+            obj.publishValidationFindings(obj.Validation.Diagnostics); adopted = true;
         end
 
         function endSourcePublication(obj)
@@ -4545,7 +4545,7 @@ classdef DocumentModel < handle
             if isempty(context), context = yamada.model.EvaluationContext.fromValidated(obj); end
             for owner = plan.States, context.rememberValidatedStates(owner.ComponentId, owner.Resolved, owner.Carried); end
             obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, plan.Result, plan.Performed);
-            obj.publishValidationFindings(plan.Result.Diagnostics); obj.PlannedValidation = true;
+            obj.publishValidationFindings(obj.Validation.Diagnostics); obj.PlannedValidation = true;
         end
 
         function [parsed, diagnostics] = parseSource(obj, text, filePath)
