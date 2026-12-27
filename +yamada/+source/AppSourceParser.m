@@ -143,10 +143,8 @@ classdef AppSourceParser
                 document.publishLoadFindings(diagnostics);
                 return
             end
-            % Only a creation the initialization runs keys the trace, as only it may own a component record.
+            % Retain all recognized creations, including those that bind no component.
             spans = [statements.Span];
-            starts = [spans.StartOffset];
-            creationOffsets = creationOffsets(ismember(creationOffsets, starts(unique(initializationOrder))));
             analysis = yamada.source.SourceAnalysis.fromParsed(source, statements, initializationLayout, creationOffsets, ...
                 struct("Order", initializationOrder, "Diagnostics", initializationDiagnostics, ...
                 "Certain", initializationCertain, "Returns", initializationReturns, ...

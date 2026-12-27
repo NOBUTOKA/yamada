@@ -25,15 +25,7 @@ classdef SourceSettingRebinder
             end
             assert(state.Text == batch.AfterText);
             analysis = state.Analysis;
-            offsets = zeros(1, 0);
-            for record = document.Components
-                span = record.SourceSpans.Creation;
-                if isempty(span), continue, end
-                [current, valid] = batch.mapSpan(span);
-                assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership changed.");
-                offsets(end + 1) = current.StartOffset; %#ok<AGROW>
-            end
-            projectedTrace = analysis.inheritInitialization(baseline, batch, offsets, component.Name);
+            projectedTrace = analysis.inheritInitialization(baseline, batch, component.Name);
             sequences = yamada.model.SourceSettingRebinder.executionSequences(document, state, batch);
             sequences.ProjectedInitialization = projectedTrace;
             [creation, valid] = batch.mapSpan(component.SourceSpans.Creation);
@@ -243,14 +235,12 @@ classdef SourceSettingRebinder
             analysis = state.Analysis;
             result = analysis.executionIndex();
             if ~isempty(fieldnames(result)), return, end
-            offsets = zeros(1, numel(document.Components));
-            owners = zeros(size(offsets));
-            counts = zeros(size(offsets));
-            for index = 1:numel(offsets)
+            owners = zeros(1, numel(document.Components));
+            counts = zeros(size(owners));
+            for index = 1:numel(owners)
                 component = document.Components(index);
                 [span, valid] = batch.mapSpan(component.SourceSpans.Creation);
                 assert(valid && ~isempty(span));
-                offsets(index) = span.StartOffset;
                 owners(index) = analysis.statementIndices(span);
                 changed = any(arrayfun(@(edit) edit.Start <= component.SourceSpans.Creation.EndOffset && ...
                     edit.End >= component.SourceSpans.Creation.StartOffset, batch.Edits));
@@ -264,7 +254,7 @@ classdef SourceSettingRebinder
                     counts(index) = yamada.source.VisitSettings.perCreation(component);
                 end
             end
-            trace = analysis.initialization(offsets);
+            trace = analysis.initialization();
             callCounts = zeros(1, numel(analysis.Statements));
             if isfield(document.Metadata, "HasAxesSettingCalls") && document.Metadata.HasAxesSettingCalls
                 for component = document.Components

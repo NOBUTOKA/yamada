@@ -229,6 +229,26 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             clear restore
         end
 
+        % Guarantee: a failed factory assignment never calls a same-name method during an edit or its history.
+        % Failure mode: literalEditBesideFailedCreation has no matching method. Filtering the factory's own
+        % report still leaves extra visits and reports inside the method when the trace follows it.
+        function failedFactorySkipsMatchingMethod(testCase)
+            % failedFactorySkipsMatchingMethod Keep the factory's diagnostic alone through rename and replay.
+            source = auditSource(join(["app.Target = uilabel(app);", "end", ...
+                "function result = uilabel(app)", "drawnow;", "result = [];"], newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            code = "nonliteral-creation-argument";
+            verifyClassified(testCase, document, code, [false false], "opened");
+
+            % Check each published state against an independent parse.
+            document.renameComponent(document.getComponentByName("Button").Id, "Renamed");
+            verifyClassified(testCase, document, code, [false false], "renamed");
+            document.undo();
+            verifyClassified(testCase, document, code, [false false], "undone");
+            document.redo();
+            verifyClassified(testCase, document, code, [false false], "redone");
+        end
+
         % Guarantee: a deletion, rename, or callback edit checks again the remaining owners whose reference it adds or removes a target of, so their reference warnings match a full validation after the edit, its Undo, and its Redo.
         % Failure mode: a deleted context menu leaves no missing-reference-target warning at the remaining ContextMenu expression, or Undo of disconnecting a missing handler does not restore missing-callback-method, or a new method or a renamed menu leaves the warning of another component that named it, because the edit only carries earlier validation findings.
         function referenceWarningsFollowTheirTargets(testCase)

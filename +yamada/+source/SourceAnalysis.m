@@ -173,12 +173,13 @@ classdef SourceAnalysis < handle
             assert(numel(fresh) == numel(expected) && isequal(freshStarts, expected) && ...
                 isequal(freshEnds(planned), addedEnds(-expectedTags(planned))), ...
                 "yamada:SourceLiteralTransaction:WiderProof", "The edited source does not read as the planned statements.");
+            offsets = obj.projectCreationOffsets(statements, tags, rescanned);
             tags(fresh) = expectedTags;
             mapping = zeros(1, numel(obj.Statements)); mapping(tags(tags > 0)) = find(tags > 0);
             addedPositions = zeros(1, numel(additions));
             addedPositions(-tags(tags < 0)) = find(tags < 0);
             trace = execution.Trace;
-            previousTrace = trace; previousOwners = execution.Owners;
+            previousTrace = trace;
             beforeOrder = trace.Order;
             counts = execution.Counts;
             counts = counts + constructorDelta;
@@ -202,7 +203,7 @@ classdef SourceAnalysis < handle
                 % The statement before an insertion does not run it, as when an edit emptied the
                 % method it returns to, so the edited source places it as the initialization runs it.
                 [insertionVisits, traced, placed, visited] = yamada.source.SourceAnalysis.tracedInsertions( ...
-                    statements, obj.TraceOffsets, batch, additions(addedKinds == "creation"), ...
+                    statements, offsets, ...
                     mapping(beforeOrder(surviving)), surviving, addedPositions(executable));
                 % An added statement of a method that runs more than once has a visit in every run.
                 executable = executable(visited);
@@ -307,15 +308,13 @@ classdef SourceAnalysis < handle
             end
             analysis.refreshNameIndex(obj, mapping);
             analysis.Trace = trace; analysis.HasTrace = true;
-            [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
-            analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
-                arrayfun(@(item) item.StartOffset, additions(addedKinds == "creation"))]);
+            analysis.TraceOffsets = offsets;
             analysis.Execution = execution;
             analysis.projectMethodReferences(obj, mapping);
             % The projected trace holds only while no edit changes how the trace reads a statement.
-            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previousTrace, execution.Trace, previousOwners, execution.Owners, mappings);
+            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previousTrace, execution.Trace, mappings);
             assert(grounded, "yamada:SourceLiteralTransaction:WiderProof", "%s", reason);
-            execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace, execution.Owners);
+            execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace);
             analysis.Trace = execution.Trace; analysis.Execution = execution;
             % The classifier reads this trace, so it must be the one a parse of the edited source reads.
             [confirmed, reason] = analysis.confirmsTrace(execution.Trace, mapping);
@@ -532,6 +531,7 @@ classdef SourceAnalysis < handle
             % The layout is compiled again from the edited statements; it needs no proof of what the edits left.
             analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
             if editorOwned
+                analysis.TraceOffsets = obj.projectCreationOffsets(statements, origin, rescanned);
                 mapping = yamada.source.EditorSourceProjection.statementMap(obj, analysis, batch);
                 analysis.refreshNameIndex(obj, mapping);
             else
@@ -563,13 +563,11 @@ classdef SourceAnalysis < handle
             execution = yamada.source.EditorSourceProjection.execution(obj, analysis, batch, components);
             % The projected trace holds only while no edit changes how the trace reads a statement.
             mapping = yamada.source.EditorSourceProjection.statementMap(obj, analysis, batch);
-            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previous.Trace, execution.Trace, previous.Owners, execution.Owners);
+            [grounded, reason] = obj.inheritsTrace(analysis, mapping, previous.Trace, execution.Trace);
             assert(grounded, "yamada:EditorSourceProjection:ChangedCall", "%s", reason);
-            execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace, execution.Owners);
+            execution.Trace.Diagnostics = obj.refreshCallDiagnostics(analysis, mapping, execution.Trace);
             analysis.rememberExecution(execution);
             analysis.Trace = analysis.Execution.Trace; analysis.HasTrace = true;
-            owners = analysis.Execution.Owners;
-            analysis.TraceOffsets = sort(arrayfun(@(item) item.Span.StartOffset, analysis.Statements(owners(owners > 0))));
             % The classifier reads this trace, so it must be the one a parse of the edited source reads.
             [confirmed, reason] = analysis.confirmsTrace(analysis.Trace, mapping);
             assert(confirmed, "yamada:EditorSourceProjection:ChangedCall", "%s", reason);
@@ -690,7 +688,8 @@ classdef SourceAnalysis < handle
         end
 
         function trace = initialization(obj, creationOffsets)
-            % initialization Return a value-only trace for the exact factory-offset input.
+            % initialization Return the catalog-based trace shared by the parser and editor.
+            %   Explicit offset queries are independent and never replace the document trace.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 creationOffsets double = []
@@ -698,16 +697,21 @@ classdef SourceAnalysis < handle
             arguments (Output)
                 trace (1, 1) struct
             end
-            creationOffsets = sort(creationOffsets);
-            if obj.HasTrace && isequaln(obj.TraceOffsets, creationOffsets)
-                trace = obj.Trace;
-                return
+            if nargin == 1
+                if obj.HasTrace
+                    trace = obj.Trace;
+                    return
+                end
+                % A fresh lexical analysis has no prior trace to project.
+                catalog = yamada.source.SourceClassifier.catalogContext(obj.Statements);
+                creationOffsets = catalog.CreationOffsets;
             end
             % Replace the single retained trace only after analysis succeeds.
             [order, diagnostics, certain, returns, continues, frameCertain] = yamada.source.InitializationSourceAnalyzer.analyze( ...
                 obj.Statements, obj.Layout, creationOffsets);
             trace = struct("Order", order, "Diagnostics", diagnostics, ...
                 "Certain", certain, "Returns", returns, "Continues", continues, "FrameCertain", frameCertain);
+            if nargin > 1, return, end
             obj.Trace = trace;
             obj.TraceOffsets = creationOffsets;
             obj.HasTrace = true;
@@ -744,32 +748,28 @@ classdef SourceAnalysis < handle
     end
 
     methods (Access = ?yamada.model.SourceSettingRebinder)
-        function projected = inheritInitialization(obj, previous, batch, offsets, name)
+        function projected = inheritInitialization(obj, previous, batch, name)
             % inheritInitialization Reuse the exact prior trace only after proving component-local inert syntax changes.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 previous (1, 1) yamada.source.SourceAnalysis
                 batch (1, 1) yamada.source.SourcePatchBatch
-                offsets double
                 name (1, 1) string
             end
             arguments (Output)
                 projected (1, 1) logical
             end
-            offsets = sort(offsets);
             projected = false;
             if obj.HasTrace || ~previous.HasTrace || ~previous.matches(batch.BeforeText) || ~obj.matches(batch.AfterText), return, end
             [mapped, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, previous.TraceOffsets));
             if ~all(valid), return, end
             starts = cellfun(@(span) span.StartOffset, mapped);
-            if ~isequal(starts, offsets), return, end
             [trace, projected, mapping] = yamada.source.SourceInitializationProjection.project(previous, obj, batch, previous.Trace, name);
             if ~projected, return, end
             % The classifier reads this trace, so a projection a parse would not read is analyzed afresh instead.
-            obj.TraceOffsets = offsets;
+            obj.TraceOffsets = starts;
             if ~obj.confirmsTrace(trace, mapping), projected = false; return, end
             obj.Trace = trace;
-            obj.TraceOffsets = offsets;
             obj.HasTrace = true;
             obj.assertConsistent();
         end
@@ -906,13 +906,40 @@ classdef SourceAnalysis < handle
             end
         end
 
-        function [grounded, reason] = inheritsTrace(obj, current, mapping, trace, projected, owners, currentOwners, renames)
+        function offsets = projectCreationOffsets(obj, statements, origin, rescanned)
+            % projectCreationOffsets Keep recognized factories independently of component ownership.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceAnalysis
+                statements omal.SourceStatement
+                origin (1, :) double
+                rescanned (1, :) logical
+            end
+            arguments (Output)
+                offsets (1, :) double
+            end
+
+            % Outside the scanned windows both text and enclosing blocks are unchanged.
+            retained = find(~rescanned);
+            creation = ismember(obj.StatementStarts, obj.TraceOffsets);
+            kept = retained(creation(origin(retained)));
+            offsets = zeros(1, 0);
+            if ~isempty(kept)
+                spans = [statements(kept).Span];
+                offsets = [spans.StartOffset];
+            end
+
+            % Within the windows apply the parser's rule even when a factory binds no record.
+            if any(rescanned)
+                catalog = yamada.source.SourceClassifier.catalogContext(statements(rescanned));
+                offsets = sort([offsets catalog.CreationOffsets]);
+            end
+        end
+
+        function [grounded, reason] = inheritsTrace(obj, current, mapping, trace, projected, renames)
             % inheritsTrace Return whether a trace of OBJ projected to CURRENT keeps the reading of every statement.
             %   MAPPING gives the statement of CURRENT each statement of OBJ
             %   corresponds to, or 0. TRACE is the trace of OBJ the projection
-            %   started from, PROJECTED the trace projected to CURRENT, and
-            %   OWNERS and CURRENTOWNERS the creation statements that key the
-            %   trace before and after the edit.
+            %   started from, PROJECTED the trace projected to CURRENT.
             %   RENAMES maps renamed methods and components.
             %
             %   The trace reads a statement by its method, its straight-line
@@ -937,8 +964,6 @@ classdef SourceAnalysis < handle
                 mapping (1, :) double
                 trace (1, 1) struct
                 projected (1, 1) struct
-                owners (1, :) double
-                currentOwners (1, :) double
                 renames struct = struct("OldName", {}, "NewName", {})
             end
             arguments (Output)
@@ -964,8 +989,8 @@ classdef SourceAnalysis < handle
                 reason = "A kept statement changed its method or straight-line certainty.";
                 return
             end
-            oldCreation = false(1, numel(obj.Statements)); oldCreation(owners(owners > 0)) = true;
-            newCreation = false(1, numel(current.Statements)); newCreation(currentOwners(currentOwners > 0)) = true;
+            oldCreation = ismember(obj.StatementStarts, obj.TraceOffsets);
+            newCreation = ismember(current.StatementStarts, current.TraceOffsets);
             if ~isequal(oldCreation(kept), newCreation(mapping(kept)))
                 reason = "A kept statement changed whether the trace reads it as a creation.";
                 return
@@ -1056,7 +1081,7 @@ classdef SourceAnalysis < handle
             obj.NameIndex.Members = yamada.source.ComponentNameRewriter.memberNames(obj.Statements, obj.Layout.PropertyBlocks);
         end
 
-        function diagnostics = refreshCallDiagnostics(obj, current, mapping, trace, currentOwners)
+        function diagnostics = refreshCallDiagnostics(obj, current, mapping, trace)
             % refreshCallDiagnostics Report the unfollowed calls of a projected trace as a trace read anew would.
             %   TRACE is the trace of CURRENT projected from OBJ, with the
             %   diagnostics of OBJ moved by the edit. Each statement TRACE
@@ -1070,13 +1095,12 @@ classdef SourceAnalysis < handle
                 current (1, 1) yamada.source.SourceAnalysis
                 mapping (1, :) double
                 trace (1, 1) struct
-                currentOwners (1, :) double
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
             end
             code = "unresolved-initialization-call";
-            creation = false(1, numel(current.Statements)); creation(currentOwners(currentOwners > 0)) = true;
+            creation = ismember(current.StatementStarts, current.TraceOffsets);
             unchanged = false(1, numel(current.Statements));
             for index = find(mapping > 0)
                 if obj.Statements(index).Text == current.Statements(mapping(index)).Text, unchanged(mapping(index)) = true; end
@@ -1593,10 +1617,9 @@ classdef SourceAnalysis < handle
             end
         end
 
-        function [keys, states, placed, visited] = tracedInsertions(statements, traceOffsets, batch, creations, survivingStatements, survivingVisits, addedStatements)
+        function [keys, states, placed, visited] = tracedInsertions(statements, offsets, survivingStatements, survivingVisits, addedStatements)
             % tracedInsertions Place added statements where the edited initialization runs them.
-            %   The edited STATEMENTS are traced with the creations the edit
-            %   keeps (TRACEOFFSETS carried by BATCH) and adds (CREATIONS).
+            %   OFFSETS identifies all recognized factories in the edited STATEMENTS.
             %   SURVIVINGVISITS are the visits before the edit whose statements,
             %   SURVIVINGSTATEMENTS after it, survive, in their order. Each of
             %   ADDEDSTATEMENTS has one entry per visit, in execution order.
@@ -1611,9 +1634,7 @@ classdef SourceAnalysis < handle
             %   proof.
             arguments (Input)
                 statements omal.SourceStatement
-                traceOffsets double
-                batch (1, 1) yamada.source.SourcePatchBatch
-                creations omal.SourceSpan
+                offsets double
                 survivingStatements (1, :) double
                 survivingVisits (1, :) double
                 addedStatements (1, :) double
@@ -1624,9 +1645,7 @@ classdef SourceAnalysis < handle
                 placed (1, :) double
                 visited (1, :) double
             end
-            % Trace the edited statements with the creations the edit keeps and adds.
-            [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, traceOffsets));
-            offsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) arrayfun(@(item) item.StartOffset, creations)]);
+            % Trace the edited statements with their recognized factories.
             layout = yamada.source.ClassSourceLayout.analyze(statements);
             [order, ~, visitCertain, visitReturns, visitContinues, visitFrameCertain] = ...
                 yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, offsets);

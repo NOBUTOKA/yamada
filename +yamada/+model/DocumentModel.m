@@ -3399,14 +3399,13 @@ classdef DocumentModel < handle
                 ids (1, :) string
             end
             analysis = obj.sourceAnalysis();
-            statements = zeros(1, numel(obj.Components)); offsets = statements;
+            statements = zeros(1, numel(obj.Components));
             for index = 1:numel(obj.Components)
                 creation = obj.Components(index).SourceSpans.Creation;
                 statements(index) = analysis.statementIndices(creation);
-                offsets(index) = creation.StartOffset;
             end
             targets = yamada.source.SourceClassifier.targetsOf( ...
-                numel(analysis.Statements), analysis.initialization(offsets).Order);
+                numel(analysis.Statements), analysis.initialization().Order);
             [~, ranks] = ismember(statements, targets.Creations);
             [~, order] = sort(ranks);
             ids = string({obj.Components(order).Id});

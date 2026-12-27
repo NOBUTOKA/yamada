@@ -68,8 +68,7 @@ classdef SubtreeReparentSourceEdits
             if ~all(arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components))
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Relocation requires every component to own its creation statement.");
             end
-            offsets = arrayfun(@(item) item.SourceSpans.Creation.StartOffset, document.Components);
-            initialization = analysis.initialization(offsets);
+            initialization = analysis.initialization();
             order = initialization.Order;
             certain = initialization.Certain;
             spans = omal.SourceSpan.empty;

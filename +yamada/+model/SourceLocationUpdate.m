@@ -319,9 +319,6 @@ classdef SourceLocationUpdate
                 source (1, 1) struct
             end
 
-            % Classification reads the path reports a parse of the edited text makes.
-            trace.Diagnostics = yamada.source.SourceClassifier.parsedPathDiagnostics(analysis.Statements, trace.Diagnostics);
-
             % Join the statements before and after the batch by position and text.
             before = document.sourceAnalysis();
             mapping = yamada.source.EditorSourceProjection.statementMap(before, analysis, batch);
