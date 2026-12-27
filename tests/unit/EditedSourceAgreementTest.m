@@ -5,6 +5,83 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
     %   Redo must leave the model that opening the resulting source gives.
 
     methods (Test)
+        % Guarantee: renaming components preserves quoted text on a shared property line.
+        % Failure mode: unlike single-declaration help, a percent sign in a later default becomes help after an adjacent rename.
+        function adjacentRenameKeepsQuotedPercent(testCase)
+            % adjacentRenameKeepsQuotedPercent Rename the root and then the component named in a literal.
+            for separator = [string(newline), "; "]
+                source = replace(appSource("", "Spare"), newline + "UIFigure" + newline, ...
+                    newline + "UIFigure" + separator + "Extra; Note = '% Button';" + newline);
+                document = yamada.source.AppSourceParser.parseText(source);
+                document.renameComponent(document.RootComponentId, "MainFigure");
+                document.renameComponent(document.getComponentByName("Button").Id, "Go");
+                testCase.verifySubstring(document.CurrentText, "'% Button'");
+            end
+        end
+
+        % Guarantee: a local function continues to reserve its name when a property of the same name goes away.
+        % Failure mode: rename or deletion releases both reservations. Ordinary collision tests keep the declarations intact.
+        function survivingFunctionReservesName(testCase)
+            % survivingFunctionReservesName Try to claim the local function's name after editing its namesake.
+            source = appSource("app.Other = uibutton(app.UIFigure);", "Other") + newline + "function Button()" + newline + "end";
+            for remove = [false true]
+                document = yamada.source.AppSourceParser.parseText(source);
+                button = document.getComponentByName("Button").Id;
+                other = document.getComponentByName("Other").Id;
+                if remove
+                    document.removeSubtree(button);
+                else
+                    document.renameComponent(button, "Launch");
+                end
+                testCase.verifyError(@() document.renameComponent(other, "Button"), "yamada:DocumentModel:ComponentNameCollision");
+            end
+        end
+
+        % Guarantee: adding a property after a callback edit places it where reopening the edited source would.
+        % Failure mode: a trailing comment shifts a neighboring insertion anchor across the callback or leaves it before the comment.
+        function callbackKeepsCommentWithCreation(testCase)
+            % callbackKeepsCommentWithCreation Insert a tooltip after adding or removing a callback beside a comment.
+            for disconnect = [false true]
+                creation = "app.Button = uibutton(app.UIFigure);";
+                line = creation;
+                if disconnect, line = line + " app.Button.ButtonPushedFcn = @app.Missing;"; end
+                document = yamada.source.AppSourceParser.parseText(replace(appSource("", "Spare"), creation, line + " % keep"));
+                button = document.getComponentByName("Button").Id;
+                if disconnect
+                    document.applyCallbackAction(button, "ButtonPushedFcn", "Disconnect", "");
+                else
+                    document.applyCallbackAction(button, "ButtonPushedFcn", "New", "Pushed");
+                end
+
+                % Apply the same follow-up edit to the live and reopened documents.
+                opened = yamada.source.AppSourceParser.parseText(document.CurrentText);
+                change = struct("Path", "Tooltip", "Value", 't');
+                document.commitPropertyChanges(button, change);
+                opened.commitPropertyChanges(opened.getComponentByName("Button").Id, change);
+                testCase.verifyEqual(document.CurrentText, opened.CurrentText);
+            end
+        end
+
+        % Guarantee: recursive initialization warnings stay in the order a reopened document reports.
+        % Failure mode: a call that expands on its first visit is ordered before the earlier warning from the other frame.
+        function renameKeepsRecursiveReportOrder(testCase)
+            % renameKeepsRecursiveReportOrder Enter a cycle from both ends before and after a component rename.
+            source = appSource("", "Spare", ["end", "function a(app)", "if false", "b(app);", "end", ...
+                "end", "function b(app)", "if false", "a(app);", "end"]);
+            source = replace(source, "createComponents(app);", "createComponents(app); a(app); b(app);");
+            document = yamada.source.AppSourceParser.parseText(source);
+            document.renameComponent(document.getComponentByName("Button").Id, "Launch");
+
+            % Both warnings have the same message. Their spans identify the calls.
+            opened = yamada.source.AppSourceParser.parseText(document.CurrentText);
+            code = "unresolved-initialization-call";
+            expected = opened.SourceDiagnostics(string({opened.SourceDiagnostics.Code}) == code);
+            actual = document.SourceDiagnostics(string({document.SourceDiagnostics.Code}) == code);
+            testCase.assertNumElements(expected, 2);
+            testCase.verifyEqual([actual.SourceSpan], [expected.SourceSpan]);
+        end
+
+
         % Guarantee: a callback edit keeps reading every other setting of its component as opening the source does, whether it runs before the creation, in a repeated method, or in a repeated creation.
         % Failure mode: the edit counts a setting that writes nothing or miscounts a repeated one, so later edits or Redo fail. Other callback tests edit components whose settings run once after their creation.
         function callbackEditKeepsSettingsOfUnusualRuns(testCase)

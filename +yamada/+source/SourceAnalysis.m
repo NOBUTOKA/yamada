@@ -293,7 +293,7 @@ classdef SourceAnalysis < handle
             [~, visits] = ismember(uniqueStatements, currentOrder);
             ranges = [statements(uniqueStatements).Span];
             execution.RangeStarts = [ranges.StartOffset]; execution.RangeEnds = [ranges.EndOffset]; execution.Visits = visits;
-            % Facts carry over only for statements whose text and line start the batch left, as for editor patches.
+            % Facts carry over only for statements whose text and surrounding lines the batch left, as for editor patches.
             assert(numel(addedOwner) == numel(addedPositions));
             analysis.compileStatementFacts(obj, batch);
             % A renamed component keeps the statements the parser attributed to it by inference. A statement
@@ -305,8 +305,7 @@ classdef SourceAnalysis < handle
                     analysis.Statements(index).Text) == "", attributed);
                 analysis.Facts.ComponentName(attributed(inferred)) = rename.NewName;
             end
-            analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, mappings, strings(1, 0), strings(1, 0), obj);
-            analysis.refreshCodeMask(obj, mapping);
+            analysis.refreshNameIndex(obj, mapping);
             analysis.Trace = trace; analysis.HasTrace = true;
             [offsets, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, obj.TraceOffsets));
             analysis.TraceOffsets = sort([cellfun(@(item) item.StartOffset, offsets(valid)) ...
@@ -484,13 +483,6 @@ classdef SourceAnalysis < handle
                 analysis.rememberExecution(projected);
                 return
             end
-            % Only declared names are members: a component created without a declaration reserves none.
-            inserted = yamada.source.EditorSourceProjection.changedMembers(analysis, ...
-                setdiff(1:numel(analysis.Statements), mapping(mapping > 0)));
-            deleted = yamada.source.EditorSourceProjection.changedMembers(obj, find(mapping == 0));
-            analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
-                struct("OldName", {}, "NewName", {}), inserted, deleted, obj);
-            analysis.refreshCodeMask(obj, mapping);
             analysis.assertConsistent();
         end
 
@@ -541,12 +533,7 @@ classdef SourceAnalysis < handle
             analysis.Layout = yamada.source.ClassSourceLayout.analyze(statements);
             if editorOwned
                 mapping = yamada.source.EditorSourceProjection.statementMap(obj, analysis, batch);
-                old = [string({obj.Layout.Methods.Name}) yamada.source.EditorSourceProjection.changedMembers(obj, find(mapping == 0))];
-                current = [string({analysis.Layout.Methods.Name}) yamada.source.EditorSourceProjection.changedMembers(analysis, ...
-                    setdiff(1:numel(analysis.Statements), mapping(mapping > 0)))];
-                analysis.NameIndex = yamada.source.ComponentNameRewriter.projectIndex(obj.NameIndex, batch, ...
-                    struct("OldName", {}, "NewName", {}), setdiff(current, old), setdiff(old, current), obj);
-                analysis.refreshCodeMask(obj, mapping);
+                analysis.refreshNameIndex(obj, mapping);
             else
                 analysis.NameIndex = yamada.source.ComponentNameRewriter.index(batch.AfterText, statements);
             end
@@ -1033,102 +1020,40 @@ classdef SourceAnalysis < handle
             reason = "";
         end
 
-        function refreshCodeMask(obj, previous, mapping)
-            % refreshCodeMask Write the code mask of every statement an edit added or changed as a parse writes it.
-            %   The mask holds each statement's code at its code offsets and
-            %   its ending separator, and is blank elsewhere except at line
-            %   breaks, so the mask of a statement depends on that statement
-            %   alone. MAPPING gives the statement of OBJ each statement of
-            %   PREVIOUS corresponds to. A statement whose counterpart has the
-            %   same text and code offsets relative to its start keeps the
-            %   mask the projection moved with it.
+        function refreshNameIndex(obj, previous, mapping)
+            % refreshNameIndex Reuse statement-local code and read line help and declarations in context.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 previous (1, 1) yamada.source.SourceAnalysis
                 mapping (1, :) double
             end
-            kept = obj.keptStatements(previous, mapping);
-            text = char(obj.Source);
-            code = obj.NameIndex.Code;
-            for statement = obj.Statements(~kept)
-                range = statement.Span.StartOffset:statement.Span.EndOffset;
-                breaks = text(range) == newline | text(range) == char(13);
-                segment = repmat(' ', 1, numel(range)); segment(breaks) = text(range(breaks));
-                code(range) = segment;
-                if ~isempty(statement.CodeOffsets)
-                    code(statement.CodeOffsets) = yamada.source.ComponentNameRewriter.statementMask(statement);
-                end
-                if statement.Terminated, code(statement.Span.EndOffset) = text(statement.Span.EndOffset); end
-                code(range(breaks)) = text(range(breaks));
-            end
-            obj.NameIndex.Code = code;
-            obj.refreshDocumentationMask(previous, mapping, kept);
-        end
 
-        function kept = keptStatements(obj, previous, mapping)
-            % keptStatements Mark the statements whose counterpart in PREVIOUS has the same text and code offsets relative to its start.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceAnalysis
-                previous (1, 1) yamada.source.SourceAnalysis
-                mapping (1, :) double
-            end
-            arguments (Output)
-                kept (1, :) logical
-            end
+            % Command tokens depend on continuation gaps as well as on text. Reuse only
+            % code at matching relative offsets, and write the current separator separately.
             kept = false(1, numel(obj.Statements));
-            for index = find(mapping > 0)
-                before = previous.Statements(index); after = obj.Statements(mapping(index));
-                kept(mapping(index)) = before.Text == after.Text && before.Terminated == after.Terminated && ...
+            origins = find(mapping > 0);
+            for index = origins
+                before = previous.Statements(index);
+                after = obj.Statements(mapping(index));
+                kept(mapping(index)) = before.Text == after.Text && before.CommandStart == after.CommandStart && ...
                     isequal(before.CodeOffsets - before.Span.StartOffset, after.CodeOffsets - after.Span.StartOffset);
             end
-        end
-
-        function refreshDocumentationMask(obj, previous, mapping, kept)
-            % refreshDocumentationMask Write the help mask around every edited statement as a parse writes it.
-            %   Help is read from the comment lines between a statement and
-            %   its neighbors: after a class or function header, before a
-            %   property declaration, or at the end of the declaration's line.
-            %   Whether a comment is help therefore depends on the statements
-            %   on both sides of it. Each statement that is not KEPT, and each
-            %   neighbor of a statement the edit removed, opens a window from
-            %   the statement before it to the statement after it, and the
-            %   mask of every window is read again from the statements in it.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceAnalysis
-                previous (1, 1) yamada.source.SourceAnalysis
-                mapping (1, :) double
-                kept (1, :) logical
-            end
-            count = numel(obj.Statements);
-            if count == 0, return, end
-            affected = find(~kept);
-            % A removed statement leaves a gap between the kept statements around it.
-            for index = find(mapping == 0)
-                before = find(mapping(1:index - 1) > 0, 1, "last");
-                after = index + find(mapping(index + 1:end) > 0, 1);
-                if ~isempty(before), affected(end + 1) = mapping(before); end %#ok<AGROW>
-                if ~isempty(after), affected(end + 1) = mapping(after); end %#ok<AGROW>
-            end
-            if isempty(affected), return, end
-            inWindow = false(1, count);
-            for index = unique(affected)
-                inWindow(max(1, index - 1):min(count, index + 1)) = true;
-            end
-
-            % Read the help of the window statements once, and keep it only inside their windows.
+            code = yamada.source.ComponentNameRewriter.codeMask(obj.Source, obj.Statements(~kept));
             text = char(obj.Source);
-            help = yamada.source.ComponentNameRewriter.documentationMask(obj.Source, obj.Statements(inWindow));
-            documentation = obj.NameIndex.Documentation;
-            feeds = [0 find(text == newline) numel(text) + 1];
-            edges = diff([false inWindow false]);
-            for window = [find(edges == 1); find(edges == -1) - 1]
-                first = obj.Statements(window(1)).Span.StartOffset;
-                last = obj.Statements(window(2)).Span.EndOffset;
-                first = feeds(find(feeds < first, 1, "last")) + 1;
-                last = feeds(find(feeds > last, 1)) - 1;
-                documentation(first:last) = help(first:last);
+            for index = origins(kept(mapping(origins)))
+                before = previous.Statements(index);
+                after = obj.Statements(mapping(index));
+                code(after.CodeOffsets) = previous.NameIndex.Code(before.CodeOffsets);
+                if after.Terminated, code(after.Span.EndOffset) = text(after.Span.EndOffset); end
             end
-            obj.NameIndex.Documentation = documentation;
+            breaks = text == newline | text == char(13);
+            code(breaks) = text(breaks);
+            obj.NameIndex.Code = code;
+
+            % Help depends on all the code on a physical line and adjacent comment runs.
+            % Each property or function reserves its own name, even when another has the same name.
+            obj.NameIndex.Documentation = yamada.source.ComponentNameRewriter.documentationMask(obj.Source, obj.Statements);
+            obj.NameIndex.Members = yamada.source.ComponentNameRewriter.memberNames(obj.Statements, obj.Layout.PropertyBlocks);
         end
 
         function diagnostics = refreshCallDiagnostics(obj, current, mapping, trace, currentOwners)
@@ -1138,9 +1063,8 @@ classdef SourceAnalysis < handle
             %   visits that the edit added or changed loses the call reports
             %   moved into it and gets the report its role gives. A followed
             %   call keeps a moved report, which says the call is recursive,
-            %   because inheritsTrace proved its role unchanged. Reports are
-            %   then ordered by the first visit of their statements, as
-            %   yamada.source.InitializationSourceAnalyzer.analyze emits them.
+            %   because inheritsTrace proved its role unchanged. A call may
+            %   become recursive only on a later visit in another frame.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceAnalysis
                 current (1, 1) yamada.source.SourceAnalysis
@@ -1182,7 +1106,15 @@ classdef SourceAnalysis < handle
                 starts(end + 1) = span.StartOffset; codes(end + 1) = code; %#ok<AGROW>
             end
 
-            % Order the reports as the trace emits them: before any visit, then by first visit.
+            % A repeated call may first report after another statement's report. Read the
+            % actual frame order only when competing reports could have this ambiguity.
+            if nnz(codes == code) > 1 && numel(visited) < numel(trace.Order)
+                offsets = current.StatementStarts(creation);
+                [~, diagnostics] = yamada.source.InitializationSourceAnalyzer.analyze(current.Statements, current.Layout, offsets);
+                return
+            end
+
+            % Without competing repeat visits, first visits order the reports.
             [~, first] = unique(trace.Order, "first");
             firstVisit = inf(1, numel(current.Statements)); firstVisit(unique(trace.Order)) = first;
             keys = zeros(size(diagnostics));
@@ -1387,20 +1319,21 @@ classdef SourceAnalysis < handle
             if ~isempty(previous)
                 mapping = yamada.source.EditorSourceProjection.statementMap(previous, obj, batch);
                 [anchors, valid] = batch.mapSpanCells(arrayfun(@(offset) {omal.SourceSpan(offset, offset)}, previous.Facts.AnchorOffset));
-                % The indentation of a statement lies before it on its line, outside its text,
-                % so a statement whose line start an edit reaches is read again.
-                before = char(previous.Source); breaks = [0 find(before == newline)];
-                lineStarts = breaks(discretize(previous.StatementStarts, [breaks numel(before) + 1]));
-                prefixEdited = false(size(lineStarts));
+                % Indent reads the prefix and the insertion anchor reads the suffix through
+                % the line break. Inserting at either edge can change which line owns a comment.
+                before = char(previous.Source); breaks = [0 find(before == newline) numel(before) + 1];
+                lineStarts = breaks(discretize(previous.StatementStarts, breaks));
+                lineEnds = breaks(discretize(previous.StatementEnds, breaks) + 1);
+                lineEdited = false(size(lineStarts));
                 for edit = batch.Edits
-                    prefixEdited = prefixEdited | (edit.Start <= previous.StatementStarts & edit.End >= lineStarts);
+                    lineEdited = lineEdited | (edit.Start <= lineEnds & edit.End >= lineStarts);
                 end
                 olds = find(mapping > 0 & valid);
                 currents = mapping(olds);
                 % A rewritten value token keeps a target the parser inferred for its call.
                 inferred(currents) = previous.Facts.ComponentName(olds);
                 same = string({previous.Statements(olds).Text}) == string({obj.Statements(currents).Text});
-                keep = same & ~prefixEdited(olds);
+                keep = same & ~lineEdited(olds);
                 olds = olds(keep); currents = currents(keep);
                 for field = ["Structural", "SafeLocal", "ComponentName", "Indent"]
                     facts.(field)(currents) = previous.Facts.(field)(olds);
@@ -1468,11 +1401,11 @@ classdef SourceAnalysis < handle
                     labels(end + 1) = "facts." + field; %#ok<AGROW>
                 end
             end
-            % Members are read only as a set of reserved names, so their order and repeats do not matter.
+            % Each declaration reserves a name independently, in any order.
             for field = reshape(string(fieldnames(reference.NameIndex)), 1, [])
                 live = []; if isfield(obj.NameIndex, field), live = obj.NameIndex.(field); end
                 parsed = reference.NameIndex.(field);
-                if field == "Members", live = unique(live); parsed = unique(parsed); end
+                if field == "Members", live = sort(live); parsed = sort(parsed); end
                 if isequaln(live, parsed), continue, end
                 label = "name index." + field;
                 if ischar(live) && ischar(parsed) && numel(live) == numel(parsed)

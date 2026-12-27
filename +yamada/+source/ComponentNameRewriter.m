@@ -42,12 +42,13 @@ classdef ComponentNameRewriter
             code(breaks) = text(breaks);
         end
 
-        function names = memberNames(statements)
+        function names = memberNames(statements, blocks)
             % memberNames Collect class property and method declarations without executing source.
             %   Every statement of a properties block directly inside classdef counts,
             %   including Constant and Dependent blocks and declarations with defaults.
             arguments (Input)
                 statements omal.SourceStatement
+                blocks struct = struct([])
             end
             arguments (Output)
                 names string
@@ -55,7 +56,7 @@ classdef ComponentNameRewriter
 
             % Read property names only inside class-level blocks whose end is known.
             names = strings(1, 0);
-            [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements);
+            if nargin < 2, [~, blocks] = yamada.source.ClassSourceLayout.analyze(statements); end
             for block = blocks
                 for index = block.Start + 1:block.End - 1
                     declaration = omal.PropertyDeclarationSyntax.read(statements(index).Text);
@@ -249,49 +250,6 @@ classdef ComponentNameRewriter
                 "Documentation", yamada.source.ComponentNameRewriter.documentationMask(source, statements), ...
                 "Members", yamada.source.ComponentNameRewriter.memberNames(statements));
         end
-
-        function names = projectIndex(names, batch, mappings, added, removed, analysis)
-            % projectIndex Carry masks and reserved members through editor-owned patches only.
-            %   ANALYSIS describes the source before BATCH; inserted lines are read
-            %   as statements in the blocks open where they are inserted. A change
-            %   within a line keeps a blank mask when it replaces text outside
-            %   code, such as a literal or a command argument, and is otherwise
-            %   masked as an expression.
-            arguments (Input)
-                names (1, 1) struct
-                batch (1, 1) yamada.source.SourcePatchBatch
-                mappings struct = struct("OldName", {}, "NewName", {})
-                added string = strings(1, 0)
-                removed string = strings(1, 0)
-                analysis yamada.source.SourceAnalysis = yamada.source.SourceAnalysis.empty
-            end
-            arguments (Output)
-                names (1, 1) struct
-            end
-            for edit = fliplr(batch.Edits)
-                if contains(edit.Text, newline)
-                    context = strings(1, 0);
-                    if ~isempty(analysis), context = analysis.blocksAt(edit.Start); end
-                    statements = omal.MatlabLexicalScanner.splitStatements(edit.Text, context);
-                    code = yamada.source.ComponentNameRewriter.codeMask(edit.Text, statements);
-                    help = yamada.source.ComponentNameRewriter.documentationMask(edit.Text, statements);
-                elseif edit.End >= edit.Start && all(isspace(names.Code(edit.Start:edit.End)))
-                    code = repmat(' ', 1, strlength(edit.Text));
-                else
-                    code = yamada.source.ComponentNameRewriter.expressionMask(edit.Text);
-                end
-                if ~contains(edit.Text, newline), help = repmat(' ', 1, strlength(edit.Text)); end
-                if ~isempty(mappings) && edit.End >= edit.Start && any(~isspace(names.Documentation(edit.Start:edit.End)))
-                    help = char(edit.Text);
-                    code(~ismember(code, [newline char(13)])) = ' ';
-                end
-                names.Code = [names.Code(1:edit.Start - 1) code names.Code(edit.End + 1:end)];
-                names.Documentation = [names.Documentation(1:edit.Start - 1) help names.Documentation(edit.End + 1:end)];
-            end
-            before = names.Members;
-            for mapping = mappings, names.Members(before == mapping.OldName) = mapping.NewName; end
-            names.Members = [names.Members(~ismember(names.Members, removed)) added];
-        end
     end
 
     methods (Static, Access = {?yamada.source.InitializationSourceAnalyzer, ?yamada.source.SourceAnalysis})
@@ -350,6 +308,12 @@ classdef ComponentNameRewriter
 
             claimed = false(1, numel(starts));
             for statement = statements
+                % Only a header or a property can claim help. The other statements still
+                % contribute their code offsets to the end of each physical line.
+                if (isempty(statement.Blocks) || statement.Blocks(end) ~= "properties") && ...
+                        ~contains(statement.Text, ["classdef", "function"])
+                    continue
+                end
                 tokens = statement.tokens();
                 if isempty(tokens.Kind), continue, end
                 head = extractBetween(statement.Text, tokens.Start(1), tokens.Stop(1));
@@ -403,21 +367,6 @@ classdef ComponentNameRewriter
     end
 
     methods (Static, Access = private)
-        function code = expressionMask(text)
-            % expressionMask Mask expression text from its tokens, keeping offsets and line breaks.
-            %   Only tokens other than quoted text are kept, so quoted text,
-            %   comments, continuations with their trailing text, and white space
-            %   are blank. TEXT may be taken from source and span lines.
-            arguments (Input)
-                text (1, 1) string
-            end
-            arguments (Output)
-                code char
-            end
-            code = yamada.source.ComponentNameRewriter.tokenMask(text, ...
-                omal.MatlabLexicalScanner.tokenizeText(text));
-        end
-
         function code = tokenMask(text, tokens)
             % tokenMask Keep the code TOKENS of TEXT and blank everything else except line breaks.
             %   Quoted text and command arguments are text, not code, so they are blank.

@@ -19,25 +19,6 @@ classdef EditorSourceProjection
                 @() yamada.source.EditorSourceProjection.deriveStatementMap(before, after, batch));
         end
 
-        function names = changedMembers(analysis, positions)
-            % changedMembers Read only changed class property declarations outside method bodies.
-            arguments (Input)
-                analysis (1, 1) yamada.source.SourceAnalysis
-                positions (1, :) double
-            end
-            arguments (Output)
-                names (1, :) string
-            end
-            names = strings(1, 0);
-            for index = positions
-                if analysis.Layout.Owner(index) ~= "", continue, end
-                token = regexp(analysis.Statements(index).Text, '^(\w+)(?:\s+[A-Za-z]\w*(?:\.\w+)*|$)', 'tokens', 'once');
-                if ~isempty(token) && isvarname(token{1}) && ~iskeyword(token{1})
-                    names(end + 1) = string(token{1}); %#ok<AGROW>
-                end
-            end
-        end
-
         function execution = execution(before, after, batch, components)
             % execution Reuse established call expansions and count only changed owned source events.
             arguments (Input)
