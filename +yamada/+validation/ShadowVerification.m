@@ -81,20 +81,18 @@ classdef ShadowVerification
 
             % Validation findings are compared only when the fast path certified them.
             if fast.HasDiagnostics
-                % Certified results are model validation findings, pending owners included.
+                % Certified results are model validation findings.
                 if any(string({fast.Diagnostics.Check}) == "")
                     mismatches(end + 1) = "validation findings (other findings certified)";
                 end
-                skip = fast.Pending;
-                if ~isequal(yamada.validation.ShadowVerification.diagnosticKeys(fast.Diagnostics, skip), ...
-                        yamada.validation.ShadowVerification.diagnosticKeys(full.Diagnostics, skip))
+                if ~isequal(yamada.validation.ShadowVerification.diagnosticKeys(fast.Diagnostics), ...
+                        yamada.validation.ShadowVerification.diagnosticKeys(full.Diagnostics))
                     mismatches(end + 1) = "diagnostics";
                 end
             end
 
             % Source findings are compared with an independent parse of the committed text,
             % because the full path on the copy can share a defect with the fast path.
-            % Validation never writes them, so pending owners are compared too.
             reference = yamada.source.AppSourceParser.parseText(fast.Text);
             live = yamada.validation.ShadowVerification.sourceKeys(document, document.SourceFindings);
             parsed = yamada.validation.ShadowVerification.sourceKeys(reference, reference.SourceFindings);
@@ -299,24 +297,16 @@ classdef ShadowVerification
             end
         end
 
-        function keys = diagnosticKeys(diagnostics, skip)
-            % diagnosticKeys Order diagnostics by content, excluding the checks a pending owner still awaits.
-            %   A pending owner awaits only the owner checks of its bounded
-            %   recheck; its name, hierarchy, and document-wide findings are
-            %   compared like any other.
+        function keys = diagnosticKeys(diagnostics)
+            % diagnosticKeys Order diagnostics by content.
             arguments (Input)
                 diagnostics (1, :) struct
-                skip (1, :) string
             end
             arguments (Output)
                 keys (1, :) string
             end
             keys = strings(1, 0);
             for diagnostic = diagnostics
-                if any(diagnostic.Owner == skip) && ...
-                        any(diagnostic.Check == ["availability", "registration", "selection", "properties"])
-                    continue
-                end
                 keys(end + 1) = strjoin([diagnostic.Code, diagnostic.Severity, diagnostic.Owner, diagnostic.Message], "|"); %#ok<AGROW>
             end
             keys = sort(keys);

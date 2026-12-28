@@ -131,7 +131,8 @@ classdef AppSourceParser
             % Read which factories the source may use before constructing model records.
             catalog = yamada.source.SourceClassifier.catalogContext(statements, runningRelease);
             creationOffsets = catalog.CreationOffsets;
-            [initializationOrder, initializationDiagnostics, initializationCertain, initializationLayout, initializationReturns] = ...
+            [initializationOrder, initializationDiagnostics, initializationCertain, initializationLayout, initializationReturns, ...
+                initializationContinues, initializationFrameCertain] = ...
                 yamada.source.CallbackSourceAnalyzer.initializationStatements(statements, creationOffsets);
             % Refuse a class whose method ranges are not known, at the statement that decided it.
             if ~initializationLayout.Valid
@@ -142,13 +143,12 @@ classdef AppSourceParser
                 document.publishLoadFindings(diagnostics);
                 return
             end
-            % Only a creation the initialization runs keys the trace, as only it may own a component record.
+            % Retain all recognized creations, including those that bind no component.
             spans = [statements.Span];
-            starts = [spans.StartOffset];
-            creationOffsets = creationOffsets(ismember(creationOffsets, starts(unique(initializationOrder))));
             analysis = yamada.source.SourceAnalysis.fromParsed(source, statements, initializationLayout, creationOffsets, ...
                 struct("Order", initializationOrder, "Diagnostics", initializationDiagnostics, ...
-                "Certain", initializationCertain, "Returns", initializationReturns));
+                "Certain", initializationCertain, "Returns", initializationReturns, ...
+                "Continues", initializationContinues, "FrameCertain", initializationFrameCertain));
             document.rememberSourceAnalysis(analysis);
             document.Metadata.InitializationContext = struct("Order", initializationOrder, ...
                 "Certain", initializationCertain, "Returns", initializationReturns, "Layout", initializationLayout);
@@ -183,6 +183,8 @@ classdef AppSourceParser
                     statements, initializationOrder, catalog.SourceRegistry, catalog.Availability, runningRelease);
                 if ~isempty(releaseDiagnostic), document.Metadata.SourceReleaseDiagnostic = releaseDiagnostic; end
             end
+            % Every component exists now, and validation binds to the recorded targets.
+            document.refreshReferenceTargets();
             % The release warning leads, then source findings, then this load's validation findings.
             validation = yamada.validation.ModelValidator.check(document, propertyNames);
             document.markSaved();
@@ -226,33 +228,22 @@ classdef AppSourceParser
                 sequence = sequence + 1;
                 component.Metadata.InitializationCreationSequence = sequence;
                 component.Metadata.InitializationCreationCertain = single;
-                for setting = creationSettings{component.Id}
-                    sequence = sequence + 1;
-                    record = setting.toStruct();
-                    record.Location.Sequence = sequence;
-                    record.Location.IsCertain = setting.IsCertain && single;
-                    record.Location.IsEditable = record.Location.IsEditable && component.IsEditable;
-                    captured = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                    component.recordSetting(yamada.source.AppSourceParser.scopedSetting(captured, initializationLayout, index));
-                end
+                placed = yamada.source.VisitSettings.creation(creationSettings{component.Id}, component.IsEditable, ...
+                    yamada.source.VisitSettings.visit(index, initializationLayout, document.Metadata.SourceSnapshotId, sequence, single));
+                for setting = placed, component.recordSetting(setting); end
+                sequence = sequence + numel(placed);
             end
 
             function setting = assignmentSetting(statement, index, ~, component, ~, certain, ~)
                 % assignmentSetting Read the setting one assignment visit writes, at the next execution sequence.
                 sequence = sequence + 1;
-                setting = yamada.source.PropertySettingSyntax.assignment(statement, ...
-                    document.Metadata.SourceSnapshotId, sequence, certain);
-                setting = registry.protectSourceSetting(definitions(component.Id).Id, setting);
-                setting = yamada.source.AppSourceParser.scopedSetting(setting, initializationLayout, index);
+                setting = yamada.source.VisitSettings.assignment(statement, definitions(component.Id), ...
+                    yamada.source.VisitSettings.visit(index, initializationLayout, document.Metadata.SourceSnapshotId, sequence, certain));
             end
 
             function recordSetting(component, setting, editable)
                 % recordSetting Record an assignment's setting, read-only when the rules preserve it as source.
-                if ~editable
-                    record = setting.toStruct();
-                    record.Location.IsEditable = false;
-                    setting = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                end
+                if ~editable, setting = yamada.source.VisitSettings.readOnly(setting); end
                 component.recordSetting(setting);
             end
 
@@ -262,17 +253,10 @@ classdef AppSourceParser
                     % The statement belongs to the inferred axes, as an explicit call belongs to its target.
                     analysis.recordInferredOwner(index, inferred);
                 end
-                % An implicit target is only inferred, so a later explicit setting supersedes its values.
-                syntax = "call"; if implicit, syntax = "implicitCall"; end
-                for effect = 1:numel(effects.Paths)
-                    sequence = sequence + 1;
-                    location = struct("Method", "functionCall", "Syntax", syntax, ...
-                        "SourceSpan", statement.Span, "ValueSpan", effects.OwnedSpans{effect}, ...
-                        "SourceSnapshotId", document.Metadata.SourceSnapshotId, ...
-                        "Sequence", sequence, "IsEditable", effects.Editable(effect));
-                    setting = yamada.model.PropertySetting(effects.Paths(effect), effects.Values{effect}, location);
-                    target.recordSetting(yamada.source.AppSourceParser.scopedSetting(setting, initializationLayout, index));
-                end
+                written = yamada.source.VisitSettings.effects(statement, effects, implicit, ...
+                    yamada.source.VisitSettings.visit(index, initializationLayout, document.Metadata.SourceSnapshotId, sequence + 1, true));
+                for setting = written, target.recordSetting(setting); end
+                sequence = sequence + numel(written);
             end
         end
     end
@@ -381,22 +365,6 @@ classdef AppSourceParser
             end
         end
 
-        function setting = scopedSetting(setting, layout, index)
-            % scopedSetting Attach a proven original initializer method to one occurrence.
-            arguments (Input)
-                setting (1, 1) yamada.model.PropertySetting
-                layout (1, 1) struct
-                index (1, 1) double
-            end
-            arguments (Output)
-                setting (1, 1) yamada.model.PropertySetting
-            end
-            owner = layout.Owner(index);
-            span = omal.SourceSpan.empty;
-            match = find(string({layout.Methods.Name}) == owner);
-            if isscalar(match), span = layout.Methods(match).Span; end
-            setting = setting.withScope(owner, span);
-        end
         function diagnostics = syntaxDiagnostics(bytes, filePath, source)
             % syntaxDiagnostics Report the errors MATLAB's Code Analyzer finds in the bytes that were read.
             %   codeIssues reads files only, so BYTES are written to a new

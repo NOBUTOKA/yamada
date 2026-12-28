@@ -26,8 +26,10 @@ classdef CallbackSourceAnalyzer
     end
 
     methods (Static)
-        function [order, diagnostics, certain, layout, returns] = initializationStatements(statements, creationOffsets)
+        function [order, diagnostics, certain, layout, returns, continues, frameCertain] = initializationStatements(statements, creationOffsets)
             % initializationStatements Trace constructor-reachable initializers without executing source.
+            %   CONTINUES and FRAMECERTAIN are the frame states that
+            %   yamada.source.InitializationSourceAnalyzer.analyze returns.
             arguments (Input)
                 statements omal.SourceStatement
                 creationOffsets double = []
@@ -38,10 +40,13 @@ classdef CallbackSourceAnalyzer
                 certain logical
                 layout (1, 1) struct
                 returns double
+                continues logical
+                frameCertain logical
             end
 
             layout = yamada.source.ClassSourceLayout.analyze(statements);
-            [order, diagnostics, certain, returns] = yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, creationOffsets);
+            [order, diagnostics, certain, returns, continues, frameCertain] = ...
+                yamada.source.InitializationSourceAnalyzer.analyze(statements, layout, creationOffsets);
         end
 
         function states = analyze(document, componentId, bindingOnly, includeUnavailable)
@@ -265,7 +270,7 @@ classdef CallbackSourceAnalyzer
         end
     end
 
-    methods (Static, Access = {?yamada.source.SourceClassifier, ?yamada.validation.ModelValidator})
+    methods (Static, Access = {?yamada.source.SourceClassifier, ?yamada.validation.ModelValidator, ?yamada.model.EditImpact})
         function handler = bindingHandler(expression)
             % bindingHandler Recognize bound methods or inert two-input forwarding wrappers.
             arguments (Input)

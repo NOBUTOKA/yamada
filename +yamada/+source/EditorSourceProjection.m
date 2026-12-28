@@ -19,25 +19,6 @@ classdef EditorSourceProjection
                 @() yamada.source.EditorSourceProjection.deriveStatementMap(before, after, batch));
         end
 
-        function names = changedMembers(analysis, positions)
-            % changedMembers Read only changed class property declarations outside method bodies.
-            arguments (Input)
-                analysis (1, 1) yamada.source.SourceAnalysis
-                positions (1, :) double
-            end
-            arguments (Output)
-                names (1, :) string
-            end
-            names = strings(1, 0);
-            for index = positions
-                if analysis.Layout.Owner(index) ~= "", continue, end
-                token = regexp(analysis.Statements(index).Text, '^(\w+)(?:\s+[A-Za-z]\w*(?:\.\w+)*|$)', 'tokens', 'once');
-                if ~isempty(token) && isvarname(token{1}) && ~iskeyword(token{1})
-                    names(end + 1) = string(token{1}); %#ok<AGROW>
-                end
-            end
-        end
-
         function execution = execution(before, after, batch, components)
             % execution Reuse established call expansions and count only changed owned source events.
             arguments (Input)
@@ -57,7 +38,13 @@ classdef EditorSourceProjection
             projected = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, 1, numel(trace.Order), true, calls);
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(trace.Diagnostics, batch);
             current = struct("Order", projected.Order, "Certain", projected.Certain, ...
-                "Returns", projected.Returns, "Diagnostics", diagnostics);
+                "Returns", projected.Returns, "Diagnostics", diagnostics, ...
+                "Continues", true(size(projected.Order)), "FrameCertain", false(size(projected.Order)));
+            % Kept visits leave their methods as before; an added assignment leaves the state it found.
+            kept = projected.OldRows > 0;
+            current.Continues(kept) = trace.Continues(projected.OldRows(kept));
+            current.FrameCertain(kept) = trace.FrameCertain(projected.OldRows(kept));
+            current = yamada.source.InitializationSourceAnalyzer.completeContinuation(current, kept, after.Layout);
             count = numel(current.Order); counts = zeros(1, count);
             creation = zeros(1, count); assignment = zeros(1, count); owners = zeros(1, numel(components));
             creationCounts = zeros(size(owners));
@@ -82,27 +69,31 @@ classdef EditorSourceProjection
                 owners(index) = statement;
                 old = find(mapping == statement, 1);
                 if ~isempty(old) && before.Statements(old).Text == after.Statements(statement).Text
-                    creationCounts(index) = nnz(string({component.Settings.Method}) == "nameValue");
+                    creationCounts(index) = yamada.source.VisitSettings.perCreation(component);
                 else
                     definition = registry.sourceDefinition(component);
                     [~, ~, settings, ~, supported] = yamada.source.PropertySettingSyntax.factory(after.Statements(statement), definition, "editor");
                     assert(supported); creationCounts(index) = numel(settings);
                 end
             end
-            names = string({components.Name}); sequence = 0;
+            % As in a parse, only a visit after the creation of its component writes settings of it.
+            names = string({components.Name}); sequence = 0; created = strings(1, 0);
             for visit = 1:count
                 statement = current.Order(visit); owner = find(owners == statement, 1);
                 if ~isempty(owner)
                     counts(visit) = 1 + creationCounts(owner); creation(visit) = sequence + 1;
-                elseif projected.OldRows(visit) > 0
+                    created(end + 1) = names(owner); %#ok<AGROW>
+                elseif any(created == after.Facts.ComponentName(statement))
                     old = projected.OldRows(visit);
-                    if previous.Assignment(old) > 0, counts(visit) = previous.Counts(old); assignment(visit) = sequence + 1; end
-                elseif calls.Counts(statement) > 0
-                    % A new reviewed call records one event per catalogued effect, like the parser.
-                    counts(visit) = calls.Counts(statement); assignment(visit) = sequence + 1;
-                else
-                    name = yamada.source.ComponentReference.propertyTargetText(after.Statements(statement).Text);
-                    if strlength(name) > 0 && any(names == name), counts(visit) = 1; assignment(visit) = sequence + 1; end
+                    if old > 0 && previous.Assignment(old) > 0
+                        counts(visit) = previous.Counts(old);
+                    elseif calls.Counts(statement) > 0
+                        % A new reviewed call records one event per catalogued effect when it certainly runs once.
+                        if current.Certain(visit) && nnz(current.Order == statement) == 1, counts(visit) = calls.Counts(statement); end
+                    elseif strlength(yamada.source.ComponentReference.propertyTargetText(after.Statements(statement).Text)) > 0
+                        counts(visit) = 1;
+                    end
+                    if counts(visit) > 0, assignment(visit) = sequence + 1; end
                 end
                 sequence = sequence + counts(visit);
             end

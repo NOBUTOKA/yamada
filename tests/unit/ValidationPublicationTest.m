@@ -160,7 +160,7 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
         end
 
         % Guarantee: after a deletion, its Undo, and its Redo, every remaining statement is classified as a parse of the current source classifies it, and the axes call flags describe the remaining calls.
-        % Failure mode: an edit only moves or drops earlier findings, so an assignment keeps assignment-before-creation after its target is deleted, a deleted Button takes unrelated findings with it, or one of two rules of a remaining statement, or the axes flags stay set after the last axes call leaves.
+        % Failure mode: an edit only moves or drops earlier findings, so an assignment keeps assignment-before-creation after its target is deleted, a deleted Button takes unrelated findings with it, or one of two rules of a remaining statement, or the axes flags stay set after the last axes call leaves. Undo restores an assignment inside a conditional block as certain, or rejects restoring an axes call whose target is implicit.
         function deletionClassifiesRemainingStatements(testCase)
             % deletionClassifiesRemainingStatements Compare source findings and axes flags with a parse at each history step.
             previous = yamada.validation.ShadowVerification.enable(true);
@@ -169,13 +169,17 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
                 "Body", {"app.Target.Text = 'hi';" + newline + "app.Target = uilabel(app.UIFigure);", ...
                 "app.Target = uilabel(app.UIFigure);" + newline + "if true" + newline + "app.Target.Text = someText;" + newline + "end", ...
                 "app.Target.Text = 1;", "app.Target = uineverknown(app.UIFigure);", ...
-                "app.Target = uiaxes(app.UIFigure);" + newline + "xticks(app.Target, [1 2]);"}, ...
-                "Deleted", {"Target", "Button", "Button", "Button", "Target"}, ...
+                "app.Target = uiaxes(app.UIFigure);" + newline + "xticks(app.Target, [1 2]);", ...
+                "app.Target = uilabel(app.UIFigure);" + newline + "if true" + newline + "app.Target.Text = someText;" + newline + "end", ...
+                "app.Target = uiaxes(app.UIFigure);" + newline + "xticks([1 2]);"}, ...
+                "Deleted", {"Target", "Button", "Button", "Button", "Target", "Target", "Target"}, ...
                 "Before", {"assignment-before-creation", ["conflicting-property-assignment", "source-expression"], ...
-                "unknown-assignment-component", ["unresolved-initialization-call", "unsupported-factory"], strings(1, 0)}, ...
+                "unknown-assignment-component", ["unresolved-initialization-call", "unsupported-factory"], strings(1, 0), ...
+                ["conflicting-property-assignment", "source-expression"], "implicit-axes-target"}, ...
                 "After", {"unknown-assignment-component", ["conflicting-property-assignment", "source-expression"], ...
-                "unknown-assignment-component", ["unresolved-initialization-call", "unsupported-factory"], strings(1, 0)}, ...
-                "Axes", {[false false], [false false], [false false], [false false], [true false]});
+                "unknown-assignment-component", ["unresolved-initialization-call", "unsupported-factory"], strings(1, 0), ...
+                strings(1, 0), strings(1, 0)}, ...
+                "Axes", {[false false], [false false], [false false], [false false], [true false], [false false], [true true]});
             for item = cases
                 document = yamada.source.AppSourceParser.parseText(auditSource(item.Body));
                 verifyClassified(testCase, document, item.Before, item.Axes, item.Body + " opened");
@@ -205,6 +209,83 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             document.redo();
             testCase.verifyEqual(nnz([document.SourceDiagnostics.Code] == "source-expression"), 3);
             EditAssertions.verifySource(testCase, document);
+            clear restore
+        end
+
+        % Guarantee: a literal edit beside a creation that binds no component classifies that creation as a parse does.
+        % Failure mode: the edit reads the initialization order with the creations of bound components alone, so the failed creation also publishes unresolved-initialization-call and Shadow verification rejects the correct edit. literalEditMovesSourceFindingsWhole edits beside creations that all bind.
+        function literalEditBesideFailedCreation(testCase)
+            % literalEditBesideFailedCreation Edit a Button beside each creation rule that binds no component.
+            previous = yamada.validation.ShadowVerification.enable(true);
+            restore = onCleanup(@() yamada.validation.ShadowVerification.enable(previous));
+            cases = struct("Body", {"app.Target = uilabel(app.Absent);", "app.Target = uibutton(app.UIFigure, style);", ...
+                "app.Target = colorbar(app.UIFigure);"}, ...
+                "Code", {"missing-parent", "nonliteral-creation-argument", "unresolved-colorbar-target"});
+            for item = cases
+                document = yamada.source.AppSourceParser.parseText(auditSource(item.Body));
+                document.setProperty(document.getComponentByName("Button").Id, struct("Path", "Position", "Value", {[20 30 110 23]}));
+                verifyClassified(testCase, document, item.Code, [false false], item.Body + " edited");
+            end
+            clear restore
+        end
+
+        % Guarantee: a failed factory assignment never calls a same-name method during an edit or its history.
+        % Failure mode: literalEditBesideFailedCreation has no matching method. Filtering the factory's own
+        % report still leaves extra visits and reports inside the method when the trace follows it.
+        function failedFactorySkipsMatchingMethod(testCase)
+            % failedFactorySkipsMatchingMethod Keep the factory's diagnostic alone through rename and replay.
+            source = auditSource(join(["app.Target = uilabel(app);", "end", ...
+                "function result = uilabel(app)", "drawnow;", "result = [];"], newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            code = "nonliteral-creation-argument";
+            verifyClassified(testCase, document, code, [false false], "opened");
+
+            % Check each published state against an independent parse.
+            document.renameComponent(document.getComponentByName("Button").Id, "Renamed");
+            verifyClassified(testCase, document, code, [false false], "renamed");
+            document.undo();
+            verifyClassified(testCase, document, code, [false false], "undone");
+            document.redo();
+            verifyClassified(testCase, document, code, [false false], "redone");
+        end
+
+        % Guarantee: a deletion, rename, or callback edit checks again the remaining owners whose reference it adds or removes a target of, so their reference warnings match a full validation after the edit, its Undo, and its Redo.
+        % Failure mode: a deleted context menu leaves no missing-reference-target warning at the remaining ContextMenu expression, or Undo of disconnecting a missing handler does not restore missing-callback-method, or a new method or a renamed menu leaves the warning of another component that named it, because the edit only carries earlier validation findings.
+        function referenceWarningsFollowTheirTargets(testCase)
+            % referenceWarningsFollowTheirTargets Delete, disconnect, create, and rename the targets of references, then Undo and Redo.
+            previous = yamada.validation.ShadowVerification.enable(true);
+            restore = onCleanup(@() yamada.validation.ShadowVerification.enable(previous));
+            menu = yamada.source.AppSourceParser.parseText(sourceFindingFixture());
+            handler = yamada.source.AppSourceParser.parseText(auditSource( ...
+                "app.Target = uibutton(app.UIFigure);" + newline + "app.Target.ButtonPushedFcn = @app.Missing;"));
+            % Another component already names the method or menu that these edits create.
+            shared = yamada.source.AppSourceParser.parseText(auditSource(join([ ...
+                "app.Button.ButtonPushedFcn = @app.Missing;", "app.Target = uibutton(app.UIFigure);", ...
+                "app.Target.ButtonPushedFcn = @app.Missing;"], newline)));
+            named = yamada.source.AppSourceParser.parseText(auditSource(join([ ...
+                "app.Target = uicontextmenu(app.UIFigure);", "app.Button.ContextMenu = app.Gone;"], newline)));
+            cases = struct("Document", {menu, handler, shared, named}, ...
+                "Edit", {@(document) document.removeSubtree(document.getComponentByName("Menu").Id), ...
+                @(document) document.applyCallbackAction(document.getComponentByName("Target").Id, "ButtonPushedFcn", "Disconnect"), ...
+                @(document) document.applyCallbackAction(document.getComponentByName("Button").Id, "ButtonPushedFcn", "New", "Missing"), ...
+                @(document) document.renameComponent(document.getComponentByName("Target").Id, "Gone")}, ...
+                "Before", {["source-expression|Button", "source-expression|Target"], "missing-callback-method|Target", ...
+                ["missing-callback-method|Button", "missing-callback-method|Target"], ...
+                ["source-expression|Button", "missing-reference-target|Button"]}, ...
+                "After", {["source-expression|Button", "source-expression|Target", "missing-reference-target|Button"], strings(1, 0), ...
+                strings(1, 0), "source-expression|Button"});
+            for item = cases
+                document = item.Document;
+                testCase.assertEqual(findingKeys(document), item.Before);
+                before = EditAssertions.capture(document);
+                item.Edit(document);
+                testCase.verifyEqual(findingKeys(document), item.After, "edit");
+                EditAssertions.verifySource(testCase, document);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+                testCase.verifyEqual(findingKeys(document), item.After, "redo");
+                document.undo();
+                testCase.verifyEqual(findingKeys(document), item.Before, "undo");
+            end
             clear restore
         end
 

@@ -3,8 +3,10 @@ classdef SourceInitializationProjection
     %   Only changed target assignments are interpreted. Other statements retain their
     %   exact text and scope, and ambiguous insertion visits use the established analyzer.
     methods (Static)
-        function [result, proven] = project(before, after, batch, trace, name)
+        function [result, proven, mapping] = project(before, after, batch, trace, name)
             % project Relocate visits and splice inert assignments without retracing unrelated methods.
+            %   MAPPING gives the statement of AFTER each statement of BEFORE
+            %   corresponds to, or 0, once the statements are matched.
             arguments (Input)
                 before (1, 1) yamada.source.SourceAnalysis
                 after (1, 1) yamada.source.SourceAnalysis
@@ -15,9 +17,11 @@ classdef SourceInitializationProjection
             arguments (Output)
                 result (1, 1) struct
                 proven (1, 1) logical
+                mapping (1, :) double
             end
             result = struct();
             proven = false;
+            mapping = zeros(1, 0);
             assert(before.Layout.Valid && after.Layout.Valid, "yamada:ClassSourceLayout:Unresolved", "Loaded and edited source keeps a known block structure.");
             if isempty(before.Statements), return, end
             old = before.Statements;
@@ -65,15 +69,24 @@ classdef SourceInitializationProjection
             end
             order = zeros(1, 0);
             certain = false(1, 0);
+            continues = false(1, 0);
+            frameCertain = false(1, 0);
+            known = false(1, 0);
             oldToNew = zeros(size(trace.Order));
             for visit = 1:numel(trace.Order)
                 inserted = insertions{visit};
                 order = [order inserted]; %#ok<AGROW>
-                certain = [certain repmat(trace.Certain(visit), 1, numel(inserted))]; %#ok<AGROW>
+                certain = [certain false(1, numel(inserted))]; %#ok<AGROW>
+                continues = [continues true(1, numel(inserted))]; %#ok<AGROW>
+                frameCertain = [frameCertain false(1, numel(inserted))]; %#ok<AGROW>
+                known = [known false(1, numel(inserted))]; %#ok<AGROW>
                 index = mapping(trace.Order(visit));
                 if index > 0
                     order(end + 1) = index; %#ok<AGROW>
                     certain(end + 1) = trace.Certain(visit); %#ok<AGROW>
+                    continues(end + 1) = trace.Continues(visit); %#ok<AGROW>
+                    frameCertain(end + 1) = trace.FrameCertain(visit); %#ok<AGROW>
+                    known(end + 1) = true; %#ok<AGROW>
                     oldToNew(visit) = numel(order);
                 end
             end
@@ -90,7 +103,10 @@ classdef SourceInitializationProjection
                 if ~valid, return, end
                 diagnostics(index) = diagnostics(index).relocated(diagnostics(index).ComponentId, span);
             end
-            result = struct("Order", order, "Diagnostics", diagnostics, "Certain", certain, "Returns", returns);
+            result = struct("Order", order, "Diagnostics", diagnostics, "Certain", certain, "Returns", returns, ...
+                "Continues", continues, "FrameCertain", frameCertain);
+            % An inserted assignment runs as certainly as the frame state it follows, not as its successor.
+            result = yamada.source.InitializationSourceAnalyzer.completeContinuation(result, known, after.Layout);
             proven = true;
         end
     end

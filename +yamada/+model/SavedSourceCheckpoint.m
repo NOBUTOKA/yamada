@@ -31,6 +31,10 @@ classdef SavedSourceCheckpoint
         BaselineSnapshotId string = ""
         BaselineClassName string = ""
         LineEnding string = ""
+        % The current source and history renamed to the saved class, prepared before writing.
+        RenamedText string = ""
+        RenamedHistory cell = {}
+        HistoryNodes string = strings(1, 0)
     end
 
     methods
@@ -91,6 +95,12 @@ classdef SavedSourceCheckpoint
                 obj.ComponentMap(end + 1) = struct("ComponentId", component.Id, ...
                     "SavedId", matches.Id, "Name", component.Name);
             end
+            % A history that cannot follow the new class name blocks the save before anything is written.
+            obj.HistoryNodes = yamada.model.SavedSourceCheckpoint.historyNodes(document.History);
+            if strlength(document.CurrentText) > 0 && saved.ClassName ~= document.ClassName
+                [obj.RenamedText, obj.RenamedHistory] = yamada.model.SourceHistoryRebaser.rename( ...
+                    document.CurrentText, document.History, document.HistoryIndex, saved.ClassName);
+            end
             obj.Validation = saved.captureValidationProof();
             obj.Snapshot = yamada.model.SubtreeSnapshot(saved, saved.RootComponentId);
             obj.InputContext = document.evaluationContext();
@@ -129,6 +139,23 @@ classdef SavedSourceCheckpoint
     end
 
     methods (Access = ?yamada.model.DocumentModel)
+        function [text, history] = renamedHistory(obj, document)
+            % renamedHistory Return the source and history renamed when this checkpoint was prepared.
+            %   The history must still be the one the checkpoint renamed.
+            arguments (Input)
+                obj (1, 1) yamada.model.SavedSourceCheckpoint
+                document (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                text (1, 1) string
+                history cell
+            end
+            if ~isequal(yamada.model.SavedSourceCheckpoint.historyNodes(document.History), obj.HistoryNodes)
+                error("yamada:SavedSourceCheckpoint:StaleCheckpoint", "The document changed while saving.");
+            end
+            text = obj.RenamedText; history = obj.RenamedHistory;
+        end
+
         function proof = validationProof(obj)
             % validationProof Return immutable saved-output validation without exposing the checkpoint's input context.
             arguments (Input)
@@ -142,6 +169,24 @@ classdef SavedSourceCheckpoint
     end
 
     methods (Static, Access = private)
+        function nodes = historyNodes(history)
+            % historyNodes Identify each history step by its kind and the source states it joins.
+            arguments (Input)
+                history cell
+            end
+            arguments (Output)
+                nodes (1, :) string
+            end
+            nodes = strings(1, numel(history));
+            for index = 1:numel(history)
+                edit = history{index}; node = string(edit.Kind);
+                for field = ["SourceBeforeId", "SourceAfterId"]
+                    if isfield(edit, field), node = node + "|" + string(edit.(field)); end
+                end
+                nodes(index) = node;
+            end
+        end
+
         function name = parentName(document, component)
             % parentName Compare hierarchy by final member names across independent parser identities.
             arguments (Input)

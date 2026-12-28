@@ -149,6 +149,7 @@ This walk-through follows one value typed into the Inspector, for example a new 
 - Overlay move and resize gestures commit `Position` through the same batch path as Inspector rows and dialogs, so they get the same validation.
 - Only `DocumentModel` changes component membership, order, and hierarchy links. `ComponentRecord.ParentId`, `addChild`, `removeChild`, and `replaceChildren` are restricted to the document and to the builders that link detached records.
 - Value and source-binding writes are restricted to the document, its operation classes, the parser, the new-app builder, and tests, which use them to set up model states for focused checks. They are `ComponentRecord.setProperty`, `removeProperty`, `restoreProperties`, `restoreSettings`, `recordSetting`, and `synchronizeSourceSettings`, `PropertyEntry.setLiteral`, `setSourceExpression`, and `applySourceSetting`, `DocumentModel.addComponent`, and the publication steps `SourceLiteralTransaction.applyModel`, `SourceLiteralBatchTransaction.applyModel`, and `SourceLocationUpdate.applyValidated`. A published document therefore changes only through a command that publishes the matching source, and no later command has to carry an unpublished value.
+- A published document lists its components in the order in which its source creates them, as a parse does, whatever edit added or moved them.
 - Every change of component membership, order, or hierarchy advances the document's structure revision. Value edits do not.
 - A cached component lookup never returns a wrong record, even when its index is stale.
 
@@ -207,7 +208,7 @@ Each guarantee a published document gives rests on its own code:
 | No component is *unbound*, that is, lacks its source statements | The publication steps of Insert, Paste, and the other edits that add components, which bind each new component to its statements |
 | No value is *unpublished*, that is, differs from its source setting | The publication steps of each operation, which write the values it changed into the source |
 
-`hasPublishedModel` checks only the first guarantee. The others hold because only publication steps stamp the revision, and each establishes them before it stamps; no boundary check verifies them.
+`hasPublishedModel` checks only the first guarantee. The others hold because only publication steps stamp the revision, and each establishes them before it stamps. The boundary completes the analysis results, as [Analysis results at an edit boundary](#analysis-results-at-an-edit-boundary) describes, but does not compare them with the source again.
 
 These conditions keep every edit boundary of a document in scope published:
 
@@ -225,6 +226,26 @@ By induction over the edits, every document the editor reads between commands is
 Inside an edit, from its first write until its publication, the live document may hold unbound components, which Insert and Paste add before binding their statements, and unpublished values, which a property or Grid Layout edit writes before generating source. An edit binds the components it adds before it ends, so no edit starts with an unbound component, and unpublished values belong to the owners the current edit changed. Candidates derive their own such state from a published document.
 
 To show that a branch is unreachable from user commands, name each caller and the document it receives. A caller that runs at a boundary on the live document may assume all four guarantees. A caller inside an edit or on a candidate may assume only what the edits that reach it establish before the call, case by case. Unpublished models remain possible inputs unless the branch is limited to the editor's documents. A change that weakens a condition here must revisit the code and tests that rely on it.
+
+### Analysis results at an edit boundary
+
+`NewAppFactory.create`, `parseFile`, and every successful edit return a published document with complete analysis results:
+
+- The source analysis, the classification record, and the owner of each statement describe the current text.
+- The validation findings answer every check that a full validation of the document runs, for the current inputs and catalog.
+- No cached evaluation, validation, callback preparation, or component lookup of an earlier revision is kept. A missing cache is computed when it is next read.
+
+`EditTransaction.run` calls `DocumentModel.finishAnalysisUpdate` after the edit body, before it checks that the document is published. The method handles every `EditKind` member and refuses one it does not name. Copy must leave the document's inputs unchanged; every other kind completes the results the same way.
+
+The operations update the results they know to change, but the boundary step does not rely on their choice. `EditImpact` compares the model inputs that `EvaluationContext` captured before and after the edit and decides which components' checks and evaluated states may differ. It holds every rule about what `ModelValidator` and `PropertyStateResolver` read, and the operations use the same rules, so no operation has rules of its own.
+
+- `ValidationReuse.Performed` lists the checks that ran on the current inputs. The step repeats each affected check that is not in it.
+- `EvaluationContext` marks the states it carried from an earlier context. The step removes each affected state that has the mark.
+- Without a current validation that answers every check, the step runs the full check. None of these parses the source.
+
+`EditImpact` ignores source positions and compares the execution order of the remaining settings instead. When a check or a policy starts to read another input, add that input there. An operation may name components it changed; that only widens the result. The step refuses source results of another text, and the refusal rolls the edit back.
+
+A failed edit restores the published findings but discards the validation evidence with the caches. The next edit or commit runs the full check again.
 
 ### Transaction and rollback
 
@@ -249,6 +270,8 @@ Input and setting-store revisions only advance, so no result computed during the
 **Details**
 
 [`PropertySetting`](../+yamada/+model/PropertySetting.m) is the immutable record of one original occurrence or one pending generated setting. An original occurrence keeps its literal or expression, its syntax, its source spans, its source snapshot, its initializer, its execution order, and its certainty. A pending setting has no source spans.
+
+One value token in the source can produce several occurrences. A statement that initialization runs more than once, as in a helper method called twice, records one occurrence per visit, each with its own identity, execution order, and certainty. One call argument can also give several paths their values, as `axis` gives `XLim` and `YLim` elements of one vector. The editor names one occurrence as the target of an edit, but the token is the value of each occurrence of the same path and method that reads it, so a literal edit writes the requested value into every one of them. An occurrence of a component the edit does not bind would keep its old value, so such an edit takes the wider path.
 
 `ComponentRecord.getSettings(path)` returns a property's occurrences. `PropertyEntry` owns the current requested value and its link to the target setting; `CreationArguments` projects factory inputs from that state.
 
@@ -525,7 +548,7 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 - An attached command, such as `if(true)disp a(b`, is a syntax error and is refused at load.
 - `SourceAnalysis.rescanStatements` rereads the window around each edit with omal: the edited statements and one complete neighbor on each side. Editor projections and literal edits both use it; yamada chooses the windows and joins the result with the unchanged statements.
 - A window starting at an attached statement moves back to its header, repeatedly for nested bodies. Editor edits insert or remove whole statements, so the window's end never needs extending.
-- A statement that a window rereads takes its insertion anchor and indentation from the edited source, as a full scan would. A statement outside the windows keeps its indentation only while no edit reaches the text before it on its line. A value at the end of a statement without a terminator can therefore grow, and the next setting still follows the whole value.
+- Indentation depends on the prefix of the first physical line. The insertion anchor depends on the suffix of the last line, including any trailing comment. A statement keeps these facts only when the edit leaves its text and both line boundaries intact.
 - `InitializationSourceAnalyzer.isLiteralDataCall` parses each top-level argument of an allowlisted data call alone with `MatlabLiteralParser`, so `double(3 -2)` holds a subtraction and is not literal.
 
 **Updating the library.** omal is vendored from [its own repository](https://github.com/NOBUTOKA/omal) at a released tag; make changes there. Update it with `git subtree pull --prefix=external/omal --squash https://github.com/NOBUTOKA/omal.git <tag>` and keep the subtree merge commits. The Toolbox input list includes its runtime files and license, and `resources/third-party.json` holds its entry for the About dialog.
@@ -568,6 +591,7 @@ MATLAB exposes window activation only through `FigureActivated`, an undocumented
 - Delete and Cut remove the source ranges owned by the subtree, including unavailable descendants and their callback registrations. Callback methods stay. A surviving parent's owned child reference is repaired in the same edit.
 - Moving a container keeps its unavailable descendants and their parent relationships.
 - Moving an unavailable component itself checks the destination with its source catalog. A move within its parent needs owned, explicit placement literals and patches only their values.
+- `SubtreePlacementPlanner` refuses to move or paste a component outside its parent when only that parent makes it unavailable, because its availability, and with it every check of the component, would change.
 - Paste resolves each component in its own release's catalog. An unavailable component uses its recorded catalog only for its own definition; available components, the destination, generation, and Preview use the running catalog.
 - Availability never implies release-specific setter interactions; source changes still pass the ownership and transaction checks.
 - Open and Reload intersect the catalog availability ranges of recognized variants and explicit properties; missing bounds stay open. A running release outside the range, or conflicting bounds, produces a range diagnostic reported before all others. The range reflects observed features, not a compatibility proof.
@@ -658,6 +682,7 @@ New subtree creation shares an execution-order anchor with grid event replay.
 **Conditions to preserve**
 
 - `PropertyStateResolver` keeps original explicit values, requested replacements, and effective values separate.
+- The explicit values of a component follow the order in which its settings first name their paths, after an edit as after a parse. `ComponentRecord.synchronizeSourceSettings` keeps that order.
 - In new initialization, a requested final Mode is written after its value. Parsed settings keep their order and token ownership.
 - Copy keeps automatic-mode inputs and Mode statements without claiming a computed value.
 - The `valueMode` rule does not extend to color modes, width followers, camera properties, or unreviewed geographic behavior.
@@ -775,7 +800,15 @@ Copy, Cut, Paste, Delete, and Move act on a component and its descendants.
 - Paste and Move plan placement against the live destination. Delete and Cut take removal ranges from existing bindings and repair the parent's owned selection in the same transaction.
 - Insert, Paste, Delete, and Cut change the live membership first and then rebase, bind, and check it there against the accepted state, without a cloned candidate. A failed check rejects the command, and `EditTransaction` restores the document; the command is not retried on another route. Move keeps the cloned candidate.
 - Delete and Cut plan the parent repair and the removal as one patch on the source before the edit. The repaired parent is a changed owner: its edited statements keep their owner, kind, and execution events, and it is checked with the removed components. Undo and Redo replay that patch.
+- Delete and Cut prepare their own Undo on the edited document, as history replay prepares it, before recording the edit. A deletion whose inverse patch would not bind and validate is rejected, so no recorded deletion fails only when it is undone.
+- Before a deletion changes anything, it records the document as a `RestoreRecord`. Its prepared Undo must give that document back: after rebinding, the source, component order, hierarchy, settings with their whole recorded identity, and explicit values; after classification and validation, the findings, unsupported regions, and initialization trace. A difference rejects the deletion, naming the first field that differs.
+- When the recorded document held a complete validation without errors, a prepared Undo that passes the rebind comparison needs no classification or validation, because both read only the source, its initialization trace, the catalog, and the compared values. That preflight rebinds a candidate that inherits no evaluation states, and never classifies, validates, or publishes it. With Shadow verification on, the preflight classifies and validates a full candidate as well.
+- The initialization trace records for each visit whether its method goes on past the statement and how certainly, apart from the certainty of the visit itself. A statement the patch adds runs as certainly as the frame state its anchor leaves and only where its own block is straight-line, so Undo restores an assignment inside a conditional block as uncertain and a creation after a closed block as certain. An anchor that ends its method, or that runs other than once, places the statement by a trace of the edited source instead.
+- An added axes call needs an explicit target among the inserted components, except when history restores an implicit call: exactly one restored record must hold `implicitCall` settings at that statement, and classification then requires the inferred target to bind them. A new copy still needs an explicit target.
 - A changed owner's settings are read again from the edited source before that source is published. Each keeps the identity of the setting whose statement the patch carries to its own. Undo restores the owner's settings recorded with the edit. A preserved region on an edited statement takes that statement's edited text.
+- History restores the records of a subtree with the settings they recorded. Each rebound setting takes the identity of the one recorded occurrence of its path and method at its own statement, told apart by its value range when the statement sets the path twice, and every recorded occurrence must return; otherwise the restore is rejected. A new Insert or Paste issues new identities, and its Redo restores those.
+- A rebound component applies its settings in initialization order, as a parse records them, and reads an assignment outside its direct-parent property surface as read-only, by the rule the classifier applies (`SourceClassifier.isEditableAssignment`).
+- A statement the patch adds normally runs after the visit of the statement it is inserted before. When that statement has no single visit, as when the edit emptied the method the insertion returns to, the trace of the edited statements places the addition, and the surviving visits must keep their order.
 - A retargeted name lies inside a statement of the parent, and lexical statement splitting keeps that statement apart from every removed one, so a repair never overlaps a removal.
 - A candidate never shares mutable component handles with the live document. It reads the accepted evaluation state only through the read-only `EvaluationBaseline` and owns its own `EvaluationContext`. It shares the published `SourceAnalysis` and the registry, and a published analysis rejects changes to its cached execution events.
 - Only an edit whose patched source binds and validates produces a history record, clipboard update, and selection change. A failure changes nothing: document, diagnostics, source, history, clipboard, and selection stay as they were.
@@ -834,6 +867,7 @@ The snapshot holds independent record data and the owned initialization fragment
 - Static `SelectedTab` and `SelectedObject` refer to eligible direct children. Static `ContextMenu` refers to a context menu under the document root.
 - Paste maps internal references to new identities. An external reference follows its target when the destination still contains it under the same rule; otherwise it keeps its text.
 - `ModelValidator` warns (`missing-reference-target`, `missing-callback-method`) about a reference or callback whose target the document does not define, without blocking edits or Save.
+- These warnings read other components and methods, so an edit checks again every owner whose reference names a component it adds, removes, renames, or retypes, or a method that only one side of the edit defines. Undo and Redo follow the same rule; a warning is never carried only because its statement survived.
 - Copy and Cut keep callback registrations, constructor arguments, and opaque settings. Paste reuses existing callback methods and gives the inserted settings new identities. Delete and Cut remove the owned registration and keep the method.
 - A move requires a bound document, as every published document is. At its start no callback edit is pending and every value has an owned statement, so it relocates those statements and never regenerates the source.
 - The only values a move writes are the root's `Position`, `Layout.Row`, and `Layout.Column`. Relocation emits them into the moved statements themselves and adds no other value, so a move that writes another value must emit it there too.
@@ -851,6 +885,7 @@ The snapshot holds independent record data and the owned initialization fragment
 - A child-order-coupled destination, such as a tab group or a grid, must get the root as its last child, so the other methods apply there only when they keep it last. A move whose old parent selects the root, as Delete's selection repair (`childReferenceDeletionEdits`) detects it, always uses the whole-subtree move, whose ordering checks refuse it.
 - The destination lists its children in the order the edited source creates them, so a kept root may sit before or between existing children. Save and reload therefore yield the same child order, and Undo and Redo restore it from history.
 - [`SubtreeReferencePolicy`](../+yamada/+model/SubtreeReferencePolicy.m) alone holds the rules for `SelectedTab`, `SelectedObject` (children listed in the group's `selectionMembers`), and `ContextMenu`. It reads the owner's `sourceDefinition`, so an unavailable component is checked against its own release. `findTarget` returns no target instead of failing.
+- `DocumentModel.refreshReferenceTargets` alone records the target ID of these references, for every owner and from the current names and hierarchy. A deletion, rename, or paste can change a target while the owner's statement stays, so the refresh does not depend on which statements an edit changed. Parsing and each publication run it before validation, and the edit boundary runs it again.
 - Move places each owned reference assignment in the same ordered plan as creations and other settings:
   - a static right-hand side follows its target's creation; a dynamic one keeps its text;
   - writes to the same property of the same owner keep their order;
@@ -1175,6 +1210,8 @@ Editor commands update the source and the model locally from known patches inste
 - `SourceLocationUpdate` is the common writer of surviving positions; statement code offsets are relative to their statement.
 - Structural commands bind their patches from the loaded lexical, scope, and call indexes. `EditorSourceProjection` rescans changed statement windows, compiles only inserted callback methods, and keeps established call expansions and opaque boundaries.
 - A projected initialization trace replaces tracing only while it reads as a trace of the whole initialization. A trace that tracing stopped at its static visit limit, or a projection longer than that limit, is never projected, so such an edit takes the full path or is rejected.
+- A recursive call can expand on one visit and report on another. Competing reports in a trace with repeat visits take their order from the first report for each statement in the edited call frames.
+- Source classification reads the execution order and certainty from the projected trace, so an edit that adds, removes, or moves statements compares its projection with the trace `InitializationSourceAnalyzer.analyze` reads from the edited statements: visits, certainty, returns, the frame state each visit leaves, and call diagnostics. A mismatch rejects the projection; an edit that keeps every statement one to one needs no comparison, because the projection already proved that each statement keeps its method, block, and role.
 - Insertion, Delete, Cut, callbacks, and moves publish their exact patches and bindings without reparsing the class.
 - `DocumentValidationProof` carries validated definitions, states, and diagnostics across exact publication, indexed candidates, and confirmed saves.
 
@@ -1246,7 +1283,7 @@ When several owners need new settings, the planner tentatively places them all a
 - `DocumentModel` accepts a property request only after it validates the result, on a cloned candidate or on the applied live document. Validation preserves ownership, intermediate-state rules, and the requested result: a valid final value cannot hide an invalid earlier assignment or a later overwrite. Rejected requests change nothing: an edit applied to the live document is rolled back.
 - The resolver supplies independent values; consumers never expose shared candidate records or mix offsets from different snapshots.
 - Insertion validation checks values and setter order for the component and its necessary hierarchy context, including the parent subtree when siblings may change. Structural checks stay document-wide. Effects of arbitrary user code are outside the proof.
-- Pending scopes cannot justify another proof until consumed; source, history, external writes, or catalog changes invalidate them.
+- Source, history, external writes, or catalog changes invalidate a stored validation result.
 - Parent-before-child creation, deferred references, and final root visibility stay separate generation duties. A move keeps all original occurrences; copies get new IDs and ownership.
 - Direct, certain moves splice the emitted statements into the existing indexes; unmoved settings keep their identities. Other shapes use the general projection.
 - Save uses the separate `SavedSourceCheckpoint` and leaves the edit basis and Undo/Redo intact.
@@ -1255,7 +1292,7 @@ When several owners need new settings, the planner tentatively places them all a
 
 [`PropertySourcePlan`](../+yamada/+source/PropertySourcePlan.m) supplies the placement configuration for effective-state consumers and keeps original identities apart from candidate identities. Retrieving cached edits does not build an unused parsed document per owner, and generation takes only the value edits of a successful proof through a restricted entry point.
 
-After commit, validation separates a complete matching proof from a pending bounded scope. With a complete baseline and modeled effects, a new setting schedules only its component and hierarchy context; the validator reports what it checked so the document can keep unaffected diagnostics.
+A literal edit publishes its validation before it ends: a complete matching proof as it is, or else the checks of the edited owner on the applied values. With a complete baseline and modeled effects, only the component and its hierarchy context are checked; the validator reports what it checked so the document can keep unaffected diagnostics.
 
 Effect classifications and evidence per property are in the [application effect review](../dev/component-data/R2026b/APPLICATION_EFFECT_REVIEW.json).
 
@@ -1272,7 +1309,7 @@ Effect classifications and evidence per property are in the [application effect 
 
 **Details**
 
-Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the components still pending a recheck. It holds a `ValidationResult`: validation findings only, so reusing it never restores or removes another finding, with the checks they answer. It reads as complete only when those checks are every check a full validation of the document runs. `validatePropertyCommit` reuses a current result only when its checks are complete in that sense, and `generationDiagnostics` bounds its check only on a completely validated baseline; otherwise each validates fully. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
+Reusable validation results are one `ValidationReuse` value naming its document, the evaluation context token that certifies it, and the checks that ran on those inputs. It holds a `ValidationResult`: validation findings only, so reusing it never restores or removes another finding, with the checks they answer. It reads as complete only when those checks are every check a full validation of the document runs. `validatePropertyCommit` reuses a current result only when its checks are complete in that sense, and `generationDiagnostics` bounds its check only on a completely validated baseline; otherwise each validates fully. A reader given another document or token sees it as absent, and writers replace the whole value. Publishing a source state whose text or history identity differs advances the token; establishing the first state or republishing the same one does not.
 
 Full parsing binds its diagnostics and states to the final input and catalog revision. For eligible literals, `SourceLiteralTransaction` validates the emitted settings before publication, reuses unaffected states from that baseline, and prepares diagnostics, which `validatePropertyCommit` then publishes without validating again. Component separator formatting scans only the inserted text and its neighbors through the statement indexes of the exact `SourceAnalysis`.
 
@@ -1301,13 +1338,15 @@ Full parsing binds its diagnostics and states to the final input and catalog rev
 
 **Details**
 
-Editor edits carry a known footprint through binding and publication. `EvaluationContext.editScope` separates owners whose inputs need checking from owners whose derived states are invalidated, and `ModelValidator.validateOwners` checks those inputs; name, ID, and root invariants come from the edit plan. A move compiles the final root placement into the moved block and is bound and published once, without regenerating and reevaluating the document. Grid structural edits likewise compile track and child changes together.
+Editor edits carry a known footprint through binding and publication. `EditImpact` separates owners whose inputs need checking from owners whose derived states are invalidated, and `ModelValidator.validateOwners` checks those inputs; name, ID, and root invariants come from the edit plan. A move compiles the final root placement into the moved block and is bound and published once, without regenerating and reevaluating the document. Grid structural edits likewise compile track and child changes together.
 
 ### Paste and rename publication
 
 **Conditions to preserve**
 
 - Renames check the member list, MATLAB identifiers, and inherited members. Dynamic member access, aliases of `app`, and members of other objects keep their text and do not block a rename.
+- A rename binds no new setting or child. A name the source uses without a component is accepted while the renamed component takes over none of its statements, so a reference to it resolves. Otherwise the rename is refused as a name collision.
+- A rename and its Undo change the owner of a statement only where the parser inferred it. A statement that names its owner keeps the name written in it.
 - Only static `app.<Name>` references (including across continuations), owned default callback names, and their help text are replaced.
 - Rename and Move read references through `ComponentReference`, which reports facts about each identifier: the object before its dot and whether that object is a member, a preceding `@`, a following call and its first argument, and its tokens. Each caller decides from these facts:
   - `app.Button` follows a rename; `other.app.Button` does not.
@@ -1325,7 +1364,8 @@ Loading records member names and inert code and help masks in `SourceAnalysis`.
 - **Reference reading.** An expression is read from its own tokens; a statement from its tokens before command arguments; whole source by finding candidates in the mask and reading the statement holding each. So a call never spans statements, command arguments never hold references, and value expressions are never read as commands.
 - **Method index.** `SourceAnalysis.methodReferences` lists the statements that mention each method name. Handler renames, their check, and callback ownership use it. It stores statement positions, so a patch keeps unchanged statements and rereads only new or changed ones.
 - **Help mask.** Follows MATLAB's `help`: class and function help is the comment block after the header; property help is the unbroken `%` lines right before the declaration, or else the trailing comment of its first line.
-- Inserted fragments are read in the blocks open at their position. Literal patches project the masks without reinterpreting the body.
+- Edits reuse masked code when statement text, command syntax, and relative code offsets agree. Help uses all statements sharing a physical line and the adjacent comment runs.
+- Each property and function declaration reserves its name independently. Edits read reservations from the current statements and property blocks, including local and nested functions that share a property name.
 - Invalid names are rejected before publication with the red rename field and a tooltip.
 
 Paste emits new declarations and the copied fragments in execution order, rewriting only owner, parent, reference, and placement tokens. The fragments are scanned and bound locally, and the method layout, initialization trace, and indexes are spliced. Paste history keeps primary patches, an independent subtree snapshot, and the detached handles needed to restore identity. Rename history keeps identifier patches and name mappings.
@@ -1404,6 +1444,7 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - `confirmSavedSource` runs as an edit transaction. It rejects a document while an edit or another save confirmation is running, or after a failed restore, before it changes anything; it claims the document while it runs, so a listener woken by its reparse cannot start an edit; and a confirmation that fails partway restores the document.
 - `OriginalText` serves the original side of Diff, not current offsets. `CurrentSourceState` keeps a publication revision separate from the history `StateId`.
 - Save As rebases class identity, history patches, and setting ranges across Undo/Redo without adding an Undo step. Output normalization keeps its own saved positions and never replaces the working source.
+- `SavedSourceCheckpoint` renames the history before the file is written, so a history that cannot follow the new name blocks the save. The records a deletion or insertion restores move to the renamed source before or after that step and must select the same statements there. Confirming the save adopts the renamed history only while the history is still the one the checkpoint renamed.
 
 **Details**
 
@@ -1416,13 +1457,14 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - `ModelValidator` checks document-wide invariants: valid unique names, one registered root, resolvable parents, allowed hierarchy, applicable properties, editable/source-backed consistency, typed values, and supported geometry.
 - `PropertyBatchValidator` validates one complete candidate property state.
 - Errors block unsafe generation or Save. The diagnostics drawer, status line, generators, and tests use the same diagnostic model.
-- Every validation finding names the check that produced it, and every validation run reports the checks it completed for each owner, including checks that found nothing. A skipped or pending check is not completed.
+- Every validation finding names the check that produced it, and every validation run reports the checks it completed for each owner, including checks that found nothing. A skipped check is not completed.
 - Publishing a run replaces only the earlier findings of the checks it completed for the same owners, and drops findings of removed components. Every other validation finding stays.
 - Validation never replaces source, load, generation, or presentation findings, and reusable validation results and proofs hold validation findings only. The Open-time release warning is load evidence that `validate` reports before its findings.
 - `DocumentModel.Diagnostics` is a read-only join of parts that the document holds apart: the Open-time release warning, the source findings, the validation findings, the other load findings, the latest operation's reports, and the preview reports, in that order. Each part has its own writer, so no writer can replace or erase another part.
 - The source classification is a list of `SourceFinding` records. Each record keys one rule's diagnostic, region, or both by the statement occurrence, the analysis stage, and the execution site. Several rules may classify one occurrence, and a statement that initialization runs twice has a record per run. `SourceDiagnostics` and `UnknownRegions` are read-only views of the records.
 - The parser and the source update of each edit publish the classification, before the edit's input revision is settled; validation, generation, and presentation never write it. Both apply the rules of `SourceClassifier`, so an edit classifies each statement as a parse of the edited text would.
 - An edit classifies the edited text in the order a parse uses. The creation rules of each statement and the initialization rules of each visit form one target, and the unresolved-initialization and axes-call flags are derived from what the targets contribute.
+- Parsing and editing use the same catalog of recognized factory assignments to trace initialization. Even when an assignment binds no component record, it remains a creation for tracing. It neither reports an unresolved call nor invokes a same-named method. Explicit queries with other creation offsets leave the document trace intact.
 - A target takes its result from the classification before the edit only when every input its rules read then reads the same value now. The result then equals what the rules would produce. Every other target is classified again, so a statement whose text the edit left still changes its records when an input it reads changes.
 - Classification keeps a *target log*: for each target, the inputs its rules read with their values, the records it produced, its contribution to the flags, and its effects on later targets. The effects are the component record it bound, the component record whose creation it ran, the axes an implicit call targets after it, and how many visits of its statement reached a created component record.
 - The document keeps the target log of the classification it publishes. A failed edit restores it with the classification, and a target log made for other statement text is never reused.
@@ -1431,7 +1473,8 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - A reused target binds as the rules would. The binder finds its component record from the edited statement as whole classification asks it, and that component record must keep the identity and the attributes the rules read. A statement that bound none must still have none, and each setting it read must still be bound with the same kind, expression, and availability. Otherwise the target is classified again, so the binder rejects what it would reject.
 - A target whose rules read the document beyond these inputs, such as a ColorBar searching for its axes, is always classified again.
 - Values that a rule reads from one statement's text and the catalog alone, such as a creation's factory, parent, and arguments, are remembered by text in `SourceRuleMemo` for the current registries. A remembered value equals the value computed anew, so the memo changes how long classification takes, never what it decides. Values that carry a source position are not remembered.
-- A statement that the edit maps to an edited statement passes its occurrence identity on, so the records classification derives for it keep their keys. A region keeps its statement's text as the parser records it, without the terminator.
+- A statement that the edit maps or moves to an edited statement passes its occurrence identity on, whether or not it has records, so the records classification derives for it keep their keys. Save As does the same for the parse it adopts. A region keeps its statement's text as the parser records it, without the terminator.
+- A statement that an edit removed and Undo or Redo brings back may receive a new occurrence identity in the classification. Setting identities are separate: history restores the recorded ones.
 - An edit classifies against the records and settings it published. The edit is rejected when the document binds no record to an accepted creation, no setting to an accepted assignment visit, or fewer settings than a reviewed axes call has effects.
 - Before it publishes the classification, `DocumentModel` checks the edit's grounds and rejects an edit that fails any of them. The decisions must have been made against the source text the edit publishes, and they must cover exactly the records the document holds.
 - A source state that an edit prepared is published only when the document holds a classification checked for that same state, under the current catalog, with component records and settings that read to the binder as they did at the check, and with the records and classification flags the check accepted. A candidate's classification moves to the document with the state it was checked for, only when the candidate still holds the records and flags its check accepted and the document holds the source text and the records the candidate's decisions started from. A parse of the published text counts as such a check. Renames, Undo, and Redo publish under the same condition. An edit that classifies and publishes its own document does both in `publishReclassifiedSource`, with nothing between the check and the publication, so that publication does not compare the records, findings, and flags with the stamp again; every other publication of an edited state does.
@@ -1448,11 +1491,15 @@ Candidate validation covers dependent contracts such as limits and values, or it
 
 `ModelValidator.check` computes a `ValidationResult` without publishing it: its findings, each with `Diagnostic.Check` set, and the completed checks per owner. The checks are the class name and root count for the document, and uniqueness, identity, availability, selection, registration, hierarchy, and properties for each owner. `validate` checks every owner's structure and the properties of its scope, then publishes through the document. `validateOwners` checks only the owners it names, with the same findings a full validation reports for them; with structure checks it also completes their uniqueness, identity, and hierarchy, never the class name or root count.
 
-`ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed. `combine` also keeps the earlier completed checks of remaining components, and `covers` compares the completed checks with those a full validation of the document runs.
+`ValidationResult.merge` keeps findings in the order of a full validation, so a bounded result equals a full one when nothing outside its checks changed. `combine` also keeps the earlier completed checks. Both drop the findings, and `combine` the completed checks, that a full validation of the document no longer runs, because the owner left or the check stopped applying to it; a check that a bounded run merely skipped is kept. `covers` compares the completed checks with those a full validation of the document runs.
+
+When a document adopts a validation result, it orders the findings by its own component order and check order. Candidates may traverse the same components in hierarchy order. Findings within the same check and owner retain their order and multiplicity.
 
 Planned validation of an edit reads the evidence its `EvaluationBaseline` carries, which exists only when the baseline was completely validated. With evidence, the changed owners repeat their owner checks, owners the evidence never covered also run their structure checks, and the evidence answers the rest. Without evidence, the edit runs a full check under the `unproven-baseline` fallback.
 
-A property edit proven independent completes the owner's property check again and carries the rest; a callback edit or rename carries every check, because it keeps the other inputs and rejects an invalid or colliding name.
+A property edit proven independent completes the owner's property check again and carries the rest; a callback edit or rename carries the checks whose inputs it keeps, and rejects an invalid or colliding name.
+
+Callback edits, renames, and their Undo and Redo take the owners to check again from `EditImpact`, like any other edit. A callback edit changes no property, so an error on a component outside its impact predates it and does not reject it.
 
 ## Resources and Packaging
 
@@ -1541,9 +1588,9 @@ A form may be parsed only to be preserved, without becoming editable.
 
 **Details**
 
-`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, validation findings, and retained effective states, and only reads the committed document. The committed findings must all be validation findings; for a component still pending a recheck, only the owner checks that recheck runs are left out. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
+`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, validation findings, and retained effective states, and only reads the committed document. The committed findings must all be validation findings. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
 
-The full path on the copy can share a defect with the fast path, so shadow verification compares the committed source classification with an independent parse of the committed text instead. The records must agree in order, stage, execution site, rule, diagnostic, and region, for every owner, including one pending a recheck.
+The full path on the copy can share a defect with the fast path, so shadow verification compares the committed source classification with an independent parse of the committed text instead. The records must agree in order, stage, execution site, rule, diagnostic, and region, for every owner.
 
 `yamada.validation.FastPathScope` marks fast commands. Whole-document work there (`AppSourceParser.parseText`, `ModelValidator.validate`, `RoundTripGenerator.generate`, `DocumentModel.preflightPropertyChanges`) needs the fallback `unproven-baseline`, `initial-source`, or `shadow-verification`; otherwise it raises `yamada:validation:FullPathInFastCommand`.
 

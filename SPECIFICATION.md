@@ -138,7 +138,7 @@ yamada reads literal axes setup calls supported by the release catalog, such as 
 - Callback connections are copied with the component and reuse the existing methods. A connection to a method that the destination does not define is kept with a warning and can be fixed in the Callbacks dialog.
 - Delete removes the component's declaration, initialization, and callback connections, and keeps the callback methods. A parent's selection of the deleted child is adjusted in the same Undo step.
 - References in your own code, and initialization yamada does not recognize, are not updated.
-- Components unavailable in the running release keep their source settings through these operations. Moving one within its parent still requires explicit placement settings that yamada owns.
+- Components unavailable in the running release keep their source settings through these operations. Moving one within its parent still requires explicit placement settings that yamada owns. A component that is read-only only because its parent is unavailable cannot be moved or pasted outside that parent.
 
 ### Callback management
 
@@ -213,6 +213,7 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 - A component reference is read as MATLAB reads it: `app.Second`, `app . Second`, and a reference split by a `...` continuation around the dot all name the same component. Three or more consecutive periods start a continuation, so `app....` is not a reference.
 - This applies to creation targets, parent arguments, assignment targets, and the values of `SelectedTab`, `SelectedObject`, and `ContextMenu`.
 - Renaming such a reference replaces only the name and keeps spacing, continuations, and comments.
+- Your code may use a name that no component has. Renaming a component to that name is refused when the code sets a property, creates a child, or changes axes through it after the component is created, because that code would then act on the renamed component. Code that only reads the name stays as written and then refers to the renamed component.
 - Dynamic forms such as `app.(name)`, `getfield(app, name)`, or text passed to `eval` are kept as written and are not updated by Rename, Paste, or Move.
 
 ### Canvas
@@ -265,6 +266,7 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 ### Limits of modeled values
 
 - yamada models recognized initialization settings, not the effects of arbitrary code. A literal can still have effects yamada does not model; the Inspector then shows the stored value. Settings with known unsupported effects can block an edit.
+- yamada cannot always determine which function MATLAB will call when the app runs. If a user-defined function or method shadows a MATLAB function such as `zeros`, yamada may miss its side effects or show an initial value that differs from the running app.
 - Unknown initialization calls are kept and reported, and their effects are the user's responsibility. They do not make every component uneditable.
 - Nonempty construction callbacks, uncataloged setters, and unsupported `Parent` or `Children` assignments remove guarantees about initial values, including those of sibling components. Registering a callback does not imply that its body ran.
 - Radio and toggle button selection follows the button group and the creation order of the buttons. Mixed radio/toggle groups and unresolved selection references are outside the supported contract. There is no editor for handle references.

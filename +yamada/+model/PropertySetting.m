@@ -164,7 +164,7 @@ classdef PropertySetting
             end
         end
     end
-    methods (Access = ?yamada.model.SourcePropertyHistory)
+    methods (Access = {?yamada.model.SourcePropertyHistory, ?yamada.model.SourceSettingRebinder})
         function obj = withHistoryIdentity(obj, identity)
             % withHistoryIdentity Restore occurrence identity while keeping newly derived positions and execution order.
             arguments (Input)

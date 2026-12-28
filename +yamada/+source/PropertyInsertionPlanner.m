@@ -87,9 +87,7 @@ classdef PropertyInsertionPlanner
             % Read the initialization trace that the parser and placement share.
             analysis = document.sourceAnalysis();
             statements = analysis.Statements;
-            parsed = document.Components(arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
-            offsets = arrayfun(@(record) record.SourceSpans.Creation.StartOffset, parsed);
-            initialization = analysis.initialization(offsets);
+            initialization = analysis.initialization();
             order = initialization.Order;
             layout = analysis.Layout;
             if ~layout.Valid, return, end
@@ -367,9 +365,7 @@ classdef PropertyInsertionPlanner
             if ~isscalar(creation)
                 error("yamada:PropertyInsertionPlanner:UnsafePlacement", "The factory statement is not uniquely owned.");
             end
-            parsed = document.Components(arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components));
-            offsets = arrayfun(@(record) record.SourceSpans.Creation.StartOffset, parsed);
-            initialization = analysis.initialization(offsets);
+            initialization = analysis.initialization();
             order = initialization.Order;
             certain = initialization.Certain;
             layout = analysis.Layout;

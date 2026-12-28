@@ -244,6 +244,42 @@ classdef SourceClassifier < handle
     end
 
     methods (Static)
+        function record = withIdentities(record, joined)
+            % withIdentities Give a parse's classification record the identities of the live records JOINED pairs with its records.
+            %   JOINED maps each record identity of the parse to a live one,
+            %   as for the findings the parse published. The inputs a target
+            %   read name records by identity too, inside their keys and
+            %   values, so a later classification can reuse the target only
+            %   when those are replaced as well.
+            arguments (Input)
+                record (1, 1) struct
+                joined dictionary
+            end
+            arguments (Output)
+                record (1, 1) struct
+            end
+            from = keys(joined); to = values(joined);
+            if isempty(from) || isequal(from, to), return, end
+            for field = ["Creations", "Visits"]
+                targets = record.(field);
+                named = intersect(["Keys", "Values", "StateKeys", "RecordId", "RecordKey", "CreatedId"], string(fieldnames(targets)));
+                for index = 1:numel(targets)
+                    for name = reshape(named, 1, [])
+                        targets(index).(name) = replace(targets(index).(name), from, to);
+                    end
+                    % Findings name their owner, and binder requests the record they bind.
+                    for item = 1:numel(targets(index).Templates)
+                        targets(index).Templates(item).Owner = replace(targets(index).Templates(item).Owner, from, to);
+                    end
+                    if field == "Creations", continue, end
+                    for item = 1:numel(targets(index).Bindings)
+                        targets(index).Bindings(item).RecordId = replace(targets(index).Bindings(item).RecordId, from, to);
+                    end
+                end
+                record.(field) = targets;
+            end
+        end
+
         function record = reclassify(document, carried, previous)
             % reclassify Classify every statement of an edited source against the records the edit published.
             %   CARRIED is the source part of the annotations that
@@ -418,6 +454,19 @@ classdef SourceClassifier < handle
                 "Assignment", @yamada.source.SourceClassifier.boundAssignment, ...
                 "Record", @(varargin) [], "Effects", @yamada.source.SourceClassifier.boundEffects, ...
                 "SettingIndex", @() yamada.source.SourceClassifier.settingIndex(document));
+        end
+
+        function editable = editableOnSurface(component, properties, path)
+            % editableOnSurface Return whether PATH lies on the direct-parent property surface PROPERTIES of an available component.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+                properties yamada.model.PropertyDefinition
+                path (1, 1) string
+            end
+            arguments (Output)
+                editable (1, 1) logical
+            end
+            editable = ~component.isReleaseUnavailable() && any(string({properties.Path}) == path);
         end
 
         function catalog = catalogContext(statements, runningRelease)
@@ -796,10 +845,13 @@ classdef SourceClassifier < handle
             consumedBefore = obj.Consumed(index);
             obj.visitOne(visit, index, pass);
             createdId = obj.CreatedNow;
+            % Only a visit that set the current axes keeps their name, since any other visit's would age unread.
+            axesAfter = "";
+            if obj.AxesWritten, axesAfter = obj.CurrentAxes; end
             [stateKeys, replayable] = yamada.source.SourceClassifier.stateKeys(obj.LogKeys);
             obj.Visits(end + 1) = struct("Statement", index, "Pass", pass, "Keys", obj.LogKeys, ...
                 "Values", obj.LogValues, "Templates", obj.Templates, "CreatedId", createdId, ...
-                "AxesWritten", obj.AxesWritten, "AxesAfter", obj.CurrentAxes, "Consumed", obj.Consumed(index) - consumedBefore, ...
+                "AxesWritten", obj.AxesWritten, "AxesAfter", axesAfter, "Consumed", obj.Consumed(index) - consumedBefore, ...
                 "Implicit", obj.Contribution.Implicit, "AxesSetting", obj.Contribution.AxesSetting, ...
                 "Reviewed", obj.Contribution.Reviewed, "Bindings", obj.Bindings, ...
                 "StateKeys", stateKeys, "Replayable", replayable);
@@ -871,8 +923,8 @@ classdef SourceClassifier < handle
                             "No unique axes target can be inferred for this setting.", "", false);
                     end
                     targetComponent = obj.boundNamed(target);
-                    if ~isempty(tokens) && ~isempty(targetComponent) && obj.isCreated(targetComponent.Id) && ...
-                            ~call.IsBlocked && single
+                    if ~isempty(tokens) && ~isempty(targetComponent) && ...
+                            yamada.source.VisitSettings.bindsCall(call, obj.isCreated(targetComponent.Id), single)
                         effects = yamada.source.AxesSettingPlacement.callEffects(call, targetComponent.Factory, implicit);
                         if ~isempty(effects.Paths)
                             if implicit
@@ -1186,6 +1238,8 @@ classdef SourceClassifier < handle
             end
             obj.Binder.Effects(obj.Statements(index), index, target, effects, implicit, targetName);
             if ~obj.Logging, return, end
+            % The value spans hold for this source only, and a repeated request needs none, so they are not kept.
+            effects.OwnedSpans = {};
             obj.Bindings(end + 1) = struct("Kind", "effects", "RecordId", target.Id, "Assignment", [], ...
                 "Certain", false, "Ordinal", 0, "Effects", effects, "Implicit", implicit, "Target", targetName, "Key", "");
         end
@@ -1600,7 +1654,7 @@ classdef SourceClassifier < handle
                 obj.report("initialization", pass, "source-release-value", ...
                     "This property's value is unavailable in the loaded MATLAB catalog and was retained as source.", component.Id, false);
             end
-            if ~any(effectivePaths == assignment.Path)
+            if ~yamada.source.SourceClassifier.editableOnSurface(component, effectiveProperties, assignment.Path)
                 obj.Binder.Record(component, setting, false);
                 if ~setting.IsReleaseUnavailable && ~registry.isFigureTool(component.Factory)
                     obj.report("initialization", pass, "context-inapplicable-property", ...
@@ -1785,11 +1839,7 @@ classdef SourceClassifier < handle
             end
             settings = yamada.model.PropertySetting.empty;
             if ~isfield(obj.Binder, "RecordsSettings") || ~obj.Binder.RecordsSettings, return, end
-            registry = obj.catalog().Registry;
-            [~, ~, settings] = yamada.source.PropertySettingSyntax.factory(statement, definition, obj.Prefix);
-            for settingIndex = 1:numel(settings)
-                settings(settingIndex) = registry.protectSourceSetting(definition.Id, settings(settingIndex));
-            end
+            settings = yamada.source.VisitSettings.factory(statement, definition, obj.Prefix);
         end
 
         function properties = effectiveProperties(obj, registry, component, parentFactory)
@@ -1928,7 +1978,7 @@ classdef SourceClassifier < handle
             kinds = keys;
             hasName = contains(keys, ":");
             kinds(hasName) = extractBefore(keys(hasName), ":");
-            replayable = all(ismember(kinds, ["text", "visit", "reached", "unresolved", "catalog", "methods", ...
+            replayable = all(ismember(kinds, ["text", "visit", "may-create", "unresolved", "catalog", "methods", ...
                 "declaration", "ordinal", "axes", "created", "bound", "bound-id"]));
             keys = keys(ismember(kinds, ["ordinal", "axes", "created", "bound", "bound-id"]));
         end
@@ -2215,7 +2265,7 @@ classdef SourceClassifier < handle
         end
 
         function occurrences = carriedOccurrences(carried)
-            % carriedOccurrences Return each edited statement's identity, kept from the statement it maps to.
+            % carriedOccurrences Return each edited statement's identity, kept from the statement it maps to or moved from.
             arguments (Input)
                 carried (1, 1) struct
             end
@@ -2226,10 +2276,8 @@ classdef SourceClassifier < handle
             prefix = string(java.util.UUID.randomUUID());
             spans = [statements.Span];
             values = prefix + ":" + string([spans.StartOffset]);
-            % An edited statement keeps the identity its findings had before the edit.
-            for identity = carried.Identities
-                values(identity.Index) = identity.Occurrence;
-            end
+            kept = carried.Occurrences ~= "";
+            values(kept) = carried.Occurrences(kept);
             occurrences = struct("Values", reshape(values, 1, []), "Prefix", prefix);
         end
     end

@@ -4,6 +4,25 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
     %   references, and rejection of unresolved or conflicting names.
 
     methods (Test)
+        % Guarantee: after a rename and its Undo, a reference written across a continuation shows the same expression as in the reopened source.
+        % Failure mode: the expression takes over the continuation and its comment, so the Inspector shows source that a reopened document does not.
+        function continuedReferenceReadsAsReopened(testCase)
+            % continuedReferenceReadsAsReopened Compare a continued ContextMenu reference with a parse of the edited source.
+            source = strjoin(["classdef ContinuedApp < handle", "properties", "UIFigure", "Menu", "Button", "end", "methods", ...
+                "function app = ContinuedApp", "createComponents(app);", "end", "function createComponents(app)", ...
+                "app.UIFigure = uifigure('Visible', 'off');", "app.Menu = uicontextmenu(app.UIFigure);", ...
+                "app.Button = uibutton(app.UIFigure);", "app.Button.ContextMenu = app. ... note", "    Menu;", ...
+                "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            shown = @(item) item.getComponentByName("Button").getProperty("ContextMenu").SourceExpression;
+            opened = shown(document);
+            document.renameComponent(document.getComponentByName("Menu").Id, "Actions");
+            testCase.verifySubstring(document.CurrentText, "... note");
+            testCase.verifyEqual(shown(document), shown(yamada.source.AppSourceParser.parseText(document.CurrentText)));
+            document.undo();
+            testCase.verifyEqual(shown(document), opened);
+        end
+
         % Guarantee: only handlers proven to be default names follow a rename.
         % Failure mode: a custom or shared handler is renamed, breaking other bindings.
         function legacyGeneratedNamesMigrateOnlyDuringExplicitRename(testCase)
@@ -248,6 +267,39 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
             EditAssertions.verifyUnchanged(testCase, document, captured);
         end
 
+        % Guarantee: a rename to an undeclared name whose settings, children, or axes calls it would take over is refused as a name collision.
+        % Failure mode: the user sees an internal classification error, or the component silently gains settings another name was written for.
+        function namesConfiguredWithoutAComponentAreRefused(testCase)
+            % namesConfiguredWithoutAComponentAreRefused Refuse to take over source written for an undeclared name.
+            for statement = ["app.Ghost.Title = 'g';", "app.Kid = uilabel(app.Ghost);", "title(app.Ghost, 'g');"]
+                factory = "uipanel"; if startsWith(statement, "title"), factory = "uiaxes"; end
+                document = ComponentRenameTest.withUndeclaredName(factory, statement);
+                captured = EditAssertions.capture(document);
+                testCase.verifyError(@() document.renameComponent(document.getComponentByName("Owner").Id, "Ghost"), ...
+                    "yamada:DocumentModel:ComponentNameCollision", statement);
+                EditAssertions.verifyUnchanged(testCase, document, captured);
+            end
+        end
+
+        % Guarantee: after Undo of a rename to a name the source already used, a later edit writes what it writes without the rename.
+        % Failure mode: Undo attributes the statements of the undeclared name to the component, so an inserted setting loses its separation from them.
+        function undoneRenameLeavesUndeclaredNamesUnattributed(testCase)
+            % undoneRenameLeavesUndeclaredNamesUnattributed Compare one edit after a rename and Undo with the same edit alone.
+            texts = strings(1, 2);
+            for renamed = [false true]
+                document = ComponentRenameTest.withUndeclaredName("uipanel", "set(app.Ghost, 'Title', 'g');");
+                owner = document.getComponentByName("Owner").Id;
+                if renamed
+                    document.renameComponent(owner, "Ghost");
+                    document.undo();
+                end
+                document.commitPropertyChanges(owner, struct("Path", "Title", "Value", 't'));
+                EditAssertions.verifySource(testCase, document);
+                texts(renamed + 1) = document.CurrentText;
+            end
+            testCase.verifyEqual(texts(2), texts(1));
+        end
+
         % Guarantee: a rename updates static references written across a continuation and leaves dynamic access and aliases as written.
         % Failure mode: a rename is refused because dynamic code exists elsewhere, or it drops a continuation comment or rewrites a dynamic spelling.
         function dynamicDispatchAndAliasesKeepTheirText(testCase)
@@ -467,6 +519,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) ComponentRenameTest < matl
     end
 
     methods (Static, Access = private)
+        function document = withUndeclaredName(factory, statement)
+            % withUndeclaredName Parse an app that creates Owner and then runs a statement on the undeclared name Ghost.
+            arguments (Input)
+                factory (1, 1) string
+                statement (1, 1) string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            document = yamada.source.AppSourceParser.parseText(strjoin(["classdef GhostApp < handle", "    properties", ...
+                "        UIFigure", "        Owner", "        Kid", "    end", "    methods", ...
+                "        function app = GhostApp", "            createComponents(app);", "        end", ...
+                "        function createComponents(app)", "            app.UIFigure = uifigure('Visible', 'off');", ...
+                "            app.Owner = " + factory + "(app.UIFigure);", "            " + statement, ...
+                "        end", "    end", "end", ""], newline));
+        end
+
         function [document, button, registry] = newButton()
             % newButton Create a small new document with one editable button.
             arguments (Output)

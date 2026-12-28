@@ -6,6 +6,11 @@ classdef SubtreeReferencePolicy
     %   the same document root. Names are read by ComponentReference, which
     %   accepts the spacing and continuations MATLAB allows around the dot.
 
+    properties (Constant)
+        % Paths - Properties whose value is a static reference to another component.
+        Paths string = ["SelectedTab", "SelectedObject", "ContextMenu"]
+    end
+
     methods (Static)
         function id = resolve(document, owner, path, expression)
             % resolve Identify one static app member and prove its property-specific scope.

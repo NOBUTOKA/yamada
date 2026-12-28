@@ -83,6 +83,51 @@ classdef InitializationSourceAnalyzer
             end
         end
 
+        function trace = completeContinuation(trace, known, layout)
+            % completeContinuation Derive the frame states of visits a projection added to a trace.
+            %   KNOWN marks the visits whose Certain, Continues, and
+            %   FrameCertain the projection kept from an analyzed trace. Every
+            %   other visit must be an added statement that neither returns
+            %   nor calls, so it leaves its frame as it found it: it
+            %   continues, keeps the state its frame had before it, and runs
+            %   as certainly as that state, the layout, and its own block
+            %   allow, as analyze reads it. The frame state comes from the
+            %   visit before it in the same frame, or from the call that
+            %   opened the frame.
+            arguments (Input)
+                trace (1, 1) struct
+                known (1, :) logical
+                layout (1, 1) struct
+            end
+            arguments (Output)
+                trace (1, 1) struct
+            end
+            count = numel(trace.Order);
+            assert(numel(known) == count && isfield(trace, "Continues") && isfield(trace, "FrameCertain") && ...
+                numel(trace.Continues) == count && numel(trace.FrameCertain) == count, ...
+                "yamada:InitializationSourceAnalyzer:IncompleteTrace", "The trace does not keep the frame state of its visits.");
+            trace.Certain = logical(trace.Certain(:)'); trace.Continues = logical(trace.Continues(:)');
+            trace.FrameCertain = logical(trace.FrameCertain(:)');
+            % Walk the visits with the state of each open frame; a call opens its callee with its own certainty.
+            states = true; ends = inf;
+            for visit = 1:count
+                while visit > ends(end)
+                    states(end) = []; ends(end) = [];
+                end
+                if ~known(visit)
+                    assert(trace.Returns(visit) == visit, "yamada:InitializationSourceAnalyzer:IncompleteTrace", ...
+                        "An added visit must not call another method.");
+                    trace.Continues(visit) = true;
+                    trace.FrameCertain(visit) = states(end);
+                    trace.Certain(visit) = states(end) && layout.Valid && layout.StraightLine(trace.Order(visit));
+                end
+                states(end) = trace.FrameCertain(visit);
+                if trace.Returns(visit) > visit
+                    states(end + 1) = trace.Certain(visit); ends(end + 1) = trace.Returns(visit); %#ok<AGROW>
+                end
+            end
+        end
+
         function limit = visitLimit()
             % visitLimit Return how many visits a trace holds before analyze stops it with initialization-trace-limit.
             arguments (Output)
@@ -91,8 +136,15 @@ classdef InitializationSourceAnalyzer
             limit = 10000;
         end
 
-        function [order, diagnostics, certain, returns] = analyze(statements, scopes, creationOffsets)
+        function [order, diagnostics, certain, returns, continues, frameCertain] = analyze(statements, scopes, creationOffsets)
             % analyze Return statement visits in conservative constructor call order.
+            %   CONTINUES(v) is false when visit v ends its method, as a
+            %   definite return does, and FRAMECERTAIN(v) tells whether the
+            %   method that ran visit v certainly goes on past it. Both
+            %   describe the frame of the visit itself, never a callee, so a
+            %   statement inserted after visit v runs as certainly as
+            %   FRAMECERTAIN(v) and its own block allow, whatever the
+            %   certainty of visit v.
             arguments (Input)
                 statements omal.SourceStatement
                 scopes (1, 1) struct
@@ -103,6 +155,8 @@ classdef InitializationSourceAnalyzer
                 diagnostics yamada.model.Diagnostic
                 certain logical
                 returns double
+                continues logical
+                frameCertain logical
             end
 
             names = unique(scopes.InstanceNames, 'stable');
@@ -123,6 +177,8 @@ classdef InitializationSourceAnalyzer
             order = [];
             certain = false(1, 0);
             returns = zeros(1, 0);
+            continues = false(1, 0);
+            frameCertain = false(1, 0);
             if ~any(names == roots)
                 % Partial class fixtures have no executable entry point; disclose inference.
                 creation = ismember(arrayfun(@(statement) statement.Span.StartOffset, statements), creationOffsets);
@@ -146,6 +202,9 @@ classdef InitializationSourceAnalyzer
                 order(end + 1) = index; %#ok<AGROW>
                 certain(end + 1) = frame.IsCertain && scopes.Valid && scopes.StraightLine(index); %#ok<AGROW>
                 returns(end + 1) = numel(order); %#ok<AGROW>
+                % A statement leaves its own frame as it found it unless it returns.
+                continues(end + 1) = true; %#ok<AGROW>
+                frameCertain(end + 1) = frame.IsCertain; %#ok<AGROW>
                 if numel(order) > yamada.source.InitializationSourceAnalyzer.visitLimit()
                     diagnostics(end + 1) = yamada.model.Diagnostic("initialization-trace-limit", "warning", ...
                         "Initialization tracing exceeded its static visit limit. Components created and values set after this statement are not shown.", "", statements(index).Span); %#ok<AGROW>
@@ -155,9 +214,11 @@ classdef InitializationSourceAnalyzer
                 if ~isempty(regexp(strtrim(statements(index).Text), '^return\s*$', 'once'))
                     if scopes.StraightLine(index)
                         queue(end).Next = numel(frame.Indices) + 1;
+                        continues(end) = false;
                     else
                         queue(end).IsCertain = false;
                     end
+                    frameCertain(end) = false;
                     continue
                 end
                 % Registered outer factories are decoded separately, including opaque argument effects.

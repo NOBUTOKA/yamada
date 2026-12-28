@@ -53,6 +53,12 @@ classdef SourceHistoryRebaser
                             edit.Owners(ownerIndex).Insertions, mappings{cursor});
                     end
                 end
+                % A deletion restores records of the source before it, an insertion those of the source after it.
+                if any(edit.Kind == ["source-subtree-delete", "source-subtree-insert"])
+                    side = cursor; if edit.Kind == "source-subtree-insert", side = cursor + 1; end
+                    recorded = edit.Snapshot; edit.Snapshot = recorded.relocated(mappings{side});
+                    yamada.model.SourceHistoryRebaser.assertOwned(recorded, edit.Snapshot, sources(side), renamed(side));
+                end
                 % Recorded settings of changed owners belong to the before-source coordinate system.
                 if isfield(edit, "ChangedSettings")
                     for ownerIndex = 1:numel(edit.ChangedSettings)
@@ -91,6 +97,31 @@ classdef SourceHistoryRebaser
         end
     end
     methods (Static, Access = private)
+        function assertOwned(recorded, relocated, before, after)
+            % assertOwned Require each relocated record location to select in AFTER the text it selected in BEFORE.
+            %   RECORDED holds the locations in BEFORE and RELOCATED the same
+            %   locations carried to the renamed source AFTER, which the rename
+            %   may only shift.
+            arguments (Input)
+                recorded (1, 1) yamada.model.SubtreeSnapshot
+                relocated (1, 1) yamada.model.SubtreeSnapshot
+                before (1, 1) string
+                after (1, 1) string
+            end
+            locations = @(record) [{record.SourceSpans.Declaration, record.SourceSpans.Creation}, ...
+                arrayfun(@(setting) {setting.Location.SourceSpan}, reshape(record.Settings, 1, []))];
+            for index = 1:numel(recorded.Records)
+                old = locations(recorded.Records(index)); current = locations(relocated.Records(index));
+                for entry = 1:numel(old)
+                    if isempty(old{entry}), continue, end
+                    assert(extractBetween(after, current{entry}.StartOffset, current{entry}.EndOffset) == ...
+                        extractBetween(before, old{entry}.StartOffset, old{entry}.EndOffset), ...
+                        "yamada:SourceHistoryRebaser:TransitionMismatch", ...
+                        "Renamed history must keep each restored record on its own statements.");
+                end
+            end
+        end
+
         function batch = transition(edit, before, renamedBefore, renamedAfter, beforeMap, afterMap)
             % transition Retain separate owned edit ranges when class identity changes across history.
             arguments (Input)

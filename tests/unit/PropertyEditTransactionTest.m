@@ -156,6 +156,22 @@ classdef (TestTags = {'fast', 'model', 'generation'}) PropertyEditTransactionTes
             testCase.verifyFalse(document.IsDirty);
         end
 
+        % Guarantee: committing the value a coupled setting already has changes nothing, whatever edit came before.
+        % Failure mode: the setting order of the earlier edit is applied a second time, and an internal assertion refuses the commit.
+        function repeatedValueAfterAnotherEditChangesNothing(testCase)
+            % repeatedValueAfterAnotherEditChangesNothing Commit unchanged limits after an insertion moved every later setting.
+            source = join(["classdef RepeatApp < handle", "properties", "Figure", "Panel", "Slider", "end", ...
+                "methods", "function app = RepeatApp", "app.Figure = uifigure();", "app.Panel = uipanel(app.Figure);", ...
+                "app.Slider = uislider(app.Figure);", "app.Slider.Limits = [0 9];", "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            document.commitPropertyChanges(document.getComponentByName("Panel").Id, struct("Path", "Title", "Value", "Before"));
+            edited = document.CurrentText;
+            index = document.HistoryIndex;
+            document.commitPropertyChanges(document.getComponentByName("Slider").Id, struct("Path", "Limits", "Value", [0 9]));
+            testCase.verifyEqual(document.CurrentText, edited);
+            testCase.verifyEqual(document.HistoryIndex, index);
+        end
+
         % Guarantee: edits and history use token locations only from the matching source version.
         % Failure mode: a stale token location overwrites unrelated text after the source changed.
         function changedSourceBaselineIsRejectedBeforeUsingOldTokenLocations(testCase)

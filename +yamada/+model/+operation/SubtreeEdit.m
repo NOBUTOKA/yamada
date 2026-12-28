@@ -22,6 +22,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             if id == document.RootComponentId
                 error("yamada:DocumentModel:RootDeletion", "The root component cannot be deleted.");
             end
+            % Undo must give back the document as it is now, recorded before it changes.
+            restored = yamada.model.RestoreRecord(document);
             snapshot = yamada.model.SubtreeSnapshot(document, id, false);
             ids = string({snapshot.Records.Id});
             removed = document.Components(ismember(string({document.Components.Id}), ids));
@@ -40,13 +42,14 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             % The deletion is applied to the live document and then checked in place.
             document.publishAppliedComponentPatches(string({removed.Name}), ids, ...
                 @() yamada.model.operation.SubtreeEdit.detached(document, ids, parent.Id, id, batch), changed);
-            if ~isempty(changed), document.refreshChildReferenceIdentity(parent); end
             edit = struct("Kind", "source-subtree-delete", "ParentId", parent.Id, ...
                 "Snapshot", snapshot, "InsertedComponents", removed, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
                 "BeforeOrder", beforeOrder, "AfterOrder", string({document.Components.Id}), ...
                 "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
                 "ChangedOwners", changed, "ChangedSettings", recorded, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
+            % Only a deletion whose Undo restores the subtree on the edited source is committed.
+            document.assertUndoable(edit, restored);
             document.recordPublishedEdit(edit);
         end
 
@@ -140,7 +143,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             % Create fresh generated records in the live document and check them there;
             % original source offsets never become edit targets.
             parent = document.getComponent(parentId); beforeChildren = parent.Children;
-            before = document.CurrentSource;
+            before = document.CurrentSource; beforeOrder = string({document.Components.Id});
             [~, batch] = document.publishAppliedComponentPatches(newNames, strings(1, 0), ...
                 @() yamada.model.operation.SubtreeEdit.attachedCopies(document, snapshot, plan, parentId, newIds, newNames));
             frozen = yamada.model.SubtreeSnapshot(document, newIds(1));
@@ -148,6 +151,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             [~, order] = ismember(newIds, string({inserted.Id})); inserted = inserted(order); component = inserted(1);
             edit = struct("Kind", "source-subtree-insert", "ParentId", parentId, ...
                 "Snapshot", frozen, "InsertedComponents", inserted, "BeforeChildren", beforeChildren, "AfterChildren", parent.Children, ...
+                "BeforeOrder", beforeOrder, "AfterOrder", string({document.Components.Id}), ...
                 "SourceForward", batch.Edits, "SourceInverse", batch.InverseEdits, ...
                 "SourceBeforeId", before.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
@@ -219,10 +223,15 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 fresh.CreationArguments = record.CreationArguments;
                 fresh.Metadata = record.Metadata;
                 fresh.IsEditable = record.IsEditable;
-                destinationId = parentId;
-                if index > 1, destinationId = newIds(oldIds == record.ParentId); end
-                document.addComponent(fresh, destinationId);
                 inserted(end + 1) = fresh; %#ok<AGROW>
+            end
+            % The copied statements keep the order of the originals, so the document lists the copies as those create them.
+            sequences = arrayfun(@(record) record.Metadata.InitializationCreationSequence, snapshot.Records);
+            [~, creationOrder] = sort(sequences);
+            for index = reshape(creationOrder, 1, [])
+                destinationId = parentId;
+                if index > 1, destinationId = newIds(oldIds == snapshot.Records(index).ParentId); end
+                document.addComponent(inserted(index), destinationId);
             end
             for change = plan.Changes
                 if change.Remove, inserted(1).removeProperty(change.Path); else, inserted(1).setProperty(change.Path, change.Value); end
@@ -337,8 +346,6 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                     % The model lists the destination's children in the order the edited source creates them.
                     if ~isempty(placedDocument) && ~isequal(children, candidateNewParent.Children)
                         candidate.orderChildren(parentId, children);
-                        hierarchy = yamada.model.SubtreeSnapshot(candidate, candidate.RootComponentId);
-                        orderedIds = string({hierarchy.Records.Id});
                     end
                 end
                 if isempty(placedDocument)
@@ -352,8 +359,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             afterRoot = afterSnapshot.Records(1);
             afterParents = struct("Id", {oldParent.Id, newParent.Id}, ...
                 "Children", {candidateOldParent.Children, candidateNewParent.Children});
-            currentIds = string({document.Components.Id});
-            [~, indices] = ismember(orderedIds, currentIds);
+            % The document lists its components as a parse of the edited source creates them.
+            [~, indices] = ismember(placedDocument.creationOrder(), string({document.Components.Id}));
             afterComponents = document.Components(indices);
 
             % Apply only validated changes, retaining existing component handles.

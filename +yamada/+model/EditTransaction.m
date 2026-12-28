@@ -10,7 +10,9 @@ classdef EditTransaction < handle
     %
     %   A body that leaves a published document without its matching source
     %   fails with yamada:EditTransaction:UnpublishedResult and is restored, so
-    %   every edit boundary of a published document is again published.
+    %   every edit boundary of a published document is again published. Before
+    %   that check, run has the document complete its published analysis
+    %   results and drop stale cached ones, whatever the operation was.
     %
     %   Example (inside a DocumentModel method):
     %       entries = yamada.model.EditTransaction.run(obj, ...
@@ -61,9 +63,15 @@ classdef EditTransaction < handle
             % two revisions and never scans the document.
             published = document.hasPublishedModel();
             % A published document's records read as its source, so they name each statement's owner.
-            if published, document.recordSourceOwners(); end
+            inputs = struct([]);
+            if published
+                document.recordSourceOwners();
+                inputs = document.analysisInputs();
+            end
             try
                 [varargout{1:nargout}] = action();
+                % An unpublished result is left to the check below.
+                if document.hasPublishedModel(), document.finishAnalysisUpdate(kind, inputs); end
                 if published && ~document.hasPublishedModel()
                     error("yamada:EditTransaction:UnpublishedResult", "%s", ...
                         "The " + string(kind) + " edit changed the document without publishing the matching source.");
