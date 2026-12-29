@@ -793,6 +793,46 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             clear cleanup
         end
 
+        % Guarantee: opening the current file again and choosing Save shows the file just saved, also when it had a BOM,
+        %   and a file that changes during that second read leaves the saved document open.
+        % Failure mode: Open shows the source it read before the save, so the next save silently removes the saved edits.
+        function reopeningTheFileKeepsEditsSavedByTheGuard(testCase)
+            % reopeningTheFileKeepsEditsSavedByTheGuard Save through Open's question, edit again, and save again.
+            [target, source] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            file = fopen(target, "w");
+            fwrite(file, [239 187 191 unicode2native(source, "UTF-8")], "uint8");
+            fclose(file);
+            [reader, armReader] = changingReader(target);
+            service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, target), ...
+                "ReadSourceBytesFcn", reader, "ConfirmUnsavedChangesFcn", @() "Save"));
+            app = yamada(service, Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
+            testCase.assertTrue(any(string({app.Document.Diagnostics.Code}) == "utf8-bom"));
+            count = numel(app.Document.Components);
+
+            addPaletteComponent("Button");
+            edited = app.Document;
+            invokeEditorMenu("Open...");
+            testCase.verifyFalse(app.Document == edited);
+            testCase.verifyEqual(numel(app.Document.Components), count + 1);
+            testCase.verifyFalse(app.Document.IsDirty || app.Document.canUndo());
+            testCase.verifyFalse(any(string({app.Document.Diagnostics.Code}) == "utf8-bom"));
+            addPaletteComponent("Label");
+            invokeEditorMenu("Save");
+            testCase.verifyEqual(numel(yamada.source.AppSourceParser.parseFile(target).Components), count + 2);
+
+            % The file changes between the two reads that follow the save.
+            addPaletteComponent("Button");
+            edited = app.Document;
+            armReader();
+            invokeEditorMenu("Open...");
+            testCase.verifyTrue(app.Document == edited);
+            testCase.verifyFalse(app.Document.IsDirty);
+            testCase.verifyTrue(app.Document.canUndo());
+        end
+
         function closeGuardSupportsCancelSaveDiscardAndCleanClose(testCase)
             % closeGuardSupportsCancelSaveDiscardAndCleanClose Exercise all editor close decisions.
 

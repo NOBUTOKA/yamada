@@ -573,6 +573,7 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 **Conditions to preserve**
 
 - Reload first resolves unsaved changes through `DocumentLifecycleService`, then reads fresh bytes, parses without execution, and checks the snapshot is unchanged before swapping documents.
+- Open parses the chosen file before it asks about unsaved changes, so an unusable file raises no question. When the answer saves the document, Open reads the file again with the same snapshot check, because the save may have written that file. It never compares paths to decide. If the second read fails, the saved document stays open.
 - The reload target stays the original file, even if conflict handling saved local edits elsewhere.
 - A separate saved-source snapshot records the last successful Open, Reload, or Save. `OriginalText` is the comparison image of the opened file; `CurrentText` owns current editing positions.
 - All reload entry points share one reentrancy guard. Read failures leave the document untouched, and a separate guard prevents reentry from dialogs.

@@ -549,7 +549,27 @@ classdef yamada < handle
                 app.reportLoadFailure("Open", filePath, diagnostics);
                 return
             end
-            if ~app.allowDocumentTransition(), return, end
+            [allowed, saved] = app.allowDocumentTransition();
+            if ~allowed, return, end
+            if saved
+                % The save may have written this file under any spelling of its path, so read it again.
+                kept = " The saved document stays open.";
+                try
+                    [document, diagnostics, settled] = app.loadSource(filePath);
+                catch exception
+                    app.setStatus("Open failed: " + string(exception.message) + kept);
+                    return
+                end
+                if ~settled
+                    app.setStatus("Open failed; the file changed while it was being read. Retry." + kept);
+                    return
+                end
+                if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                    app.setStatus("Open failed." + kept);
+                    app.reportLoadFailure("Open", filePath, diagnostics);
+                    return
+                end
+            end
             app.showDocument(document, "Opened " + filePath);
         end
 
@@ -4818,12 +4838,8 @@ classdef yamada < handle
                 end
 
                 % Detect concurrent file changes across parsing without executing source.
-                before = app.Lifecycle.readSourceBytes(targetPath);
-                shown = app.ParseProgress.show("Loading", "Loading source...");
-                [document, diagnostics] = yamada.source.AppSourceParser.parseFile(targetPath);
-                clear shown
-                after = app.Lifecycle.readSourceBytes(targetPath);
-                if ~isequal(before, after) || document.OriginalText ~= app.reloadText(before)
+                [document, diagnostics, settled] = app.loadSource(targetPath);
+                if ~settled
                     app.setStatus("Reload failed; the file changed while it was being read. Retry.");
                     return
                 end
@@ -4844,6 +4860,27 @@ classdef yamada < handle
                 app.SelectedComponentId = matches.Id;
                 app.completeEdit(@() app.refreshShell(), "", false);
             end
+        end
+
+        function [document, diagnostics, settled] = loadSource(app, filePath)
+            % loadSource Parse one file and report whether it stayed the same while it was read.
+            arguments (Input)
+                app (1, 1) yamada
+                filePath (1, 1) string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+                diagnostics yamada.model.Diagnostic
+                settled (1, 1) logical
+            end
+            before = app.Lifecycle.readSourceBytes(filePath);
+            shown = app.ParseProgress.show("Loading", "Loading source...");
+            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath);
+            clear shown
+            after = app.Lifecycle.readSourceBytes(filePath);
+            % A failed read has no text to compare; its diagnostic is the reason to report.
+            unread = any(string({diagnostics.Code}) == "read-failed");
+            settled = isequal(before, after) && (unread || document.OriginalText == app.reloadText(before));
         end
 
         function source = reloadText(~, bytes)
@@ -4872,22 +4909,26 @@ classdef yamada < handle
             end
         end
 
-        function result = allowDocumentTransition(app)
+        function [result, saved] = allowDocumentTransition(app)
             % allowDocumentTransition Guard New, Open, and Close against unsaved work.
+            %   saved reports that the user's answer wrote the current document to a file.
             arguments (Input)
                 app (1, 1) yamada
             end
             arguments (Output)
                 result (1, 1) logical
+                saved (1, 1) logical
             end
 
             result = true;
+            saved = false;
             if isempty(app.Document) || ~app.Document.IsDirty
                 return
             end
             switch app.Lifecycle.confirmUnsavedChanges()
                 case "Save"
                     result = app.saveDocument(false);
+                    saved = result;
                 case "Discard"
                     result = true;
                 otherwise

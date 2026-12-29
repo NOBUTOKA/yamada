@@ -72,7 +72,7 @@ yamada currently does not support source files containing a line whose first non
 - **Edit > Diff Preview** compares the source as it was opened or last reloaded with the current source, including unsaved edits. Saving does not change the opened side, which is empty for a new application.
 - In Diff Preview, the panes scroll together and highlight added, deleted, and modified lines. A map beside them shows all changes and the visible range; click it to jump.
 - Save to a new path or to an explicitly confirmed path.
-- Track unsaved edits in the editor title. New, Open, and closing the editor offer Save, Discard, or Cancel when needed; a canceled or failed save leaves the document open.
+- Track unsaved edits in the editor title. New, Open, and closing the editor offer Save, Discard, or Cancel when needed; a canceled or failed save leaves the document open. Opening the current file again and choosing Save shows the file as it was just saved.
 
 ### Diagnostics
 
