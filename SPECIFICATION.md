@@ -67,7 +67,8 @@ Supported input classes directly inherit from `handle` and own exactly one `uifi
 - A creation call becomes a component only when initialization runs it, even conditionally. A creation in a method that initialization does not call, such as a runtime callback, stays unchanged source. A default value in an `arguments` block is never a component.
 - Display parsed components in the hierarchy browser, Safe Preview, and Property Inspector.
 - Edit property assignments and components whose source ownership can be determined safely.
-- Compare the original and generated source in Diff Preview. The panes scroll together and highlight added, deleted, and modified lines. A map beside them shows all changes and the visible range; click it to jump.
+- **Edit > Diff Preview** compares the source as it was opened or last reloaded with the current source, including unsaved edits. Saving does not change the opened side, which is empty for a new application.
+- In Diff Preview, the panes scroll together and highlight added, deleted, and modified lines. A map beside them shows all changes and the visible range; click it to jump.
 - Save to a new path or to an explicitly confirmed path.
 - Track unsaved edits in the editor title. New, Open, and closing the editor offer Save, Discard, or Cancel when needed; a canceled or failed save leaves the document open.
 
@@ -75,7 +76,9 @@ Supported input classes directly inherit from `handle` and own exactly one `uifi
 
 - Diagnostics report unsupported or ambiguous structures.
 - yamada validates the document when it is created, opened, or reloaded, and after every edit, Undo, and Redo. The listed diagnostics are current without a separate command.
-- **Save** is unavailable only while the current document has validation errors. A rejected save reports its errors until the next edit, but it does not disable **Save**; neither do Preview reports.
+- A file with errors, such as a syntax error, an invalid parent, or an invalid `Position`, is not opened, and the errors are shown. Unsupported or unresolved settings alone do not prevent opening.
+- An edit that yamada finds invalid is rejected with a message and leaves the document unchanged.
+- **Save** is available while the current document has no validation errors. An earlier rejected save or a Preview problem does not disable it.
 - A warning reports a component whose `Units` are not `pixels`, such as `normalized`, inside a parent that resizes its children automatically (`AutoResizeChildren` is `'on'`, which is the default). MATLAB recommends automatic resizing only for pixel layouts, and Safe Preview may not show the resulting problem. Set the parent's `AutoResizeChildren` to `'off'` or use pixel units.
   - The Inspector also tints that component's Units editor yellow and explains the risk on hover.
   - No warning appears when either value cannot be resolved from the source.
@@ -293,8 +296,7 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 
 - Generating an existing source file without edits does not change its text.
 - Edits change only declarations, creation statements, and assignments whose ownership can be determined safely. They keep the existing statement order and do not interpret unknown code.
-- An edit or save is rejected with a diagnostic when its insertion point or ownership range is ambiguous.
-- A supported value that fails validation restricts Preview or saving as needed for safety.
+- An edit is rejected with a message when its insertion point or ownership range is ambiguous.
 - Move and save check the settings and component relationships yamada supports.
 - Deletion happens only after an explicit user action.
 
@@ -316,8 +318,8 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 
 - Files are written as UTF-8 without a BOM.
 - New files use the platform's standard line ending; existing files keep their CRLF or LF convention.
-- Save As asks before replacing an existing file. Save writes only to the current confirmed path without asking again.
-- Before saving, yamada checks that the output still represents the supported settings and hierarchy.
+- Save As asks before replacing an existing file. Save writes to the current confirmed path without asking again, and asks for a path when there is none or the file no longer exists.
+- Before writing, yamada checks that the output still represents the supported settings and hierarchy. A save that fails this check, or whose class name cannot be changed safely, writes nothing and shows the reason.
 - Save keeps Undo/Redo. Reopening or reloading starts a new history.
 
 **Failed saves**
