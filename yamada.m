@@ -3725,17 +3725,14 @@ classdef yamada < handle
                 message = "Selection changed before the edit could be applied.";
                 return
             end
-            historyIndex = document.HistoryIndex;
             try
-                document.editAxesInspector(id,path,value,action);
+                [applied, paths] = document.editAxesInspector(id,path,value,action);
             catch exception
                 message = string(exception.message);
                 app.setStatus(message);
                 return
             end
-            % A shared argument can change both the Title and Subtitle.
-            if document.HistoryIndex ~= historyIndex
-                paths = document.History{document.HistoryIndex}.Paths;
+            if applied
                 app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest("properties",id,paths)));
             end
         end

@@ -1871,8 +1871,12 @@ classdef DocumentModel < handle
                 yamada.model.EditKind.InsertComponent, @() yamada.model.operation.ComponentEdit.insert(obj, factory, parentId, creationArguments, axesAttachment));
         end
 
-        function editAxesInspector(obj,id,path,value,action)
+        function [applied, paths] = editAxesInspector(obj,id,path,value,action)
             % editAxesInspector Validate and publish one axes setting with reversible source ownership.
+            %   applied is false when the source already has the value. paths
+            %   lists every property the edit changed, because a shared argument
+            %   changes the Title and the Subtitle. The history position cannot
+            %   tell either: it stays when a full history drops its oldest edit.
             arguments (Input)
                 obj (1,1) yamada.model.DocumentModel
                 id (1,1) string
@@ -1880,10 +1884,18 @@ classdef DocumentModel < handle
                 value
                 action (1,1) string
             end
+            arguments (Output)
+                applied (1,1) logical
+                paths (1,:) string
+            end
 
             % The body runs as one exclusive EditAxes transaction.
+            before = obj.AppliedEdits;
             yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
                 yamada.model.EditKind.EditAxes, @() yamada.model.operation.PropertyEdit.editAxes(obj, id, path, value, action));
+            applied = obj.AppliedEdits ~= before;
+            paths = strings(1, 0);
+            if applied, paths = obj.History{obj.HistoryIndex}.Paths; end
         end
 
         function entries = setProperty(obj, componentId, changes)
