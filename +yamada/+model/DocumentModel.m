@@ -2059,7 +2059,8 @@ classdef DocumentModel < handle
                 diagnostics yamada.model.Diagnostic
             end
 
-            % Only this editor post-commit path consumes proof; generation and saving still validate fully.
+            % Only edits publish through this path. Saving reads the published findings instead, and
+            % validates its exact output when it reparses that output.
             % A result that does not answer every check is no proof, even for the current inputs.
             if ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
                 obj.publishValidationFindings(obj.Validation.Diagnostics);

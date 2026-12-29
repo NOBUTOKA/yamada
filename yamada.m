@@ -4509,15 +4509,14 @@ classdef yamada < handle
             end
         end
 
-        function [source, diagnostics, reports] = generateSource(app, targetClassName, updatePreview)
-            % generateSource Generate source with the requested class identity.
+        function [source, diagnostics, reports] = generateSource(app, targetClassName)
+            % generateSource Read the committed source with the requested class identity.
             %   diagnostics decides whether the source can be saved; reports
             %   are the findings of the class-name rewrite itself, which the
-            %   document does not publish on its own.
+            %   document does not publish on its own. The document is only read.
             arguments (Input)
                 app (1, 1) yamada
-                targetClassName (1, 1) string = ""
-                updatePreview (1, 1) logical = true
+                targetClassName (1, 1) string
             end
             arguments (Output)
                 source string
@@ -4525,22 +4524,17 @@ classdef yamada < handle
                 reports yamada.model.Diagnostic
             end
 
-            % Shown documents start published and every editor command publishes its source.
-            if strlength(targetClassName) == 0
-                targetClassName = app.Document.ClassName;
-            end
+            % Shown documents start published, and every editor command publishes its source and the
+            % findings of every check. A failed edit restores both, so saving needs no new validation.
             source = app.Document.CurrentText;
             reports = yamada.model.Diagnostic.empty;
-            diagnostics = app.Document.validatePropertyCommit();
+            diagnostics = app.Document.ValidationDiagnostics;
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 return
             end
             [source, reports] = yamada.source.AppClassIdentityRewriter.rewrite( ...
                 source, targetClassName);
             diagnostics = [diagnostics reports];
-            if updatePreview
-                app.Document.presentOutput(source, reports);
-            end
         end
 
         function component = selectedComponent(app)
@@ -4605,9 +4599,9 @@ classdef yamada < handle
                 end
             end
 
-            % Validate detached intentions before committing any document metadata changes.
+            % Refuse a document with published errors or a class name the source cannot take.
             try
-                [source, diagnostics, reports] = app.generateSource(targetClassName, false);
+                [source, diagnostics, reports] = app.generateSource(targetClassName);
             catch exception
                 app.setStatus("Save is blocked: " + string(exception.message));
                 return
