@@ -271,6 +271,39 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyTrue(app.Document.IsDirty);
         end
 
+        % Guarantee: Reload Source and Refresh are disabled while a reload runs and enabled once it ends, also during an inline rename.
+        % Failure mode: an open rename editor freezes both commands, so they stay enabled during a reload or disabled after
+        %   a reload that saved the document and then failed.
+        function reloadCommandsFollowTheReloadDuringRename(testCase)
+            % reloadCommandsFollowTheReloadDuringRename Cancel a reload, then save into a broken file, with the rename editor open.
+            [target, ~] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            seen = containers.Map("KeyType", "double", "ValueType", "any");
+            choices = ["Cancel" "Save"];
+            service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, target), ...
+                "ConfirmUnsavedChangesFcn", @() recordReloadCommands(seen, choices), "ReportLoadFailureFcn", @(~, ~) [], ...
+                "WriteSourceFcn", @(path, ~, lineEnding) yamada.source.SourceWriter.write(path, "not a class", lineEnding)));
+            app = yamada(service, Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
+            addPaletteComponent("Button");
+            edited = app.Document;
+            figure = editorFigure();
+            figure.CurrentObject = findall(figure, "Type", "uitree");
+            figure.WindowKeyPressFcn(figure, struct("Key", "f2", "Modifier", {{}}));
+
+            % The first reload stops at the question; the second saves, and the file is broken when it is read back.
+            for attempt = 1:2
+                invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
+                testCase.assertNumElements(findall(figure, "Tag", "yamada-hierarchy-rename"), 1);
+                testCase.assertEqual(double(seen.Count), attempt);
+                testCase.verifyEqual(seen(attempt), ["off" "off"]);
+                testCase.verifyEqual(reloadCommandStates(), ["on" "on"]);
+            end
+            testCase.verifyTrue(app.Document == edited);
+            testCase.verifyFalse(app.Document.IsDirty);
+        end
+
         function reloadEntriesReadFreshSourceAndResetHistory(testCase)
             % reloadEntriesReadFreshSourceAndResetHistory Exercise menu, toolbar and F5 dispatch.
             [target, source] = reloadFixture();
@@ -413,7 +446,12 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             addPaletteComponent("Button");
             item = findall(editorFigure(), "Type", "uimenu", "Accelerator", "S");
             testCase.verifyEqual(string(item.Enable), "on");
+            reload = findall(editorFigure(), "Tag", "yamada-reload-source");
+            refresh = findall(editorFigure(), "Tag", "yamada-refresh-source");
+            testCase.verifyEqual([string(reload.Enable) string(refresh.Enable)], ["off" "off"]);
             invokeEditorMenu("Save");
+            % The confirmed path makes the file reloadable without a further edit or selection.
+            testCase.verifyEqual([string(reload.Enable) string(refresh.Enable)], ["on" "on"]);
             testCase.verifyTrue(isfile(target));
             testCase.verifyEqual(app.Document.FilePath, target);
             [~, name] = fileparts(target);
@@ -962,6 +1000,30 @@ folder = string(tempname);
 mkdir(folder);
 target = fullfile(folder, "ReloadFixture.m");
 yamada.source.SourceWriter.write(target, source, "CRLF");
+end
+
+function choice = recordReloadCommands(seen, choices)
+% recordReloadCommands Record the reload commands' states and return the next answer.
+arguments (Input)
+    seen containers.Map
+    choices (1, :) string
+end
+arguments (Output)
+    choice (1, 1) string
+end
+seen(double(seen.Count) + 1) = reloadCommandStates();
+choice = choices(double(seen.Count));
+end
+
+function states = reloadCommandStates()
+% reloadCommandStates Return the enablement of the Refresh tool and the Reload Source menu item.
+arguments (Output)
+    states (1, 2) string
+end
+figure = editorFigure();
+items = findall(figure, "Type", "uimenu");
+item = items(startsWith(string({items.Text}), "Reload Source"));
+states = [string(findall(figure, "Tag", "yamada-refresh-source").Enable) string(item.Enable)];
 end
 
 function service = lifecycleForTest(options)

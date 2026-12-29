@@ -1243,6 +1243,7 @@ classdef yamada < handle
                 return
             end
             app.updateSaveState();
+            app.updateReloadState();
             if strlength(app.HierarchyRenameId) > 0
                 for item = app.ClipboardMenuItems(:)', item.Enable = "off"; end
                 app.DeleteMenuItem.Enable = "off";
@@ -1252,12 +1253,6 @@ classdef yamada < handle
                 app.RedoTool.Enable = "off";
                 return
             end
-            reloadEnabled = "off";
-            if strlength(app.Document.FilePath) > 0 && ~app.IsReloading
-                reloadEnabled = "on";
-            end
-            app.RefreshTool.Enable = reloadEnabled;
-            app.ReloadMenuItem.Enable = reloadEnabled;
             component = app.selectedComponent();
             actions = ["Copy", "Cut", "Paste"];
             descriptions = strings(1, numel(actions));
@@ -4697,6 +4692,7 @@ classdef yamada < handle
             app.DismissedExternalSourceText = string.empty;
             app.SavePathConfirmed = true;
             app.updateSaveState();
+            app.updateReloadState();
             app.refreshTitle();
             app.setStatus("Saved " + filePath);
             completed = true;
@@ -5195,6 +5191,21 @@ classdef yamada < handle
             else
                 app.SaveMenuItem.Enable = "off";
             end
+        end
+
+        function updateReloadState(app)
+            % updateReloadState Enable both reload commands when the document has a file and no reload runs.
+            %   Unlike saving, reloading does not depend on the validation findings.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            enabled = "off";
+            if ~isempty(app.Document) && strlength(app.Document.FilePath) > 0 && ~app.IsReloading
+                enabled = "on";
+            end
+            app.RefreshTool.Enable = enabled;
+            app.ReloadMenuItem.Enable = enabled;
         end
 
         function toggleDiagnostics(app)

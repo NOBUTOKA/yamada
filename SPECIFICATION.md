@@ -164,6 +164,7 @@ Right-click a component in **Hierarchy** and choose **Manage Callbacks**. The di
 
 Use **Edit > Reload Source**, the toolbar refresh button, or **F5** after saving the file in MATLAB.
 
+- These commands are available as soon as the document has a file, including right after the first save of a new application.
 - Reload reads the file on disk, closes callback dialogs, and clears Undo/Redo.
 - The selection is kept when its component name still identifies one component.
 - With unsaved edits in yamada, choose Save, Discard, or Cancel. To keep both versions, save yamada's copy under another name.
