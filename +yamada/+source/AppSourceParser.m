@@ -23,6 +23,12 @@ classdef AppSourceParser
 
             % Read and validate UTF-8 bytes without executing input source.
             [bytes, readDiagnostic] = yamada.source.AppSourceParser.readBytes(filePath);
+            if ~isempty(readDiagnostic)
+                % Without the file's text, no finding about its contents is possible.
+                diagnostics = readDiagnostic;
+                document = yamada.source.AppSourceParser.refusedDocument(filePath, "", diagnostics);
+                return
+            end
             fileBytes = bytes;
             hasBom = numel(bytes) >= 3 && ...
                 isequal(bytes(1:3), uint8([239 187 191]));
@@ -34,32 +40,19 @@ classdef AppSourceParser
 
             % Block editing when decoding would irreversibly replace input bytes.
             if ~isValidUtf8
-                document = yamada.model.DocumentModel("ParsedApp");
-                document.FilePath = filePath;
-                document.OriginalText = source;
-                document.Encoding = "UTF-8";
-                document.LineEnding = yamada.source.AppSourceParser.lineEnding(source);
                 diagnostics = yamada.source.AppSourceParser.diagnostic( ...
                     "invalid-utf8", "error", ...
                     "Input source is not valid UTF-8 and cannot be edited safely.", ...
                     "", omal.SourceSpan.empty);
-                document.publishLoadFindings(diagnostics);
+                document = yamada.source.AppSourceParser.refusedDocument(filePath, source, diagnostics);
                 return
             end
 
             % Refuse source that MATLAB rejects, keeping the text that was read for the caller's checks.
-            syntaxErrors = yamada.model.Diagnostic.empty;
-            if isempty(readDiagnostic)
-                syntaxErrors = yamada.source.AppSourceParser.syntaxDiagnostics(fileBytes, filePath, source);
-            end
+            syntaxErrors = yamada.source.AppSourceParser.syntaxDiagnostics(fileBytes, filePath, source);
             if ~isempty(syntaxErrors)
-                document = yamada.model.DocumentModel("ParsedApp");
-                document.FilePath = filePath;
-                document.OriginalText = source;
-                document.Encoding = "UTF-8";
-                document.LineEnding = yamada.source.AppSourceParser.lineEnding(source);
                 diagnostics = syntaxErrors;
-                document.publishLoadFindings(diagnostics);
+                document = yamada.source.AppSourceParser.refusedDocument(filePath, source, diagnostics);
                 return
             end
 
@@ -67,9 +60,6 @@ classdef AppSourceParser
             document = yamada.source.AppSourceParser.parseText( ...
                 source, filePath, strings(1, 0), string(matlabRelease().Release));
             load = document.LoadDiagnostics;
-            if ~isempty(readDiagnostic)
-                load(end + 1) = readDiagnostic;
-            end
             if hasBom
                 load(end + 1) = yamada.source.AppSourceParser.diagnostic( ...
                     "utf8-bom", "warning", ...
@@ -455,6 +445,24 @@ classdef AppSourceParser
             if isfolder(folder), rmdir(folder, "s"); end
         end
 
+        function document = refusedDocument(filePath, source, diagnostics)
+            % refusedDocument Return an empty document that carries the reasons a file is not loaded.
+            arguments (Input)
+                filePath (1, 1) string
+                source (1, 1) string
+                diagnostics yamada.model.Diagnostic
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            document = yamada.model.DocumentModel("ParsedApp");
+            document.FilePath = filePath;
+            document.OriginalText = source;
+            document.Encoding = "UTF-8";
+            document.LineEnding = yamada.source.AppSourceParser.lineEnding(source);
+            document.publishLoadFindings(diagnostics);
+        end
+
         function [bytes, diagnostic] = readBytes(filePath)
             % readBytes Read a file in binary mode without source execution.
             arguments (Input)
@@ -477,6 +485,13 @@ classdef AppSourceParser
             end
             cleanup = onCleanup(@() fclose(fileId));
             bytes = fread(fileId, Inf, "*uint8")';
+            % A file locked by another program can open and still refuse the read.
+            [message, number] = ferror(fileId);
+            if number ~= 0 && ~feof(fileId)
+                bytes = uint8.empty;
+                diagnostic = yamada.source.AppSourceParser.diagnostic( ...
+                    "read-failed", "error", string(message), "", omal.SourceSpan.empty);
+            end
             clear cleanup
         end
 

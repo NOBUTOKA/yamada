@@ -338,6 +338,42 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyTrue(all(contains(reports(:, 2), "Line ")));
         end
 
+        % Guarantee: a file that cannot be read is refused with the read failure alone, and the current document stays.
+        % Failure mode: the unread text is judged as an empty source, so the user is told that a valid class is not a handle class.
+        function unreadableFileReportsOnlyTheReadFailure(testCase)
+            % unreadableFileReportsOnlyTheReadFailure Open and parse a file another program holds, then retry after its release.
+            [target, ~] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            failures = containers.Map("KeyType", "double", "ValueType", "any");
+            app = yamada(lifecycleForTest(struct("OpenPath", target, "LoadFailures", failures)), Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            original = app.Document;
+
+            % One lock refuses to open the file; the other opens it and refuses the read.
+            for wholeFile = [true false]
+                if wholeFile
+                    stream = System.IO.FileStream(target, System.IO.FileMode.Open, ...
+                        System.IO.FileAccess.Read, System.IO.FileShare.None);
+                else
+                    stream = System.IO.FileStream(target, System.IO.FileMode.Open, ...
+                        System.IO.FileAccess.ReadWrite, System.IO.FileShare.ReadWrite);
+                    stream.Lock(0, stream.Length);
+                end
+                streamCleanup = onCleanup(@() stream.Dispose());
+                [candidate, diagnostics] = yamada.source.AppSourceParser.parseFile(target);
+                testCase.verifyEqual(string({diagnostics.Code}), "read-failed");
+                testCase.verifyEqual(string({candidate.Diagnostics.Code}), "read-failed");
+                invokeEditorMenu("Open...");
+                testCase.verifyTrue(app.Document == original);
+                clear streamCleanup
+            end
+            testCase.verifyEqual(double(failures.Count), 2);
+            testCase.verifyFalse(any(contains(string(failures(1)), "handle")));
+
+            invokeEditorMenu("Open...");
+            testCase.verifyEqual(app.Document.FilePath, target);
+        end
+
         function reloadConflictProtectsExternalFileDuringSaveAs(testCase)
             % reloadConflictProtectsExternalFileDuringSaveAs Reject same-path saving and retain the original reload target.
             [target, source] = reloadFixture();

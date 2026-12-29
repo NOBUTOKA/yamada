@@ -507,7 +507,7 @@ Palette insertion asks the registry for the selected variant and allowed parent,
 
 **Details**
 
-`parseFile` copies the bytes it read, under the original file name, into a new temporary folder and runs `codeIssues` with the factory configuration there. The check therefore sees exactly the parsed bytes, and a class name that differs from the file name is reported as MATLAB reports it. A refused file still sets `OriginalText` so Reload can compare bytes. Open and Reload keep the current document and report the refusal through `DocumentLifecycleService.reportLoadFailure`.
+`parseFile` copies the bytes it read, under the original file name, into a new temporary folder and runs `codeIssues` with the factory configuration there. The check therefore sees exactly the parsed bytes, and a class name that differs from the file name is reported as MATLAB reports it. A refused file still sets `OriginalText` so Reload can compare bytes. A file that cannot be read is refused before any of this with a `read-failed` diagnostic alone, because nothing is known about its text. Open and Reload keep the current document and report the refusal through `DocumentLifecycleService.reportLoadFailure`.
 
 The parser recognizes the supported handle-class subset:
 
