@@ -1091,7 +1091,9 @@ Browser gesture tests are the `tests/*.test.cjs` files; editor integration tests
 - Drawing a subtree again first drops every report of its components. A successful write of one property drops the reports that write resolves. Every other report stays.
 - An earlier failure of a component that depends on the edited property, and that the update did not write again, needs a subtree rebuild.
 - Position and grid reports are judged again for each component whose states the edit may change, as `EditImpact` decides. When one becomes known on a component the update did not place, the surface is stale and is drawn completely.
-- The editor clears the reports when it discards the surface, so a render that fails leaves none, and neither does a document that it replaces or closes. It refreshes the diagnostics list after every update, also when reports only disappear.
+- The editor discards the surface and its reports together, so a render that fails leaves neither. It does so before it replaces a document, so no later view failure can leave the earlier document's surface on screen, and a replaced or closed document keeps no reports. It refreshes the diagnostics list after every update, also when reports only disappear.
+- The editor publishes the reports right after it accepts a drawing, before it restores tab selections or builds the overlay. When that later work fails, the surface on screen keeps its reports. An unfinished drawing is removed.
+- A view failure after an edit or a document swap rebuilds the views once and shows the reason in the status line. The edit or the swap is not repeated.
 
 **Details**
 

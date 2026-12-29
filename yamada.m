@@ -449,7 +449,8 @@ classdef yamada < handle
                 return
             end
             document = yamada.model.NewAppFactory.create(className);
-            app.replaceDocument(document, "Created new document " + className);
+            if ~app.allowDocumentTransition(), return, end
+            app.showDocument(document, "Created new document " + className);
         end
 
         function openButtonPushed(app)
@@ -548,21 +549,20 @@ classdef yamada < handle
                 app.reportLoadFailure("Open", filePath, diagnostics);
                 return
             end
-            app.replaceDocument(document, "Opened " + filePath);
+            if ~app.allowDocumentTransition(), return, end
+            app.showDocument(document, "Opened " + filePath);
         end
 
-        function replaceDocument(app, document, status)
-            % replaceDocument Swap to a prepared document after one shared unsaved-change guard.
+        function showDocument(app, document, status)
+            % showDocument Swap to a prepared document and report a view that could not be updated.
+            %   The views are rebuilt once when the first update fails.
             arguments (Input)
                 app (1, 1) yamada
                 document (1, 1) yamada.model.DocumentModel
                 status (1, 1) string
             end
 
-            if ~app.allowDocumentTransition()
-                return
-            end
-            app.swapDocument(document, status);
+            app.completeEdit(@() app.swapDocument(document, status), "", false);
         end
 
         function swapDocument(app, document, status)
@@ -575,7 +575,8 @@ classdef yamada < handle
 
             app.closeCallbackDialog();
             app.clearInspector();
-            app.endPreviewReports();
+            % The drawn surface ends with its document, also when a later view update fails.
+            app.discardPreview();
             app.Document = document;
             % Parses that the displayed document's commands run show this editor's notification.
             app.ParseProgress.follow(document.ParseNotice);
@@ -586,8 +587,8 @@ classdef yamada < handle
             else
                 app.SelectedComponentId = "";
             end
-            app.refreshShell();
             app.SavePathConfirmed = strlength(document.FilePath) > 0;
+            app.refreshShell();
             app.setStatus(status);
         end
 
@@ -645,9 +646,8 @@ classdef yamada < handle
                 [applied, diagnostics, app.PreviewHandles] = app.PreviewRenderer.synchronizeStructure( ...
                     app.Document, app.PreviewHandles, structureId);
                 if applied
+                    app.publishPreviewReports(diagnostics);
                     app.restorePreviewTabSelections();
-                    app.Document.presentPreview(diagnostics);
-                    app.refreshDiagnostics(app.Document.Diagnostics);
                 end
             end
             if ~applied, app.refreshPreview(); end
@@ -684,12 +684,11 @@ classdef yamada < handle
             if ~applied
                 app.refreshPreview();
             else
-                app.Document.presentPreview(diagnostics);
+                app.publishPreviewReports(diagnostics);
                 % Scoped reconstruction retains the overlay but may replace tab-native handles.
                 app.restorePreviewTabSelections();
             end
             app.refreshInspector();
-            app.refreshDiagnostics(app.Document.Diagnostics);
             app.refreshEditCommands();
             app.refreshTitle();
             if ~isempty(app.CallbackDialog) && isvalid(app.CallbackDialog), app.CallbackDialog.refresh(); end
@@ -1534,6 +1533,18 @@ classdef yamada < handle
             if kept, app.Document.presentPreview(diagnostics); end
         end
 
+        function publishPreviewReports(app, reports)
+            % publishPreviewReports Show the reports of the surface just drawn.
+            %   Call it before any further view work, because the surface stays on
+            %   screen when that work fails.
+            arguments (Input)
+                app (1, 1) yamada
+                reports yamada.model.Diagnostic
+            end
+            app.Document.presentPreview(reports);
+            app.refreshDiagnostics(app.Document.Diagnostics);
+        end
+
         function endPreviewReports(app)
             % endPreviewReports End the Preview reports of a document whose drawn surface the editor discards.
             %   A caller may still hold the document after the editor replaces it or closes.
@@ -1545,8 +1556,8 @@ classdef yamada < handle
             end
         end
 
-        function refreshPreview(app)
-            % refreshPreview Render registered component data without running input code.
+        function discardPreview(app)
+            % discardPreview Remove the drawn surface together with the reports that describe it.
             arguments (Input)
                 app (1, 1) yamada
             end
@@ -1561,21 +1572,36 @@ classdef yamada < handle
 
             % The preview is disposable editor state and never shares opened handles.
             delete(app.PreviewScrollPanel.Children);
-            if isempty(app.Document), return, end
-            % The reports end with the surface they describe, also when the new render fails.
+            app.PreviewHandles = dictionary(string([]), gobjects(0));
+            app.PreviewPanel.Title = "Safe preview";
             app.endPreviewReports();
+        end
+
+        function refreshPreview(app)
+            % refreshPreview Render registered component data without running input code.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+            % The reports end with the surface they describe, also when the new render fails.
+            app.discardPreview();
+            if isempty(app.Document), return, end
             if strlength(app.Document.RootComponentId) == 0
                 app.refreshDiagnostics(app.Document.Diagnostics);
                 return
             end
             root = app.Document.getComponent(app.Document.RootComponentId);
             app.PreviewPanel.Title = "Safe preview: " + root.Name;
-            [app.PreviewHandles, diagnostics, app.PreviewCanvas] = app.PreviewRenderer.render( ...
-                app.Document, app.PreviewScrollPanel);
+            try
+                [app.PreviewHandles, diagnostics, app.PreviewCanvas] = app.PreviewRenderer.render( ...
+                    app.Document, app.PreviewScrollPanel);
+            catch exception
+                % An unfinished surface has no reports, so it is not shown.
+                delete(app.PreviewScrollPanel.Children);
+                rethrow(exception)
+            end
+            app.publishPreviewReports(diagnostics);
             app.restorePreviewTabSelections();
             app.createInteractionOverlay();
-            app.Document.presentPreview(diagnostics);
-            app.refreshDiagnostics(app.Document.Diagnostics);
         end
 
         function layoutPreviewCanvas(app)
@@ -4816,11 +4842,11 @@ classdef yamada < handle
             end
 
             % Install new history and source spans, retaining selection only by unique name.
-            app.swapDocument(document, "Reloaded " + targetPath);
+            app.showDocument(document, "Reloaded " + targetPath);
             matches = document.Components([document.Components.Name] == selectedName);
             if isscalar(matches)
                 app.SelectedComponentId = matches.Id;
-                app.refreshShell();
+                app.completeEdit(@() app.refreshShell(), "", false);
             end
         end
 
@@ -5039,12 +5065,12 @@ classdef yamada < handle
         end
 
         function completeEdit(app, refresh, status, applied)
-            % completeEdit Update views after an edit without reporting a view failure as a failed edit.
+            % completeEdit Update views after an edit or a document swap without reporting a view failure as its failure.
             %   When applied is true, the model has already committed the edit and
             %   its history. If the update fails, the status says so and every
             %   view is rebuilt once; the edit is not repeated. A gesture whose
-            %   edit was rejected or changed nothing passes applied as false, so
-            %   a failure is not reported as an applied edit.
+            %   edit was rejected or changed nothing, and a document swap, pass
+            %   applied as false, so a failure is not reported as an applied edit.
             arguments (Input)
                 app (1, 1) yamada
                 refresh (1, 1) function_handle
@@ -5065,7 +5091,7 @@ classdef yamada < handle
         end
 
         function recoverViews(app, exception, applied)
-            % recoverViews Rebuild every view once after a view update following an edit failed.
+            % recoverViews Rebuild every view once after a view update following an edit or a document swap failed.
             arguments (Input)
                 app (1, 1) yamada
                 exception (1, 1) MException
