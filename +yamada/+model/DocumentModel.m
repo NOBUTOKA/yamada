@@ -764,22 +764,17 @@ classdef DocumentModel < handle
             if obj.AppliedEdits ~= obj.ReportedEdits, obj.OperationReports = yamada.model.Diagnostic.empty; end
         end
 
-        function presentPreview(obj, reports, replace)
-            % presentPreview Publish the reports of a preview render.
-            %   A complete render replaces every earlier preview report; a
-            %   partial update adds the reports of the scope it rendered.
+        function presentPreview(obj, reports)
+            % presentPreview Publish the reports of the current preview surface.
+            %   The renderer returns every report of its surface after a complete
+            %   or a partial update, so they replace all earlier preview reports.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 reports yamada.model.Diagnostic
-                replace (1, 1) logical
             end
             assert(~any(reports.isValidation()), "yamada:DocumentModel:ValidationReport", ...
                 "Validation findings are published by validation, not presented as reports.");
-            if replace
-                obj.PreviewReports = reshape(reports, 1, []);
-            else
-                obj.PreviewReports = [obj.PreviewReports reshape(reports, 1, [])];
-            end
+            obj.PreviewReports = reshape(reports, 1, []);
         end
     end
 

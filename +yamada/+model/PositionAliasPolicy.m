@@ -25,13 +25,31 @@ classdef PositionAliasPolicy
             if isempty(aliases), return, end
             entries = entries(~ismember(string({entries.Path}), string({aliases.Path})));
             if ~any(string({aliases.Path}) == "Position"), return, end
-            states = yamada.model.PropertyStateResolver.resolve(component, definitions, document);
-            position = states(string({states.Path}) == "Position");
+            states = document.getEffectivePropertyStates(component.Id);
+            position = states(arrayfun(@(state) state.Definition.Path == "Position", states)).Resolution;
             if strlength(position.EffectKey) == 0, return, end
             if position.IsKnown
                 entries(end + 1) = yamada.model.PropertyEntry("Position", position.EffectiveValue, "generated");
-            else
-                reason = position.Reason;
+            end
+            reason = yamada.model.PositionAliasPolicy.previewReason(states);
+        end
+
+        function reason = previewReason(states)
+            % previewReason Explain why Preview cannot place a component with these effective states, or return "".
+            arguments (Input)
+                states (1, :) struct
+            end
+            arguments (Output)
+                reason (1, 1) string
+            end
+            reason = "";
+            for state = states
+                if state.Definition.Path ~= "Position", continue, end
+                if yamada.model.PositionAliasPolicy.applies(state.Definition) && ...
+                        strlength(state.Resolution.EffectKey) > 0 && ~state.Resolution.IsKnown
+                    reason = state.Resolution.Reason;
+                end
+                return
             end
         end
 

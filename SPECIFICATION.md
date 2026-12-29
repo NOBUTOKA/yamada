@@ -79,6 +79,7 @@ Supported input classes directly inherit from `handle` and own exactly one `uifi
 - A file with errors, such as a syntax error, an invalid parent, or an invalid `Position`, is not opened, and the errors are shown. Unsupported or unresolved settings alone do not prevent opening.
 - An edit that yamada finds invalid is rejected with a message and leaves the document unchanged.
 - **Save** is available while the current document has no validation errors. An earlier rejected save or a Preview problem does not disable it.
+- Preview warnings describe the Safe Preview shown now. Each remaining problem is listed once under the current component name, and its warning disappears when the cause is corrected or the component is deleted.
 - A warning reports a component whose `Units` are not `pixels`, such as `normalized`, inside a parent that resizes its children automatically (`AutoResizeChildren` is `'on'`, which is the default). MATLAB recommends automatic resizing only for pixel layouts, and Safe Preview may not show the resulting problem. Set the parent's `AutoResizeChildren` to `'off'` or use pixel units.
   - The Inspector also tints that component's Units editor yellow and explains the risk on hover.
   - No warning appears when either value cannot be resolved from the source.

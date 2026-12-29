@@ -1011,7 +1011,7 @@ Targets come from immutable `CallbackMethodSignature` values compiled with the m
 
 **Conditions to preserve**
 
-- `PreviewRenderer` creates only registered factories, applies only editable literals that each `PreviewPolicy` allows, skips expressions and callbacks, and reports individual failures as diagnostics.
+- `PreviewRenderer` creates only registered factories, applies only editable literals that each `PreviewPolicy` allows, skips expressions and callbacks, and reports individual failures as warnings.
 - Certain literal effects of recognized axes calls are replayed in source order like assignments; the call itself is never run.
 - Reusing a control never makes its native state authoritative for generation.
 - Pointer events, hit targets, and grid measurements use canvas-local pixels.
@@ -1080,6 +1080,22 @@ Browser gesture tests are the `tests/*.test.cjs` files; editor integration tests
 - Asset adaptation follows the same catalog policy in full and incremental rendering; clearing a local image uses the native empty value.
 - Setters incompatible with UIFigure on R2024a, such as panel `ShadowColor`, stay source-only with ledger observations.
 - Unresolved local effects and native write failures rebuild the affected ownership subtree, enlarged as needed for grid and button group dependencies.
+
+### Preview reports
+
+**Conditions to preserve**
+
+- The Preview reports describe the current surface and nothing else. `PreviewRenderer` owns them in one [`PreviewReportSet`](../+yamada/+ui/PreviewReportSet.m), returns all of them after every complete or partial update, and `DocumentModel.presentPreview` replaces the earlier ones.
+- Each report is keyed by its component and by the check that produced it: the combined configuration of the surface, or the position, the grid layout, one property, or the drawing of a component. The text of a report never decides what it belongs to.
+- An update changes a copy of the set and adopts it only when its drawing is accepted. A rejected update leaves no partial result, and a complete render starts from an empty set.
+- Drawing a subtree again first drops every report of its components. A successful write of one property drops the reports that write resolves. Every other report stays.
+- An earlier failure of a component that depends on the edited property, and that the update did not write again, needs a subtree rebuild.
+- Position and grid reports are judged again for each component whose states the edit may change, as `EditImpact` decides. When one becomes known on a component the update did not place, the surface is stale and is drawn completely.
+- The editor clears the reports when it discards the surface, so a render that fails leaves none, and neither does a document that it replaces or closes. It refreshes the diagnostics list after every update, also when reports only disappear.
+
+**Details**
+
+Callback changes and renames that keep the drawing also return the reports. Messages are composed from the current component names, and the order is that of a complete render.
 
 ### Geometry invalidation
 
@@ -1487,7 +1503,7 @@ Diff Preview passes `OriginalText` and `CurrentText` to an HTML viewer without g
 - Classification completes every statement and visit of the edited source exactly once, including those that produce no record. A target enters the target log only where its rules end or its replay succeeds, and the check compares the log with the creation order and visits the edited analysis gives, so one skipped, classified twice, or taken for another visit of its statement fails. Every published record belongs to a statement of the edited source or to none.
 - The target log holds exactly one entry for each statement and visit. Rules record finding templates and flag contributions in the target they classify and return nothing else. `SourceClassifier.assemble` composes the published records and flags from the path diagnostics and the target log alone, for a parse as for an edit, and an edit composes them only after the check accepted its target log, so no record or flag reaches publication except through a checked target.
 - Load findings describe the file as read, so edits and validation keep them. The BOM notice ends when a save succeeds, because saving writes no BOM.
-- Operation and preview reports are presentation data. Candidates, snapshots, history, and checks neither copy nor read them. An operation's reports replace the previous operation's. A recorded edit, Undo, or Redo ends them; a gesture that changes nothing keeps them. A complete preview render replaces every earlier preview report.
+- Operation and preview reports are presentation data. Candidates, snapshots, history, and checks neither copy nor read them. An operation's reports replace the previous operation's. A recorded edit, Undo, or Redo ends them; a gesture that changes nothing keeps them. The Preview reports follow the drawn surface, as [Preview reports](#preview-reports) describes.
 - Reusable validation results and proofs certify only the checks their findings answer. An edit carries checks only from a complete validation of the state it started from, and runs every check it cannot carry before its result is reused.
 
 **Details**

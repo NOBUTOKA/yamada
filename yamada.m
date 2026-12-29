@@ -185,6 +185,7 @@ classdef yamada < handle
             if ~isempty(app.UIFigure) && isvalid(app.UIFigure)
                 delete(app.UIFigure);
             end
+            app.endPreviewReports();
         end
     end
 
@@ -574,6 +575,7 @@ classdef yamada < handle
 
             app.closeCallbackDialog();
             app.clearInspector();
+            app.endPreviewReports();
             app.Document = document;
             % Parses that the displayed document's commands run show this editor's notification.
             app.ParseProgress.follow(document.ParseNotice);
@@ -644,10 +646,8 @@ classdef yamada < handle
                     app.Document, app.PreviewHandles, structureId);
                 if applied
                     app.restorePreviewTabSelections();
-                    if ~isempty(diagnostics)
-                        app.Document.presentPreview(diagnostics, false);
-                        app.refreshDiagnostics(app.Document.Diagnostics);
-                    end
+                    app.Document.presentPreview(diagnostics);
+                    app.refreshDiagnostics(app.Document.Diagnostics);
                 end
             end
             if ~applied, app.refreshPreview(); end
@@ -684,7 +684,7 @@ classdef yamada < handle
             if ~applied
                 app.refreshPreview();
             else
-                if ~isempty(diagnostics), app.Document.presentPreview(diagnostics, false); end
+                app.Document.presentPreview(diagnostics);
                 % Scoped reconstruction retains the overlay but may replace tab-native handles.
                 app.restorePreviewTabSelections();
             end
@@ -1002,8 +1002,7 @@ classdef yamada < handle
             if retainHierarchy, app.refreshHierarchyLabels(); end
             if edit.Kind == "axes-inspector"
                 app.refreshViews(yamada.ui.RefreshRequest("properties",edit.ComponentId,edit.Paths));
-            elseif (edit.Kind == "callback" && app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)) || ...
-                    (retainHierarchy && app.PreviewRenderer.acknowledgeRenameChanges(app.Document))
+            elseif any(edit.Kind == ["callback", "rename"]) && app.keepPreview(edit.Kind)
                 % History already restored exact current source without rebuilding Preview.
                 app.refreshSourceViews();
             else
@@ -1193,7 +1192,7 @@ classdef yamada < handle
 
             app.endHierarchyRename();
             app.refreshHierarchyLabels();
-            if app.PreviewRenderer.acknowledgeRenameChanges(app.Document)
+            if app.keepPreview("rename")
                 app.refreshSourceViews();
             else
                 app.refreshShell(true);
@@ -1460,7 +1459,7 @@ classdef yamada < handle
                 app (1, 1) yamada
             end
 
-            if app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)
+            if app.keepPreview("callback")
                 app.refreshSourceViews(false);
             else
                 app.refreshShell(true);
@@ -1518,6 +1517,34 @@ classdef yamada < handle
             end
         end
 
+        function kept = keepPreview(app, kind)
+            % keepPreview Keep the drawn Preview after a source-only edit and publish its reports with current names.
+            arguments (Input)
+                app (1, 1) yamada
+                kind (1, 1) string {mustBeMember(kind, ["callback", "rename"])}
+            end
+            arguments (Output)
+                kept (1, 1) logical
+            end
+            if kind == "rename"
+                [kept, diagnostics] = app.PreviewRenderer.acknowledgeRenameChanges(app.Document);
+            else
+                [kept, diagnostics] = app.PreviewRenderer.acknowledgeCallbackChanges(app.Document);
+            end
+            if kept, app.Document.presentPreview(diagnostics); end
+        end
+
+        function endPreviewReports(app)
+            % endPreviewReports End the Preview reports of a document whose drawn surface the editor discards.
+            %   A caller may still hold the document after the editor replaces it or closes.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+            if ~isempty(app.Document) && isvalid(app.Document)
+                app.Document.presentPreview(yamada.model.Diagnostic.empty);
+            end
+        end
+
         function refreshPreview(app)
             % refreshPreview Render registered component data without running input code.
             arguments (Input)
@@ -1535,9 +1562,10 @@ classdef yamada < handle
             % The preview is disposable editor state and never shares opened handles.
             delete(app.PreviewScrollPanel.Children);
             if isempty(app.Document), return, end
+            % The reports end with the surface they describe, also when the new render fails.
+            app.endPreviewReports();
             if strlength(app.Document.RootComponentId) == 0
-                % Nothing is rendered, so no earlier render's report still holds.
-                app.Document.presentPreview(yamada.model.Diagnostic.empty, true);
+                app.refreshDiagnostics(app.Document.Diagnostics);
                 return
             end
             root = app.Document.getComponent(app.Document.RootComponentId);
@@ -1546,8 +1574,7 @@ classdef yamada < handle
                 app.Document, app.PreviewScrollPanel);
             app.restorePreviewTabSelections();
             app.createInteractionOverlay();
-            % A complete render replaces the reports of every earlier render.
-            app.Document.presentPreview(diagnostics, true);
+            app.Document.presentPreview(diagnostics);
             app.refreshDiagnostics(app.Document.Diagnostics);
         end
 
@@ -5058,6 +5085,7 @@ classdef yamada < handle
             catch
                 % Keep Undo and the other commands usable even when the rebuild fails.
                 try
+                    app.refreshDiagnostics(app.Document.Diagnostics);
                     app.refreshEditCommands();
                 catch
                 end
