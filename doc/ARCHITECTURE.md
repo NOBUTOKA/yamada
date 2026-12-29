@@ -83,7 +83,7 @@ These words have a narrower meaning here than in general MATLAB use, and each ke
 **Conditions to preserve**
 
 - Parsing, model mutation, validation, rendering, and generation stay separate, so none of them infers document state from live UI handles.
-- Only a successful write updates the file path, generated snapshot, and save checkpoint.
+- Only a successful write updates the file path and save checkpoint of the shown document.
 - Each package keeps to its responsibility in the table below.
 
 **Details**
@@ -131,10 +131,11 @@ This walk-through follows one value typed into the Inspector, for example a new 
 1. The Inspector row converts the user's input into a typed property value and hands it to `yamada.inspectorValuesCommitted` as a one-change batch. Editor dialogs and overlay gestures enter the same path through `commitPropertyBatch`. See [Property transactions](#property-transactions).
 2. A value equal to the known effective value is dropped as no edit. The rest is staged in a `PropertyTransaction`, which reconciles dependent values, and checked by `PropertyBatchValidator`. A rejection is reported in the status bar and commits nothing.
 3. The editor adds dependent changes, such as geometry carried across a `Units` change, and submits the batch to `DocumentModel.commitPropertyChanges`. Inside one `SetProperties` transaction, `PropertyEdit.commitChanges` has the model restate dependent values, applies the batch, and validates the committed document.
-4. The model finds the setting that owns the value. When the edit can be proved local, `SourceLiteralTransaction` replaces only that literal in the source text and updates the affected positions and states. Otherwise, the full path first generates, reparses, and validates a candidate to prove the edit is safe. The candidate is used only for validation; the model then applies the change to the live property records, and `RoundTripGenerator` writes the changes into the source as localized edits. Both paths publish consistent source and model states. See [Property setting history](#property-setting-history) and [Source Transactions](#source-transactions-and-incremental-evaluation).
+4. The model finds the setting that owns the value. When the edit can be proved local, `SourceLiteralTransaction` replaces only that literal in the source text and updates the affected positions and states. Otherwise, the full path first generates, reparses, and validates a candidate to prove the edit is safe. Either path rejects an edit whose result has validation errors, before the document changes. The candidate is used only for validation; the model then applies the change to the live property records, and `RoundTripGenerator` writes the changes into the source as localized edits. Both paths publish consistent source and model states. See [Property setting history](#property-setting-history) and [Source Transactions](#source-transactions-and-incremental-evaluation).
 5. The model records the batch as one history step. Undo, Redo, and rollback on failure all operate at the same batch boundary. See [Source publication and history](#source-publication-and-history).
-6. The commit validation in step 3 publishes its findings, errors included, as diagnostics and does not reject the edit; only an error thrown during the commit rolls it back. After the commit, the editor refreshes the views from the model: the Preview updates the affected controls, and the Inspector and diagnostics are redrawn. No view writes back to the model. See [Validation and Diagnostics](#validation-and-diagnostics).
-7. Save writes the resulting source through `DocumentLifecycleService`. Source outside the owned edit spans is preserved.
+6. The commit validation in step 3 publishes its findings, such as warnings, as diagnostics. It does not itself reject the edit; an error thrown during the commit rolls it back.
+7. After the commit, the editor refreshes the views from the model: the Preview updates the affected controls, and the Inspector and diagnostics are redrawn. No view writes back to the model. See [Validation and Diagnostics](#validation-and-diagnostics).
+8. Save writes the resulting source through `DocumentLifecycleService`. Source outside the owned edit spans is preserved.
 
 ## Shared Document Model
 
@@ -1255,7 +1256,7 @@ The local transaction checks input-clock ownership and revision; the evaluation 
 - Eligibility comes from the catalog and literal contract, not allowlists. An eligible setting needs reviewed independence, no ordering or effect dependencies or extra constraints, a known owned literal occurrence, valid values, and exact encode/decode equality.
 - Numeric `Value` settings use the `numericValue` policy and the complete constraint transaction for every implementation of that policy.
 - These keep the full source preflight: layout-changing settings on components with children, unresolved effects, missing spans, stale inputs, unsupported representations, and line breaks in unproven syntax.
-- A failed private update restores its previous values. Results stay independent, history stays atomic, and Save still generates and verifies completely.
+- A failed private update restores its previous values. Results stay independent, history stays atomic, and Save still reparses and verifies the complete output.
 
 **Details**
 
@@ -1333,7 +1334,7 @@ Full parsing binds its diagnostics and states to the final input and catalog rev
 
 - States and diagnostics outside an accepted edit's footprint, the components and properties it can affect, are kept; dependent derived states are recomputed when needed.
 - A change to catalog rules or document-wide unresolved-execution flags invalidates the wider state on purpose. This is no reason to recheck unrelated structural invariants on every edit.
-- Full `ModelValidator.validate` runs at load boundaries and unproven builder fallbacks.
+- A full validation runs at load boundaries, on the reparsed output of a save, and wherever no complete earlier validation answers the checks an edit does not repeat.
 - A move removes or replaces parent-dependent settings in its plan. Final placement writes follow the owner's kept settings and come before its descendants' creation.
 
 **Details**
@@ -1418,7 +1419,7 @@ Figure-side callback registrations keep the app object reachable, without AppBas
 
 **Details**
 
-Diff Preview passes the original and committed source to an HTML viewer, which aligns matching lines, pairs replacements in each change block, and leaves gaps opposite unpaired lines.
+Diff Preview passes `OriginalText` and `CurrentText` to an HTML viewer without generating or validating. The viewer aligns matching lines, pairs replacements in each change block, and leaves gaps opposite unpaired lines.
 
 ### Save bytes and protected writing
 
@@ -1440,7 +1441,7 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 
 **Conditions to preserve**
 
-- Until its confirmation, a save only reads the document: it takes the published source and validation findings, and neither validates nor publishes. A canceled, rejected, or failed save therefore leaves the inputs and analysis results unchanged.
+- Until its confirmation, a save changes nothing in the document except its operation reports and derived caches. It takes the published source and validation findings, and validates only the reparsed output. A canceled, rejected, or failed save therefore leaves the inputs and analysis results unchanged.
 - `SavedSourceCheckpoint` verifies the component set, parent links, and known effective states before writing. Unknown values stay unknown.
 - Only after a successful write does `DocumentModel.confirmSavedSource` attach the checkpoint and advance the saved history position. Text, history identity, catalog and input context, identities, and known values guard the save; no second source is generated.
 - `confirmSavedSource` runs as an edit transaction. It rejects a document while an edit or another save confirmation is running, or after a failed restore, before it changes anything; it claims the document while it runs, so a listener woken by its reparse cannot start an edit; and a confirmation that fails partway restores the document.
@@ -1458,7 +1459,9 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 
 - `ModelValidator` checks document-wide invariants: valid unique names, one registered root, resolvable parents, allowed hierarchy, applicable properties, editable/source-backed consistency, typed values, and supported geometry.
 - `PropertyBatchValidator` validates one complete candidate property state.
-- Errors block unsafe generation or Save. The diagnostics drawer, status line, generators, and tests use the same diagnostic model.
+- An error refuses the operation that finds it: Open or Reload keeps the current document, and an edit is rejected. Save is refused for published validation errors and for errors in its own output.
+- Generation reports an error only through its diagnostics. The text it returns with an error is the unchanged source or empty, depending on where it stopped, so callers check the diagnostics before they use the text.
+- The diagnostics drawer, status line, generators, and tests use the same diagnostic model.
 - Every validation finding names the check that produced it, and every validation run reports the checks it completed for each owner, including checks that found nothing. A skipped check is not completed.
 - Publishing a run replaces only the earlier findings of the checks it completed for the same owners, and drops findings of removed components. Every other validation finding stays.
 - Validation never replaces source, load, generation, or presentation findings, and reusable validation results and proofs hold validation findings only. The Open-time release warning is load evidence that `validate` reports before its findings.
