@@ -166,9 +166,20 @@ Use **Edit > Reload Source**, the toolbar refresh button, or **F5** after saving
 
 - These commands are available as soon as the document has a file, including right after the first save of a new application.
 - Reload reads the file on disk, closes callback dialogs, and clears Undo/Redo.
+- Open and Reload show the file as it was when they read it. yamada does not watch the file; when its text has changed since, yamada offers to reload it the next time its window is activated.
 - The selection is kept when its component name still identifies one component.
-- With unsaved edits in yamada, choose Save, Discard, or Cancel. To keep both versions, save yamada's copy under another name.
-- A failed reload leaves the current document open.
+- A failed reload leaves the current document open and shows the reason.
+
+If you have unsaved edits in yamada, the choices depend on whether the file's text has changed since you last opened, reloaded, or saved it.
+
+| File on disk | Choices | How to keep your edits |
+| --- | --- | --- |
+| Unchanged | Save, Discard, Cancel | **Save** writes your edits to the current file and reloads it. |
+| Changed outside yamada | Save As, Discard, Cancel | **Save As** writes your edits to a different file, then reloads the original file with the external changes. |
+
+In either case, **Discard** drops your edits when the reload succeeds. **Cancel** keeps your edits and stops the reload.
+
+If the file changes while the prompt is open, choosing **Save** cancels the reload to avoid overwriting that change.
 
 ### Help and license notices
 

@@ -21,7 +21,7 @@ classdef AppSourceParser
                 diagnostics yamada.model.Diagnostic
             end
 
-            % Read and validate UTF-8 bytes without executing input source.
+            % Every finding comes from this one read; the file is not opened again.
             [bytes, readDiagnostic] = yamada.source.AppSourceParser.readBytes(filePath);
             if ~isempty(readDiagnostic)
                 % Without the file's text, no finding about its contents is possible.
@@ -29,6 +29,24 @@ classdef AppSourceParser
                 document = yamada.source.AppSourceParser.refusedDocument(filePath, "", diagnostics);
                 return
             end
+            [document, diagnostics] = yamada.source.AppSourceParser.parseBytes(bytes, filePath);
+        end
+
+        function [document, diagnostics] = parseBytes(bytes, filePath)
+            % parseBytes Parse the bytes a caller already read from a file, without opening that file.
+            %   BYTES hold the whole file, including any byte order mark. FILEPATH
+            %   names the document and the class name check; the file may have
+            %   changed or disappeared since the bytes were read.
+            arguments (Input)
+                bytes (1, :) uint8
+                filePath (1, 1) string
+            end
+            arguments (Output)
+                document (1, 1) yamada.model.DocumentModel
+                diagnostics yamada.model.Diagnostic
+            end
+
+            % Separate the byte order mark and validate UTF-8 without executing input source.
             fileBytes = bytes;
             hasBom = numel(bytes) >= 3 && ...
                 isequal(bytes(1:3), uint8([239 187 191]));
@@ -48,7 +66,7 @@ classdef AppSourceParser
                 return
             end
 
-            % Refuse source that MATLAB rejects, keeping the text that was read for the caller's checks.
+            % Refuse source that MATLAB rejects, keeping the text that was read.
             syntaxErrors = yamada.source.AppSourceParser.syntaxDiagnostics(fileBytes, filePath, source);
             if ~isempty(syntaxErrors)
                 diagnostics = syntaxErrors;

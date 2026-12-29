@@ -194,7 +194,9 @@ Operation classes read document state and use the methods of `ComponentRecord` a
 
 ### Document state invariants
 
-These conditions let a reader of the code reason about any sequence of edits from the operation boundaries alone. They apply to a document that an editor receives from `NewAppFactory.create`, or from `AppSourceParser.parseFile` without error diagnostics, and to every edit applied to it. Models from `createEmpty` or `parseText`, candidates, shadow copies, history entries, and a document marked unrecoverable are outside their scope.
+These conditions let a reader of the code reason about any sequence of edits from the operation boundaries alone. They apply from the moment the editor adopts a document and to every subsequent edit. The editor adopts documents from `NewAppFactory.create`, or from `AppSourceParser.parseFile` or `AppSourceParser.parseBytes` when the parser returns no error diagnostics.
+
+Models returned directly by `createEmpty` or `parseText`, candidates, shadow copies, history entries, and a document marked unrecoverable are outside the scope of these conditions.
 
 A document is *published* when `DocumentModel.hasPublishedModel` holds: it has a current source, and no model input has changed since that source was published. The check compares the input revision with the one stamped at publication and never scans the document.
 
@@ -215,7 +217,7 @@ These conditions keep every edit boundary of a document in scope published:
 
 | Condition | What holds it |
 | --- | --- |
-| Initial | `NewAppFactory.create` and `parseFile` publish the source before they return, and the editor displays only documents from them. |
+| Initial | `NewAppFactory.create` publishes the source of a new document. Both `parseFile` and `parseBytes` return a published document on success. |
 | Closed writes | Every state write is restricted to named classes: the parser and new-app factory during construction, the operation classes and publication steps during an edit, and the planners on their own candidates. `getComponent` returns live records, but their setters are closed in the same way. |
 | Exclusive | An edit claims its document and clipboard, and a save confirmation, which runs in `EditTransaction.run` as `ConfirmSave`, claims its document; each refuses to start while the document is claimed. Control leaves an edit body or a save confirmation only through `ParseNotice` listeners, which the claim refuses. |
 | Published boundary | `EditTransaction.run` fails an edit or a save confirmation that leaves a published document unpublished with `yamada:EditTransaction:UnpublishedResult`, and restores it. It enforces only the first guarantee. |
@@ -230,7 +232,7 @@ To show that a branch is unreachable from user commands, name each caller and th
 
 ### Analysis results at an edit boundary
 
-`NewAppFactory.create`, `parseFile`, and every successful edit return a published document with complete analysis results:
+Every document the editor adopts is published with complete analysis results. Each successful edit preserves these guarantees:
 
 - The source analysis, the classification record, and the owner of each statement describe the current text.
 - The validation findings answer every check that a full validation of the document runs, for the current inputs and catalog.
@@ -493,7 +495,7 @@ Palette insertion asks the registry for the selected variant and allowed parent,
 
 **Conditions to preserve**
 
-- `AppSourceParser.parseFile` reads bytes, requires valid UTF-8, detects the line-ending convention, and keeps the exact decoded text.
+- Open and Reload require valid UTF-8, detect the line-ending convention, and keep the exact decoded text.
 - A file opens only when MATLAB would accept it. Any `codeIssues` issue of severity `error` refuses the file with one `matlab-syntax-error` diagnostic per issue, and no model is built. So yamada never edits source that MATLAB rejects.
 - The supported app directly inherits from `handle` and owns one `uifigure`. Zero or several recognized roots produce diagnostics. AppBase input has no conversion path. That other components descend from the figure is a user precondition, not a separate check.
 - Callback values, expressions, unsupported statements, and uncertain regions are kept as source-backed data or `UnknownSourceRegion` records.
@@ -503,11 +505,17 @@ Palette insertion asks the registry for the selected variant and allowed parent,
   - [`SourceBlocks`](../external/omal/+omal/SourceBlocks.m) alone reads block nesting, names, and attribute lists; [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone interprets them as class members.
   - [`PropertyDeclarationSyntax`](../external/omal/+omal/PropertyDeclarationSyntax.m) alone reads one property declaration.
 - A class whose layout is not valid is refused with a `method-layout-unresolved` diagnostic, so readers of a maintained layout can assert `Layout.Valid`.
-- `parseFile` publishes the current source of a file that loads without errors, so the editor receives every opened or reloaded document already published.
+- Open and Reload must publish the source and complete the [analysis results](#analysis-results-at-an-edit-boundary) before the editor adopts the document.
 
 **Details**
 
-`parseFile` copies the bytes it read, under the original file name, into a new temporary folder and runs `codeIssues` with the factory configuration there. The check therefore sees exactly the parsed bytes, and a class name that differs from the file name is reported as MATLAB reports it. A refused file still sets `OriginalText` so Reload can compare bytes. A file that cannot be read is refused before any of this with a `read-failed` diagnostic alone, because nothing is known about its text. Open and Reload keep the current document and report the refusal through `DocumentLifecycleService.reportLoadFailure`.
+Open calls `parseFile`, which reads the file once and passes the bytes to `parseBytes`. If the read fails, `parseFile` returns only a `read-failed` diagnostic. Reload calls `parseBytes` directly with the bytes it already read.
+
+`parseBytes` copies the bytes under the original file name into a new temporary folder and runs `codeIssues` there with the factory configuration. The check sees exactly the parsed bytes and reports a mismatch between the class and file names as MATLAB does.
+
+After `parseText` returns, `parseBytes` adds the load findings. If there are no error diagnostics, it calls `DocumentModel.initializeSource` to publish the document for either entry point.
+
+Open and Reload keep the current document when loading fails. A candidate refused with diagnostics is reported through `DocumentLifecycleService.reportLoadFailure`. An exception raised before a candidate exists, as when Reload cannot read its file, is reported in the status line.
 
 The parser recognizes the supported handle-class subset:
 
@@ -572,8 +580,11 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 
 **Conditions to preserve**
 
-- Reload first resolves unsaved changes through `DocumentLifecycleService`, then reads fresh bytes, parses without execution, and checks the snapshot is unchanged before swapping documents.
-- Open parses the chosen file before it asks about unsaved changes, so an unusable file raises no question. When the answer saves the document, Open reads the file again with the same snapshot check, because the save may have written that file. It never compares paths to decide. If the second read fails, the saved document stays open.
+- Each candidate document comes from one read of its file. Its text, line endings, byte order mark notice, syntax check, and findings all describe those bytes, which the file may no longer hold when the document is shown.
+- Neither Open nor Reload watches the file while it parses. A later change of the text is found by the comparison on window activation.
+- Reload reads its target once and then resolves unsaved changes through `DocumentLifecycleService`. Discard and Save As parse the bytes already read.
+- Save during a reload first reads the target again and stops when it changed during the question, so an external edit is not overwritten. After the save, Reload reads the target again and parses the new bytes.
+- Open parses the chosen file before it asks about unsaved changes, so an unusable file raises no question. When the answer saves the document, Open reads the file again, because the save may have written that file. It never compares paths to decide. If the second read fails, the saved document stays open.
 - The reload target stays the original file, even if conflict handling saved local edits elsewhere.
 - A separate saved-source snapshot records the last successful Open, Reload, or Save. `OriginalText` is the comparison image of the opened file; `CurrentText` owns current editing positions.
 - All reload entry points share one reentrancy guard. Read failures leave the document untouched, and a separate guard prevents reentry from dialogs.

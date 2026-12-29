@@ -553,19 +553,16 @@ classdef yamada < handle
             if ~allowed, return, end
             if saved
                 % The save may have written this file under any spelling of its path, so read it again.
-                kept = " The saved document stays open.";
                 try
-                    [document, diagnostics, settled] = app.loadSource(filePath);
+                    shown = app.ParseProgress.show("Loading", "Loading source...");
+                    [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath);
+                    clear shown
                 catch exception
-                    app.setStatus("Open failed: " + string(exception.message) + kept);
-                    return
-                end
-                if ~settled
-                    app.setStatus("Open failed; the file changed while it was being read. Retry." + kept);
+                    app.setStatus("Open failed; the saved document stays open: " + string(exception.message));
                     return
                 end
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                    app.setStatus("Open failed." + kept);
+                    app.setStatus("Open failed; the saved document stays open.");
                     app.reportLoadFailure("Open", filePath, diagnostics);
                     return
                 end
@@ -4812,10 +4809,10 @@ classdef yamada < handle
             selectedName = "";
             if ~isempty(selected), selectedName = selected.Name; end
 
-            % Resolve conflicting edits before parsing the snapshot to be installed.
+            % Resolve conflicting edits, then parse the bytes this reload read; later changes are left to activation.
             try
-                before = app.Lifecycle.readSourceBytes(targetPath);
-                source = app.reloadText(before);
+                bytes = app.Lifecycle.readSourceBytes(targetPath);
+                source = app.reloadText(bytes);
                 if app.Document.IsDirty
                     if source ~= app.SavedSourceText
                         choice = app.Lifecycle.confirmReloadConflict();
@@ -4824,11 +4821,13 @@ classdef yamada < handle
                     end
                     app.focusEditor();
                     if choice == "Save"
-                        if ~isequal(before, app.Lifecycle.readSourceBytes(targetPath))
+                        if ~isequal(bytes, app.Lifecycle.readSourceBytes(targetPath))
                             app.setStatus("Reload canceled; the saved file changed during confirmation. Retry to review the conflict.");
                             return
                         end
                         if ~app.saveDocument(false), return, end
+                        % The save replaced the file, so the bytes read before it are out of date.
+                        bytes = app.Lifecycle.readSourceBytes(targetPath);
                     elseif choice == "Save As"
                         if ~app.saveDocument(true, targetPath), return, end
                     elseif choice ~= "Discard"
@@ -4837,19 +4836,16 @@ classdef yamada < handle
                     end
                 end
 
-                % Detect concurrent file changes across parsing without executing source.
-                [document, diagnostics, settled] = app.loadSource(targetPath);
-                if ~settled
-                    app.setStatus("Reload failed; the file changed while it was being read. Retry.");
-                    return
-                end
+                shown = app.ParseProgress.show("Loading", "Loading source...");
+                [document, diagnostics] = yamada.source.AppSourceParser.parseBytes(bytes, targetPath);
+                clear shown
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                    app.setStatus("Reload failed; source has parse errors. The current document is retained.");
+                    app.setStatus("Reload failed; the current document stays open.");
                     app.reportLoadFailure("Reload", targetPath, diagnostics);
                     return
                 end
             catch exception
-                app.setStatus("Reload failed: " + string(exception.message));
+                app.setStatus("Reload failed; the current document stays open: " + string(exception.message));
                 return
             end
 
@@ -4860,27 +4856,6 @@ classdef yamada < handle
                 app.SelectedComponentId = matches.Id;
                 app.completeEdit(@() app.refreshShell(), "", false);
             end
-        end
-
-        function [document, diagnostics, settled] = loadSource(app, filePath)
-            % loadSource Parse one file and report whether it stayed the same while it was read.
-            arguments (Input)
-                app (1, 1) yamada
-                filePath (1, 1) string
-            end
-            arguments (Output)
-                document (1, 1) yamada.model.DocumentModel
-                diagnostics yamada.model.Diagnostic
-                settled (1, 1) logical
-            end
-            before = app.Lifecycle.readSourceBytes(filePath);
-            shown = app.ParseProgress.show("Loading", "Loading source...");
-            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath);
-            clear shown
-            after = app.Lifecycle.readSourceBytes(filePath);
-            % A failed read has no text to compare; its diagnostic is the reason to report.
-            unread = any(string({diagnostics.Code}) == "read-failed");
-            settled = isequal(before, after) && (unread || document.OriginalText == app.reloadText(before));
         end
 
         function source = reloadText(~, bytes)

@@ -127,7 +127,9 @@ Changes take effect immediately, and **Close** does not cancel them; use **Undo*
 2. Edit and save the app's `.m` file in MATLAB.
 3. Return to yamada and use the toolbar **Refresh** button, **Edit > Reload Source**, or **F5**.
 
-Reload reads the saved file, so unsaved changes in MATLAB's editor are not included. A reload clears yamada's Undo/Redo history. If yamada also has unsaved changes, it asks whether to save, discard, or cancel; to keep both versions, save yamada's copy under another name.
+Reload reads the saved file, so unsaved changes in MATLAB's editor are not included. A successful reload clears yamada's Undo/Redo history.
+
+If the file changed in MATLAB and you also have unsaved edits in yamada, choose **Save As** to keep both versions. yamada saves your edits in a different file, then reloads the original file with your MATLAB changes. See [Reload externally edited code](SPECIFICATION.md#reload-externally-edited-code) for all the choices.
 
 ## Scope and Limitations
 
