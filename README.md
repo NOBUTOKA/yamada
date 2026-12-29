@@ -10,7 +10,7 @@ yamada keeps your whole app in an ordinary MATLAB class file, so it fits the too
 
 - **Edit anywhere.** Edit the same file in the MATLAB Editor, another text editor, or with an AI agent, then reload it in yamada.
 - **Readable history.** Changes to the layout appear as ordinary text diffs, so the app can live in Git or any other version control system alongside your other code.
-- **Predictable source.** Values keep the type you entered: item data typed as `1`, `2`, `3` is saved as `[1 2 3]`, while `"1"` is saved as text. You can also review the code changes with **Tools > Diff Preview** before saving.
+- **Predictable source.** Values keep the type you entered: item data typed as `1`, `2`, `3` is saved as `[1 2 3]`, while `"1"` is saved as text. You can also review the code changes with **Edit > Diff Preview** before saving.
 
 yamada does not replace App Designer's `.mlapp` workflow and cannot open `.mlapp` files. It is for people who want to build GUIs visually while keeping the source as plain MATLAB code.
 
@@ -61,8 +61,8 @@ To run a development checkout, clone the repository or extract **Code > Download
 1. Select **File > New** and enter a MATLAB class name, such as `MyApp`.
 2. Add components from the palette on the left.
 3. Select a component on the canvas or in **Hierarchy**, then change its settings in the Property Inspector on the right. Drag components to move them, or drag their resize handles to change their size.
-4. Select **Tools > Validate** and review any reported problems.
-5. Select **Tools > Diff Preview** to see the code changes before saving.
+4. Review any problems shown in the diagnostics area. yamada checks the application after every edit.
+5. Select **Edit > Diff Preview** to see the code changes before saving.
 6. Select **File > Save** and choose where to save the `.m` file. Use **File > Save As** to save another copy.
 
 An asterisk in the window title means you have unsaved changes. **Undo** and **Redo** let you step backward and forward through your edits.
@@ -72,7 +72,7 @@ An asterisk in the window title means you have unsaved changes. **Undo** and **R
 1. Select **File > Open** and choose a supported MATLAB application `.m` file. See [Scope and Limitations](#scope-and-limitations) for the supported application format.
 2. Inspect its components on the canvas and in **Hierarchy**. Check any messages shown in the diagnostics area.
 3. Edit the components and settings you need. Some settings may be read-only or unavailable for an existing application.
-4. Check **Tools > Validate** and **Tools > Diff Preview**, then save. Choose **Save As** if you want to keep the original file.
+4. Check the diagnostics area and **Edit > Diff Preview**, then save. Choose **Save As** if you want to keep the original file.
 
 The canvas shows a preview without running your application or its callbacks. It may not show everything that appears when you run the app in MATLAB.
 

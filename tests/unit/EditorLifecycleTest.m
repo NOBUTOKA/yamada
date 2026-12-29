@@ -102,9 +102,9 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
         end
 
         function diffPreviewReceivesOriginalAndCommittedSource(testCase)
-            % diffPreviewReceivesOriginalAndCommittedSource Open the comparison from the Tools menu.
+            % diffPreviewReceivesOriginalAndCommittedSource Open the comparison from the Edit menu.
             % Guarantee: the diff view compares original and current source.
-            % Failure mode: the diff shows generated text from a different state.
+            % Failure mode: the diff shows generated text from a different state, or the documented Edit command is missing.
             [target, ~] = reloadFixture();
             fileCleanup = onCleanup(@() deleteTemporaryFile(target));
             app = yamada(lifecycleForTest(struct("OpenPath", target)), Visible="off");
@@ -114,6 +114,13 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             original = app.Document.OriginalText;
             generated = app.Document.CurrentText;
             testCase.assertNotEqual(original, generated);
+
+            % The editor has no other menu for document commands.
+            menus = findall(editorFigure(), "Type", "uimenu");
+            command = menus(erase(string({menus.Text}), "&") == "Diff Preview");
+            testCase.assertNumElements(command, 1);
+            testCase.verifyEqual(erase(string(command.Parent.Text), "&"), "Edit");
+            testCase.verifyEmpty(menus(ismember(erase(string({menus.Text}), "&"), ["Tools", "Validate"])));
 
             invokeEditorMenu("Diff Preview");
             window = findall(0, "Type", "figure", "Name", "Source Diff Preview");
@@ -781,20 +788,34 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             clear cleanup
         end
 
-        % Guarantee: an applied edit ends the reports of the previous operation, such as a blocked save, and a gesture that changes nothing keeps them.
-        % Failure mode: a save report stays listed after an edit changed the document it described, or a rename to the same name drops it.
+        % Guarantee: an applied edit ends the reports of the previous operation, such as a blocked save, and a gesture that changes nothing keeps them; neither the reports nor their end changes whether Save is available.
+        % Failure mode: a save report stays listed after an edit changed the document it described, a rename to the same name drops it, or a blocked save leaves Save disabled in a valid document.
         function appliedEditEndsOperationReports(testCase)
             % appliedEditEndsOperationReports Keep reports through a same-name rename and drop them once Undo applies.
-            app = yamada(lifecycleForTest(struct()), Visible="off");
+            [target, source] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            % The parser accepts a continued class declaration that the class-name rewrite of a save refuses.
+            split = replace(source, "classdef ReloadFixture < handle", "classdef ReloadFixture < ..." + newline + "        handle");
+            testCase.assertNotEqual(split, source);
+            yamada.source.SourceWriter.write(target, split, "CRLF");
+            bytes = fileread(target);
+            app = yamada(lifecycleForTest(struct("OpenPath", target)), Visible="off");
             cleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
             addPaletteComponent("Button");
             testCase.assertEqual(app.Document.HistoryIndex, 1);
+            menus = findall(editorFigure(), "Type", "uimenu");
+            save = menus(erase(string({menus.Text}), "&") == "Save");
 
-            % The report stands in for a blocked save, whose reports only the editor presents.
-            report = yamada.model.Diagnostic("class-rename-unsupported", "error", "Save was blocked.");
-            app.Document.presentOutput(string.empty, report);
+            % The save is blocked before it writes, and changes neither the document nor its findings.
+            before = {app.Document.CurrentText, app.Document.ValidationDiagnostics, app.Document.SourceDiagnostics};
+            invokeEditorMenu("Save");
             reported = @() any(string({app.Document.Diagnostics.Code}) == "class-rename-unsupported");
             testCase.assertTrue(reported());
+            testCase.verifyEqual(fileread(target), bytes);
+            testCase.verifyTrue(app.Document.IsDirty);
+            testCase.verifyEqual({app.Document.CurrentText, app.Document.ValidationDiagnostics, app.Document.SourceDiagnostics}, before);
+            testCase.verifyEqual(string(save.Enable), "on");
 
             % Committing the inline rename with the same name changes nothing.
             figure = editorFigure();
@@ -807,10 +828,12 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             figure.WindowKeyPressFcn(figure, struct("Key", "return", "Modifier", {{}}));
             testCase.verifyEqual(app.Document.HistoryIndex, 1);
             testCase.verifyTrue(reported());
+            testCase.verifyEqual(string(save.Enable), "on");
 
             invokeEditorMenu("Undo");
             testCase.verifyEqual(app.Document.HistoryIndex, 0);
             testCase.verifyFalse(reported());
+            testCase.verifyEqual(string(save.Enable), "on");
             clear cleanup
         end
 

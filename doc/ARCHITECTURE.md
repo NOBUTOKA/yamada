@@ -1333,7 +1333,7 @@ Full parsing binds its diagnostics and states to the final input and catalog rev
 
 - States and diagnostics outside an accepted edit's footprint, the components and properties it can affect, are kept; dependent derived states are recomputed when needed.
 - A change to catalog rules or document-wide unresolved-execution flags invalidates the wider state on purpose. This is no reason to recheck unrelated structural invariants on every edit.
-- Full `ModelValidator.validate` runs at load boundaries, explicit Validate, and unproven builder fallbacks.
+- Full `ModelValidator.validate` runs at load boundaries and unproven builder fallbacks.
 - A move removes or replaces parent-dependent settings in its plan. Final placement writes follow the owner's kept settings and come before its descendants' creation.
 
 **Details**
@@ -1424,7 +1424,8 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 
 **Conditions to preserve**
 
-- In-place Save is enabled only after Open or Save As confirms a path and validation reports no errors.
+- Save is enabled while the published validation findings contain no errors. Reports of an earlier operation or of Preview never disable it.
+- Save writes in place only after Open or Save As confirms a path; otherwise it asks for one as Save As does.
 - Text is written as UTF-8 without a BOM. New documents use the host line ending; opened source keeps CRLF or LF.
 - After replacement, the writer compares the file's ACL with the original and restores it if Windows added explicit rules. If it cannot restore and verify the ACL, including inheritance, it keeps the backup and reports a recovery error. Windows may still update its auto-inheritance flag.
 - There is no truncate-in-place or copy-and-delete fallback.

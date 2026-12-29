@@ -344,15 +344,12 @@ classdef yamada < handle
                 "MenuSelectedFcn", @(~, ~) app.undoButtonPushed());
             app.EditRedoMenuItem = uimenu(editMenu, "Text", "&Redo", "Tag", "yamada-edit-redo", "Accelerator", "R", ...
                 "MenuSelectedFcn", @(~, ~) app.redoButtonPushed());
-            app.ReloadMenuItem = uimenu(editMenu, "Text", "Reload Source" + sprintf("\t") + "(F5)", ...
-                "Separator", "on", "Tag", "yamada-reload-source", ...
-                "MenuSelectedFcn", @(~, ~) app.reloadSourceRequested());
-
-            toolsMenu = uimenu(app.UIFigure, "Text", "&Tools");
-            uimenu(toolsMenu, "Text", "&Validate", ...
-                "MenuSelectedFcn", @(~, ~) app.validateButtonPushed());
-            uimenu(toolsMenu, "Text", "&Diff Preview", ...
+            % Group the commands that review or reread the source.
+            uimenu(editMenu, "Text", "Di&ff Preview", "Separator", "on", ...
                 "MenuSelectedFcn", @(~, ~) app.diffButtonPushed());
+            app.ReloadMenuItem = uimenu(editMenu, "Text", "Reload Source" + sprintf("\t") + "(F5)", ...
+                "Tag", "yamada-reload-source", ...
+                "MenuSelectedFcn", @(~, ~) app.reloadSourceRequested());
 
             % Online documents open at the running version; About shows the legal notices.
             helpMenu = uimenu(app.UIFigure, "Text", "&Help");
@@ -501,25 +498,6 @@ classdef yamada < handle
             completed = app.saveDocument(false);
         end
 
-        function validateButtonPushed(app)
-            % validateButtonPushed Validate the shared document and refresh the shell.
-            arguments (Input)
-                app (1, 1) yamada
-            end
-
-            % Validation is model-only and is safe for both new and opened documents.
-            % It publishes its own findings; the list shows them beside every other finding.
-            diagnostics = yamada.validation.ModelValidator.validate(app.Document);
-            app.Document.presentOutput(string.empty, yamada.model.Diagnostic.empty);
-            app.refreshDiagnostics(app.Document.Diagnostics);
-            if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                app.setStatus("Validation found blocking errors.");
-            else
-                app.setStatus("Validation completed without blocking errors.");
-            end
-            app.updateSaveState(diagnostics);
-        end
-
         function diffButtonPushed(app)
             % diffButtonPushed Compare the original and committed source snapshots.
             arguments (Input)
@@ -608,7 +586,6 @@ classdef yamada < handle
             end
             app.refreshShell();
             app.SavePathConfirmed = strlength(document.FilePath) > 0;
-            app.updateSaveState(document.Diagnostics);
             app.setStatus(status);
         end
 
@@ -1267,6 +1244,7 @@ classdef yamada < handle
             if isempty(app.Document)
                 return
             end
+            app.updateSaveState();
             if strlength(app.HierarchyRenameId) > 0
                 for item = app.ClipboardMenuItems(:)', item.Enable = "off"; end
                 app.DeleteMenuItem.Enable = "off";
@@ -4636,7 +4614,6 @@ classdef yamada < handle
             end
             app.Document.presentOutput(string.empty, reports);
             app.refreshDiagnostics(app.Document.Diagnostics);
-            app.updateSaveState(diagnostics);
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Save is blocked by errors.");
                 return
@@ -4675,7 +4652,7 @@ classdef yamada < handle
             app.SavedSourceText = source;
             app.DismissedExternalSourceText = string.empty;
             app.SavePathConfirmed = true;
-            app.updateSaveState(diagnostics);
+            app.updateSaveState();
             app.refreshTitle();
             app.setStatus("Saved " + filePath);
             completed = true;
@@ -5158,15 +5135,17 @@ classdef yamada < handle
             end
         end
 
-        function updateSaveState(app, diagnostics)
+        function updateSaveState(app)
             % updateSaveState Enable Save for valid documents, including new unsaved documents.
+            %   Only the published validation findings decide. Reports of an
+            %   earlier save or of the preview describe that operation, so
+            %   they never keep a valid document from being saved again.
             arguments (Input)
                 app (1, 1) yamada
-                diagnostics yamada.model.Diagnostic
             end
 
-            % Keep the menu state synchronized with the current safety validation.
-            if ~isempty(app.Document) && ~yamada.validation.ModelValidator.hasErrors(diagnostics)
+            if ~isempty(app.Document) && ...
+                    ~yamada.validation.ModelValidator.hasErrors(app.Document.ValidationDiagnostics)
                 app.SaveMenuItem.Enable = "on";
             else
                 app.SaveMenuItem.Enable = "off";

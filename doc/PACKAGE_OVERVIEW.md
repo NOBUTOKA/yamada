@@ -13,7 +13,7 @@ yamada provides an App Designer-like visual editing experience while keeping you
 - Edit component properties and manage callback connections.
 - Rename, copy, paste, and move UI components.
 - Preview UI layouts without executing the application.
-- Validate changes and review a side-by-side source diff with synchronized scrolling before saving.
+- Check problems reported after each change and review a side-by-side source diff with synchronized scrolling before saving.
 - Edit supported settings on older MATLAB releases while preserving newer components and settings recognized by yamada.
 
 **Requirements and limitations**

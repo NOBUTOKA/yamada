@@ -45,7 +45,7 @@ An app can be opened on an older supported release when the bundled catalogs rec
 - Edit supported properties in the typed Property Inspector.
 - Move and resize absolutely positioned components.
 - Explicitly delete components, and undo or redo changes.
-- Validate the document, review the source diff, and save a runnable handle `.m` file.
+- Review the diagnostics and the source diff, and save a runnable handle `.m` file.
 
 ### Grid Layouts
 
@@ -74,6 +74,8 @@ Supported input classes directly inherit from `handle` and own exactly one `uifi
 ### Diagnostics
 
 - Diagnostics report unsupported or ambiguous structures.
+- yamada validates the document when it is created, opened, or reloaded, and after every edit, Undo, and Redo. The listed diagnostics are current without a separate command.
+- **Save** is unavailable only while the current document has validation errors. A rejected save reports its errors until the next edit, but it does not disable **Save**; neither do Preview reports.
 - A warning reports a component whose `Units` are not `pixels`, such as `normalized`, inside a parent that resizes its children automatically (`AutoResizeChildren` is `'on'`, which is the default). MATLAB recommends automatic resizing only for pixel layouts, and Safe Preview may not show the resulting problem. Set the parent's `AutoResizeChildren` to `'off'` or use pixel units.
   - The Inspector also tints that component's Units editor yellow and explains the risk on hover.
   - No warning appears when either value cannot be resolved from the source.
