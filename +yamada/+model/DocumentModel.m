@@ -764,22 +764,17 @@ classdef DocumentModel < handle
             if obj.AppliedEdits ~= obj.ReportedEdits, obj.OperationReports = yamada.model.Diagnostic.empty; end
         end
 
-        function presentPreview(obj, reports, replace)
-            % presentPreview Publish the reports of a preview render.
-            %   A complete render replaces every earlier preview report; a
-            %   partial update adds the reports of the scope it rendered.
+        function presentPreview(obj, reports)
+            % presentPreview Publish the reports of the current preview surface.
+            %   The renderer returns every report of its surface after a complete
+            %   or a partial update, so they replace all earlier preview reports.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 reports yamada.model.Diagnostic
-                replace (1, 1) logical
             end
             assert(~any(reports.isValidation()), "yamada:DocumentModel:ValidationReport", ...
                 "Validation findings are published by validation, not presented as reports.");
-            if replace
-                obj.PreviewReports = reshape(reports, 1, []);
-            else
-                obj.PreviewReports = [obj.PreviewReports reshape(reports, 1, [])];
-            end
+            obj.PreviewReports = reshape(reports, 1, []);
         end
     end
 
@@ -1876,8 +1871,12 @@ classdef DocumentModel < handle
                 yamada.model.EditKind.InsertComponent, @() yamada.model.operation.ComponentEdit.insert(obj, factory, parentId, creationArguments, axesAttachment));
         end
 
-        function editAxesInspector(obj,id,path,value,action)
+        function [applied, paths] = editAxesInspector(obj,id,path,value,action)
             % editAxesInspector Validate and publish one axes setting with reversible source ownership.
+            %   applied is false when the source already has the value. paths
+            %   lists every property the edit changed, because a shared argument
+            %   changes the Title and the Subtitle. The history position cannot
+            %   tell either: it stays when a full history drops its oldest edit.
             arguments (Input)
                 obj (1,1) yamada.model.DocumentModel
                 id (1,1) string
@@ -1885,10 +1884,18 @@ classdef DocumentModel < handle
                 value
                 action (1,1) string
             end
+            arguments (Output)
+                applied (1,1) logical
+                paths (1,:) string
+            end
 
             % The body runs as one exclusive EditAxes transaction.
+            before = obj.AppliedEdits;
             yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
                 yamada.model.EditKind.EditAxes, @() yamada.model.operation.PropertyEdit.editAxes(obj, id, path, value, action));
+            applied = obj.AppliedEdits ~= before;
+            paths = strings(1, 0);
+            if applied, paths = obj.History{obj.HistoryIndex}.Paths; end
         end
 
         function entries = setProperty(obj, componentId, changes)
@@ -2059,7 +2066,8 @@ classdef DocumentModel < handle
                 diagnostics yamada.model.Diagnostic
             end
 
-            % Only this editor post-commit path consumes proof; generation and saving still validate fully.
+            % Only edits publish through this path. Saving reads the published findings instead, and
+            % validates its exact output when it reparses that output.
             % A result that does not answer every check is no proof, even for the current inputs.
             if ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
                 obj.publishValidationFindings(obj.Validation.Diagnostics);

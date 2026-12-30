@@ -147,6 +147,45 @@ classdef EditImpact
         end
     end
 
+    methods (Static)
+        function ids = invalidatedBy(before, after, changed)
+            % invalidatedBy Return Invalidated for an edit whose caller proved every other component equal.
+            %   CHANGED names the only components that may differ in more than
+            %   source positions. When the rules keep each change within its own
+            %   component, the other components need no comparison.
+            arguments (Input)
+                before (1, 1) struct
+                after (1, 1) struct
+                changed (1, :) string
+            end
+            arguments (Output)
+                ids (1, :) string
+            end
+            registry = yamada.model.ComponentRegistry.current();
+            local = true;
+            for field = ["HasUnresolvedLifecycleEffects", "HasUnresolvedExecutableEffects", "HasUnrecognizedSetter"]
+                local = local && yamada.model.EditImpact.flag(before, field) == yamada.model.EditImpact.flag(after, field);
+            end
+            known = yamada.model.EditImpact.column(after.Components, "Id");
+            for id = changed
+                index = find(known == id, 1);
+                first = before.Components(index); second = after.Components(index);
+                local = local && isequaln(yamada.model.EditImpact.identity(first), yamada.model.EditImpact.identity(second)) && ...
+                    isequaln(first.Children, second.Children);
+                if ~local, break, end
+                [paths, same, renumbered] = yamada.model.EditImpact.changedPaths(first, second);
+                parentFactory = yamada.model.EditImpact.column(after.Components(known == second.ParentId), "Factory");
+                local = same && ~renumbered && yamada.model.EditImpact.staysLocal(registry, first, second, paths, parentFactory);
+            end
+            if local, ids = changed; return, end
+
+            % Equal components are compared as the same record, so only the changed ones contribute.
+            unchanged = ~ismember(known, changed);
+            before.Components(unchanged) = after.Components(unchanged);
+            ids = yamada.model.EditImpact(before, after).Invalidated;
+        end
+    end
+
     methods (Static, Access = private)
         function values = column(components, field)
             % column Return one text field of captured components as a row, also when there is none.

@@ -83,7 +83,7 @@ These words have a narrower meaning here than in general MATLAB use, and each ke
 **Conditions to preserve**
 
 - Parsing, model mutation, validation, rendering, and generation stay separate, so none of them infers document state from live UI handles.
-- Only a successful write updates the file path, generated snapshot, and save checkpoint.
+- Only a successful write updates the file path and save checkpoint of the shown document.
 - Each package keeps to its responsibility in the table below.
 
 **Details**
@@ -131,10 +131,11 @@ This walk-through follows one value typed into the Inspector, for example a new 
 1. The Inspector row converts the user's input into a typed property value and hands it to `yamada.inspectorValuesCommitted` as a one-change batch. Editor dialogs and overlay gestures enter the same path through `commitPropertyBatch`. See [Property transactions](#property-transactions).
 2. A value equal to the known effective value is dropped as no edit. The rest is staged in a `PropertyTransaction`, which reconciles dependent values, and checked by `PropertyBatchValidator`. A rejection is reported in the status bar and commits nothing.
 3. The editor adds dependent changes, such as geometry carried across a `Units` change, and submits the batch to `DocumentModel.commitPropertyChanges`. Inside one `SetProperties` transaction, `PropertyEdit.commitChanges` has the model restate dependent values, applies the batch, and validates the committed document.
-4. The model finds the setting that owns the value. When the edit can be proved local, `SourceLiteralTransaction` replaces only that literal in the source text and updates the affected positions and states. Otherwise, the full path first generates, reparses, and validates a candidate to prove the edit is safe. The candidate is used only for validation; the model then applies the change to the live property records, and `RoundTripGenerator` writes the changes into the source as localized edits. Both paths publish consistent source and model states. See [Property setting history](#property-setting-history) and [Source Transactions](#source-transactions-and-incremental-evaluation).
+4. The model finds the setting that owns the value. When the edit can be proved local, `SourceLiteralTransaction` replaces only that literal in the source text and updates the affected positions and states. Otherwise, the full path first generates, reparses, and validates a candidate to prove the edit is safe. Either path rejects an edit whose result has validation errors, before the document changes. The candidate is used only for validation; the model then applies the change to the live property records, and `RoundTripGenerator` writes the changes into the source as localized edits. Both paths publish consistent source and model states. See [Property setting history](#property-setting-history) and [Source Transactions](#source-transactions-and-incremental-evaluation).
 5. The model records the batch as one history step. Undo, Redo, and rollback on failure all operate at the same batch boundary. See [Source publication and history](#source-publication-and-history).
-6. The commit validation in step 3 publishes its findings, errors included, as diagnostics and does not reject the edit; only an error thrown during the commit rolls it back. After the commit, the editor refreshes the views from the model: the Preview updates the affected controls, and the Inspector and diagnostics are redrawn. No view writes back to the model. See [Validation and Diagnostics](#validation-and-diagnostics).
-7. Save writes the resulting source through `DocumentLifecycleService`. Source outside the owned edit spans is preserved.
+6. The commit validation in step 3 publishes its findings, such as warnings, as diagnostics. It does not itself reject the edit; an error thrown during the commit rolls it back.
+7. After the commit, the editor refreshes the views from the model: the Preview updates the affected controls, and the Inspector and diagnostics are redrawn. No view writes back to the model. See [Validation and Diagnostics](#validation-and-diagnostics).
+8. Save writes the resulting source through `DocumentLifecycleService`. Source outside the owned edit spans is preserved.
 
 ## Shared Document Model
 
@@ -193,7 +194,9 @@ Operation classes read document state and use the methods of `ComponentRecord` a
 
 ### Document state invariants
 
-These conditions let a reader of the code reason about any sequence of edits from the operation boundaries alone. They apply to a document that an editor receives from `NewAppFactory.create`, or from `AppSourceParser.parseFile` without error diagnostics, and to every edit applied to it. Models from `createEmpty` or `parseText`, candidates, shadow copies, history entries, and a document marked unrecoverable are outside their scope.
+These conditions let a reader of the code reason about any sequence of edits from the operation boundaries alone. They apply from the moment the editor adopts a document and to every subsequent edit. The editor adopts documents from `NewAppFactory.create`, or from `AppSourceParser.parseFile` or `AppSourceParser.parseBytes` when the parser returns no error diagnostics.
+
+Models returned directly by `createEmpty` or `parseText`, candidates, shadow copies, history entries, and a document marked unrecoverable are outside the scope of these conditions.
 
 A document is *published* when `DocumentModel.hasPublishedModel` holds: it has a current source, and no model input has changed since that source was published. The check compares the input revision with the one stamped at publication and never scans the document.
 
@@ -214,7 +217,7 @@ These conditions keep every edit boundary of a document in scope published:
 
 | Condition | What holds it |
 | --- | --- |
-| Initial | `NewAppFactory.create` and `parseFile` publish the source before they return, and the editor displays only documents from them. |
+| Initial | `NewAppFactory.create` publishes the source of a new document. Both `parseFile` and `parseBytes` return a published document on success. |
 | Closed writes | Every state write is restricted to named classes: the parser and new-app factory during construction, the operation classes and publication steps during an edit, and the planners on their own candidates. `getComponent` returns live records, but their setters are closed in the same way. |
 | Exclusive | An edit claims its document and clipboard, and a save confirmation, which runs in `EditTransaction.run` as `ConfirmSave`, claims its document; each refuses to start while the document is claimed. Control leaves an edit body or a save confirmation only through `ParseNotice` listeners, which the claim refuses. |
 | Published boundary | `EditTransaction.run` fails an edit or a save confirmation that leaves a published document unpublished with `yamada:EditTransaction:UnpublishedResult`, and restores it. It enforces only the first guarantee. |
@@ -229,7 +232,7 @@ To show that a branch is unreachable from user commands, name each caller and th
 
 ### Analysis results at an edit boundary
 
-`NewAppFactory.create`, `parseFile`, and every successful edit return a published document with complete analysis results:
+Every document the editor adopts is published with complete analysis results. Each successful edit preserves these guarantees:
 
 - The source analysis, the classification record, and the owner of each statement describe the current text.
 - The validation findings answer every check that a full validation of the document runs, for the current inputs and catalog.
@@ -492,7 +495,7 @@ Palette insertion asks the registry for the selected variant and allowed parent,
 
 **Conditions to preserve**
 
-- `AppSourceParser.parseFile` reads bytes, requires valid UTF-8, detects the line-ending convention, and keeps the exact decoded text.
+- Open and Reload require valid UTF-8, detect the line-ending convention, and keep the exact decoded text.
 - A file opens only when MATLAB would accept it. Any `codeIssues` issue of severity `error` refuses the file with one `matlab-syntax-error` diagnostic per issue, and no model is built. So yamada never edits source that MATLAB rejects.
 - The supported app directly inherits from `handle` and owns one `uifigure`. Zero or several recognized roots produce diagnostics. AppBase input has no conversion path. That other components descend from the figure is a user precondition, not a separate check.
 - Callback values, expressions, unsupported statements, and uncertain regions are kept as source-backed data or `UnknownSourceRegion` records.
@@ -502,11 +505,17 @@ Palette insertion asks the registry for the selected variant and allowed parent,
   - [`SourceBlocks`](../external/omal/+omal/SourceBlocks.m) alone reads block nesting, names, and attribute lists; [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone interprets them as class members.
   - [`PropertyDeclarationSyntax`](../external/omal/+omal/PropertyDeclarationSyntax.m) alone reads one property declaration.
 - A class whose layout is not valid is refused with a `method-layout-unresolved` diagnostic, so readers of a maintained layout can assert `Layout.Valid`.
-- `parseFile` publishes the current source of a file that loads without errors, so the editor receives every opened or reloaded document already published.
+- Open and Reload must publish the source and complete the [analysis results](#analysis-results-at-an-edit-boundary) before the editor adopts the document.
 
 **Details**
 
-`parseFile` copies the bytes it read, under the original file name, into a new temporary folder and runs `codeIssues` with the factory configuration there. The check therefore sees exactly the parsed bytes, and a class name that differs from the file name is reported as MATLAB reports it. A refused file still sets `OriginalText` so Reload can compare bytes. Open and Reload keep the current document and report the refusal through `DocumentLifecycleService.reportLoadFailure`.
+Open calls `parseFile`, which reads the file once and passes the bytes to `parseBytes`. If the read fails, `parseFile` returns only a `read-failed` diagnostic. Reload calls `parseBytes` directly with the bytes it already read.
+
+`parseBytes` copies the bytes under the original file name into a new temporary folder and runs `codeIssues` there with the factory configuration. The check sees exactly the parsed bytes and reports a mismatch between the class and file names as MATLAB does.
+
+After `parseText` returns, `parseBytes` adds the load findings. If there are no error diagnostics, it calls `DocumentModel.initializeSource` to publish the document for either entry point.
+
+Open and Reload keep the current document when loading fails. A candidate refused with diagnostics is reported through `DocumentLifecycleService.reportLoadFailure`. An exception raised before a candidate exists, as when Reload cannot read its file, is reported in the status line.
 
 The parser recognizes the supported handle-class subset:
 
@@ -571,7 +580,11 @@ A constructor try/catch that only deletes the app object and rethrows is traced 
 
 **Conditions to preserve**
 
-- Reload first resolves unsaved changes through `DocumentLifecycleService`, then reads fresh bytes, parses without execution, and checks the snapshot is unchanged before swapping documents.
+- Each candidate document comes from one read of its file. Its text, line endings, byte order mark notice, syntax check, and findings all describe those bytes, which the file may no longer hold when the document is shown.
+- Neither Open nor Reload watches the file while it parses. A later change of the text is found by the comparison on window activation.
+- Reload reads its target once and then resolves unsaved changes through `DocumentLifecycleService`. Discard and Save As parse the bytes already read.
+- Save during a reload first reads the target again and stops when it changed during the question, so an external edit is not overwritten. After the save, Reload reads the target again and parses the new bytes.
+- Open parses the chosen file before it asks about unsaved changes, so an unusable file raises no question. When the answer saves the document, Open reads the file again, because the save may have written that file. It never compares paths to decide. If the second read fails, the saved document stays open.
 - The reload target stays the original file, even if conflict handling saved local edits elsewhere.
 - A separate saved-source snapshot records the last successful Open, Reload, or Save. `OriginalText` is the comparison image of the opened file; `CurrentText` owns current editing positions.
 - All reload entry points share one reentrancy guard. Read failures leave the document untouched, and a separate guard prevents reentry from dialogs.
@@ -1010,7 +1023,7 @@ Targets come from immutable `CallbackMethodSignature` values compiled with the m
 
 **Conditions to preserve**
 
-- `PreviewRenderer` creates only registered factories, applies only editable literals that each `PreviewPolicy` allows, skips expressions and callbacks, and reports individual failures as diagnostics.
+- `PreviewRenderer` creates only registered factories, applies only editable literals that each `PreviewPolicy` allows, skips expressions and callbacks, and reports individual failures as warnings.
 - Certain literal effects of recognized axes calls are replayed in source order like assignments; the call itself is never run.
 - Reusing a control never makes its native state authoritative for generation.
 - Pointer events, hit targets, and grid measurements use canvas-local pixels.
@@ -1079,6 +1092,24 @@ Browser gesture tests are the `tests/*.test.cjs` files; editor integration tests
 - Asset adaptation follows the same catalog policy in full and incremental rendering; clearing a local image uses the native empty value.
 - Setters incompatible with UIFigure on R2024a, such as panel `ShadowColor`, stay source-only with ledger observations.
 - Unresolved local effects and native write failures rebuild the affected ownership subtree, enlarged as needed for grid and button group dependencies.
+
+### Preview reports
+
+**Conditions to preserve**
+
+- The Preview reports describe the current surface and nothing else. `PreviewRenderer` owns them in one [`PreviewReportSet`](../+yamada/+ui/PreviewReportSet.m), returns all of them after every complete or partial update, and `DocumentModel.presentPreview` replaces the earlier ones.
+- Each report is keyed by its component and by the check that produced it: the combined configuration of the surface, or the position, the grid layout, one property, or the drawing of a component. The text of a report never decides what it belongs to.
+- An update changes a copy of the set and adopts it only when its drawing is accepted. A rejected update leaves no partial result, and a complete render starts from an empty set.
+- Drawing a subtree again first drops every report of its components. A successful write of one property drops the reports that write resolves. Every other report stays.
+- An earlier failure of a component that depends on the edited property, and that the update did not write again, needs a subtree rebuild.
+- Position and grid reports are judged again for each component whose states the edit may change, as `EditImpact` decides. When one becomes known on a component the update did not place, the surface is stale and is drawn completely.
+- The editor discards the surface and its reports together, so a render that fails leaves neither. It does so before it replaces a document, so no later view failure can leave the earlier document's surface on screen, and a replaced or closed document keeps no reports. It refreshes the diagnostics list after every update, also when reports only disappear.
+- The editor publishes the reports right after it accepts a drawing, before it restores tab selections or builds the overlay. When that later work fails, the surface on screen keeps its reports. An unfinished drawing is removed.
+- A view failure after an edit or a document swap rebuilds the views once and shows the reason in the status line. The edit or the swap is not repeated.
+
+**Details**
+
+Callback changes and renames that keep the drawing also return the reports. Messages are composed from the current component names, and the order is that of a complete render.
 
 ### Geometry invalidation
 
@@ -1255,7 +1286,7 @@ The local transaction checks input-clock ownership and revision; the evaluation 
 - Eligibility comes from the catalog and literal contract, not allowlists. An eligible setting needs reviewed independence, no ordering or effect dependencies or extra constraints, a known owned literal occurrence, valid values, and exact encode/decode equality.
 - Numeric `Value` settings use the `numericValue` policy and the complete constraint transaction for every implementation of that policy.
 - These keep the full source preflight: layout-changing settings on components with children, unresolved effects, missing spans, stale inputs, unsupported representations, and line breaks in unproven syntax.
-- A failed private update restores its previous values. Results stay independent, history stays atomic, and Save still generates and verifies completely.
+- A failed private update restores its previous values. Results stay independent, history stays atomic, and Save still reparses and verifies the complete output.
 
 **Details**
 
@@ -1333,7 +1364,7 @@ Full parsing binds its diagnostics and states to the final input and catalog rev
 
 - States and diagnostics outside an accepted edit's footprint, the components and properties it can affect, are kept; dependent derived states are recomputed when needed.
 - A change to catalog rules or document-wide unresolved-execution flags invalidates the wider state on purpose. This is no reason to recheck unrelated structural invariants on every edit.
-- Full `ModelValidator.validate` runs at load boundaries, explicit Validate, and unproven builder fallbacks.
+- A full validation runs at load boundaries, on the reparsed output of a save, and wherever no complete earlier validation answers the checks an edit does not repeat.
 - A move removes or replaces parent-dependent settings in its plan. Final placement writes follow the owner's kept settings and come before its descendants' creation.
 
 **Details**
@@ -1418,13 +1449,14 @@ Figure-side callback registrations keep the app object reachable, without AppBas
 
 **Details**
 
-Diff Preview passes the original and committed source to an HTML viewer, which aligns matching lines, pairs replacements in each change block, and leaves gaps opposite unpaired lines.
+Diff Preview passes `OriginalText` and `CurrentText` to an HTML viewer without generating or validating. The viewer aligns matching lines, pairs replacements in each change block, and leaves gaps opposite unpaired lines.
 
 ### Save bytes and protected writing
 
 **Conditions to preserve**
 
-- In-place Save is enabled only after Open or Save As confirms a path and validation reports no errors.
+- Save is enabled while the published validation findings contain no errors. Reports of an earlier operation or of Preview never disable it.
+- Save writes in place only after Open or Save As confirms a path; otherwise it asks for one as Save As does.
 - Text is written as UTF-8 without a BOM. New documents use the host line ending; opened source keeps CRLF or LF.
 - After replacement, the writer compares the file's ACL with the original and restores it if Windows added explicit rules. If it cannot restore and verify the ACL, including inheritance, it keeps the backup and reports a recovery error. Windows may still update its auto-inheritance flag.
 - There is no truncate-in-place or copy-and-delete fallback.
@@ -1439,6 +1471,7 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 
 **Conditions to preserve**
 
+- Until its confirmation, a save changes nothing in the document except its operation reports and derived caches. It takes the published source and validation findings, and validates only the reparsed output. A canceled, rejected, or failed save therefore leaves the inputs and analysis results unchanged.
 - `SavedSourceCheckpoint` verifies the component set, parent links, and known effective states before writing. Unknown values stay unknown.
 - Only after a successful write does `DocumentModel.confirmSavedSource` attach the checkpoint and advance the saved history position. Text, history identity, catalog and input context, identities, and known values guard the save; no second source is generated.
 - `confirmSavedSource` runs as an edit transaction. It rejects a document while an edit or another save confirmation is running, or after a failed restore, before it changes anything; it claims the document while it runs, so a listener woken by its reparse cannot start an edit; and a confirmation that fails partway restores the document.
@@ -1456,7 +1489,9 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 
 - `ModelValidator` checks document-wide invariants: valid unique names, one registered root, resolvable parents, allowed hierarchy, applicable properties, editable/source-backed consistency, typed values, and supported geometry.
 - `PropertyBatchValidator` validates one complete candidate property state.
-- Errors block unsafe generation or Save. The diagnostics drawer, status line, generators, and tests use the same diagnostic model.
+- An error refuses the operation that finds it: Open or Reload keeps the current document, and an edit is rejected. Save is refused for published validation errors and for errors in its own output.
+- Generation reports an error only through its diagnostics. The text it returns with an error is the unchanged source or empty, depending on where it stopped, so callers check the diagnostics before they use the text.
+- The diagnostics drawer, status line, generators, and tests use the same diagnostic model.
 - Every validation finding names the check that produced it, and every validation run reports the checks it completed for each owner, including checks that found nothing. A skipped check is not completed.
 - Publishing a run replaces only the earlier findings of the checks it completed for the same owners, and drops findings of removed components. Every other validation finding stays.
 - Validation never replaces source, load, generation, or presentation findings, and reusable validation results and proofs hold validation findings only. The Open-time release warning is load evidence that `validate` reports before its findings.
@@ -1482,7 +1517,7 @@ Diff Preview passes the original and committed source to an HTML viewer, which a
 - Classification completes every statement and visit of the edited source exactly once, including those that produce no record. A target enters the target log only where its rules end or its replay succeeds, and the check compares the log with the creation order and visits the edited analysis gives, so one skipped, classified twice, or taken for another visit of its statement fails. Every published record belongs to a statement of the edited source or to none.
 - The target log holds exactly one entry for each statement and visit. Rules record finding templates and flag contributions in the target they classify and return nothing else. `SourceClassifier.assemble` composes the published records and flags from the path diagnostics and the target log alone, for a parse as for an edit, and an edit composes them only after the check accepted its target log, so no record or flag reaches publication except through a checked target.
 - Load findings describe the file as read, so edits and validation keep them. The BOM notice ends when a save succeeds, because saving writes no BOM.
-- Operation and preview reports are presentation data. Candidates, snapshots, history, and checks neither copy nor read them. An operation's reports replace the previous operation's. A recorded edit, Undo, or Redo ends them; a gesture that changes nothing keeps them. A complete preview render replaces every earlier preview report.
+- Operation and preview reports are presentation data. Candidates, snapshots, history, and checks neither copy nor read them. An operation's reports replace the previous operation's. A recorded edit, Undo, or Redo ends them; a gesture that changes nothing keeps them. Whether an edit was recorded comes from the model, never from the history position, which stays when a full history drops its oldest edit. The Preview reports follow the drawn surface, as [Preview reports](#preview-reports) describes.
 - Reusable validation results and proofs certify only the checks their findings answer. An edit carries checks only from a complete validation of the state it started from, and runs every check it cannot carry before its result is reused.
 
 **Details**

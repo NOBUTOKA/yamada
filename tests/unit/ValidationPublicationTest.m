@@ -345,14 +345,14 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
                 document.getComponentByName("Button").Id);
             for attempt = 1:2
                 document.presentOutput(string.empty, report);
-                document.presentPreview(preview, true);
+                document.presentPreview(preview);
                 testCase.verifyEqual(document.Diagnostics, [published report preview], "attempt " + attempt);
             end
 
             % Validation keeps both; a render without reports and an operation without reports clear only their own.
             yamada.validation.ModelValidator.validate(document);
             testCase.verifyEqual(document.Diagnostics, [published report preview]);
-            document.presentPreview(yamada.model.Diagnostic.empty, true);
+            document.presentPreview(yamada.model.Diagnostic.empty);
             testCase.verifyEqual(document.Diagnostics, [published report]);
             document.presentOutput(string.empty, yamada.model.Diagnostic.empty);
             testCase.verifyEqual(document.Diagnostics, published);

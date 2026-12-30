@@ -45,7 +45,7 @@ An app can be opened on an older supported release when the bundled catalogs rec
 - Edit supported properties in the typed Property Inspector.
 - Move and resize absolutely positioned components.
 - Explicitly delete components, and undo or redo changes.
-- Validate the document, review the source diff, and save a runnable handle `.m` file.
+- Review the diagnostics and the source diff, and save a runnable handle `.m` file.
 
 ### Grid Layouts
 
@@ -62,18 +62,26 @@ An app can be opened on an older supported release when the bundled catalogs rec
 
 Supported input classes directly inherit from `handle` and own exactly one `uifigure`. All other UI components must be descendants of that figure. Applications outside this hierarchy, arbitrary inheritance graphs, dynamic construction, and AppBase input are unsupported.
 
+yamada currently does not support source files containing a line whose first non-whitespace character is `!`, such as `!echo hello`.
+
 - Open a handle `.m` file with a common App Designer-like or programmatic structure.
 - Read supported declarations, creation calls, parent relationships, and property assignments from the source. Initialization may span helpers in the same class called from the constructor. Dynamic or recursive initialization may leave some components and settings unresolved, and yamada reports the calls it cannot follow.
 - A creation call becomes a component only when initialization runs it, even conditionally. A creation in a method that initialization does not call, such as a runtime callback, stays unchanged source. A default value in an `arguments` block is never a component.
 - Display parsed components in the hierarchy browser, Safe Preview, and Property Inspector.
 - Edit property assignments and components whose source ownership can be determined safely.
-- Compare the original and generated source in Diff Preview. The panes scroll together and highlight added, deleted, and modified lines. A map beside them shows all changes and the visible range; click it to jump.
+- **Edit > Diff Preview** compares the source as it was opened or last reloaded with the current source, including unsaved edits. Saving does not change the opened side, which is empty for a new application.
+- In Diff Preview, the panes scroll together and highlight added, deleted, and modified lines. A map beside them shows all changes and the visible range; click it to jump.
 - Save to a new path or to an explicitly confirmed path.
-- Track unsaved edits in the editor title. New, Open, and closing the editor offer Save, Discard, or Cancel when needed; a canceled or failed save leaves the document open.
+- Track unsaved edits in the editor title. New, Open, and closing the editor offer Save, Discard, or Cancel when needed; a canceled or failed save leaves the document open. Opening the current file again and choosing Save shows the file as it was just saved.
 
 ### Diagnostics
 
 - Diagnostics report unsupported or ambiguous structures.
+- yamada validates the document when it is created, opened, or reloaded, and after every edit, Undo, and Redo. The listed diagnostics are current without a separate command.
+- A file with errors, such as a syntax error, an invalid parent, or an invalid `Position`, is not opened, and the errors are shown. Unsupported or unresolved settings alone do not prevent opening.
+- An edit that yamada finds invalid is rejected with a message and leaves the document unchanged.
+- **Save** is available while the current document has no validation errors. An earlier rejected save or a Preview problem does not disable it.
+- Preview warnings describe the Safe Preview shown now. Each remaining problem is listed once under the current component name, and its warning disappears when the cause is corrected or the component is deleted.
 - A warning reports a component whose `Units` are not `pixels`, such as `normalized`, inside a parent that resizes its children automatically (`AutoResizeChildren` is `'on'`, which is the default). MATLAB recommends automatic resizing only for pixel layouts, and Safe Preview may not show the resulting problem. Set the parent's `AutoResizeChildren` to `'off'` or use pixel units.
   - The Inspector also tints that component's Units editor yellow and explains the risk on hover.
   - No warning appears when either value cannot be resolved from the source.
@@ -156,10 +164,22 @@ Right-click a component in **Hierarchy** and choose **Manage Callbacks**. The di
 
 Use **Edit > Reload Source**, the toolbar refresh button, or **F5** after saving the file in MATLAB.
 
+- These commands are available as soon as the document has a file, including right after the first save of a new application.
 - Reload reads the file on disk, closes callback dialogs, and clears Undo/Redo.
+- Open and Reload show the file as it was when they read it. yamada does not watch the file; when its text has changed since, yamada offers to reload it the next time its window is activated.
 - The selection is kept when its component name still identifies one component.
-- With unsaved edits in yamada, choose Save, Discard, or Cancel. To keep both versions, save yamada's copy under another name.
-- A failed reload leaves the current document open.
+- A failed reload leaves the current document open and shows the reason.
+
+If you have unsaved edits in yamada, the choices depend on whether the file's text has changed since you last opened, reloaded, or saved it.
+
+| File on disk | Choices | How to keep your edits |
+| --- | --- | --- |
+| Unchanged | Save, Discard, Cancel | **Save** writes your edits to the current file and reloads it. |
+| Changed outside yamada | Save As, Discard, Cancel | **Save As** writes your edits to a different file, then reloads the original file with the external changes. |
+
+In either case, **Discard** drops your edits when the reload succeeds. **Cancel** keeps your edits and stops the reload.
+
+If the file changes while the prompt is open, choosing **Save** cancels the reload to avoid overwriting that change.
 
 ### Help and license notices
 
@@ -291,8 +311,7 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 
 - Generating an existing source file without edits does not change its text.
 - Edits change only declarations, creation statements, and assignments whose ownership can be determined safely. They keep the existing statement order and do not interpret unknown code.
-- An edit or save is rejected with a diagnostic when its insertion point or ownership range is ambiguous.
-- A supported value that fails validation restricts Preview or saving as needed for safety.
+- An edit is rejected with a message when its insertion point or ownership range is ambiguous.
 - Move and save check the settings and component relationships yamada supports.
 - Deletion happens only after an explicit user action.
 
@@ -314,8 +333,8 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 
 - Files are written as UTF-8 without a BOM.
 - New files use the platform's standard line ending; existing files keep their CRLF or LF convention.
-- Save As asks before replacing an existing file. Save writes only to the current confirmed path without asking again.
-- Before saving, yamada checks that the output still represents the supported settings and hierarchy.
+- Save As asks before replacing an existing file. Save writes to the current confirmed path without asking again, and asks for a path when there is none or the file no longer exists.
+- Before writing, yamada checks that the output still represents the supported settings and hierarchy. A save that fails this check, or whose class name cannot be changed safely, writes nothing and shows the reason.
 - Save keeps Undo/Redo. Reopening or reloading starts a new history.
 
 **Failed saves**

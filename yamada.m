@@ -185,6 +185,7 @@ classdef yamada < handle
             if ~isempty(app.UIFigure) && isvalid(app.UIFigure)
                 delete(app.UIFigure);
             end
+            app.endPreviewReports();
         end
     end
 
@@ -344,15 +345,12 @@ classdef yamada < handle
                 "MenuSelectedFcn", @(~, ~) app.undoButtonPushed());
             app.EditRedoMenuItem = uimenu(editMenu, "Text", "&Redo", "Tag", "yamada-edit-redo", "Accelerator", "R", ...
                 "MenuSelectedFcn", @(~, ~) app.redoButtonPushed());
-            app.ReloadMenuItem = uimenu(editMenu, "Text", "Reload Source" + sprintf("\t") + "(F5)", ...
-                "Separator", "on", "Tag", "yamada-reload-source", ...
-                "MenuSelectedFcn", @(~, ~) app.reloadSourceRequested());
-
-            toolsMenu = uimenu(app.UIFigure, "Text", "&Tools");
-            uimenu(toolsMenu, "Text", "&Validate", ...
-                "MenuSelectedFcn", @(~, ~) app.validateButtonPushed());
-            uimenu(toolsMenu, "Text", "&Diff Preview", ...
+            % Group the commands that review or reread the source.
+            uimenu(editMenu, "Text", "Di&ff Preview", "Separator", "on", ...
                 "MenuSelectedFcn", @(~, ~) app.diffButtonPushed());
+            app.ReloadMenuItem = uimenu(editMenu, "Text", "Reload Source" + sprintf("\t") + "(F5)", ...
+                "Tag", "yamada-reload-source", ...
+                "MenuSelectedFcn", @(~, ~) app.reloadSourceRequested());
 
             % Online documents open at the running version; About shows the legal notices.
             helpMenu = uimenu(app.UIFigure, "Text", "&Help");
@@ -451,7 +449,8 @@ classdef yamada < handle
                 return
             end
             document = yamada.model.NewAppFactory.create(className);
-            app.replaceDocument(document, "Created new document " + className);
+            if ~app.allowDocumentTransition(), return, end
+            app.showDocument(document, "Created new document " + className);
         end
 
         function openButtonPushed(app)
@@ -499,25 +498,6 @@ classdef yamada < handle
             release = app.beginOperation("Save");
             if isempty(release), return, end
             completed = app.saveDocument(false);
-        end
-
-        function validateButtonPushed(app)
-            % validateButtonPushed Validate the shared document and refresh the shell.
-            arguments (Input)
-                app (1, 1) yamada
-            end
-
-            % Validation is model-only and is safe for both new and opened documents.
-            % It publishes its own findings; the list shows them beside every other finding.
-            diagnostics = yamada.validation.ModelValidator.validate(app.Document);
-            app.Document.presentOutput(string.empty, yamada.model.Diagnostic.empty);
-            app.refreshDiagnostics(app.Document.Diagnostics);
-            if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                app.setStatus("Validation found blocking errors.");
-            else
-                app.setStatus("Validation completed without blocking errors.");
-            end
-            app.updateSaveState(diagnostics);
         end
 
         function diffButtonPushed(app)
@@ -569,21 +549,37 @@ classdef yamada < handle
                 app.reportLoadFailure("Open", filePath, diagnostics);
                 return
             end
-            app.replaceDocument(document, "Opened " + filePath);
+            [allowed, saved] = app.allowDocumentTransition();
+            if ~allowed, return, end
+            if saved
+                % The save may have written this file under any spelling of its path, so read it again.
+                try
+                    shown = app.ParseProgress.show("Loading", "Loading source...");
+                    [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath);
+                    clear shown
+                catch exception
+                    app.setStatus("Open failed; the saved document stays open: " + string(exception.message));
+                    return
+                end
+                if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                    app.setStatus("Open failed; the saved document stays open.");
+                    app.reportLoadFailure("Open", filePath, diagnostics);
+                    return
+                end
+            end
+            app.showDocument(document, "Opened " + filePath);
         end
 
-        function replaceDocument(app, document, status)
-            % replaceDocument Swap to a prepared document after one shared unsaved-change guard.
+        function showDocument(app, document, status)
+            % showDocument Swap to a prepared document and report a view that could not be updated.
+            %   The views are rebuilt once when the first update fails.
             arguments (Input)
                 app (1, 1) yamada
                 document (1, 1) yamada.model.DocumentModel
                 status (1, 1) string
             end
 
-            if ~app.allowDocumentTransition()
-                return
-            end
-            app.swapDocument(document, status);
+            app.completeEdit(@() app.swapDocument(document, status), "", false);
         end
 
         function swapDocument(app, document, status)
@@ -596,6 +592,8 @@ classdef yamada < handle
 
             app.closeCallbackDialog();
             app.clearInspector();
+            % The drawn surface ends with its document, also when a later view update fails.
+            app.discardPreview();
             app.Document = document;
             % Parses that the displayed document's commands run show this editor's notification.
             app.ParseProgress.follow(document.ParseNotice);
@@ -606,9 +604,8 @@ classdef yamada < handle
             else
                 app.SelectedComponentId = "";
             end
-            app.refreshShell();
             app.SavePathConfirmed = strlength(document.FilePath) > 0;
-            app.updateSaveState(document.Diagnostics);
+            app.refreshShell();
             app.setStatus(status);
         end
 
@@ -666,11 +663,8 @@ classdef yamada < handle
                 [applied, diagnostics, app.PreviewHandles] = app.PreviewRenderer.synchronizeStructure( ...
                     app.Document, app.PreviewHandles, structureId);
                 if applied
+                    app.publishPreviewReports(diagnostics);
                     app.restorePreviewTabSelections();
-                    if ~isempty(diagnostics)
-                        app.Document.presentPreview(diagnostics, false);
-                        app.refreshDiagnostics(app.Document.Diagnostics);
-                    end
                 end
             end
             if ~applied, app.refreshPreview(); end
@@ -707,12 +701,11 @@ classdef yamada < handle
             if ~applied
                 app.refreshPreview();
             else
-                if ~isempty(diagnostics), app.Document.presentPreview(diagnostics, false); end
+                app.publishPreviewReports(diagnostics);
                 % Scoped reconstruction retains the overlay but may replace tab-native handles.
                 app.restorePreviewTabSelections();
             end
             app.refreshInspector();
-            app.refreshDiagnostics(app.Document.Diagnostics);
             app.refreshEditCommands();
             app.refreshTitle();
             if ~isempty(app.CallbackDialog) && isvalid(app.CallbackDialog), app.CallbackDialog.refresh(); end
@@ -1025,8 +1018,7 @@ classdef yamada < handle
             if retainHierarchy, app.refreshHierarchyLabels(); end
             if edit.Kind == "axes-inspector"
                 app.refreshViews(yamada.ui.RefreshRequest("properties",edit.ComponentId,edit.Paths));
-            elseif (edit.Kind == "callback" && app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)) || ...
-                    (retainHierarchy && app.PreviewRenderer.acknowledgeRenameChanges(app.Document))
+            elseif any(edit.Kind == ["callback", "rename"]) && app.keepPreview(edit.Kind)
                 % History already restored exact current source without rebuilding Preview.
                 app.refreshSourceViews();
             else
@@ -1216,7 +1208,7 @@ classdef yamada < handle
 
             app.endHierarchyRename();
             app.refreshHierarchyLabels();
-            if app.PreviewRenderer.acknowledgeRenameChanges(app.Document)
+            if app.keepPreview("rename")
                 app.refreshSourceViews();
             else
                 app.refreshShell(true);
@@ -1267,6 +1259,8 @@ classdef yamada < handle
             if isempty(app.Document)
                 return
             end
+            app.updateSaveState();
+            app.updateReloadState();
             if strlength(app.HierarchyRenameId) > 0
                 for item = app.ClipboardMenuItems(:)', item.Enable = "off"; end
                 app.DeleteMenuItem.Enable = "off";
@@ -1276,12 +1270,6 @@ classdef yamada < handle
                 app.RedoTool.Enable = "off";
                 return
             end
-            reloadEnabled = "off";
-            if strlength(app.Document.FilePath) > 0 && ~app.IsReloading
-                reloadEnabled = "on";
-            end
-            app.RefreshTool.Enable = reloadEnabled;
-            app.ReloadMenuItem.Enable = reloadEnabled;
             component = app.selectedComponent();
             actions = ["Copy", "Cut", "Paste"];
             descriptions = strings(1, numel(actions));
@@ -1482,7 +1470,7 @@ classdef yamada < handle
                 app (1, 1) yamada
             end
 
-            if app.PreviewRenderer.acknowledgeCallbackChanges(app.Document)
+            if app.keepPreview("callback")
                 app.refreshSourceViews(false);
             else
                 app.refreshShell(true);
@@ -1540,8 +1528,48 @@ classdef yamada < handle
             end
         end
 
-        function refreshPreview(app)
-            % refreshPreview Render registered component data without running input code.
+        function kept = keepPreview(app, kind)
+            % keepPreview Keep the drawn Preview after a source-only edit and publish its reports with current names.
+            arguments (Input)
+                app (1, 1) yamada
+                kind (1, 1) string {mustBeMember(kind, ["callback", "rename"])}
+            end
+            arguments (Output)
+                kept (1, 1) logical
+            end
+            if kind == "rename"
+                [kept, diagnostics] = app.PreviewRenderer.acknowledgeRenameChanges(app.Document);
+            else
+                [kept, diagnostics] = app.PreviewRenderer.acknowledgeCallbackChanges(app.Document);
+            end
+            if kept, app.Document.presentPreview(diagnostics); end
+        end
+
+        function publishPreviewReports(app, reports)
+            % publishPreviewReports Show the reports of the surface just drawn.
+            %   Call it before any further view work, because the surface stays on
+            %   screen when that work fails.
+            arguments (Input)
+                app (1, 1) yamada
+                reports yamada.model.Diagnostic
+            end
+            app.Document.presentPreview(reports);
+            app.refreshDiagnostics(app.Document.Diagnostics);
+        end
+
+        function endPreviewReports(app)
+            % endPreviewReports End the Preview reports of a document whose drawn surface the editor discards.
+            %   A caller may still hold the document after the editor replaces it or closes.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+            if ~isempty(app.Document) && isvalid(app.Document)
+                app.Document.presentPreview(yamada.model.Diagnostic.empty);
+            end
+        end
+
+        function discardPreview(app)
+            % discardPreview Remove the drawn surface together with the reports that describe it.
             arguments (Input)
                 app (1, 1) yamada
             end
@@ -1556,21 +1584,36 @@ classdef yamada < handle
 
             % The preview is disposable editor state and never shares opened handles.
             delete(app.PreviewScrollPanel.Children);
+            app.PreviewHandles = dictionary(string([]), gobjects(0));
+            app.PreviewPanel.Title = "Safe preview";
+            app.endPreviewReports();
+        end
+
+        function refreshPreview(app)
+            % refreshPreview Render registered component data without running input code.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+            % The reports end with the surface they describe, also when the new render fails.
+            app.discardPreview();
             if isempty(app.Document), return, end
             if strlength(app.Document.RootComponentId) == 0
-                % Nothing is rendered, so no earlier render's report still holds.
-                app.Document.presentPreview(yamada.model.Diagnostic.empty, true);
+                app.refreshDiagnostics(app.Document.Diagnostics);
                 return
             end
             root = app.Document.getComponent(app.Document.RootComponentId);
             app.PreviewPanel.Title = "Safe preview: " + root.Name;
-            [app.PreviewHandles, diagnostics, app.PreviewCanvas] = app.PreviewRenderer.render( ...
-                app.Document, app.PreviewScrollPanel);
+            try
+                [app.PreviewHandles, diagnostics, app.PreviewCanvas] = app.PreviewRenderer.render( ...
+                    app.Document, app.PreviewScrollPanel);
+            catch exception
+                % An unfinished surface has no reports, so it is not shown.
+                delete(app.PreviewScrollPanel.Children);
+                rethrow(exception)
+            end
+            app.publishPreviewReports(diagnostics);
             app.restorePreviewTabSelections();
             app.createInteractionOverlay();
-            % A complete render replaces the reports of every earlier render.
-            app.Document.presentPreview(diagnostics, true);
-            app.refreshDiagnostics(app.Document.Diagnostics);
         end
 
         function layoutPreviewCanvas(app)
@@ -3720,17 +3763,14 @@ classdef yamada < handle
                 message = "Selection changed before the edit could be applied.";
                 return
             end
-            historyIndex = document.HistoryIndex;
             try
-                document.editAxesInspector(id,path,value,action);
+                [applied, paths] = document.editAxesInspector(id,path,value,action);
             catch exception
                 message = string(exception.message);
                 app.setStatus(message);
                 return
             end
-            % A shared argument can change both the Title and Subtitle.
-            if document.HistoryIndex ~= historyIndex
-                paths = document.History{document.HistoryIndex}.Paths;
+            if applied
                 app.completeEdit(@() app.refreshViews(yamada.ui.RefreshRequest("properties",id,paths)));
             end
         end
@@ -4531,15 +4571,14 @@ classdef yamada < handle
             end
         end
 
-        function [source, diagnostics, reports] = generateSource(app, targetClassName, updatePreview)
-            % generateSource Generate source with the requested class identity.
+        function [source, diagnostics, reports] = generateSource(app, targetClassName)
+            % generateSource Read the committed source with the requested class identity.
             %   diagnostics decides whether the source can be saved; reports
             %   are the findings of the class-name rewrite itself, which the
-            %   document does not publish on its own.
+            %   document does not publish on its own. The document is only read.
             arguments (Input)
                 app (1, 1) yamada
-                targetClassName (1, 1) string = ""
-                updatePreview (1, 1) logical = true
+                targetClassName (1, 1) string
             end
             arguments (Output)
                 source string
@@ -4547,22 +4586,17 @@ classdef yamada < handle
                 reports yamada.model.Diagnostic
             end
 
-            % Shown documents start published and every editor command publishes its source.
-            if strlength(targetClassName) == 0
-                targetClassName = app.Document.ClassName;
-            end
+            % Shown documents start published, and every editor command publishes its source and the
+            % findings of every check. A failed edit restores both, so saving needs no new validation.
             source = app.Document.CurrentText;
             reports = yamada.model.Diagnostic.empty;
-            diagnostics = app.Document.validatePropertyCommit();
+            diagnostics = app.Document.ValidationDiagnostics;
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 return
             end
             [source, reports] = yamada.source.AppClassIdentityRewriter.rewrite( ...
                 source, targetClassName);
             diagnostics = [diagnostics reports];
-            if updatePreview
-                app.Document.presentOutput(source, reports);
-            end
         end
 
         function component = selectedComponent(app)
@@ -4627,16 +4661,15 @@ classdef yamada < handle
                 end
             end
 
-            % Validate detached intentions before committing any document metadata changes.
+            % Refuse a document with published errors or a class name the source cannot take.
             try
-                [source, diagnostics, reports] = app.generateSource(targetClassName, false);
+                [source, diagnostics, reports] = app.generateSource(targetClassName);
             catch exception
                 app.setStatus("Save is blocked: " + string(exception.message));
                 return
             end
             app.Document.presentOutput(string.empty, reports);
             app.refreshDiagnostics(app.Document.Diagnostics);
-            app.updateSaveState(diagnostics);
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Save is blocked by errors.");
                 return
@@ -4675,7 +4708,8 @@ classdef yamada < handle
             app.SavedSourceText = source;
             app.DismissedExternalSourceText = string.empty;
             app.SavePathConfirmed = true;
-            app.updateSaveState(diagnostics);
+            app.updateSaveState();
+            app.updateReloadState();
             app.refreshTitle();
             app.setStatus("Saved " + filePath);
             completed = true;
@@ -4775,10 +4809,10 @@ classdef yamada < handle
             selectedName = "";
             if ~isempty(selected), selectedName = selected.Name; end
 
-            % Resolve conflicting edits before parsing the snapshot to be installed.
+            % Resolve conflicting edits, then parse the bytes this reload read; later changes are left to activation.
             try
-                before = app.Lifecycle.readSourceBytes(targetPath);
-                source = app.reloadText(before);
+                bytes = app.Lifecycle.readSourceBytes(targetPath);
+                source = app.reloadText(bytes);
                 if app.Document.IsDirty
                     if source ~= app.SavedSourceText
                         choice = app.Lifecycle.confirmReloadConflict();
@@ -4787,11 +4821,13 @@ classdef yamada < handle
                     end
                     app.focusEditor();
                     if choice == "Save"
-                        if ~isequal(before, app.Lifecycle.readSourceBytes(targetPath))
+                        if ~isequal(bytes, app.Lifecycle.readSourceBytes(targetPath))
                             app.setStatus("Reload canceled; the saved file changed during confirmation. Retry to review the conflict.");
                             return
                         end
                         if ~app.saveDocument(false), return, end
+                        % The save replaced the file, so the bytes read before it are out of date.
+                        bytes = app.Lifecycle.readSourceBytes(targetPath);
                     elseif choice == "Save As"
                         if ~app.saveDocument(true, targetPath), return, end
                     elseif choice ~= "Discard"
@@ -4800,32 +4836,25 @@ classdef yamada < handle
                     end
                 end
 
-                % Detect concurrent file changes across parsing without executing source.
-                before = app.Lifecycle.readSourceBytes(targetPath);
                 shown = app.ParseProgress.show("Loading", "Loading source...");
-                [document, diagnostics] = yamada.source.AppSourceParser.parseFile(targetPath);
+                [document, diagnostics] = yamada.source.AppSourceParser.parseBytes(bytes, targetPath);
                 clear shown
-                after = app.Lifecycle.readSourceBytes(targetPath);
-                if ~isequal(before, after) || document.OriginalText ~= app.reloadText(before)
-                    app.setStatus("Reload failed; the file changed while it was being read. Retry.");
-                    return
-                end
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                    app.setStatus("Reload failed; source has parse errors. The current document is retained.");
+                    app.setStatus("Reload failed; the current document stays open.");
                     app.reportLoadFailure("Reload", targetPath, diagnostics);
                     return
                 end
             catch exception
-                app.setStatus("Reload failed: " + string(exception.message));
+                app.setStatus("Reload failed; the current document stays open: " + string(exception.message));
                 return
             end
 
             % Install new history and source spans, retaining selection only by unique name.
-            app.swapDocument(document, "Reloaded " + targetPath);
+            app.showDocument(document, "Reloaded " + targetPath);
             matches = document.Components([document.Components.Name] == selectedName);
             if isscalar(matches)
                 app.SelectedComponentId = matches.Id;
-                app.refreshShell();
+                app.completeEdit(@() app.refreshShell(), "", false);
             end
         end
 
@@ -4855,22 +4884,26 @@ classdef yamada < handle
             end
         end
 
-        function result = allowDocumentTransition(app)
+        function [result, saved] = allowDocumentTransition(app)
             % allowDocumentTransition Guard New, Open, and Close against unsaved work.
+            %   saved reports that the user's answer wrote the current document to a file.
             arguments (Input)
                 app (1, 1) yamada
             end
             arguments (Output)
                 result (1, 1) logical
+                saved (1, 1) logical
             end
 
             result = true;
+            saved = false;
             if isempty(app.Document) || ~app.Document.IsDirty
                 return
             end
             switch app.Lifecycle.confirmUnsavedChanges()
                 case "Save"
                     result = app.saveDocument(false);
+                    saved = result;
                 case "Discard"
                     result = true;
                 otherwise
@@ -5044,12 +5077,12 @@ classdef yamada < handle
         end
 
         function completeEdit(app, refresh, status, applied)
-            % completeEdit Update views after an edit without reporting a view failure as a failed edit.
+            % completeEdit Update views after an edit or a document swap without reporting a view failure as its failure.
             %   When applied is true, the model has already committed the edit and
             %   its history. If the update fails, the status says so and every
             %   view is rebuilt once; the edit is not repeated. A gesture whose
-            %   edit was rejected or changed nothing passes applied as false, so
-            %   a failure is not reported as an applied edit.
+            %   edit was rejected or changed nothing, and a document swap, pass
+            %   applied as false, so a failure is not reported as an applied edit.
             arguments (Input)
                 app (1, 1) yamada
                 refresh (1, 1) function_handle
@@ -5070,7 +5103,7 @@ classdef yamada < handle
         end
 
         function recoverViews(app, exception, applied)
-            % recoverViews Rebuild every view once after a view update following an edit failed.
+            % recoverViews Rebuild every view once after a view update following an edit or a document swap failed.
             arguments (Input)
                 app (1, 1) yamada
                 exception (1, 1) MException
@@ -5087,6 +5120,7 @@ classdef yamada < handle
             catch
                 % Keep Undo and the other commands usable even when the rebuild fails.
                 try
+                    app.refreshDiagnostics(app.Document.Diagnostics);
                     app.refreshEditCommands();
                 catch
                 end
@@ -5158,19 +5192,36 @@ classdef yamada < handle
             end
         end
 
-        function updateSaveState(app, diagnostics)
+        function updateSaveState(app)
             % updateSaveState Enable Save for valid documents, including new unsaved documents.
+            %   Only the published validation findings decide. Reports of an
+            %   earlier save or of the preview describe that operation, so
+            %   they never keep a valid document from being saved again.
             arguments (Input)
                 app (1, 1) yamada
-                diagnostics yamada.model.Diagnostic
             end
 
-            % Keep the menu state synchronized with the current safety validation.
-            if ~isempty(app.Document) && ~yamada.validation.ModelValidator.hasErrors(diagnostics)
+            if ~isempty(app.Document) && ...
+                    ~yamada.validation.ModelValidator.hasErrors(app.Document.ValidationDiagnostics)
                 app.SaveMenuItem.Enable = "on";
             else
                 app.SaveMenuItem.Enable = "off";
             end
+        end
+
+        function updateReloadState(app)
+            % updateReloadState Enable both reload commands when the document has a file and no reload runs.
+            %   Unlike saving, reloading does not depend on the validation findings.
+            arguments (Input)
+                app (1, 1) yamada
+            end
+
+            enabled = "off";
+            if ~isempty(app.Document) && strlength(app.Document.FilePath) > 0 && ~app.IsReloading
+                enabled = "on";
+            end
+            app.RefreshTool.Enable = enabled;
+            app.ReloadMenuItem.Enable = enabled;
         end
 
         function toggleDiagnostics(app)
