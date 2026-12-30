@@ -9,8 +9,8 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
         Blocker = {"none", "sibling"}
         % Split - Which descendants the source creates before the later destination.
         Split = {"rootOnly", "rootAndFirstChild"}
-        % ValueRead - Which component a statement names while the later destination's forward move passes a write to it.
-        ValueRead = {"destinationNamesWrittenParent", "statementReadsDestination"}
+        % ValueRead - Which statement reads a component whose write the later destination's forward move reorders with it.
+        ValueRead = {"destinationReadsWrittenParent", "statementReadsDestination"}
         % Creation - Which component created before the later destination its own setting names.
         Creation = {"laterComponent", "root"}
     end
@@ -107,10 +107,9 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             body = ["app.Source = uipanel(app.UIFigure);"; "app.Source.Position = [1 1 300 300];"; ...
                 "app.Moved = uibutton(app.Source);"; "app.Moved.Position = [10 20 130 35];"];
             switch ValueRead
-                case "destinationNamesWrittenParent"
-                    % An expression in the destination's own statements is avoided until the move keeps its diagnostics.
+                case "destinationReadsWrittenParent"
                     body = [body; "app.UIFigure.Name = 'new';"; "app.Dest = uipanel(app.UIFigure);"; ...
-                        "app.Dest.Title = 'Destination';"];
+                        "app.Dest.Title = app.UIFigure.Name;"];
                     overtaken = "app.UIFigure.Name = 'new';";
                 case "statementReadsDestination"
                     body = [body; "app.Dest = uipanel(app.UIFigure);"; "app.Source.Title = app.Dest.Title;"; ...
