@@ -146,7 +146,8 @@ yamada reads literal axes setup calls supported by the release catalog, such as 
 - Callback connections are copied with the component and reuse the existing methods. A connection to a method that the destination does not define is kept with a warning and can be fixed in the Callbacks dialog.
 - Delete removes the component's declaration, initialization, and callback connections, and keeps the callback methods. A parent's selection of the deleted child is adjusted in the same Undo step.
 - References in your own code, and initialization yamada does not recognize, are not updated.
-- A move never makes initialization use a component before creating it, but it may change when an expression runs. For example, if `app.Panel.Title = app.UIFigure.Name` moves after `app.UIFigure.Name = 'new'`, the running app shows the new name. See [Limits of modeled values](#limits-of-modeled-values).
+- A move never places a statement that names a component directly, as `app.Button` does, before the statement that creates that component. It does not check indirect references such as `app.('Button')`, so make sure they still follow the creation after a move.
+- A move may change when an expression runs. For example, if `app.Panel.Title = app.UIFigure.Name` moves after `app.UIFigure.Name = 'new'`, the running app shows the new name. See [Limits of modeled values](#limits-of-modeled-values).
 - Components unavailable in the running release keep their source settings through these operations. Moving one within its parent still requires explicit placement settings that yamada owns. A component that is read-only only because its parent is unavailable cannot be moved or pasted outside that parent.
 
 ### Callback management
