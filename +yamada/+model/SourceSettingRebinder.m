@@ -1,7 +1,9 @@
 classdef SourceSettingRebinder
-    % SourceSettingRebinder Rebind one component's settings from current lexical statements.
-    %   This utility reuses the parser's factory/assignment syntax without reparsing
-    %   other component models. Existing physical occurrences keep their identities.
+    % SourceSettingRebinder Read one component's settings from current lexical statements.
+    %   read builds the settings exactly as the parser does, through the
+    %   shared rules of yamada.source.VisitSettings. identify then carries the
+    %   identities of the occurrences recorded before, one for one, and adds
+    %   and drops no setting.
 
     methods (Static)
         function [settings, creationSequence, factoryArguments, sequences] = rebind(document, component, state, batch, baseline)
@@ -21,111 +23,201 @@ classdef SourceSettingRebinder
                 factoryArguments cell
                 sequences (1, 1) struct
             end
-            registry = yamada.model.ComponentRegistry.current();
             assert(state.Text == batch.AfterText);
             analysis = state.Analysis;
-            offsets = zeros(1, 0);
-            for record = document.Components
-                span = record.SourceSpans.Creation;
-                if isempty(span), continue, end
-                [current, valid] = batch.mapSpan(span);
-                assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership changed.");
-                offsets(end + 1) = current.StartOffset; %#ok<AGROW>
-            end
-            projectedTrace = analysis.inheritInitialization(baseline, batch, offsets, component.Name);
-            trace = analysis.initialization(offsets);
-            [creation, valid] = batch.mapSpan(component.SourceSpans.Creation);
-            assert(valid);
-            index = analysis.statementIndices(creation);
-            assert(isscalar(index), "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership is not unique.");
-            visits = find(trace.Order == index);
-            assert(isscalar(visits), "yamada:SourceSettingRebinder:NeedsModelParse", "Factory execution is not unique.");
+            projectedTrace = analysis.inheritInitialization(baseline, batch, component.Name);
             sequences = yamada.model.SourceSettingRebinder.executionSequences(document, state, batch);
             sequences.ProjectedInitialization = projectedTrace;
-            creationSequence = sequences.Creation(visits);
+            [creation, valid] = batch.mapSpan(component.SourceSpans.Creation);
+            assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership changed.");
+            current = yamada.model.SourceSettingRebinder.read(document, component, analysis, sequences, state.StateId, creation, ...
+                yamada.model.SourceSettingRebinder.implicitCalls(component.Settings, batch));
+            creationSequence = current.CreationSequence;
+            factoryArguments = current.FactoryArguments;
+            settings = document.canonicalizeSettings( ...
+                yamada.model.SourceSettingRebinder.identify(current.Settings, component.Settings, batch));
+        end
+
+        function result = read(document, component, analysis, sequences, snapshotId, creation, implicit)
+            % read Build the settings of one component as a parse of the analyzed source builds them.
+            %   Every visit that names the component is read in execution
+            %   order: each visit of the statement at CREATION sets the
+            %   factory arguments, an assignment writes only after the first
+            %   of them, and a reviewed axes call writes under the parser's
+            %   rule. IMPLICIT holds the spans of the calls without an
+            %   explicit target that the current axes give to this component.
+            %   SEQUENCES are the execution sequences of the analyzed source.
+            %   The settings have no recorded identity yet.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                analysis (1, 1) yamada.source.SourceAnalysis
+                sequences (1, 1) struct
+                snapshotId (1, 1) string
+                creation (1, 1) omal.SourceSpan
+                implicit omal.SourceSpan
+            end
+            arguments (Output)
+                result (1, 1) struct
+            end
+            % Read the creation statement once; every visit of it places the same arguments.
+            registry = yamada.model.ComponentRegistry.current();
+            trace = sequences.Trace;
+            creationIndex = analysis.statementIndices(creation);
+            assert(isscalar(creationIndex), "yamada:SourceSettingRebinder:NeedsModelParse", "Factory ownership is not unique.");
+            creations = find(trace.Order == creationIndex);
+            assert(~isempty(creations), "yamada:SourceSettingRebinder:NeedsModelParse", "The initialization does not run the factory.");
             definition = registry.sourceDefinition(component);
-            [~, factoryArguments, factory, ~, supported] = yamada.source.PropertySettingSyntax.factory( ...
-                analysis.Statements(index), definition, state.StateId);
+            [factory, parentName, factoryArguments, supported] = yamada.source.VisitSettings.factory( ...
+                analysis.Statements(creationIndex), definition, snapshotId);
             assert(supported, "yamada:SourceSettingRebinder:NeedsModelParse", "Factory syntax requires a wider proof.");
-            settings = yamada.model.PropertySetting.empty;
-            for originalSetting = factory
-                originalSetting = registry.protectSourceSetting(definition.Id, originalSetting);
-                record = originalSetting.toStruct();
-                record.Location.IsEditable = record.Location.IsEditable && ~component.isReleaseUnavailable();
-                record.Location.Sequence = creationSequence + numel(settings) + 1;
-                setting = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                setting = yamada.model.SourceSettingRebinder.scoped(setting, analysis.Layout, index);
-                settings(end + 1) = yamada.model.SourceSettingRebinder.identity(setting, component.Settings, batch); %#ok<AGROW>
+            available = ~component.isReleaseUnavailable();
+            certain = isscalar(creations) && trace.Certain(creations(end));
+
+            % Only assignments on the direct-parent property surface are editable.
+            surface = yamada.model.PropertyDefinition.empty;
+            if available
+                parentFactory = "";
+                parent = document.getComponent(component.ParentId);
+                if ~isempty(parent), parentFactory = parent.Factory; end
+                surface = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
             end
-            % Candidates come from the shared reader so spaced or continued targets stay owned.
-            texts = string({analysis.Statements(trace.Order).Text});
-            candidates = find(contains(texts, component.Name));
-            for visit = candidates
-                index = trace.Order(visit);
-                statement = analysis.Statements(index);
-                if yamada.source.ComponentReference.propertyTargetText(statement.Text) ~= component.Name, continue, end
-                setting = yamada.source.PropertySettingSyntax.assignment(statement, state.StateId, sequences.Assignment(visit), trace.Certain(visit));
-                setting = registry.protectSourceSetting(definition.Id, setting);
-                if component.isReleaseUnavailable()
-                    record = setting.toStruct();
-                    record.Location.IsEditable = false;
-                    setting = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                end
-                setting = yamada.model.SourceSettingRebinder.scoped(setting, analysis.Layout, index);
-                settings(end + 1) = yamada.model.SourceSettingRebinder.identity(setting, component.Settings, batch); %#ok<AGROW>
+
+            % Resolve the statements that may configure this component; the first creation precedes every write.
+            inferred = zeros(1, numel(implicit));
+            for index = 1:numel(implicit)
+                statement = analysis.statementIndices(implicit(index));
+                assert(isscalar(statement), "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call statement changed.");
+                inferred(index) = statement;
             end
-            % Read-only call records can survive local token edits outside their statement.
-            previous = component.Settings; carried = zeros(1, 0);
-            for original = previous(string({previous.Method}) == "functionCall")
-                % An explicit target is read again below with the parser's rule; only an inferred target is carried.
-                if original.Syntax == "call", continue, end
-                record = original.toStruct();
-                for field = ["SourceSpan","ValueSpan","ScopeSpan"]
-                    [record.Location.(field), valid] = batch.mapSpan(record.Location.(field));
-                    assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call ownership changed.");
-                end
-                index = analysis.statementIndices(record.Location.SourceSpan);
-                assert(isscalar(index), "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call statement changed.");
-                visit = find(trace.Order == index);
-                assert(isscalar(visit) && sequences.Assignment(visit) > 0, ...
-                    "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call execution changed.");
-                same = previous([previous.Sequence] < original.Sequence & ...
-                    string({previous.StatementId}) == original.StatementId);
-                record.Location.Sequence = sequences.Assignment(visit) + numel(same);
-                settings(end + 1) = yamada.model.PropertySetting(record.Path, record.Value, record.Location); %#ok<AGROW>
-                carried(end + 1) = index; %#ok<AGROW>
-            end
-            % A reviewed call with this explicit target that no record carries is read as the parser reads it.
             blocked = string({analysis.Layout.Methods.Name});
-            for visit = find(~ismember(trace.Order, carried) & (1:numel(trace.Order)) > visits)
-                index = trace.Order(visit);
-                if nnz(trace.Order == index) ~= 1 || ~trace.Certain(visit), continue, end
+            named = analysis.Facts.ComponentName(trace.Order) == component.Name;
+            visits = find((named | ismember(trace.Order, [creationIndex inferred])) & 1:numel(trace.Order) >= creations(1));
+
+            % Read each visit through the rules the parser uses.
+            groups = cell(1, numel(visits));
+            for position = 1:numel(visits)
+                visit = visits(position); index = trace.Order(visit);
                 statement = analysis.Statements(index);
-                if ~contains(statement.Text, "app." + component.Name), continue, end
-                call = yamada.source.AxesSettingPlacement.recognizeCall(statement, blocked);
-                if call.Target ~= component.Name || call.IsBlocked || call.IsSelection, continue, end
-                effects = yamada.source.AxesSettingPlacement.callEffects(call, component.Factory, false);
-                for effect = 1:numel(effects.Paths)
-                    location = struct("Method", "functionCall", "Syntax", "call", ...
-                        "SourceSpan", statement.Span, "ValueSpan", effects.OwnedSpans{effect}, ...
-                        "SourceSnapshotId", state.StateId, "Sequence", sequences.Assignment(visit) + effect - 1, ...
-                        "IsEditable", effects.Editable(effect) && ~component.isReleaseUnavailable());
-                    setting = yamada.model.PropertySetting(effects.Paths(effect), effects.Values{effect}, location);
-                    setting = yamada.model.SourceSettingRebinder.scoped(setting, analysis.Layout, index);
-                    settings(end + 1) = yamada.model.SourceSettingRebinder.identity(setting, component.Settings, batch); %#ok<AGROW>
+                if index == creationIndex
+                    groups{position} = yamada.source.VisitSettings.creation(factory, available, ...
+                        yamada.source.VisitSettings.visit(index, analysis.Layout, snapshotId, sequences.Creation(visit), certain));
+                    continue
+                end
+                place = yamada.source.VisitSettings.visit(index, analysis.Layout, snapshotId, ...
+                    sequences.Assignment(visit), trace.Certain(visit));
+                [target, path] = yamada.source.ComponentReference.propertyTargetText(statement.Text);
+                if target == component.Name
+                    written = yamada.source.VisitSettings.assignment(statement, definition, place);
+                    if ~yamada.source.SourceClassifier.editableOnSurface(component, surface, path)
+                        written = yamada.source.VisitSettings.readOnly(written);
+                    end
+                else
+                    isImplicit = any(inferred == index);
+                    call = yamada.source.AxesSettingPlacement.recognizeCall(statement, blocked);
+                    single = trace.Certain(visit) && nnz(trace.Order == index) == 1;
+                    if ~isImplicit && call.Target ~= component.Name || ...
+                            ~yamada.source.VisitSettings.bindsCall(call, true, single), continue, end
+                    effects = yamada.source.AxesSettingPlacement.callEffects(call, component.Factory, isImplicit);
+                    written = yamada.source.VisitSettings.effects(statement, effects, isImplicit, place);
+                end
+                % The projected execution must have reserved exactly the events this visit writes.
+                assert(isempty(written) || sequences.Assignment(visit) > 0 && sequences.Counts(visit) == numel(written), ...
+                    "yamada:SourceSettingRebinder:NeedsModelParse", "The execution order does not count the settings of a statement.");
+                groups{position} = written;
+            end
+            settings = [yamada.model.PropertySetting.empty groups{:}];
+            result = struct("Settings", settings, "ParentName", parentName, "FactoryArguments", {factoryArguments}, ...
+                "CreationSequence", sequences.Creation(creations(end)), "CreationCertain", certain);
+        end
+
+        function spans = implicitCalls(settings, batch)
+            % implicitCalls Return where BATCH carries the calls that gave SETTINGS to their inferred target.
+            arguments (Input)
+                settings yamada.model.PropertySetting
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            arguments (Output)
+                spans omal.SourceSpan
+            end
+            spans = omal.SourceSpan.empty;
+            for setting = settings(string({settings.Syntax}) == "implicitCall")
+                [span, valid] = batch.mapSpan(setting.SourceSpan);
+                assert(valid, "yamada:SourceSettingRebinder:NeedsModelParse", "Axes call ownership changed.");
+                if ~any(arrayfun(@(known) isequal(known, span), spans)), spans(end + 1) = span; end %#ok<AGROW>
+            end
+        end
+
+        function [settings, complete] = identify(settings, previous, carrier)
+            % identify Give settings the identities of the recorded occurrences they read, one for one.
+            %   CARRIER carries the spans of PREVIOUS to the current source.
+            %   A setting takes the occurrence of its path and method at the
+            %   same statement, told apart by the value range when the
+            %   statement sets the path more than once. Occurrences with equal
+            %   ranges, as every run of one statement has, pair in execution
+            %   order. Settings whose statement cannot be carried pair in
+            %   order as well. COMPLETE tells whether every setting took the
+            %   occurrence at its own statement and no occurrence is left.
+            arguments (Input)
+                settings yamada.model.PropertySetting
+                previous yamada.model.PropertySetting
+                carrier (1, 1) yamada.source.SourcePatchBatch
+            end
+            arguments (Output)
+                settings yamada.model.PropertySetting
+                complete (1, 1) logical
+            end
+            % Carry the statement and value ranges of every recorded occurrence.
+            count = numel(previous);
+            statements = cell(1, count); values = cell(1, count);
+            carried = false(1, count); valued = false(1, count);
+            for index = 1:count
+                if isempty(previous(index).SourceSpan), continue, end
+                [statements{index}, carried(index)] = carrier.mapSpan(previous(index).SourceSpan);
+                [values{index}, valued(index)] = carrier.mapSpan(previous(index).ValueSpan);
+            end
+            paths = string({previous.Path}); methods = string({previous.Method});
+
+            % Exact value ranges are taken before any occurrence pairs by order alone.
+            taken = false(1, count); pairs = zeros(1, numel(settings));
+            for exact = [true false]
+                for index = find(pairs == 0)
+                    setting = settings(index);
+                    for candidate = find(~taken & carried & paths == setting.Path & methods == setting.Method)
+                        if ~isequal(statements{candidate}, setting.SourceSpan), continue, end
+                        if exact && ~(valued(candidate) && yamada.model.SourceSettingRebinder.sameSpan( ...
+                                values{candidate}, setting.ValueSpan)), continue, end
+                        pairs(index) = candidate; taken(candidate) = true;
+                        break
+                    end
                 end
             end
-            [~, order] = sort([settings.Sequence]);
-            settings = document.canonicalizeSettings(settings(order));
-            % New constructor arguments belong to the surviving factory occurrence group.
-            constructor = settings(string({settings.Method}) == "nameValue");
-            previous = component.Settings(string({component.Settings.Method}) == "nameValue");
-            if ~isempty(constructor) && ~isempty(previous)
-                for index = find(string({settings.Method}) == "nameValue")
-                    record = settings(index).toStruct();
-                    record.Location.StatementId = previous(1).StatementId;
-                    settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
+            complete = all(pairs > 0) && all(taken);
+            for index = find(pairs == 0)
+                match = find(~taken & ~carried & paths == settings(index).Path & methods == settings(index).Method, 1);
+                if ~isempty(match), pairs(index) = match; taken(match) = true; end
+            end
+
+            % A new occurrence joins the factory call and the initializer scope its component already has.
+            owners = string({previous.OwnerMethod}); scopes = string({previous.InitializationScopeId});
+            constructor = find(methods == "nameValue", 1);
+            for index = 1:numel(settings)
+                setting = settings(index);
+                identity = struct("Id", setting.Id, "SourceSnapshotId", setting.SourceSnapshotId, ...
+                    "StatementId", setting.StatementId, "InitializationScopeId", setting.InitializationScopeId);
+                if pairs(index) > 0
+                    recorded = previous(pairs(index));
+                    for field = ["Id", "SourceSnapshotId", "StatementId", "InitializationScopeId"]
+                        identity.(field) = recorded.(field);
+                    end
+                else
+                    if setting.Method == "nameValue" && ~isempty(constructor)
+                        identity.StatementId = previous(constructor).StatementId;
+                    end
+                    scope = find(owners == setting.OwnerMethod & strlength(scopes) > 0, 1);
+                    if ~isempty(scope), identity.InitializationScopeId = scopes(scope); end
                 end
+                settings(index) = setting.withHistoryIdentity(identity);
             end
         end
 
@@ -143,14 +235,12 @@ classdef SourceSettingRebinder
             analysis = state.Analysis;
             result = analysis.executionIndex();
             if ~isempty(fieldnames(result)), return, end
-            offsets = zeros(1, numel(document.Components));
-            owners = zeros(size(offsets));
-            counts = zeros(size(offsets));
-            for index = 1:numel(offsets)
+            owners = zeros(1, numel(document.Components));
+            counts = zeros(size(owners));
+            for index = 1:numel(owners)
                 component = document.Components(index);
                 [span, valid] = batch.mapSpan(component.SourceSpans.Creation);
                 assert(valid && ~isempty(span));
-                offsets(index) = span.StartOffset;
                 owners(index) = analysis.statementIndices(span);
                 changed = any(arrayfun(@(edit) edit.Start <= component.SourceSpans.Creation.EndOffset && ...
                     edit.End >= component.SourceSpans.Creation.StartOffset, batch.Edits));
@@ -161,10 +251,10 @@ classdef SourceSettingRebinder
                     assert(supported);
                     counts(index) = numel(settings);
                 else
-                    counts(index) = nnz(string({component.Settings.Method}) == "nameValue");
+                    counts(index) = yamada.source.VisitSettings.perCreation(component);
                 end
             end
-            trace = analysis.initialization(offsets);
+            trace = analysis.initialization();
             callCounts = zeros(1, numel(analysis.Statements));
             if isfield(document.Metadata, "HasAxesSettingCalls") && document.Metadata.HasAxesSettingCalls
                 for component = document.Components
@@ -218,55 +308,16 @@ classdef SourceSettingRebinder
     end
 
     methods (Static, Access = private)
-        function setting = scoped(setting, layout, index)
-            % scoped Attach current initializer ownership using the same boundaries as full parsing.
+        function same = sameSpan(first, second)
+            % sameSpan Return whether two optional source spans select the same range.
             arguments (Input)
-                setting (1, 1) yamada.model.PropertySetting
-                layout (1, 1) struct
-                index (1, 1) double
+                first omal.SourceSpan
+                second omal.SourceSpan
             end
             arguments (Output)
-                setting (1, 1) yamada.model.PropertySetting
+                same (1, 1) logical
             end
-            owner = layout.Owner(index);
-            span = omal.SourceSpan.empty;
-            match = find(string({layout.Methods.Name}) == owner);
-            if isscalar(match), span = layout.Methods(match).Span; end
-            setting = setting.withScope(owner, span);
-        end
-
-        function current = identity(current, previous, batch)
-            % identity Retain IDs for physical occurrences whose mapped ranges match current syntax.
-            arguments (Input)
-                current (1, 1) yamada.model.PropertySetting
-                previous yamada.model.PropertySetting
-                batch (1, 1) yamada.source.SourcePatchBatch
-            end
-            arguments (Output)
-                current (1, 1) yamada.model.PropertySetting
-            end
-            for old = previous
-                if old.Path ~= current.Path || old.Method ~= current.Method || isempty(old.ValueSpan), continue, end
-                [span, valid] = batch.mapSpan(old.ValueSpan);
-                if valid && isequaln(span, current.ValueSpan)
-                    record = current.toStruct();
-                    record.Location.Id = old.Id;
-                    record.Location.SourceSnapshotId = old.SourceSnapshotId;
-                    record.Location.StatementId = old.StatementId;
-                    record.Location.InitializationScopeId = old.InitializationScopeId;
-                    current = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                    return
-                end
-            end
-            % A newly inserted setting shares its existing owner's scope identity.
-            for old = previous
-                if old.OwnerMethod == current.OwnerMethod && strlength(old.InitializationScopeId) > 0
-                    record = current.toStruct();
-                    record.Location.InitializationScopeId = old.InitializationScopeId;
-                    current = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                    return
-                end
-            end
+            same = isempty(first) && isempty(second) || isequal(first, second);
         end
     end
 end

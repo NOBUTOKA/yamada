@@ -3,8 +3,9 @@ classdef PreviewUpdatePlanner
     %   This planner reads only resolved values and editor-owned native controls.
     %   It never constructs a candidate document or executes application code.
     methods (Static)
-        function indices = plan(states, requested, target)
+        function [indices, related] = plan(states, requested, target)
             % plan Select changed values and required dependent writes in final-state order.
+            %   related marks every state in the dependency closure of the request.
             arguments (Input)
                 states (1, :) struct
                 requested (1, :) string
@@ -12,6 +13,7 @@ classdef PreviewUpdatePlanner
             end
             arguments (Output)
                 indices (1, :) double
+                related (1, :) logical
             end
             definitions = [states.Definition];
             paths = string({definitions.Path});

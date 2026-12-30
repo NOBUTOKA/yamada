@@ -4,10 +4,6 @@ classdef SourceLiteralTransaction
     %   The caller must verify the source revision and publish AfterSource with applyModel.
 
     properties (SetAccess = private)
-        % BeforeRevision - Source revision that owned the prepared target positions.
-        BeforeRevision uint64
-        % BeforeStateId - History node against which the changes were prepared.
-        BeforeStateId string
         % Batch - Forward/inverse source edits for one atomic history entry.
         Batch yamada.source.SourcePatchBatch
         % AfterSource - Exact current source and lexical data after successful publication.
@@ -20,8 +16,6 @@ classdef SourceLiteralTransaction
         Placements struct = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {})
         % CanReuseStates - Whether the finite proof excludes semantic effects on other component owners.
         CanReuseStates logical = true
-        % CanReuseEligibility - Whether placement and source-edit conditions retain their previous meaning.
-        CanReuseEligibility logical = true
         % CanPreserveDocumentStates - Whether unchanged document-dependent policy inputs retain their meaning.
         CanPreserveDocumentStates logical = false
     end
@@ -33,8 +27,7 @@ classdef SourceLiteralTransaction
         Settings yamada.model.PropertySetting
         FactoryArguments cell
         Updates yamada.model.SourceLocationUpdate = yamada.model.SourceLocationUpdate.empty
-        Diagnostics yamada.model.Diagnostic
-        Regions yamada.model.UnknownSourceRegion
+        Annotations struct
         Metadata struct
         Catalog yamada.model.ComponentRegistry
         InputClock yamada.model.InputChangeClock
@@ -62,7 +55,7 @@ classdef SourceLiteralTransaction
             component = document.getComponent(id); candidate = plan.Candidate;
             parentFactory = plan.ParentFactory; definitions = plan.Definitions; edits = plan.Edits;
             obj.NeedsDocumentValidation = plan.NeedsDocumentValidation;
-            obj.CanReuseStates = plan.CanReuseStates; obj.CanReuseEligibility = plan.CanReuseEligibility;
+            obj.CanReuseStates = plan.CanReuseStates;
             obj.Placements = plan.Placements;
             edits = yamada.source.SourceFormatting.separateLiteralComponents(source.Text, edits, source.Analysis, document.getComponent(id).Name);
             obj.Batch = yamada.source.SourcePatchBatch(source.Text, edits);
@@ -114,14 +107,13 @@ classdef SourceLiteralTransaction
                 assert(update.CanApply, "yamada:SourceLiteralTransaction:WiderProof", "Changed syntax requires range rebinding.");
                 obj.Updates(end + 1) = update;
             end
-            [obj.Diagnostics, obj.Regions] = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch);
+            obj.Annotations = yamada.model.SourceLocationUpdate.annotations(document, obj.Batch, ...
+                obj.AfterSource.Analysis, execution.Trace);
             obj.Metadata = document.Metadata;
             obj.Metadata.SourceSnapshotText = obj.AfterSource.Text;
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", obj.AfterSource.Analysis.Layout);
-            obj.BeforeRevision = source.Revision;
-            obj.BeforeStateId = source.StateId;
             obj.ComponentId = id;
             obj.Changes = changes;
             obj.Catalog = registry;
@@ -162,32 +154,37 @@ classdef SourceLiteralTransaction
     end
 
     methods (Access = {?yamada.model.DocumentModel, ?matlab.unittest.TestCase})
-        function applyModel(obj, document, source)
+        function applyModel(obj, document)
             % applyModel Publish a completely prepared model projection inside the document commit barrier.
             arguments (Input)
                 obj (1, 1) yamada.model.SourceLiteralTransaction
                 document (1, 1) yamada.model.DocumentModel
-                source (1, 1) yamada.model.CurrentSourceState
             end
             registry = yamada.model.ComponentRegistry.current();
-            source.assertRevision(obj.BeforeRevision, obj.BeforeStateId);
             assert(registry == obj.Catalog, ...
                 "yamada:SourceLiteralTransaction:StaleCatalog", "The catalog changed during source preparation.");
-            for update = obj.Updates
-                update.assertCurrent(document.getComponent(update.ComponentId));
-            end
+            % The document prepares and applies the transaction in one edit. A tracked input clock that
+            % has not moved shows that no component was written since preparation; without tracking,
+            % each update compares the inputs it was prepared from.
             [clock, revision, tracked] = document.inputStamp();
             assert(~obj.InputsTracked || (tracked && clock == obj.InputClock && revision == obj.InputRevision), ...
                 "yamada:SourceLiteralTransaction:StaleInputs", "The document changed during source preparation.");
+            for update = obj.Updates
+                if obj.InputsTracked
+                    update.assertApplicable();
+                else
+                    update.assertCurrent(document.getComponent(update.ComponentId));
+                end
+            end
             document.publishSettingProjection(obj.SettingProjection);
             for update = obj.Updates
                 update.applyValidated(document.getComponent(update.ComponentId));
             end
             owner = document.getComponent(obj.ComponentId);
             owner.synchronizeSourceSettings(obj.Settings, obj.FactoryArguments);
-            document.Diagnostics = obj.Diagnostics;
-            document.UnknownRegions = obj.Regions;
+            document.publishAnnotations(obj.Annotations);
             document.Metadata = obj.Metadata;
+            document.publishReclassifiedSource(obj.Annotations.Source, obj.AfterSource);
         end
     end
     methods (Static, Access = private)
@@ -293,7 +290,7 @@ classdef SourceLiteralTransaction
                 result (1, 1) struct
             end
             registry = yamada.model.ComponentRegistry.current();
-            needsDocumentValidation = false; canReuseStates = true; canReuseEligibility = true;
+            needsDocumentValidation = false; canReuseStates = true;
             placements = struct("Path", {}, "Method", {}, "Offset", {}, "OwnerMethod", {}, "Form", {});
             component = document.getComponent(id);
             assert(~isempty(component) && component.IsEditable);
@@ -326,15 +323,10 @@ classdef SourceLiteralTransaction
                 assert(isscalar(definition) && definition.IsEditable && ...
                     any(definition.Application.EffectStatus == ["independent", "modeled"]), ...
                     "yamada:SourceLiteralTransaction:WiderProof", "This setting needs its coupled model scope.");
-                policy = definition.Application;
                 ownerLocal = any(localPaths == path);
                 needsDocumentValidation = needsDocumentValidation || ~ownerLocal;
                 canReuseStates = canReuseStates && ownerLocal && ...
                     (isempty(component.Children) || (~definition.AbsoluteGeometryImpact && definition.GridGeometryImpact ~= "required"));
-                dependencies = yamada.model.SubtreePlacementPlanner.InputPropertyPaths;
-                canReuseEligibility = canReuseEligibility && ...
-                    ~any(ismember([path policy.AffectedPaths], dependencies)) && ...
-                    ~(isfield(definition.ValueSchema, "kind") && string(definition.ValueSchema.kind) == "callback");
                 encoded = omal.LiteralEncoder.encode(change.Value);
                 [decoded, literal] = omal.MatlabLiteralParser.parse(encoded);
                 assert(literal && isequaln(decoded, change.Value), ...
@@ -395,7 +387,7 @@ classdef SourceLiteralTransaction
             end
             result = struct("Candidate", candidate, "ParentFactory", parentFactory, "Definitions", definitions, "Changes", changes, ...
                 "Edits", edits, "Placements", placements, "NeedsDocumentValidation", needsDocumentValidation, ...
-                "CanReuseStates", canReuseStates, "CanReuseEligibility", canReuseEligibility);
+                "CanReuseStates", canReuseStates);
         end
     end
 end

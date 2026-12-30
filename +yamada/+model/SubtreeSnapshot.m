@@ -123,6 +123,58 @@ classdef SubtreeSnapshot
         end
     end
 
+    methods (Access = ?yamada.model.SourceHistoryRebaser)
+        function obj = relocated(obj, batch)
+            % relocated Return the snapshot with every source location its records hold carried by BATCH.
+            %   History replays the records in the source BATCH produces, as
+            %   Save As renames the class, so declarations, creations,
+            %   settings, property entries, and diagnostics move with it. A
+            %   location BATCH cannot carry rejects the rename.
+            arguments (Input)
+                obj (1, 1) yamada.model.SubtreeSnapshot
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            arguments (Output)
+                obj (1, 1) yamada.model.SubtreeSnapshot
+            end
+            records = obj.Records;
+            for index = 1:numel(records)
+                record = records(index);
+                record.Settings = yamada.model.SourceLocationUpdate.relocateSettings(record.Settings, batch);
+                for field = ["Declaration", "Creation"]
+                    record.SourceSpans.(field) = yamada.model.SubtreeSnapshot.carried(record.SourceSpans.(field), batch);
+                end
+                for entry = 1:numel(record.Properties)
+                    record.Properties(entry).SourceSpan = yamada.model.SubtreeSnapshot.carried(record.Properties(entry).SourceSpan, batch);
+                end
+                for entry = 1:numel(record.Diagnostics)
+                    diagnostic = record.Diagnostics(entry);
+                    if isempty(diagnostic.SourceSpan), continue, end
+                    record.Diagnostics(entry) = diagnostic.relocated(diagnostic.ComponentId, ...
+                        yamada.model.SubtreeSnapshot.carried(diagnostic.SourceSpan, batch));
+                end
+                records(index) = record;
+            end
+            obj.Records = records;
+        end
+    end
+
+    methods (Static, Access = private)
+        function span = carried(span, batch)
+            % carried Return an optional span carried by BATCH, rejecting one it cannot carry.
+            arguments (Input)
+                span omal.SourceSpan
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            arguments (Output)
+                span omal.SourceSpan
+            end
+            if isempty(span), return, end
+            [span, valid] = batch.mapSpan(span);
+            assert(valid, "yamada:SourceLocationUpdate:NeedsRescan", "History source locations cannot be rebased.");
+        end
+    end
+
     methods (Static, Access = ?yamada.model.SubtreePlacementPlanner)
         function properties = gridCoordinates(document, id)
             % gridCoordinates Share validated root coordinates without recapturing destination subtrees.

@@ -115,7 +115,17 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
 
             % Publish the patch and record it as one reversible history step.
             sourceBefore = document.CurrentSource;
-            document.publishIdentifierPatch(batch, projected, after, componentId, newName);
+            try
+                document.publishIdentifierPatch(batch, projected, after, componentId, newName);
+            catch exception
+                % A rename binds no new setting or child, so it cannot take over source written for an undeclared name.
+                if exception.identifier ~= "yamada:SourceClassifier:UnboundStatement", rethrow(exception), end
+                found = yamada.source.ComponentReference.sourceOccurrences(source, analysis.Statements, names.Code, newName);
+                if ~any(arrayfun(@(entry) entry.Owner == "app" && ~entry.OwnerQualified, found)), rethrow(exception), end
+                failure = MException("yamada:DocumentModel:ComponentNameCollision", ...
+                    "The source already uses app.%s, a name no component has. Choose another name, or change that code first.", newName);
+                throw(addCause(failure, exception));
+            end
             edit = struct("Kind", "rename", "ComponentId", componentId, ...
                 "OldName", oldName, "NewName", newName, "After", after, ...
                 "IndexedRename", true, ...
@@ -234,7 +244,7 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
         end
 
         function name = uniqueComponentName(document, base)
-            % uniqueComponentName Make a valid MATLAB property name that no component or rename history uses.
+            % uniqueComponentName Make a valid MATLAB property name that no component, class member, or rename history uses.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 base (1, 1) string
@@ -250,6 +260,10 @@ classdef (Abstract) ComponentEdit < yamada.model.EditOperation
             for item = document.History
                 edit = item{1};
                 if edit.Kind == "rename", reserved = [reserved edit.OldName edit.NewName]; end %#ok<AGROW>
+            end
+            % A declared member may name no component, as when only a runtime callback creates it.
+            if strlength(document.CurrentText) > 0
+                reserved = [reserved reshape(document.sourceAnalysis().nameIndex().Members, 1, [])];
             end
             while ~isempty(document.getComponentByName(name)) || any(reserved == name)
                 suffix = suffix + 1;

@@ -35,6 +35,8 @@ classdef EditKind
         Undo
         % Redo - Reapply the most recently reversed history entry.
         Redo
+        % ConfirmSave - Attach a confirmed save to the document's source and history.
+        ConfirmSave
     end
 end
 %{

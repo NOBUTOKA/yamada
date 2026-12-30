@@ -68,8 +68,7 @@ classdef SubtreeReparentSourceEdits
             if ~all(arrayfun(@yamada.model.SourceOwnership.hasSource, document.Components))
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Relocation requires every component to own its creation statement.");
             end
-            offsets = arrayfun(@(item) item.SourceSpans.Creation.StartOffset, document.Components);
-            initialization = analysis.initialization(offsets);
+            initialization = analysis.initialization();
             order = initialization.Order;
             certain = initialization.Certain;
             spans = omal.SourceSpan.empty;
@@ -241,61 +240,6 @@ classdef SubtreeReparentSourceEdits
                     result = true;
                     return
                 end
-            end
-        end
-
-        function [direct, methodSpan] = directScope(statements)
-            % directScope Recognize direct initialization scope with explicit block nesting.
-            arguments (Input)
-                statements omal.SourceStatement
-            end
-            arguments (Output)
-                direct logical
-                methodSpan omal.SourceSpan
-            end
-            direct = false(1, numel(statements));
-            methodSpan = omal.SourceSpan.empty;
-            stack = strings(1, 0);
-            createDepth = 0;
-            start = 0;
-            count = 0;
-            % Blocks open and close by the scanner's rule.
-            kinds = strings(1, 0);
-            for index = 1:numel(statements)
-                text = char(strtrim(statements(index).Text));
-                opened = numel(kinds);
-                kinds = omal.MatlabLexicalScanner.nextBlocks(kinds, statements(index).Text);
-                opened = numel(kinds) > opened;
-                token = regexp(text, '^([A-Za-z]\w*)(?!\w)', 'tokens', 'once');
-                if isempty(token), continue, end
-                keyword = string(token{1});
-                if strcmp(text, 'end')
-                    if isempty(stack), error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Source block nesting is ambiguous."); end
-                    if createDepth > 0 && numel(stack) == createDepth
-                        methodSpan = omal.SourceSpan(start, statements(index).Span.EndOffset);
-                        createDepth = 0;
-                    end
-                    stack(end) = [];
-                    continue
-                end
-                direct(index) = createDepth > 0 && numel(stack) == createDepth;
-                if opened
-                    stack(end + 1) = keyword; %#ok<AGROW>
-                    if keyword == "methods" && ~isempty(regexp(text, '(?<!\w)(Static|Abstract|External)(?!\w)', 'once'))
-                        stack(end) = "noninstance-methods";
-                    end
-                    if keyword == "function" && ~isempty(regexp(text, '^function\s+createComponents\s*\(app\)', 'once'))
-                        if numel(stack) ~= 3 || stack(2) ~= "methods"
-                            error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization must be an instance method.");
-                        end
-                        count = count + 1;
-                        createDepth = numel(stack);
-                        start = statements(index).Span.StartOffset;
-                    end
-                end
-            end
-            if ~isempty(stack) || count ~= 1 || isempty(methodSpan)
-                error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Unique initialization method ownership cannot be proven.");
             end
         end
     end
@@ -911,7 +855,7 @@ classdef SubtreeReparentSourceEdits
                 candidate (1, 1) yamada.model.DocumentModel
             end
             batch = yamada.source.SourcePatchBatch(document.CurrentText, edits);
-            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, edits, "", struct(), movedIds);
+            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, edits, "", yamada.model.EvaluationBaseline.empty, movedIds);
             diagnostics = candidate.Diagnostics;
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "%s", strjoin(string({diagnostics.Message}), newline));

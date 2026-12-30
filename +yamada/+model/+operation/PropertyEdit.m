@@ -215,6 +215,15 @@ classdef (Abstract) PropertyEdit < yamada.model.EditOperation
                 historyChanges(index).NewValue = changes(index).Value;
             end
 
+            % A request that writes only the values the source already holds changes nothing.
+            if all(arrayfun(@(change) change.HadOldValue && isequaln(change.OldValue, change.NewValue), historyChanges))
+                entries = yamada.model.PropertyEntry.empty;
+                for change = historyChanges
+                    entries(end + 1) = document.getComponent(change.ComponentId).getProperty(change.Path); %#ok<AGROW>
+                end
+                return
+            end
+
             shadow = document.beginShadow();
             if document.tryImmediatePropertyBatch(changes)
                 document.finishShadow(shadow, @(copy) copy.applyGridLayoutEdit(gridId, changes));

@@ -48,21 +48,41 @@ classdef DocumentModel < handle
         GeneratedText string = ""
     end
 
-    properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.source.RoundTripGenerator, ...
-            ?yamada.source.NewAppGenerator, ?yamada.validation.ModelValidator, ?yamada.model.operation.SubtreeEdit, ...
-            ?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction, ?matlab.unittest.TestCase})
-        % Diagnostics - Current document-level diagnostics.
-        %   Validation keeps the findings of owners outside its scope, but no
-        %   edit is accepted or rejected from them; the editor adds its own
-        %   through presentOutput and addPresentationDiagnostics.
-        Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
+    properties (Dependent, SetAccess = private)
+        % Diagnostics - Every current finding of the document, read-only.
+        %   It joins, in order, the Open-time release warning, the source
+        %   findings, the model validation findings, the other load
+        %   findings, the reports of the latest editor operation, and the
+        %   preview reports. Each part has its own writer, so no caller can
+        %   replace or erase the findings of another part.
+        Diagnostics
+        % SourceDiagnostics - Diagnostics of the source classification, in analysis order, read-only.
+        %   They are the diagnostics that SourceFindings holds.
+        SourceDiagnostics
+        % UnknownRegions - Preserved source regions the editor does not interpret, read-only.
+        %   They are the regions that SourceFindings holds, and model inputs.
+        UnknownRegions
     end
 
-    properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.model.SourceLiteralTransaction, ...
-            ?yamada.model.SourceLiteralBatchTransaction})
-        % UnknownRegions - Preserved source regions the editor does not interpret.
-        UnknownRegions yamada.model.UnknownSourceRegion = ...
-            yamada.model.UnknownSourceRegion.empty
+    properties (SetAccess = private)
+        % LoadDiagnostics - Findings about the file this document was loaded from.
+        %   They describe the bytes as read, such as a UTF-8 BOM, so edits and
+        %   validation keep them. A successful save, which writes no BOM,
+        %   ends the BOM notice.
+        LoadDiagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
+        % SourceFindings - The source classification, in analysis order.
+        %   Each record keys one rule's diagnostic, region, or both by the
+        %   statement occurrence, stage, and execution site, so a diagnostic
+        %   and the region of the same rule move and leave together. The
+        %   parser and the source update of each edit publish the whole
+        %   list before the edit's input revision is settled; validation,
+        %   generation, and presentation never write it.
+        SourceFindings yamada.model.SourceFinding = yamada.model.SourceFinding.empty
+        % ValidationDiagnostics - Model validation findings, in component and check order.
+        %   Each carries the check that produced it. A run replaces only the
+        %   findings of the checks it completed, and the findings of a
+        %   removed component leave with it.
+        ValidationDiagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
     end
 
     properties (SetAccess = {?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
@@ -122,13 +142,23 @@ classdef DocumentModel < handle
         SourcePublication logical = false
         SourceInputRevision uint64 = uint64(0)
         HasPublishedInputStamp logical = false
+        % What the classification SourceFindings holds was checked against: StateId, the source state;
+        % BeforeText, the source its decisions started from; Previous, the findings they decided;
+        % Registry, the catalog; Model, the bindingDigest of the records; and Findings and Flags,
+        % the findings and classification flags the check accepted. Empty until a check.
+        ClassifiedSource struct = struct([])
+        % Text and Owners: the owner (SourceLocationUpdate.statementOwners) of each statement of the
+        % published source, read from the records when it was published or an edit began. StateId names
+        % the source state a classification of this document read them for, "" otherwise.
+        SourceOwners struct = struct([])
+        % The record of the classification SourceFindings holds, which the next edit's classification may reuse.
+        ClassificationRecord struct = struct([])
         SourceAnalysisData yamada.source.SourceAnalysis = yamada.source.SourceAnalysis.empty
         InputClock yamada.model.InputChangeClock = yamada.model.InputChangeClock.empty
         Evaluation yamada.model.EvaluationContext = yamada.model.EvaluationContext.empty
         CallbackPreparation struct = struct()
         PlanBaseline yamada.model.EvaluationBaseline = yamada.model.EvaluationBaseline.empty
         PlannedValidation logical = false
-        PlannedScope struct = struct()
         Validation yamada.model.ValidationReuse = yamada.model.ValidationReuse.empty
         ShadowReplay logical = false
         SavedHistoryIndex double = NaN
@@ -139,6 +169,14 @@ classdef DocumentModel < handle
         SettingStore yamada.model.SourceSettingStore = yamada.model.SourceSettingStore.empty
         % An edit transaction or a save confirmation claims the document while it runs.
         EditInProgress logical = false
+        % Reports of the latest editor operation and of the preview are presentation
+        % data: no edit, candidate, snapshot, or check copies or reads them.
+        OperationReports yamada.model.Diagnostic = yamada.model.Diagnostic.empty
+        PreviewReports yamada.model.Diagnostic = yamada.model.Diagnostic.empty
+        % AppliedEdits counts recorded edits, Undo, and Redo; a failed edit restores it.
+        % ReportedEdits is that count when the operation reports were presented.
+        AppliedEdits double = 0
+        ReportedEdits double = 0
     end
 
     properties (SetAccess = private)
@@ -154,6 +192,74 @@ classdef DocumentModel < handle
     end
 
     methods (Access = ?yamada.model.EditTransaction)
+        function recordSourceOwners(obj)
+            % recordSourceOwners Record the owner of each published statement before an edit changes any record.
+            %   An edit reads them to tell a moved statement from a deleted
+            %   one after its own changes removed or moved records. Call it
+            %   only while the document is published, so the records read
+            %   as its source. Owners already recorded for the same text are
+            %   kept.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            analysis = obj.SourceAnalysisData;
+            text = obj.CurrentText;
+            if isempty(analysis) || ~analysis.matches(text), return, end
+            published = obj.SourceOwners;
+            if ~isempty(published) && published.Text == text && ...
+                    numel(published.Owners) == numel(analysis.Statements), return, end
+            obj.SourceOwners = struct("Text", text, ...
+                "Owners", yamada.model.SourceLocationUpdate.statementOwners(obj, analysis.Statements), "StateId", "");
+        end
+
+        function inputs = analysisInputs(obj)
+            % analysisInputs Return the values that identify the inputs of the analysis results before an edit.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                inputs (1, 1) struct
+            end
+            [~, revision] = obj.inputStamp();
+            inputs = struct("Context", obj.evaluationContext(), "Text", obj.CurrentText, "StateId", obj.CurrentSource.StateId, ...
+                "Revision", revision, "HistoryIndex", obj.HistoryIndex);
+        end
+
+        function finishAnalysisUpdate(obj, kind, before)
+            % finishAnalysisUpdate Complete the analysis results of the edited document before its edit ends.
+            %   BEFORE is what analysisInputs returned before the edit, or
+            %   empty for a document that was not published then. The
+            %   publication steps of an edit update the results they know to
+            %   change, but this step does not rely on their choice: it
+            %   compares the inputs before and after the edit, repeats every
+            %   affected check they only carried, and removes the affected
+            %   cached results they only carried. An error leaves restoring
+            %   the document to yamada.model.EditTransaction. The only model
+            %   input it may write is a reference target that a publication
+            %   step left outdated.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                kind (1, 1) yamada.model.EditKind
+                before struct {mustBeScalarOrEmpty}
+            end
+            switch kind
+                case yamada.model.EditKind.Copy
+                    % A copy reads the document, so its results stay those of the same inputs.
+                    assert(isempty(before) || isequal(before, obj.analysisInputs()), ...
+                        "yamada:DocumentModel:IncompleteAnalysis", "A copy must not change the document it reads.");
+                case {yamada.model.EditKind.SetProperties, yamada.model.EditKind.EditAxes, yamada.model.EditKind.EditGrid, ...
+                        yamada.model.EditKind.InsertComponent, yamada.model.EditKind.DeleteComponent, ...
+                        yamada.model.EditKind.Cut, yamada.model.EditKind.Paste, ...
+                        yamada.model.EditKind.RenameComponent, yamada.model.EditKind.Reparent, ...
+                        yamada.model.EditKind.EditCallback, yamada.model.EditKind.Undo, yamada.model.EditKind.Redo, ...
+                        yamada.model.EditKind.ConfirmSave}
+                    obj.settleAnalysis(before);
+                otherwise
+                    error("yamada:DocumentModel:IncompleteAnalysis", ...
+                        "The %s operation has no analysis update.", string(kind));
+            end
+        end
+
         function claimEdit(obj, kind)
             % claimEdit Mark the document as owned by one running edit transaction.
             arguments (Input)
@@ -253,7 +359,6 @@ classdef DocumentModel < handle
             obj.CallbackPreparation = struct();
             obj.PlanBaseline = yamada.model.EvaluationBaseline.empty;
             obj.PlannedValidation = false;
-            obj.PlannedScope = struct();
             obj.Validation = yamada.model.ValidationReuse.empty;
             obj.ComponentLookup = dictionary(string([]), []);
             obj.ComponentLookupRevision = intmax("uint64");
@@ -269,7 +374,72 @@ classdef DocumentModel < handle
     end
 
     methods (Access = private)
-        function rebindChangedOwners(obj, target, changed, state, batch, prior)
+        function settleAnalysis(obj, before)
+            % settleAnalysis Complete the published analysis results of the current inputs and drop stale cached ones.
+            %   The source results are published together with the source, so
+            %   results of another text are an error here. Missing validation
+            %   checks run now, which needs no parse. BEFORE is what
+            %   analysisInputs returned before an edit, or empty when the
+            %   results were computed for the current inputs from the start.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                before struct {mustBeScalarOrEmpty} = struct([])
+            end
+            % The analysis, the classification record, and the statement owners must describe the current text.
+            analysis = obj.SourceAnalysisData; text = obj.CurrentText;
+            assert(~isempty(analysis) && analysis.matches(text), "yamada:DocumentModel:IncompleteAnalysis", ...
+                "The source analysis does not describe the current source.");
+            record = obj.ClassificationRecord;
+            assert(~isempty(record) && isequal(reshape(record.Texts, 1, []), string({analysis.Statements.Text})), ...
+                "yamada:DocumentModel:IncompleteAnalysis", "The source classification does not describe the current source.");
+            obj.recordSourceOwners();
+
+            % Publication refreshes the targets before validation; one it missed makes the results below run again.
+            obj.refreshReferenceTargets();
+
+            % A current result that answers every check is kept; otherwise every check runs.
+            obj.validatePropertyCommit();
+            if ~isempty(before), obj.recheckImpact(before.Context); end
+
+            % Stale caches would be ignored by their readers, but none is kept past an edit.
+            if ~isempty(obj.Evaluation) && ~obj.Evaluation.matches(obj)
+                obj.Evaluation = yamada.model.EvaluationContext.empty;
+            end
+            prepared = obj.CallbackPreparation;
+            if ~isempty(fieldnames(prepared)) && ...
+                    ~yamada.model.RevisionToken.isSame(prepared.Revision, obj.callbackRevision())
+                obj.CallbackPreparation = struct();
+            end
+            obj.PlanBaseline = yamada.model.EvaluationBaseline.empty;
+            if obj.ComponentLookupRevision ~= obj.StructureClock.Revision
+                obj.ComponentLookup = dictionary(string([]), []);
+                obj.ComponentLookupRevision = obj.StructureClock.Revision;
+            end
+        end
+
+        function recheckImpact(obj, previous)
+            % recheckImpact Repeat the checks and drop the states an edit affected but only carried from PREVIOUS.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                previous (1, 1) yamada.model.EvaluationContext
+            end
+            context = obj.evaluationContext();
+            if context == previous, return, end
+            impact = yamada.model.EditImpact(previous.inputs(), context.inputs());
+            context.dropCarried(impact);
+            performed = obj.Validation.Performed;
+            if impact.ChangesDocument && ~all(ismember(["class|", "roots|"], performed))
+                result = yamada.validation.ModelValidator.check(obj);
+            else
+                owners = impact.unanswered(yamada.validation.ModelValidator.requiredChecks(obj), performed);
+                if isempty(owners), return, end
+                [~, result] = yamada.validation.ModelValidator.validateOwners(obj, owners, true);
+            end
+            obj.Validation = obj.Validation.withChecked(result);
+            obj.publishValidationFindings(obj.Validation.Diagnostics);
+        end
+
+        function rebindChangedOwners(obj, target, changed, state, batch, prior, recordedIds)
             % rebindChangedOwners Read again the settings of owners whose statements an edit changed.
             %   TARGET holds the records, which may be this document or a
             %   candidate of it; this document reserves the setting identities.
@@ -277,6 +447,8 @@ classdef DocumentModel < handle
             %   BATCH carries to its own. PRIOR instead gives recorded
             %   settings already in the edited source, as Undo restores them.
             %   Settings whose statements cannot be carried pair up in order.
+            %   RECORDEDIDS lists, for a history replay, the identities each
+            %   owner had in the source the replay returns to.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 target (1, 1) yamada.model.DocumentModel
@@ -284,50 +456,36 @@ classdef DocumentModel < handle
                 state (1, 1) yamada.model.CurrentSourceState
                 batch (1, 1) yamada.source.SourcePatchBatch
                 prior struct = struct("Id", {}, "Settings", {})
+                recordedIds struct = struct("ComponentId", {}, "Identities", {})
             end
             identity = yamada.source.SourcePatchBatch(state.Text);
+            if isempty(changed), return, end
+            execution = yamada.model.SourceSettingRebinder.executionSequences(target, state, identity);
             for id = changed
-                other = target.getComponent(id); old = other.Settings;
+                other = target.getComponent(id);
                 % Choose the previous occurrences and the patch that carries them to the edited source.
                 recorded = prior(string({prior.Id}) == id);
+                previous = other.Settings; carrier = batch;
                 if isscalar(recorded)
-                    previous = recorded.Settings; carrier = identity;
-                else
-                    previous = other.settingSnapshot(); carrier = batch;
+                    previous = yamada.model.PropertySetting.empty; carrier = identity;
+                    for record = recorded.Settings
+                        previous(end + 1) = yamada.model.PropertySetting(record.Path, record.Value, record.Location); %#ok<AGROW>
+                    end
                 end
-                other.applyProjectedSettings(old(string({old.Method}) == "functionCall"));
-                [settings, ~, factoryArguments] = yamada.model.SourceSettingRebinder.rebind(target, other, state, identity, state.Analysis);
-
-                % Pair settings by carried statement first, then the rest in order.
-                % Locations differ in their optional fields, so read them one by one.
-                locations = {previous.Location};
-                paths = string({previous.Path}); methods = strings(1, numel(previous));
-                spans = cell(1, numel(previous)); carried = false(1, numel(previous));
-                for index = 1:numel(previous)
-                    methods(index) = locations{index}.Method;
-                    if isempty(locations{index}.SourceSpan), continue, end
-                    [spans{index}, carried(index)] = carrier.mapSpan(locations{index}.SourceSpan);
-                end
-                taken = false(1, numel(previous)); pairs = zeros(1, numel(settings));
-                for index = 1:numel(settings)
-                    setting = settings(index);
-                    same = find(~taken & carried & paths == setting.Path & methods == setting.Method);
-                    match = same(arrayfun(@(k) isequaln(spans{k}, setting.SourceSpan), same));
-                    if ~isempty(match), pairs(index) = match(1); taken(match(1)) = true; end
-                end
-                for index = find(pairs == 0)
-                    setting = settings(index);
-                    match = find(~taken & ~carried & paths == setting.Path & methods == setting.Method, 1);
-                    if ~isempty(match), pairs(index) = match; taken(match) = true; end
-                end
-                for index = find(pairs > 0)
-                    record = settings(index).toStruct(); location = locations{pairs(index)};
-                    record.Location.Id = location.Id; record.Location.SourceSnapshotId = location.SourceSnapshotId;
-                    record.Location.StatementId = location.StatementId; record.Location.InitializationScopeId = location.InitializationScopeId;
-                    settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
+                current = yamada.model.SourceSettingRebinder.read(target, other, state.Analysis, execution, state.StateId, ...
+                    other.SourceSpans.Creation, yamada.model.SourceSettingRebinder.implicitCalls(previous, carrier));
+                [settings, complete] = yamada.model.SourceSettingRebinder.identify(current.Settings, previous, carrier);
+                % Restored settings are the recorded ones, so each pairs at its own statement.
+                assert(~isscalar(recorded) || complete, "yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                    "A restored owner must return every setting it recorded, each at its own statement.");
+                replayed = recordedIds(string({recordedIds.ComponentId}) == id);
+                if isscalar(replayed)
+                    assert(numel(replayed.Identities) == numel(settings), "yamada:DocumentModel:StalePropertySetting", ...
+                        "A replayed owner must return every setting it recorded.");
+                    settings = yamada.model.SourcePropertyHistory.restoreIdentities(settings, replayed.Identities);
                 end
                 settings = obj.canonicalizeSettings(settings);
-                other.synchronizeSourceSettings(settings, factoryArguments);
+                other.synchronizeSourceSettings(settings, current.FactoryArguments);
             end
         end
 
@@ -368,10 +526,13 @@ classdef DocumentModel < handle
             % Validate before committing metadata or advancing the saved history position.
             checkpoint.assertCurrent(obj);
             if ~isempty(obj.CurrentSource) && checkpoint.ClassName ~= obj.ClassName
-                [text, history] = yamada.model.SourceHistoryRebaser.rename(obj.CurrentText, obj.History, ...
-                    obj.HistoryIndex, checkpoint.ClassName);
+                % The checkpoint renamed the history before the file was written.
+                [text, history] = checkpoint.renamedHistory(obj);
                 batch = yamada.model.SourceHistoryRebaser.lineChanges(obj.CurrentText, text);
-                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId));
+                % The renamed source keeps every statement, so each keeps its occurrence identity.
+                parsed = obj.parseSource(text);
+                parsed.keepOccurrences(obj, batch);
+                obj.publishParsedSource(obj.CurrentSource.withBatch(batch, obj.CurrentSource.StateId), parsed);
                 obj.History = history;
             end
             obj.SavedSource = checkpoint;
@@ -379,10 +540,34 @@ classdef DocumentModel < handle
             obj.FilePath = checkpoint.FilePath;
             obj.GeneratedText = checkpoint.SourceText;
             obj.markSaved();
+            % The saved file has no BOM, so the notice about the loaded bytes ends.
+            loaded = obj.LoadDiagnostics;
+            if ~isempty(loaded), obj.LoadDiagnostics = loaded(string({loaded.Code}) ~= "utf8-bom"); end
             if ~isempty(obj.CurrentSource)
                 obj.publishCurrentSource(obj.CurrentSource);
                 obj.adoptValidationProof(checkpoint.validationProof());
             end
+        end
+
+        function keepOccurrences(obj, previous, batch)
+            % keepOccurrences Give this parse's classification the statement identities of the document it edits.
+            %   PREVIOUS holds the source before BATCH and this document the
+            %   parse of the source after it. A statement that BATCH maps to
+            %   an edited statement passes its identity on.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                previous (1, 1) yamada.model.DocumentModel
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            mapping = yamada.source.EditorSourceProjection.statementMap(previous.sourceAnalysis(), obj.sourceAnalysis(), batch);
+            record = obj.ClassificationRecord; parsed = record.Occurrences;
+            record.Occurrences(mapping(mapping > 0)) = previous.ClassificationRecord.Occurrences(mapping > 0);
+            findings = obj.SourceFindings;
+            for index = 1:numel(findings)
+                at = find(parsed == findings(index).Occurrence, 1);
+                if ~isempty(at), findings(index) = findings(index).withOccurrence(record.Occurrences(at)); end
+            end
+            obj.publishSourceFindings(findings, record);
         end
 
         function endEditRestore(obj)
@@ -401,12 +586,13 @@ classdef DocumentModel < handle
             arguments (Output)
                 fields (1, :) string
             end
-            fields = ["ClassName", "FilePath", "OriginalText", "GeneratedText", "Diagnostics", ...
-                "UnknownRegions", "PendingEdits", "Encoding", "LineEnding", "Metadata", ...
+            fields = ["ClassName", "FilePath", "OriginalText", "GeneratedText", "LoadDiagnostics", ...
+                "SourceFindings", "ValidationDiagnostics", ...
+                "PendingEdits", "Encoding", "LineEnding", "Metadata", ...
                 "History", "HistoryIndex", "HistoryLimit", "RootComponentId", "Components", ...
-                "CallbackEdits", "IsDirty", "SavedSource", "ParseNotice", "CurrentSource", ...
-                "SourceTracking", "SourceInputRevision", "HasPublishedInputStamp", ...
-                "SourceAnalysisData", "InputClock", "SavedHistoryIndex", ...
+                "CallbackEdits", "IsDirty", "SavedSource", "ParseNotice", "CurrentSource", "AppliedEdits", ...
+                "SourceTracking", "SourceInputRevision", "HasPublishedInputStamp", "ClassifiedSource", ...
+                "ClassificationRecord", "SourceOwners", "SourceAnalysisData", "InputClock", "SavedHistoryIndex", ...
                 "HasSavedHistoryCheckpoint", "StructureClock", "SettingStore", "ShadowReplay"];
         end
 
@@ -483,15 +669,51 @@ classdef DocumentModel < handle
         end
     end
 
+    methods (Access = ?yamada.source.AppSourceParser)
+        function refreshReferenceTargets(obj)
+            % refreshReferenceTargets Record the component that each static reference names now.
+            %   A deletion, rename, move, or paste changes the target of a
+            %   reference even when the statement of its owner stays, so every
+            %   owner is read, whichever edit ran. A reference the rules do not
+            %   admit keeps no target. A changed target advances the input
+            %   revision, so call this before validation results are bound.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            published = obj.hasPublishedModel();
+            for component = obj.Components
+                for path = yamada.model.SubtreeReferencePolicy.Paths
+                    entry = component.getProperty(path);
+                    if isempty(entry), continue, end
+                    target = yamada.model.SubtreeReferencePolicy.findTarget(obj, component, path, entry.SourceExpression);
+                    metadata = entry.Metadata; recorded = isfield(metadata, "SubtreeReferenceId");
+                    if isempty(target)
+                        if ~recorded, continue, end
+                        metadata = rmfield(metadata, "SubtreeReferenceId");
+                    else
+                        if recorded && metadata.SubtreeReferenceId == target.Id, continue, end
+                        metadata.SubtreeReferenceId = target.Id;
+                    end
+                    entry.Metadata = metadata;
+                end
+            end
+            % The targets are read from the published source, so the document stays published.
+            if published, obj.SourceInputRevision = obj.InputClock.Revision; end
+        end
+    end
+
     methods (Access = {?yamada.model.NewAppFactory, ?yamada.source.AppSourceParser})
         function initializeSource(obj)
             % initializeSource Publish the canonical current source of a constructed document.
             %   The new-app factory and the file loader call it before an editor
-            %   receives the document, so every edited document starts published.
+            %   receives the document, so every edited document starts published
+            %   with complete analysis results.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
             obj.ensureCurrentSource();
+            % The first edit reads complete analysis results, as every later edit does.
+            obj.settleAnalysis();
         end
     end
 
@@ -510,31 +732,76 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada, ?matlab.unittest.TestCase})
-        function presentOutput(obj, source, diagnostics)
-            % presentOutput Show editor output and its findings without changing the edited state.
-            %   The source and diagnostics are presentation data: no edit or
-            %   check reads GeneratedText, and diagnostics never accept or
-            %   reject an edit. Pass an empty source to keep the shown output.
+        function presentOutput(obj, source, reports)
+            % presentOutput Show editor output and the reports of the operation that produced it.
+            %   The source and reports are presentation data: no edit or
+            %   check reads GeneratedText, and reports never accept or reject
+            %   an edit. The reports replace those of the previous operation;
+            %   findings that validation, the parser, or the load published
+            %   are already in Diagnostics and are not reports. Pass an empty
+            %   source to keep the shown output.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 source string {mustBeScalarOrEmpty}
-                diagnostics yamada.model.Diagnostic
+                reports yamada.model.Diagnostic
             end
+            assert(~any(reports.isValidation()), "yamada:DocumentModel:ValidationReport", ...
+                "Validation findings are published by validation, not presented as reports.");
             if ~isempty(source), obj.GeneratedText = source; end
-            obj.Diagnostics = diagnostics;
+            obj.OperationReports = reshape(reports, 1, []);
+            obj.ReportedEdits = obj.AppliedEdits;
         end
 
-        function addPresentationDiagnostics(obj, diagnostics)
-            % addPresentationDiagnostics Append findings of a derived view such as the preview.
+        function endReportsAfterEdit(obj)
+            % endReportsAfterEdit End the operation reports once an edit has applied since they were presented.
+            %   The reports describe the state the operation saw, such as a
+            %   blocked save. A recorded edit, Undo, or Redo leaves that state;
+            %   a gesture that changed nothing, such as renaming a component
+            %   to its own name, keeps them.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
-                diagnostics yamada.model.Diagnostic
             end
-            obj.Diagnostics = [obj.Diagnostics diagnostics];
+            if obj.AppliedEdits ~= obj.ReportedEdits, obj.OperationReports = yamada.model.Diagnostic.empty; end
+        end
+
+        function presentPreview(obj, reports)
+            % presentPreview Publish the reports of the current preview surface.
+            %   The renderer returns every report of its surface after a complete
+            %   or a partial update, so they replace all earlier preview reports.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                reports yamada.model.Diagnostic
+            end
+            assert(~any(reports.isValidation()), "yamada:DocumentModel:ValidationReport", ...
+                "Validation findings are published by validation, not presented as reports.");
+            obj.PreviewReports = reshape(reports, 1, []);
+        end
+    end
+
+    methods (Access = ?yamada.validation.ModelValidator)
+        function publishValidationResult(obj, result)
+            % publishValidationResult Replace the published findings of the checks one validation run completed.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                result (1, 1) yamada.validation.ValidationResult
+            end
+            obj.publishValidationFindings(result.merge(obj.ValidationDiagnostics, obj));
         end
     end
 
     methods (Access = ?yamada.validation.ShadowVerification)
+        function execution = shadowExecution(obj)
+            % shadowExecution Return the execution index that the records of this parsed document give its source.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                execution (1, 1) struct
+            end
+            execution = yamada.model.SourceSettingRebinder.executionSequences(obj, obj.CurrentSource, ...
+                yamada.source.SourcePatchBatch(obj.CurrentSource.Text));
+        end
+
         function view = shadowView(obj, resolve)
             % shadowView Project observable results; resolve computes them anew on a replay copy only.
             arguments (Input)
@@ -558,18 +825,18 @@ classdef DocumentModel < handle
                     "SourceExpression", {settings.SourceExpression}, "Method", {settings.Method})); %#ok<AGROW>
             end
 
-            % Diagnostics: a full validation on the copy, or only what the commit certified.
-            diagnostics = yamada.model.Diagnostic.empty; pending = strings(1, 0); certified = resolve;
+            % Validation findings: a full check of the copy, or only what the commit certified.
+            diagnostics = yamada.model.Diagnostic.empty; certified = resolve;
             if resolve
-                diagnostics = yamada.validation.ModelValidator.validate(obj);
-            elseif ~isempty(obj.Validation) && obj.Validation.isCurrent(obj)
-                diagnostics = obj.Validation.Diagnostics; pending = obj.Validation.Pending; certified = true;
+                diagnostics = yamada.validation.ModelValidator.check(obj).Diagnostics;
+            elseif ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
+                diagnostics = obj.Validation.Diagnostics; certified = true;
             end
-            projected = struct("Code", {}, "Severity", {}, "Owner", {}, "Message", {});
+            projected = struct("Code", {}, "Severity", {}, "Owner", {}, "Message", {}, "Check", {});
             for diagnostic = reshape(diagnostics, 1, [])
                 owner = names(ids == diagnostic.ComponentId); if isempty(owner), owner = ""; end
                 projected(end + 1) = struct("Code", diagnostic.Code, "Severity", diagnostic.Severity, ...
-                    "Owner", owner, "Message", diagnostic.Message); %#ok<AGROW>
+                    "Owner", owner, "Message", diagnostic.Message, "Check", diagnostic.Check); %#ok<AGROW>
             end
 
             % States: resolved anew on the copy, or read from the commit's cache without computing.
@@ -591,13 +858,16 @@ classdef DocumentModel < handle
             % Membership order depends on how records were materialized, not on the edit.
             [~, order] = sort(string({model.Name})); model = model(order);
             view = struct("Text", obj.CurrentText, "Model", model, "HasDiagnostics", certified, ...
-                "Diagnostics", projected, "Pending", pending, "States", states);
+                "Diagnostics", projected, "States", states);
         end
     end
 
     methods (Access = ?yamada.source.RoundTripGenerator)
         function diagnostics = generationDiagnostics(obj, names)
             % generationDiagnostics Check only unpublished input owners when an editor-owned baseline exists.
+            %   The baseline must be completely validated, since its evidence
+            %   answers every owner the bounded check skips; without one the
+            %   document is validated as validate does.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 names (1, :) string = strings(1, 0)
@@ -606,9 +876,12 @@ classdef DocumentModel < handle
                 diagnostics yamada.model.Diagnostic
             end
             if isempty(names) && obj.hasCurrentValidation()
-                diagnostics = obj.Validation.Diagnostics; return
+                obj.publishValidationFindings(obj.Validation.Diagnostics);
+                diagnostics = obj.reportValidation(obj.Validation.Diagnostics); return
             end
-            if isempty(obj.PlanBaseline) && isempty(obj.Evaluation)
+            % A bounded check needs a completely validated baseline to answer the owners it skips.
+            previous = obj.planBaseline();
+            if isempty(previous.validationEvidence())
                 diagnostics = yamada.validation.ModelValidator.validate(obj, names); return
             end
             changed = string({obj.Components(ismember(string({obj.Components.Name}), names)).Id});
@@ -629,11 +902,337 @@ classdef DocumentModel < handle
                     if pending, changed(end + 1) = member.Id; end %#ok<AGROW>
                 end
             end
-            previous = obj.planBaseline(); scope = previous.editScope(obj, changed);
-            checked = yamada.validation.ModelValidator.validateOwners(obj, scope.Checked, true);
-            retained = obj.Diagnostics;
-            if ~isempty(retained), retained = retained(~ismember(string({retained.ComponentId}), scope.Checked)); end
-            diagnostics = [retained checked];
+            impact = previous.editImpact(obj.evaluationContext(), changed);
+            [~, result] = yamada.validation.ModelValidator.validateOwners(obj, impact.Checked, true);
+            % Earlier validation findings stay unless this check replaces them; other findings never enter.
+            diagnostics = result.merge(obj.ValidationDiagnostics, obj);
+            obj.publishValidationFindings(diagnostics);
+            diagnostics = obj.reportValidation(diagnostics);
+        end
+    end
+
+    methods (Access = private)
+        function publishValidationFindings(obj, diagnostics)
+            % publishValidationFindings Publish a complete set of validation findings.
+            %   Source, load, operation, and preview findings are held apart,
+            %   so they keep their places.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                diagnostics yamada.model.Diagnostic
+            end
+            assert(all(diagnostics.isValidation()), "yamada:DocumentModel:UnmarkedValidation", ...
+                "Only model validation findings can replace validation findings.");
+            obj.ValidationDiagnostics = reshape(diagnostics, 1, []);
+        end
+
+        function publishSourceClassification(obj, findings)
+            % publishSourceClassification Publish a source classification, whose records carry diagnostics and regions together.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                findings yamada.model.SourceFinding
+            end
+            obj.SourceFindings = reshape(findings, 1, []);
+        end
+
+        function adoptClassification(obj, candidate, state)
+            % adoptClassification Publish a candidate's classification for STATE, the state of the same text being published.
+            %   The candidate's classification counts as checked when the
+            %   candidate published it for its own current source: after
+            %   reclassifySource, or by a parse of that source, whose state
+            %   no edit prepared. A checked classification is adopted only
+            %   by a document that holds what its decisions were made
+            %   against: the source text the candidate started from, and the
+            %   findings the decisions covered.
+            %   publishCurrentSource then requires this document's records
+            %   to read as the candidate's did.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                candidate (1, 1) yamada.model.DocumentModel
+                state (1, 1) yamada.model.CurrentSourceState
+            end
+            id = "yamada:DocumentModel:UnclassifiedSource";
+            source = candidate.CurrentSource;
+            stamp = candidate.ClassifiedSource;
+            assert(~isempty(source) && source.Text == state.Text, id, ...
+                "A candidate's classification was not made for the source being published.");
+            if ~isempty(source.Adoption)
+                assert(~isempty(stamp) && stamp.StateId == source.StateId, id, ...
+                    "A candidate's classification was not checked for the source being published.");
+                assert(isequal(candidate.SourceFindings, stamp.Findings) && ...
+                    isequal(yamada.model.DocumentModel.classificationFlags(candidate.Metadata), stamp.Flags), id, ...
+                    "A candidate's findings or flags changed after its classification was checked.");
+                assert(~isempty(obj.CurrentSource) && ~ismissing(stamp.BeforeText) && ...
+                    stamp.BeforeText == obj.CurrentSource.Text && ...
+                    isequal(stamp.Previous, obj.SourceFindings), id, ...
+                    "A candidate's classification decided the findings of another source version.");
+            end
+            obj.publishSourceClassification(candidate.SourceFindings);
+            if ~isempty(stamp), stamp.StateId = state.StateId; end
+            obj.ClassifiedSource = stamp;
+            obj.ClassificationRecord = candidate.ClassificationRecord;
+        end
+
+        function diagnostics = reportValidation(obj, diagnostics)
+            % reportValidation Precede validation findings with the Open-time release warning, as validate reports them.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                diagnostics yamada.model.Diagnostic
+            end
+            arguments (Output)
+                diagnostics yamada.model.Diagnostic
+            end
+            diagnostics = reshape(diagnostics, 1, []);
+            if isfield(obj.Metadata, "SourceReleaseDiagnostic")
+                diagnostics = [obj.Metadata.SourceReleaseDiagnostic diagnostics];
+            end
+        end
+    end
+
+    methods (Access = {?yamada.model.SourceLiteralTransaction, ?yamada.model.SourceLiteralBatchTransaction})
+        function publishAnnotations(obj, annotations)
+            % publishAnnotations Publish the validation findings carried to an edited source.
+            %   annotations is the struct that yamada.model.SourceLocationUpdate.annotations
+            %   returns. Only the validation part is published here: the
+            %   source findings are replaced by reclassifySource, which
+            %   classifies every statement of the edited source.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                annotations (1, 1) struct
+            end
+            obj.publishValidationFindings(annotations.Validation);
+        end
+
+        function publishReclassifiedSource(obj, carried, state)
+            % publishReclassifiedSource Classify the edited source of this document and publish it, as one step.
+            %   CARRIED is the Source part of the annotations and STATE the
+            %   source state the edit publishes. Call it once every record,
+            %   setting, and span of the edited source is published.
+            %   Nothing runs between the check of the classification and
+            %   the publication, so neither the records the check read nor
+            %   the findings and flags it accepted can change in between,
+            %   and the publication does not compare them again.
+            %   publishCurrentSource still compares them for a state whose
+            %   classification another document, or an earlier step,
+            %   checked.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                carried (1, 1) struct
+                state (1, 1) yamada.model.CurrentSourceState
+            end
+            % Shadow verification records the edit path that publishes, named before any helper runs.
+            caller = "";
+            if yamada.validation.ShadowVerification.isEnabled()
+                stack = dbstack(1);
+                caller = "unknown";
+                if ~isempty(stack), caller = string(stack(1).name); end
+            end
+            obj.reclassifySource(carried, state, obj.ClassificationRecord);
+            obj.publishSourceState(state, caller);
+        end
+
+        function reclassifySource(obj, carried, published, previous)
+            % reclassifySource Classify an edited source against the records the edit published.
+            %   carried is the Source part of the annotations, and published
+            %   the source state the edit publishes next. PREVIOUS is the
+            %   classification record of the document that holds the
+            %   published state before the edit, or an empty struct array
+            %   when it has none. A structuralCandidate inherits that record
+            %   from the document it was made from. The caller names it, so
+            %   no record is read implicitly from the document being
+            %   classified. Call it once
+            %   every record, setting, and span of the edited source is
+            %   published, and before the source effect summary is refreshed.
+            %   The edited records decide what became of each statement the
+            %   batch left unmapped (yamada.model.SourceLocationUpdate.resolveStatements).
+            %   Every statement is classified again, and the document flags
+            %   that statements contribute are replaced. Nothing is published unless
+            %   verifySourceClassification accepts the grounds of the result.
+            %   The check is stamped with what it was made against, so
+            %   publishCurrentSource publishes the state only while the
+            %   records and the catalog still read the same.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                carried (1, 1) struct
+                published (1, 1) yamada.model.CurrentSourceState
+                previous struct
+            end
+            carried = yamada.model.SourceLocationUpdate.resolveStatements(carried, obj);
+            % The earlier record is reusable only for the statements it was made from.
+            if ~isempty(previous) && ~isequal(previous.Texts, string({carried.Before.Statements.Text}))
+                previous = struct([]);
+            end
+            carried.Occurrences = yamada.model.SourceLocationUpdate.keptOccurrences(carried, previous);
+            record = yamada.source.SourceClassifier.reclassify(obj, carried, previous);
+            yamada.model.DocumentModel.verifySourceClassification(obj, carried, published, record);
+            % The published findings and flags are composed from the checked target log, and from nothing else.
+            [findings, flags] = yamada.source.SourceClassifier.assemble(carried.Analysis.Statements, ...
+                carried.Trace.Diagnostics, record);
+            for field = string(fieldnames(flags))'
+                obj.Metadata.(field) = flags.(field);
+            end
+            obj.publishSourceClassification(findings);
+            obj.ClassifiedSource = struct("StateId", published.StateId, "BeforeText", carried.Batch.BeforeText, ...
+                "Previous", carried.Previous, "Registry", {yamada.model.ComponentRegistry.current()}, ...
+                "Model", yamada.source.SourceClassifier.bindingDigest(obj), "Findings", obj.SourceFindings, ...
+                "Flags", yamada.model.DocumentModel.classificationFlags(obj.Metadata));
+            record.Texts = string({carried.Analysis.Statements.Text});
+            obj.ClassificationRecord = record;
+            % The edited owners resolveStatements read are those publication records for the same state.
+            obj.SourceOwners = struct("Text", published.Text, "Owners", carried.EditedOwners, ...
+                "StateId", published.StateId);
+        end
+    end
+
+    methods (Static, Access = private)
+        function verifySourceClassification(document, carried, published, record)
+            % verifySourceClassification Refuse a source classification whose grounds do not bind its result.
+            %   DOCUMENT is the edited document, CARRIED the Source part of
+            %   the annotations with resolved statements, PUBLISHED the
+            %   source state the edit publishes next, and RECORD the target
+            %   log that
+            %   yamada.source.SourceClassifier.reclassify returned for
+            %   CARRIED. The checks join, in turn, the decisions to the
+            %   findings the document holds, each decision to the evidence
+            %   of its statement's state, the record to every target of the
+            %   edited source, and the result to the record. Each check
+            %   raises yamada:DocumentModel:UnprovenClassification, so the
+            %   edit transaction restores the published findings and flags.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                carried (1, 1) struct
+                published (1, 1) yamada.model.CurrentSourceState
+                record (1, 1) struct
+            end
+            id = "yamada:DocumentModel:UnprovenClassification";
+
+            % The decisions join the source they were made against to the source being published.
+            batch = carried.Batch;
+            assert(carried.Before.matches(batch.BeforeText) && carried.Analysis.matches(batch.AfterText) && ...
+                carried.Analysis.matches(published.Text), id, ...
+                "The classification was prepared for another source version.");
+
+            % The decisions cover exactly the findings the document publishes before the edit.
+            assert(isequal(carried.Previous, document.SourceFindings), id, ...
+                "The decisions cover other findings than the document holds.");
+
+            % Every statement before the edit has one settled state; resolveStatements alone decides moved and deleted.
+            statements = carried.Statements;
+            assert(numel(statements) == numel(carried.Before.Statements), id, ...
+                "A statement before the edit has no recorded state.");
+            states = string({statements.State});
+            mapped = reshape(carried.Mapping, 1, []) > 0;
+            assert(all(ismember(states, ["unchanged" "changed" "moved" "deleted" "unmatched"])) && ...
+                all(mapped == ismember(states, ["unchanged" "changed"])) && ...
+                all([statements(states == "moved").MovedTo] > 0), id, ...
+                "A statement before the edit has no settled state.");
+
+            % Each finding before the edit starts one statement or none, recorded once in its order.
+            assert(numel(carried.FindingStatements) == numel(carried.Previous), id, ...
+                "A finding before the edit has no recorded statement.");
+
+            % The target log holds exactly one completed target for each statement and visit, in classification
+            % order and empty ones included: a target enters it only where its rules end or its replay succeeds.
+            % The expected order comes from the edited analysis, not from the log.
+            targets = yamada.source.SourceClassifier.targetsOf(numel(carried.Analysis.Statements), carried.Trace.Order);
+            assert(isequal(reshape([record.Creations.Statement], 1, []), targets.Creations) && ...
+                isequal(reshape([record.Visits.Statement], 1, []), reshape(carried.Trace.Order, 1, [])) && ...
+                isequal(reshape([record.Visits.Pass], 1, []), targets.Passes), id, ...
+                "The record does not hold one target for each statement and visit of the edited source.");
+
+            % The record keys findings with the identities the edit carried, and positions elsewhere.
+            spans = [carried.Analysis.Statements.Span];
+            occurrences = record.Prefix + ":" + string([spans.StartOffset]);
+            occurrences(carried.Occurrences ~= "") = carried.Occurrences(carried.Occurrences ~= "");
+            assert(isequal(record.Occurrences, reshape(occurrences, 1, [])), id, ...
+                "The record keys findings with other statement identities than the edit carried.");
+        end
+
+        function diagnostics = boundFindings(diagnostics, joined)
+            % boundFindings Give a parse's diagnostics the identities of the live records JOINED pairs with its records.
+            %   JOINED maps each record identity of the parse to the live
+            %   record publishParsedSource proved it reads as. A diagnostic
+            %   whose identity names no record of the parse, such as an
+            %   unresolved name, is kept as written.
+            arguments (Input)
+                diagnostics yamada.model.Diagnostic
+                joined dictionary
+            end
+            arguments (Output)
+                diagnostics yamada.model.Diagnostic
+            end
+            for index = 1:numel(diagnostics)
+                id = diagnostics(index).ComponentId;
+                if strlength(id) == 0 || ~isKey(joined, id), continue, end
+                diagnostics(index) = diagnostics(index).relocated(joined(id), diagnostics(index).SourceSpan);
+            end
+        end
+
+        function findings = boundSourceFindings(parsed, joined)
+            % boundSourceFindings Return a parse's source classification with the live identities JOINED gives (boundFindings).
+            arguments (Input)
+                parsed (1, 1) yamada.model.DocumentModel
+                joined dictionary
+            end
+            arguments (Output)
+                findings yamada.model.SourceFinding
+            end
+            findings = parsed.SourceFindings;
+            for index = 1:numel(findings)
+                if isempty(findings(index).Diagnostic), continue, end
+                findings(index) = findings(index).withOutputs( ...
+                    yamada.model.DocumentModel.boundFindings(findings(index).Diagnostic, joined), findings(index).Region);
+            end
+        end
+
+        function rejected = isEditRejection(exception)
+            % isEditRejection Tell whether an exception means that yamada refuses a candidate edit by design.
+            %   A trial may give up its candidate only for these. Any other
+            %   exception is a defect, which the caller must not hide.
+            arguments (Input)
+                exception (1, 1) MException
+            end
+            arguments (Output)
+                rejected (1, 1) logical
+            end
+            rejected = any(string(exception.identifier) == ["yamada:DocumentModel:UnsafePropertyEdit", ...
+                "yamada:DocumentModel:UnsafeSubtreeEdit", "yamada:ComponentRecord:ReadOnlyProperty", ...
+                "yamada:PropertyInsertionPlanner:UnsafePlacement", "yamada:PropertySourcePlan:UnsafeCombinedPlacement", ...
+                "yamada:FactoryCallEditor:UnsafeSource", "yamada:SourceSettingRebinder:NeedsModelParse", ...
+                "yamada:SourceLiteralTransaction:WiderProof", "yamada:SourceLiteralTransaction:InvalidValue"]);
+        end
+
+        function settings = preparedIdentity(settings, previous)
+            % preparedIdentity Give the settings of a new component the identities its prepared record reserved.
+            %   A path the record and the source each set once keeps its
+            %   identity; any other setting is new.
+            arguments (Input)
+                settings yamada.model.PropertySetting
+                previous yamada.model.PropertySetting
+            end
+            arguments (Output)
+                settings yamada.model.PropertySetting
+            end
+            keys = string({settings.Method}) + "|" + string({settings.Path});
+            recorded = string({previous.Method}) + "|" + string({previous.Path});
+            for index = 1:numel(settings)
+                at = find(recorded == keys(index));
+                if ~isscalar(at) || nnz(keys == keys(index)) ~= 1, continue, end
+                settings(index) = settings(index).withIdentity(previous(at).Id, previous(at).SourceSnapshotId);
+            end
+        end
+
+        function flags = classificationFlags(metadata)
+            % classificationFlags Return the document flags that source classification writes, false when absent.
+            arguments (Input)
+                metadata (1, 1) struct
+            end
+            arguments (Output)
+                flags (1, 1) struct
+            end
+            flags = struct("HasUnresolvedInitialization", false, "HasAxesSettingCalls", false, "HasImplicitAxesCalls", false);
+            for field = string(fieldnames(flags))'
+                if isfield(metadata, field), flags.(field) = metadata.(field); end
+            end
         end
     end
 
@@ -653,7 +1252,7 @@ classdef DocumentModel < handle
                 [~, found] = context.lookup("states:" + owner.Id);
                 if ~found, return, end
             end
-            proof = yamada.model.DocumentValidationProof(obj, obj.Validation.Diagnostics);
+            proof = yamada.model.DocumentValidationProof(obj, obj.Validation.Result);
         end
     end
 
@@ -677,7 +1276,7 @@ classdef DocumentModel < handle
             [previous, found] = context.lookup("states:" + component.Id);
             if ~found || ~isequaln(previous.Definitions, definitions), return, end
             result = yamada.validation.ModelValidator.prepareIndependentProperties(component, definitions, ...
-                states, previous.States, paths, obj.Validation.Diagnostics, batch);
+                states, previous.States, paths, obj.Validation.Result, batch);
         end
 
         function projection = prepareSettingProjection(obj, batch, execution, excludedOwner)
@@ -771,8 +1370,8 @@ classdef DocumentModel < handle
             end
             values = struct();
             fields = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
-                "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata", ...
-                "CallbackEdits", "PendingEdits"];
+                "LoadDiagnostics", "SourceFindings", "ValidationDiagnostics", ...
+                "Encoding", "LineEnding", "Metadata", "CallbackEdits", "PendingEdits"];
             for field = fields, values.(field) = obj.(field); end
             snapshot = struct("ClassName", obj.ClassName, ...
                 "Components", yamada.model.SubtreeSnapshot(obj, obj.RootComponentId), ...
@@ -844,22 +1443,50 @@ classdef DocumentModel < handle
     end
 
     methods (Access = ?yamada.source.AppSourceParser)
-        function finishParsedSource(obj, diagnostics, fullValidation)
-            % finishParsedSource Bind completed full-load diagnostics and resolved states to the final input revision.
+        function publishLoadFindings(obj, diagnostics)
+            % publishLoadFindings Publish the findings about the loaded file itself.
+            %   They include a read failure, rejected decoding or syntax, a
+            %   source the parser refuses, and a UTF-8 BOM. They are not model
+            %   inputs, so publishing them changes no input revision.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 diagnostics yamada.model.Diagnostic
+            end
+            assert(~any(diagnostics.isValidation()), "yamada:DocumentModel:ValidationSourceFinding", ...
+                "Validation findings are not load findings.");
+            obj.LoadDiagnostics = reshape(diagnostics, 1, []);
+        end
+
+        function publishSourceFindings(obj, findings, record)
+            % publishSourceFindings Publish the classification of every statement of the parsed source.
+            %   RECORD is what yamada.source.SourceClassifier.record returned
+            %   for that classification, with the Texts of its statements.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                findings yamada.model.SourceFinding
+                record struct = struct([])
+            end
+            obj.publishSourceClassification(findings);
+            obj.ClassificationRecord = record;
+        end
+
+        function finishParsedSource(obj, result, fullValidation)
+            % finishParsedSource Bind completed full-load validation and resolved states to the final input revision.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                result (1, 1) yamada.validation.ValidationResult
                 fullValidation (1, 1) logical
             end
+            obj.publishValidationFindings(result.Diagnostics);
             [~, revision] = obj.inputStamp();
             obj.SourceInputRevision = revision;
             obj.HasPublishedInputStamp = true;
-            if fullValidation && ~yamada.validation.ModelValidator.hasErrors(diagnostics)
+            if fullValidation && ~yamada.validation.ModelValidator.hasErrors(result.Diagnostics)
                 if all(arrayfun(@yamada.model.SourceOwnership.hasSource, obj.Components))
                     yamada.model.SourceSettingRebinder.executionSequences(obj, obj.CurrentSource, ...
                         yamada.source.SourcePatchBatch(obj.CurrentText));
                 end
-                obj.Validation = yamada.model.ValidationReuse(obj, obj.evaluationContext(), diagnostics);
+                obj.Validation = yamada.model.ValidationReuse(obj, obj.evaluationContext(), result, result.Completed);
             end
         end
 
@@ -977,6 +1604,26 @@ classdef DocumentModel < handle
             if ~isempty(obj.CurrentSource), text = obj.CurrentSource.Text; end
         end
 
+        function owners = publishedOwners(obj, analysis)
+            % publishedOwners Return the owner of each statement of ANALYSIS as its publication recorded it.
+            %   The owners were read from the records when the source of
+            %   ANALYSIS was published or the edit began, so an edit that
+            %   changed the records since then does not change them. Without
+            %   such a record, every statement reads as owned by none.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                analysis (1, 1) yamada.source.SourceAnalysis
+            end
+            arguments (Output)
+                owners (1, :) string
+            end
+            owners = strings(1, numel(analysis.Statements));
+            published = obj.SourceOwners;
+            if ~isempty(published) && analysis.matches(published.Text) && numel(published.Owners) == numel(owners)
+                owners = published.Owners;
+            end
+        end
+
         function analysis = sourceAnalysis(obj)
             % sourceAnalysis Return read-only derived data without changing semantic inputs.
             arguments (Input)
@@ -1050,14 +1697,54 @@ classdef DocumentModel < handle
             obj.noteInput();
         end
 
-        function set.UnknownRegions(obj, value)
-            % set.UnknownRegions Track assignments that affect semantic evaluation inputs.
+        function set.SourceFindings(obj, value)
+            % set.SourceFindings Track the regions of a classification, which are semantic evaluation inputs.
+            %   A change of diagnostics only is not a model input change.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 value
             end
-            obj.UnknownRegions = value;
-            obj.noteInput();
+            changed = ~isequaln(obj.SourceFindings.regions(), value.regions());
+            obj.SourceFindings = value;
+            if changed, obj.noteInput(); end
+        end
+
+        function value = get.SourceDiagnostics(obj)
+            % get.SourceDiagnostics Return the diagnostics of the source classification.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                value yamada.model.Diagnostic
+            end
+            value = obj.SourceFindings.diagnostics();
+        end
+
+        function value = get.UnknownRegions(obj)
+            % get.UnknownRegions Return the regions of the source classification.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                value yamada.model.UnknownSourceRegion
+            end
+            value = obj.SourceFindings.regions();
+        end
+
+        function value = get.Diagnostics(obj)
+            % get.Diagnostics Join the findings of every part in their fixed order.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                value yamada.model.Diagnostic
+            end
+            release = yamada.model.Diagnostic.empty;
+            if isfield(obj.Metadata, "SourceReleaseDiagnostic")
+                release = reshape(obj.Metadata.SourceReleaseDiagnostic, 1, []);
+            end
+            value = [release reshape(obj.SourceDiagnostics, 1, []) reshape(obj.ValidationDiagnostics, 1, []) ...
+                reshape(obj.LoadDiagnostics, 1, []) obj.OperationReports obj.PreviewReports];
         end
 
         function set.CurrentSource(obj, value)
@@ -1184,8 +1871,12 @@ classdef DocumentModel < handle
                 yamada.model.EditKind.InsertComponent, @() yamada.model.operation.ComponentEdit.insert(obj, factory, parentId, creationArguments, axesAttachment));
         end
 
-        function editAxesInspector(obj,id,path,value,action)
+        function [applied, paths] = editAxesInspector(obj,id,path,value,action)
             % editAxesInspector Validate and publish one axes setting with reversible source ownership.
+            %   applied is false when the source already has the value. paths
+            %   lists every property the edit changed, because a shared argument
+            %   changes the Title and the Subtitle. The history position cannot
+            %   tell either: it stays when a full history drops its oldest edit.
             arguments (Input)
                 obj (1,1) yamada.model.DocumentModel
                 id (1,1) string
@@ -1193,10 +1884,18 @@ classdef DocumentModel < handle
                 value
                 action (1,1) string
             end
+            arguments (Output)
+                applied (1,1) logical
+                paths (1,:) string
+            end
 
             % The body runs as one exclusive EditAxes transaction.
+            before = obj.AppliedEdits;
             yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
                 yamada.model.EditKind.EditAxes, @() yamada.model.operation.PropertyEdit.editAxes(obj, id, path, value, action));
+            applied = obj.AppliedEdits ~= before;
+            paths = strings(1, 0);
+            if applied, paths = obj.History{obj.HistoryIndex}.Paths; end
         end
 
         function entries = setProperty(obj, componentId, changes)
@@ -1307,7 +2006,8 @@ classdef DocumentModel < handle
             % Resolve the candidate initialization states.
             try
                 parsed = obj.preflightPropertyChanges(componentId, changes);
-            catch
+            catch exception
+                if ~yamada.model.DocumentModel.isEditRejection(exception), rethrow(exception); end
                 % A later stored value outside new Limits is clamped as a running component would.
                 parsed = yamada.model.DocumentModel.empty;
                 clamped = yamada.model.DocumentModel.clampedChanges(changes, candidates, before);
@@ -1315,7 +2015,8 @@ classdef DocumentModel < handle
                     try
                         parsed = obj.preflightPropertyChanges(componentId, clamped);
                         changes = clamped;
-                    catch
+                    catch exception
+                        if ~yamada.model.DocumentModel.isEditRejection(exception), rethrow(exception); end
                     end
                 end
                 if isempty(parsed), return, end
@@ -1334,7 +2035,8 @@ classdef DocumentModel < handle
                 kept = [changes struct("Path", path, "Value", {old.EffectiveValue})];
                 try
                     parsed = obj.preflightPropertyChanges(componentId, kept);
-                catch
+                catch exception
+                    if ~yamada.model.DocumentModel.isEditRejection(exception), rethrow(exception); end
                     continue
                 end
                 changes = kept;
@@ -1364,23 +2066,18 @@ classdef DocumentModel < handle
                 diagnostics yamada.model.Diagnostic
             end
 
-            % Only this editor post-commit path consumes proof; generation and saving still validate fully.
-            if ~isempty(obj.Validation) && obj.Validation.isCurrent(obj)
-                if ~isempty(obj.Validation.Pending)
-                    ids = string({obj.Components(ismember(string({obj.Components.Name}), obj.Validation.Pending)).Id});
-                    checked = yamada.validation.ModelValidator.validateOwners(obj, ids);
-                    retained = obj.Validation.Diagnostics;
-                    if ~isempty(retained), retained = retained(~ismember(string({retained.ComponentId}), ids)); end
-                    obj.Validation = obj.Validation.withChecked([retained checked]);
-                end
-                diagnostics = obj.Validation.Diagnostics;
-                obj.Diagnostics = diagnostics;
+            % Only edits publish through this path. Saving reads the published findings instead, and
+            % validates its exact output when it reparses that output.
+            % A result that does not answer every check is no proof, even for the current inputs.
+            if ~isempty(obj.Validation) && obj.Validation.isCurrent(obj) && obj.Validation.isCovered()
+                obj.publishValidationFindings(obj.Validation.Diagnostics);
+                diagnostics = obj.reportValidation(obj.Validation.Diagnostics);
                 return
             end
             % Without a current proof, the complete check is a declared fast-command fallback.
             fallback = yamada.validation.FastPathScope.allowFallback("unproven-baseline"); %#ok<NASGU>
-            diagnostics = yamada.validation.ModelValidator.validate(obj);
-            obj.Validation = yamada.model.ValidationReuse(obj, obj.evaluationContext(), diagnostics);
+            [diagnostics, ~, result] = yamada.validation.ModelValidator.validate(obj);
+            obj.Validation = yamada.model.ValidationReuse(obj, obj.evaluationContext(), result, result.Completed);
         end
 
         function entries = applyGridLayoutEdit(obj, gridId, changes)
@@ -1451,22 +2148,11 @@ classdef DocumentModel < handle
                 checkpoint (1, 1) yamada.model.SavedSourceCheckpoint
             end
 
-            % A save never interleaves with an edit or touches a document a failed restore left inconsistent.
-            obj.assertRecoverable();
-            if obj.EditInProgress
-                error("yamada:EditTransaction:Busy", "%s", ...
-                    "Cannot confirm a save while an edit or another save confirmation of this document is in progress.");
-            end
-
-            % Claim the document, because a listener woken by the reparse below must not start an edit.
-            obj.EditInProgress = true;
-            try
-                obj.adoptSavedSource(checkpoint);
-            catch exception
-                obj.EditInProgress = false;
-                rethrow(exception);
-            end
-            obj.EditInProgress = false;
+            % A save runs as an edit runs: it never interleaves with an edit, never touches a
+            % document a failed restore left inconsistent, keeps a listener woken by the reparse
+            % below from starting an edit, and restores the document if it fails partway.
+            yamada.model.EditTransaction.run(obj, yamada.model.ComponentClipboard.empty, ...
+                yamada.model.EditKind.ConfirmSave, @() obj.adoptSavedSource(checkpoint));
         end
 
         function assertRecoverable(obj)
@@ -1649,10 +2335,14 @@ classdef DocumentModel < handle
                 yamada.model.EditKind.EditCallback, @() yamada.model.operation.CallbackEdit.apply(obj, componentId, name, action, requestedHandler));
         end
 
-        function candidate = structuralCandidate(obj)
+        function candidate = structuralCandidate(obj, evaluating)
             % structuralCandidate Clone mutable data and optionally inherit unchanged value resolutions.
+            %   Without EVALUATING, the candidate inherits no evaluation
+            %   states or validation, so it may be rebound but never
+            %   classified, validated, or published.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
+                evaluating (1, 1) logical = true
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
@@ -1661,22 +2351,29 @@ classdef DocumentModel < handle
             snapshot = yamada.model.SubtreeSnapshot(obj, obj.RootComponentId);
             candidate = yamada.model.DocumentModel(obj.ClassName);
             candidate.Components = snapshot.materialize();
+            % Presentation reports belong to the shown document and are not copied.
             fields = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
-                "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata"];
+                "LoadDiagnostics", "SourceFindings", "ValidationDiagnostics", ...
+                "Encoding", "LineEnding", "Metadata"];
             for field = fields, candidate.(field) = obj.(field); end
             candidate.CallbackEdits = obj.CallbackEdits;
             % Pending deletion records are read-only inputs to generation.
             candidate.PendingEdits = obj.PendingEdits;
             candidate.SourceAnalysisData = obj.SourceAnalysisData;
             candidate.CurrentSource = obj.CurrentSource;
+            candidate.SourceOwners = obj.SourceOwners;
+            % The classification record is inherited as a value, so a classification of the candidate
+            % compares its targets with it. ClassifiedSource, the ground of publication, is not.
+            candidate.ClassificationRecord = obj.ClassificationRecord;
             candidate.SourceTracking = obj.SourceTracking;
             candidate.ParseNotice = obj.ParseNotice;
             candidate.PlanBaseline = obj.PlanBaseline;
+            if ~evaluating, return, end
             if isempty(candidate.PlanBaseline) || obj.hasCurrentValidation()
                 % The candidate reads the source document's state only through a read-only baseline.
                 candidate.PlanBaseline = yamada.model.EvaluationBaseline.empty;
                 if ~isempty(obj.Evaluation)
-                    candidate.PlanBaseline = yamada.model.EvaluationBaseline(obj.Evaluation);
+                    candidate.PlanBaseline = yamada.model.EvaluationBaseline(obj.Evaluation, obj.validationEvidence());
                 end
             end
             % Resolver entries are independent values; mutation invalidates their normal scopes.
@@ -1687,8 +2384,8 @@ classdef DocumentModel < handle
                 if obj.hasCurrentValidation()
                     current.inheritPlannedStates(yamada.model.EvaluationBaseline(previous), strings(1, 0), ...
                         yamada.source.SourcePatchBatch(obj.CurrentText));
-                    candidate.Validation = yamada.model.ValidationReuse(candidate, current, obj.Validation.Diagnostics);
-                    candidate.PlannedValidation = true; candidate.PlannedScope = obj.PlannedScope;
+                    candidate.Validation = yamada.model.ValidationReuse(candidate, current, obj.Validation.Result, strings(1, 0));
+                    candidate.PlannedValidation = true;
                 end
             end
         end
@@ -1826,13 +2523,11 @@ classdef DocumentModel < handle
             if strlength(obj.OriginalText) > 0
                 obj.CurrentSource = yamada.model.CurrentSourceState(obj.OriginalText, obj.sourceAnalysis());
             else
-                previousDiagnostics = obj.Diagnostics;
                 previousText = obj.GeneratedText;
                 % A new document generates its first source once, even inside a fast command.
                 fallback = yamada.validation.FastPathScope.allowFallback("initial-source");
                 [text, diagnostics] = yamada.source.NewAppGenerator().generate(obj);
                 clear fallback
-                obj.Diagnostics = previousDiagnostics;
                 obj.GeneratedText = previousText;
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
                     error("yamada:DocumentModel:UnsafeInitialSource", "%s", strjoin(string({diagnostics.Message}), newline));
@@ -1893,19 +2588,20 @@ classdef DocumentModel < handle
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSourceCommit", "%s", strjoin(string({diagnostics.Message}), newline));
             end
-            % Internal reparses do not run the Open-time release inference.
+            % Internal reparses do not run the Open-time release inference; the warning is load evidence.
             if isfield(obj.Metadata, "SourceReleaseDiagnostic") && ~isfield(parsed.Metadata, "SourceReleaseDiagnostic")
-                releaseDiagnostic = obj.Metadata.SourceReleaseDiagnostic;
-                parsed.Metadata.SourceReleaseDiagnostic = releaseDiagnostic;
-                parsed.Diagnostics = [releaseDiagnostic parsed.Diagnostics];
-                parsed.finishParsedSource([releaseDiagnostic diagnostics], true);
+                parsed.Metadata.SourceReleaseDiagnostic = obj.Metadata.SourceReleaseDiagnostic;
+                % Binding the validation again follows the metadata write.
+                parsed.finishParsedSource(parsed.Validation.Result, true);
             end
             assert(numel(parsed.Components) == numel(obj.Components), ...
                 "yamada:DocumentModel:SourceComponentMismatch", "Current source must retain the committed component set.");
-            % Validate the complete join before changing any live record.
+            % Validate the complete join before changing any live record; findings follow this join.
+            joined = dictionary(string([]), string([]));
             for component = obj.Components
                 other = parsed.getComponentByName(component.Name);
                 assert(~isempty(other) && component.Factory == other.Factory);
+                joined(other.Id) = component.Id;
             end
             for component = obj.Components
                 other = parsed.getComponentByName(component.Name);
@@ -1932,10 +2628,22 @@ classdef DocumentModel < handle
                 component.Metadata = other.Metadata;
                 component.synchronizeSourceSettings(settings, other.CreationArguments);
             end
-            obj.Diagnostics = parsed.Diagnostics;
-            obj.UnknownRegions = parsed.UnknownRegions;
+            % The parse classified the whole source, so its findings replace the source and
+            % validation findings. They name its own records; bind them to the live records
+            % joined by name. The load findings describe the file and stay.
+            assert(parsed.CurrentText == state.Text, "yamada:DocumentModel:UnclassifiedSource", ...
+                "The parse classified another source than the one being published.");
+            obj.publishSourceClassification(yamada.model.DocumentModel.boundSourceFindings(parsed, joined));
+            % A parse classifies its own records, which the live records now read as; it decided no earlier findings.
+            obj.ClassifiedSource = struct("StateId", state.StateId, "BeforeText", missing, ...
+                "Previous", yamada.model.SourceFinding.empty(1, 0), "Registry", {yamada.model.ComponentRegistry.current()}, ...
+                "Model", yamada.source.SourceClassifier.bindingDigest(obj), "Findings", obj.SourceFindings, ...
+                "Flags", yamada.model.DocumentModel.classificationFlags(parsed.Metadata));
+            obj.ClassificationRecord = yamada.source.SourceClassifier.withIdentities(parsed.ClassificationRecord, joined);
+            obj.publishValidationFindings(yamada.model.DocumentModel.boundFindings(parsed.ValidationDiagnostics, joined));
             obj.Metadata = parsed.Metadata;
             obj.publishCurrentSource(state.withAnalysis(parsed.sourceAnalysis()));
+            obj.refreshReferenceTargets();
             obj.adoptValidationProof(parsed.captureValidationProof());
         end
 
@@ -1965,15 +2673,17 @@ classdef DocumentModel < handle
                 name (1, 1) string
                 stateId (1, 1) string = ""
             end
-            previous = obj.evaluationContext(); ready = obj.hasCurrentValidation();
-            diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(obj.Diagnostics, batch);
+            previous = obj.evaluationContext(); evidence = obj.validationEvidence(); ready = ~isempty(evidence);
+            validation = yamada.model.SourceLocationUpdate.relocateDiagnostics(obj.ValidationDiagnostics, batch);
             execution = analysis.executionIndex();
+            % The grounds of the classification are read before any record changes.
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis, execution.Trace);
             projection = obj.prepareSettingProjection(batch, execution, strings(1, 0));
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = obj.Components
                 updates(end + 1) = yamada.model.SourceLocationUpdate(component, batch, ...
                     struct("SettingId", {}, "Value", {}), execution, analysis, obj.ownerSettingProjection(component, projection)); %#ok<AGROW>
-                updates(end).assertCurrent(component);
+                updates(end).assertApplicable();
             end
             state = obj.CurrentSource.withBatch(batch, stateId, analysis);
             % All range and source assertions precede the first live mutation.
@@ -1990,37 +2700,38 @@ classdef DocumentModel < handle
                         end
                     end
                     if setting.ValueKind == "expression" && ~isempty(setting.ValueSpan)
-                        record.Location.SourceExpression = extractBetween(state.Text, setting.ValueSpan.StartOffset, setting.ValueSpan.EndOffset);
+                        statement = analysis.Statements(analysis.statementIndices(setting.SourceSpan));
+                        record.Location.SourceExpression = yamada.source.PropertySettingSyntax.valueText(statement, setting.ValueSpan);
                     end
                     settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
                 end
                 component.synchronizeSourceSettings(settings, component.CreationArguments);
             end
-            regions = yamada.model.UnknownSourceRegion.empty;
-            for region = obj.UnknownRegions
-                [span, valid] = batch.mapSpan(region.Span); assert(valid);
-                regions(end + 1) = yamada.model.UnknownSourceRegion( ...
-                    extractBetween(state.Text, span.StartOffset, span.EndOffset), span, region.Reason); %#ok<AGROW>
-            end
-            obj.UnknownRegions = regions; obj.Diagnostics = diagnostics;
+            obj.publishValidationFindings(validation);
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
-            obj.publishCurrentSource(state);
+            % A rename changes statement text, so every statement is classified again like any edit.
+            obj.publishReclassifiedSource(annotations.Source, state);
+            % The new name may give a reference its target or take it away.
+            obj.refreshReferenceTargets();
             % An identifier change preserves settings, execution order and every literal value.
             if ready
                 context = obj.evaluationContext();
+                impact = yamada.model.EditImpact(previous.inputs(), context.inputs(), id);
                 for component = obj.Components
                     [resolved, found] = previous.lookup("states:" + component.Id);
-                    if ~found, continue, end
+                    if ~found || any(impact.Invalidated == component.Id), continue, end
                     resolved.States = resolved.States.withSourceSettings(component.Settings);
                     resolved.Diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(resolved.Diagnostics, batch);
-                    context.rememberValidatedStates(component.Id, resolved);
+                    context.rememberValidatedStates(component.Id, resolved, true);
                 end
-                if ready
-                    obj.Validation = yamada.model.ValidationReuse(obj, context, diagnostics);
-                    obj.PlannedValidation = true; obj.PlannedScope = struct("Checked", strings(1, 0), "Invalidated", strings(1, 0));
-                end
+                % The relocated validation findings still hold outside the rename's impact.
+                [~, checked] = yamada.validation.ModelValidator.validateOwners(obj, impact.Checked, true);
+                result = checked.combine(yamada.validation.ValidationResult(validation, evidence.Completed), obj);
+                obj.publishValidationFindings(result.Diagnostics);
+                obj.Validation = yamada.model.ValidationReuse(obj, context, result, checked.Completed);
+                obj.PlannedValidation = true;
             end
         end
 
@@ -2036,31 +2747,20 @@ classdef DocumentModel < handle
     end
 
     methods (Access = ?yamada.model.operation.CallbackEdit)
-        function publishCallbackSource(obj, state, candidate, componentId)
-            % publishCallbackSource Apply a known callback projection without rechecking unrelated primary values.
+        function previous = planBaseline(obj)
+            % planBaseline Read the last accepted source state while a command's semantic delta is being prepared.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
-                state (1, 1) yamada.model.CurrentSourceState
-                candidate (1, 1) yamada.model.DocumentModel
-                componentId (1, 1) string
             end
-            % Stable component and occurrence IDs come directly from the owned patch projection.
-            for component = obj.Components
-                other = candidate.getComponent(component.Id);
-                component.SourceSpans = other.SourceSpans;
-                component.Metadata = other.Metadata;
-                component.synchronizeSourceSettings(other.Settings, other.CreationArguments);
+            arguments (Output)
+                previous (1, 1) yamada.model.EvaluationBaseline
             end
-            obj.Diagnostics = candidate.Diagnostics; obj.UnknownRegions = candidate.UnknownRegions;
-            obj.Metadata = candidate.Metadata; obj.publishCurrentSource(state);
-            % Retain independent computed values, rather than adopting a candidate document or context.
-            prepared = candidate.evaluationContext();
-            context = yamada.model.EvaluationContext.fromValidated(obj);
-            context.inheritLiteralStates(prepared, componentId, yamada.source.SourcePatchBatch(state.Text), true);
-            [resolved, found] = prepared.lookup("states:" + componentId);
-            assert(found, "yamada:DocumentModel:MissingCallbackState", "The callback projection must retain its edited owner's states.");
-            context.rememberValidatedStates(componentId, resolved);
-            obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, candidate.Diagnostics);
+            previous = obj.PlanBaseline;
+            if obj.hasCurrentValidation() || isempty(previous)
+                context = obj.Evaluation;
+                if isempty(context), context = obj.evaluationContext(); end
+                previous = yamada.model.EvaluationBaseline(context, obj.validationEvidence());
+            end
         end
 
         function publishPlannedSource(obj, state, candidate)
@@ -2075,8 +2775,10 @@ classdef DocumentModel < handle
                 component.SourceSpans = other.SourceSpans; component.Metadata = other.Metadata;
                 component.synchronizeSourceSettings(other.Settings, other.CreationArguments);
             end
-            obj.Diagnostics = candidate.Diagnostics; obj.UnknownRegions = candidate.UnknownRegions;
+            obj.adoptClassification(candidate, state);
             obj.Metadata = candidate.Metadata; obj.publishCurrentSource(state);
+            % The adopted results bind to the inputs that include the refreshed targets.
+            obj.refreshReferenceTargets();
             obj.adoptPlannedResult(candidate.plannedResult());
         end
 
@@ -2140,7 +2842,8 @@ classdef DocumentModel < handle
             copy = yamada.model.DocumentModel(obj.ClassName);
             copy.Components = snapshot.materialize();
             for field = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
-                    "Diagnostics", "UnknownRegions", "Encoding", "LineEnding", "Metadata"]
+                    "LoadDiagnostics", "SourceFindings", "ValidationDiagnostics", ...
+                    "Encoding", "LineEnding", "Metadata"]
                 copy.(field) = obj.(field);
             end
             copy.CallbackEdits = obj.CallbackEdits; copy.PendingEdits = obj.PendingEdits;
@@ -2296,8 +2999,8 @@ classdef DocumentModel < handle
             component = obj.getComponent(id);
             previousContext = obj.evaluationContext();
             carryValidation = ~isempty(obj.Validation) && obj.Validation.isComplete(obj);
-            previousDiagnostics = yamada.model.Diagnostic.empty;
-            if carryValidation, previousDiagnostics = obj.Validation.Diagnostics; end
+            evidence = yamada.validation.ValidationResult.empty;
+            if carryValidation, evidence = obj.Validation.Result; end
             beforeSettings = component.Settings;
             before = obj.CurrentSource;
             if isfield(obj.Metadata, "SourceSnapshotText") && obj.Metadata.SourceSnapshotText ~= before.Text
@@ -2323,17 +3026,13 @@ classdef DocumentModel < handle
             deferred = isfield(validation, "Deferred");
             % Deferred checks compare against the accepted state before this edit.
             if deferred, baseline = obj.planBaseline(); end
-            prepared.applyModel(obj, before);
-            obj.publishCurrentSource(prepared.AfterSource);
+            prepared.applyModel(obj);
             [updates, token] = prepared.inputProjection();
             currentContext = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
                 updates, id, string({changes.Path}), token);
             obj.Evaluation = currentContext;
             if prepared.CanReuseStates
                 currentContext.inheritLiteralStates(previousContext, id, prepared.Batch, prepared.CanPreserveDocumentStates);
-            end
-            if prepared.CanReuseEligibility
-                currentContext.inheritEligibility(previousContext);
             end
             if deferred
                 obj.validateAppliedLiterals(baseline, struct("ComponentId", id, "Changes", changes), prepared.Batch, false);
@@ -2342,16 +3041,15 @@ classdef DocumentModel < handle
             elseif validation.Ready
                 currentContext.remember("states:" + id, struct("Definitions", validation.Definitions, ...
                     "States", validation.States, "Diagnostics", validation.StateDiagnostics));
-                obj.Validation = yamada.model.ValidationReuse(obj, currentContext, validation.Diagnostics);
-                obj.Diagnostics = validation.Diagnostics;
+                obj.Validation = yamada.model.ValidationReuse(obj, currentContext, validation.Result, "properties|" + id);
+                obj.publishValidationFindings(validation.Result.Diagnostics);
             elseif carryValidation && prepared.CanReuseStates
-                pending = component.Name;
-                if all(ismember(string({changes.Path}), string({beforeSettings.Path})))
-                    % Existing owned slots need no second check after their finite local proof.
-                    pending = strings(1, 0);
-                end
-                obj.Validation = yamada.model.ValidationReuse(obj, currentContext, ...
-                    yamada.model.SourceLocationUpdate.relocateDiagnostics(previousDiagnostics, prepared.Batch), pending);
+                % The transaction proved the literals, not the owner's checks, so those run on the applied values.
+                [~, checked] = yamada.validation.ModelValidator.validateOwners(obj, id);
+                obj.Validation = yamada.model.ValidationReuse(obj, currentContext, yamada.validation.ValidationResult( ...
+                    yamada.model.SourceLocationUpdate.relocateDiagnostics(evidence.Diagnostics, prepared.Batch), evidence.Completed), ...
+                    strings(1, 0)).withChecked(checked);
+                obj.publishValidationFindings(obj.Validation.Diagnostics);
             end
             edit = struct("Kind", "source-property", "ComponentId", id, "Changes", changes, ...
                 "SettingIdentities", yamada.model.SourcePropertyHistory.capture(beforeSettings, component.Settings, string({changes.Path}), ...
@@ -2415,8 +3113,7 @@ classdef DocumentModel < handle
             end
             % Check the combined final state on the applied document against the accepted one.
             baseline = obj.planBaseline();
-            prepared.applyModel(obj, before);
-            obj.publishCurrentSource(prepared.AfterSource);
+            prepared.applyModel(obj);
             obj.validateAppliedLiterals(baseline, rmfield(prepared.Specs, ["Placements", "RemovedIds"]), prepared.Batch, true);
             owners = struct("ComponentId", {}, "Changes", {}, "SettingIdentities", {}, "Insertions", {});
             for index = 1:numel(prepared.Specs)
@@ -2517,7 +3214,7 @@ classdef DocumentModel < handle
                 update = yamada.model.SourceLocationUpdate(component,batch, ...
                     struct("SettingId",{},"Value",{}),execution,state.Analysis, ...
                     obj.ownerSettingProjection(component,projection));
-                update.assertCurrent(component);
+                update.assertApplicable();
                 update.applyToCandidate(candidate.getComponent(component.Id));
                 updates(end+1) = update; %#ok<AGROW>
             end
@@ -2533,20 +3230,16 @@ classdef DocumentModel < handle
                 assert(shared == (expected.Action == "share"), ...
                     "yamada:DocumentModel:UnsafeAxesSource","The Subtitle link could not be verified.");
             end
-            [candidate.Diagnostics,candidate.UnknownRegions] = yamada.model.SourceLocationUpdate.annotations(obj,batch);
             trace = execution.Trace;
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj,batch,state.Analysis,trace);
+            candidate.publishAnnotations(annotations);
             candidate.Metadata.InitializationContext = struct("Order",trace.Order,"Certain",trace.Certain, ...
                 "Returns",trace.Returns,"Layout",state.Analysis.Layout);
-            if any(string({settings.Method}) == "functionCall")
-                candidate.Metadata.HasAxesSettingCalls = true;
-            end
+            % Axes calls change the axes flags, so every statement is classified again.
+            candidate.reclassifySource(annotations.Source, state, obj.ClassificationRecord);
             candidate.publishCurrentSource(state);
             baseline = obj.planBaseline();
-            sourceWarnings = candidate.Diagnostics(string({candidate.Diagnostics.Code}) == "implicit-axes-target");
             diagnostics = candidate.finishPlannedValidation(baseline,owner.Id,batch);
-            checked = candidate.PlannedScope.Checked;
-            sourceWarnings = sourceWarnings(ismember(string({sourceWarnings.ComponentId}),checked));
-            candidate.Diagnostics = [diagnostics sourceWarnings];
             assert(~yamada.validation.ModelValidator.hasErrors(diagnostics), ...
                 "yamada:DocumentModel:UnsafeAxesSource","%s",strjoin(string({diagnostics.Message}),newline));
 
@@ -2556,8 +3249,7 @@ classdef DocumentModel < handle
             owner.SourceSpans = updated.SourceSpans;
             owner.Metadata = updated.Metadata;
             owner.synchronizeSourceSettings(settings,factoryArguments);
-            obj.Diagnostics = candidate.Diagnostics;
-            obj.UnknownRegions = candidate.UnknownRegions;
+            obj.adoptClassification(candidate, state);
             obj.Metadata = candidate.Metadata;
             obj.publishCurrentSource(state);
             context = yamada.model.EvaluationContext.projectSource(obj,previous,updates,owner.Id,paths,token);
@@ -2637,25 +3329,6 @@ classdef DocumentModel < handle
             end
         end
 
-        function refreshChildReferenceIdentity(obj, parent)
-            % refreshChildReferenceIdentity Rebind the editor's stable tab reference after a source edit.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                parent (1, 1) yamada.model.ComponentRecord
-            end
-            selection = parent.getProperty("SelectedTab");
-            if isempty(selection), return, end
-            metadata = selection.Metadata;
-            if isfield(metadata, "SubtreeReferenceId"), metadata = rmfield(metadata, "SubtreeReferenceId"); end
-            % This runs after the edit is applied, so an unrecognized target drops the identity.
-            tab = yamada.model.SubtreeReferencePolicy.findTarget(obj, parent, "SelectedTab", selection.SourceExpression);
-            if ~isempty(tab), metadata.SubtreeReferenceId = tab.Id; end
-            published = obj.hasPublishedModel();
-            selection.Metadata = metadata;
-            % The identity is read from the source just published, so the document stays published.
-            if published, obj.SourceInputRevision = obj.InputClock.Revision; end
-        end
-
         function applySubtreeReparentState(obj, id, rootState, parentStates, components, pending)
             % applySubtreeReparentState Restore one validated hierarchy and placement state.
             arguments (Input)
@@ -2723,6 +3396,29 @@ classdef DocumentModel < handle
             parent.replaceChildren(children);
         end
 
+        function ids = creationOrder(obj)
+            % creationOrder Return the component IDs in the order a parse of the current source creates the records.
+            %   Every component must own a creation statement of the
+            %   published source, as every component of a published document does.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                ids (1, :) string
+            end
+            analysis = obj.sourceAnalysis();
+            statements = zeros(1, numel(obj.Components));
+            for index = 1:numel(obj.Components)
+                creation = obj.Components(index).SourceSpans.Creation;
+                statements(index) = analysis.statementIndices(creation);
+            end
+            targets = yamada.source.SourceClassifier.targetsOf( ...
+                numel(analysis.Statements), analysis.initialization().Order);
+            [~, ranks] = ismember(statements, targets.Creations);
+            [~, order] = sort(ranks);
+            ids = string({obj.Components(order).Id});
+        end
+
         function reorderComponents(obj, indices)
             % reorderComponents Put the components of this document in a new order.
             arguments (Input)
@@ -2735,15 +3431,22 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit, ?yamada.source.PropertyInsertionPlanner, ?yamada.source.PropertySourcePlan, ?yamada.source.SubtreeReparentSourceEdits})
-        function [candidate, state] = editedSourceCandidate(obj, text, edits, stateId, callback, relocatedIds)
+        function [candidate, state] = editedSourceCandidate(obj, text, edits, stateId, baseline, relocatedIds, recordedIds)
             % editedSourceCandidate Bind only changed owners against projected lexical and initialization indexes.
+            %   The classification of the candidate compares its targets
+            %   with the classification record of this document, which a
+            %   structuralCandidate inherits from the document it was made
+            %   from. BASELINE is given for a callback edit only: the accepted
+            %   state from before the edit staged its callbacks. RECORDEDIDS restores setting identities on replay; see
+            %   rebindChangedOwners.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 text (1, 1) string
                 edits (1, :) struct
                 stateId (1, 1) string = ""
-                callback (1, 1) struct = struct()
+                baseline yamada.model.EvaluationBaseline {mustBeScalarOrEmpty} = yamada.model.EvaluationBaseline.empty
                 relocatedIds (1, :) string = strings(1, 0)
+                recordedIds struct = struct("ComponentId", {}, "Identities", {})
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
@@ -2806,6 +3509,8 @@ classdef DocumentModel < handle
             [~, reverse] = ismember(execution.Owners, fliplr(execution.Trace.Order));
             lastVisits = numel(execution.Trace.Order) + 1 - reverse;
             projectionExecution = execution; projectionExecution.ScopeMethods = analysis.Layout.Methods;
+            % Without edits the analysis is the current one, whose sequence map belongs to the edit before it.
+            if isempty(batch.Edits), projectionExecution.SequenceMap = 1:sum(execution.Counts); end
             projection = obj.prepareSettingProjection(batch, projectionExecution, changed);
             bulkSettings = false;
             if ~isempty(projected) && isfield(projection, "Before")
@@ -2814,7 +3519,7 @@ classdef DocumentModel < handle
                 bulkSettings = isfield(candidateProjection, "Before");
                 if bulkSettings, candidate.publishSettingProjection(candidateProjection); end
             end
-            rangeExecution = rmfield(execution, "Trace");
+            rangeExecution = rmfield(projectionExecution, ["Trace" "ScopeMethods"]);
             for owner = 1:numel(obj.Components)
                 component = obj.Components(owner);
                 other = candidate.Components(candidateOrder(owner));
@@ -2842,7 +3547,7 @@ classdef DocumentModel < handle
                 else
                     update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                         rangeExecution, analysis, obj.ownerSettingProjection(component, projection));
-                    update.assertCurrent(component);
+                    update.assertApplicable();
                     if bulkSettings
                         update.applyValidated(other);
                     else
@@ -2857,37 +3562,37 @@ classdef DocumentModel < handle
                 if ~isequaln(other.Metadata, metadata), other.Metadata = metadata; end
             end
             % Partial builder plans exclude generated records that were not emitted.
-            for index = fliplr(find(execution.Owners == 0))
+            omitted = find(execution.Owners == 0);
+            for index = fliplr(omitted)
                 candidate.removeComponentAt(candidate.getComponent(obj.Components(index).Id));
             end
             execution.Owners = execution.Owners(execution.Owners > 0); analysis.rememberExecution(execution);
-            [candidate.Diagnostics, candidate.UnknownRegions] = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis);
             trace = execution.Trace;
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis, trace);
+            candidate.publishAnnotations(annotations);
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             if isfield(candidate.Metadata, "ResolvingCombinedPropertySource")
                 candidate.Metadata = rmfield(candidate.Metadata, "ResolvingCombinedPropertySource");
             end
             candidate.OriginalText = state.Text;
-            candidate.publishCurrentSource(state);
-            obj.rebindChangedOwners(candidate, changed, state, batch);
+            obj.rebindChangedOwners(candidate, changed, state, batch, struct("Id", {}, "Settings", {}), recordedIds);
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 % Property-token edits preserve creation spans; relocation may change the current axes.
                 spans = arrayfun(@(component) {component.SourceSpans.Creation}, obj.Components);
                 [~, retained] = batch.mapSpanCells(spans);
                 if ~all(retained), candidate.verifyAxesCallOwnership(text); end
             end
+            % Every statement is classified again against the records the edit left.
+            candidate.reclassifySource(annotations.Source, state, obj.ClassificationRecord);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
-            if isempty(fieldnames(callback))
+            if isempty(baseline)
                 diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), changed, batch);
             else
-                % Callback commands preserve non-callback semantics and existing diagnostics.
-                context = candidate.evaluationContext();
-                context.inheritLiteralStates(callback.Context, callback.ComponentId, batch, true);
-                candidate.getEffectivePropertyStates(callback.ComponentId);
-                candidate.Validation = yamada.model.ValidationReuse(candidate, context, candidate.Diagnostics);
-                diagnostics = candidate.Diagnostics;
+                [diagnostics, impact] = candidate.finishPlannedValidation(baseline, changed, batch);
+                % A callback changes no property, so an error it cannot affect predates it and does not reject it.
+                diagnostics = diagnostics(ismember(string({diagnostics.ComponentId}), impact.Checked));
             end
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSourceCommit", "%s", strjoin(string({diagnostics.Message}), newline));
@@ -2914,6 +3619,7 @@ classdef DocumentModel < handle
                     text = edit.SourceCandidateText;
                     diagnostics = yamada.model.Diagnostic.empty;
                 else
+                    % Generation reports to this edit; the edited source's publication replaces its findings.
                     [text, diagnostics, preparedEdits] = yamada.source.RoundTripGenerator().generate(obj);
                 end
                 if yamada.validation.ModelValidator.hasErrors(diagnostics)
@@ -2927,7 +3633,18 @@ classdef DocumentModel < handle
                 else
                     state = before.withBatch(batch, "", parsedCandidate.sourceAnalysis());
                 end
+                ids = string({obj.Components.Id});
+                settings = {obj.Components.Settings};
+                if edit.Kind == "subtree-reparent"
+                    % The moved root already shows its new state, so its recorded state names the earlier occurrences.
+                    earlier = yamada.model.PropertySetting.empty;
+                    for record = edit.BeforeRoot.Settings
+                        earlier(end + 1) = yamada.model.PropertySetting(record.Path, record.Value, record.Location); %#ok<AGROW>
+                    end
+                    settings{ids == edit.RootId} = earlier;
+                end
                 obj.publishParsedSource(state, parsedCandidate, true);
+                edit.OwnerIdentities = yamada.model.SourcePropertyHistory.ownerIdentities(ids, settings, {obj.Components.Settings});
                 edit.SourceForward = batch.Edits;
                 edit.SourceInverse = batch.InverseEdits;
                 edit.SourceBeforeId = before.StateId;
@@ -2942,6 +3659,7 @@ classdef DocumentModel < handle
             end
             obj.History{end + 1} = edit;
             obj.HistoryIndex = numel(obj.History);
+            obj.AppliedEdits = obj.AppliedEdits + 1;
             if numel(obj.History) > obj.HistoryLimit
                 obj.History(1) = [];
                 obj.HistoryIndex = obj.HistoryIndex - 1;
@@ -2959,8 +3677,10 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.operation.ComponentEdit, ?yamada.model.operation.SubtreeEdit})
-        function [candidate, state] = prepareComponentPublication(obj, candidate, batch, names, stateId, allocator, changed, prior)
-            % prepareComponentPublication Bind emitted statements and rebase existing records without whole-source parsing.
+        function [candidate, state, context] = rebindComponentPublication(obj, candidate, batch, names, stateId, allocator, changed, prior)
+            % rebindComponentPublication Bind emitted statements and rebase existing records without whole-source parsing.
+            %   CONTEXT carries what classifyComponentPublication needs to
+            %   classify and validate the rebound candidate.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 candidate (1, 1) yamada.model.DocumentModel
@@ -2974,6 +3694,7 @@ classdef DocumentModel < handle
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
+                context (1, 1) struct
             end
             changedNames = strings(1, 0);
             for id = changed, changedNames(end + 1) = obj.getComponent(id).Name; end %#ok<AGROW>
@@ -2989,22 +3710,36 @@ classdef DocumentModel < handle
                 end
                 update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                     execution, analysis, obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component); update.applyToCandidate(other);
+                update.assertApplicable(); update.applyToCandidate(other);
             end
-            candidate.bindInsertedComponents(additions, names, analysis, state, allocator);
+            candidate.bindInsertedComponents(additions, names, analysis, state, allocator, true);
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 candidate.verifyAxesCallOwnership(batch.AfterText);
             end
-            [candidate.Diagnostics, candidate.UnknownRegions] = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis);
             trace = execution.Trace;
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis, trace);
+            candidate.publishAnnotations(annotations);
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             % Changed owners read their settings from the edited source before it is published.
             allocator.rebindChangedOwners(candidate, changed, state, batch, prior);
+            ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
+            context = struct("Source", annotations.Source, "Ids", ids, "Batch", batch);
+        end
+
+        function classifyComponentPublication(obj, candidate, state, context)
+            % classifyComponentPublication Classify, summarize, and validate a candidate rebindComponentPublication prepared.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                candidate (1, 1) yamada.model.DocumentModel
+                state (1, 1) yamada.model.CurrentSourceState
+                context (1, 1) struct
+            end
+            % Every statement is classified again, so findings of removed records leave with them.
+            candidate.reclassifySource(context.Source, state, obj.ClassificationRecord);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
-            ids = unique([string({candidate.Components(ismember(string({candidate.Components.Name}), names)).Id}) removed changed], "stable");
-            diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), ids, batch);
+            diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), context.Ids, context.Batch);
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", strjoin(string({diagnostics.Message}), newline));
             end
@@ -3041,8 +3776,8 @@ classdef DocumentModel < handle
             changedNames = strings(1, 0);
             for id = changed, changedNames(end + 1) = obj.getComponent(id).Name; end %#ok<AGROW>
             [analysis, additions] = obj.sourceAnalysis().withComponentPatches(batch, names, obj, false, changedNames);
-            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis);
             execution = analysis.executionIndex();
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, analysis, execution.Trace);
             state = obj.CurrentSource.withBatch(batch, "", analysis);
             % Inserted owners have no source statements yet; binding gives them their settings.
             inserted = string({obj.Components(ismember(string({obj.Components.Name}), names)).Id});
@@ -3052,7 +3787,7 @@ classdef DocumentModel < handle
                 if ismember(component.Name, names) || ismember(component.Id, changed), continue, end
                 update = yamada.model.SourceLocationUpdate(component, batch, struct("SettingId", {}, "Value", {}), ...
                     execution, analysis, obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
+                update.assertApplicable(); updates(end + 1) = update; %#ok<AGROW>
             end
 
             % Publish the rebased locations, the emitted statements and the source.
@@ -3066,14 +3801,18 @@ classdef DocumentModel < handle
             if isfield(obj.Metadata, "HasImplicitAxesCalls") && obj.Metadata.HasImplicitAxesCalls
                 obj.verifyAxesCallOwnership(batch.AfterText);
             end
-            obj.Diagnostics = diagnostics; obj.UnknownRegions = regions;
+            obj.publishAnnotations(annotations);
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
             % Changed owners read their settings from the edited source before it is published.
             obj.rebindChangedOwners(obj, changed, state, batch);
+            % Every statement is classified again, so findings of removed records leave with them.
+            % The effect summary reads the published records, not the classification, so it may come first.
             yamada.model.SourceEffectSummary.refresh(obj);
-            obj.publishCurrentSource(state);
+            obj.publishReclassifiedSource(annotations.Source, state);
+            % The check below binds its results to the inputs that include the refreshed targets.
+            obj.refreshReferenceTargets();
 
             % Check the changed owners against the state accepted before the edit.
             diagnostics = obj.finishPlannedValidation(previous, unique([inserted removed changed], "stable"), batch);
@@ -3082,6 +3821,39 @@ classdef DocumentModel < handle
             end
             assert(obj.hasCurrentValidation(), ...
                 "yamada:DocumentModel:InvalidPreparedSource", "The emitted component block must retain its accepted input checks.");
+        end
+    end
+
+    methods (Access = ?yamada.model.operation.SubtreeEdit)
+        function assertUndoable(obj, edit, restored)
+            % assertUndoable Reject a subtree edit applied to this document whose Undo would not give back RESTORED.
+            %   The edit is applied but not yet recorded, so its Undo is
+            %   prepared, as applyComponentHistory prepares it, on the edited
+            %   document. RESTORED records the document before the edit;
+            %   the rebound candidate must hold its components and settings,
+            %   and the classified one its findings. A rejection leaves
+            %   restoring the document to the enclosing
+            %   yamada.model.EditTransaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                restored (1, 1) yamada.model.RestoreRecord
+            end
+            try
+                % A candidate equal to the validated document needs no classification; Shadow still checks it.
+                reusable = restored.provesPublication() && ~yamada.validation.ShadowVerification.isEnabled();
+                transition = obj.componentHistoryTransition(edit, false, ~reusable);
+                [candidate, state, context] = obj.rebindComponentPublication(transition.Candidate, transition.Batch, ...
+                    transition.Names, transition.StateId, obj, transition.Changed, transition.Prior);
+                restored.assertBinding(candidate, state);
+                if reusable, return, end
+                obj.classifyComponentPublication(candidate, state, context);
+                restored.assertPublication(candidate);
+            catch cause
+                exception = MException("yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                    "The edit is rejected because its Undo would not restore the source: %s", cause.message);
+                throw(exception.addCause(cause));
+            end
         end
     end
 
@@ -3135,12 +3907,67 @@ classdef DocumentModel < handle
                 edit (1, 1) struct
                 forward (1, 1) logical
             end
+            [candidate, state, changed, children, order, adding] = obj.prepareComponentHistory(edit, forward);
+            ids = string({edit.Snapshot.Records.Id});
+            if adding
+                obj.Components = [obj.Components edit.InsertedComponents];
+            else
+                obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids));
+            end
+            if isfield(edit, "BeforeOrder")
+                [~, indices] = ismember(order, string({obj.Components.Id})); obj.Components = obj.Components(indices);
+            end
+            parent = obj.getComponent(edit.ParentId);
+            parent.replaceChildren(children);
+            obj.publishParsedSource(state, candidate, true);
+        end
+
+        function [candidate, state, changed, children, order, adding] = prepareComponentHistory(obj, edit, forward)
+            % prepareComponentHistory Prepare the candidate that replaying a subtree edit publishes, leaving this document unchanged.
+            %   applyComponentHistory publishes the candidate. A deletion
+            %   prepares its own Undo through the same phases before it is
+            %   committed, so no deletion is recorded that its Undo would
+            %   then reject.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            arguments (Output)
+                candidate (1, 1) yamada.model.DocumentModel
+                state (1, 1) yamada.model.CurrentSourceState
+                changed (1, :) string
+                children (1, :) string
+                order (1, :) string
+                adding (1, 1) logical
+            end
+            transition = obj.componentHistoryTransition(edit, forward);
+            [candidate, state, context] = obj.rebindComponentPublication(transition.Candidate, transition.Batch, ...
+                transition.Names, transition.StateId, obj, transition.Changed, transition.Prior);
+            obj.classifyComponentPublication(candidate, state, context);
+            changed = transition.Changed; children = transition.Children;
+            order = transition.Order; adding = transition.Adding;
+        end
+
+        function transition = componentHistoryTransition(obj, edit, forward, evaluating)
+            % componentHistoryTransition Build the unbound candidate and source patch of one subtree history step.
+            %   Without EVALUATING, the candidate is only rebound, as
+            %   structuralCandidate describes.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                edit (1, 1) struct
+                forward (1, 1) logical
+                evaluating (1, 1) logical = true
+            end
+            arguments (Output)
+                transition (1, 1) struct
+            end
             % A deletion patch also edits the statements of these surviving owners.
-            changed = strings(1, 0); prior = struct("Id", {}, "Settings", {});
+            changed = strings(1, 0); prior = struct("Id", {}, "Settings", {}); order = strings(1, 0);
             if isfield(edit, "ChangedOwners"), changed = edit.ChangedOwners; end
             % Undo restores their recorded settings, so each returns with its own identity.
             if ~forward && isfield(edit, "ChangedSettings"), prior = edit.ChangedSettings; end
-            candidate = obj.structuralCandidate(); names = string({edit.Snapshot.Records.Name});
+            candidate = obj.structuralCandidate(evaluating); names = string({edit.Snapshot.Records.Name});
             ids = string({edit.Snapshot.Records.Id}); parent = candidate.getComponent(edit.ParentId);
             adding = forward ~= (edit.Kind == "source-subtree-delete");
             if adding
@@ -3159,19 +3986,8 @@ classdef DocumentModel < handle
             end
             parent.replaceChildren(children);
             batch = yamada.source.SourcePatchBatch(obj.CurrentText, edits);
-            [candidate, state] = obj.prepareComponentPublication(candidate, batch, names, stateId, obj, changed, prior);
-            if adding
-                obj.Components = [obj.Components edit.InsertedComponents];
-            else
-                obj.Components = obj.Components(~ismember(string({obj.Components.Id}), ids));
-            end
-            if isfield(edit, "BeforeOrder")
-                [~, indices] = ismember(order, string({obj.Components.Id})); obj.Components = obj.Components(indices);
-            end
-            parent = obj.getComponent(edit.ParentId);
-            parent.replaceChildren(children);
-            obj.publishParsedSource(state, candidate, true);
-            if ~isempty(changed), obj.refreshChildReferenceIdentity(parent); end
+            transition = struct("Candidate", candidate, "Batch", batch, "Names", names, "StateId", stateId, ...
+                "Changed", changed, "Prior", {prior}, "Children", children, "Order", order, "Adding", adding);
         end
 
         function applyIdentifierHistory(obj, edit, forward)
@@ -3205,8 +4021,7 @@ classdef DocumentModel < handle
                 forward (1, 1) logical
             end
             previousContext = obj.evaluationContext();
-            carryValidation = obj.hasCurrentValidation(); previousDiagnostics = yamada.model.Diagnostic.empty;
-            if carryValidation, previousDiagnostics = obj.Validation.Diagnostics; end
+            evidence = obj.validationEvidence(); carryValidation = ~isempty(evidence);
             [token, tracked] = previousContext.revisionToken();
             if ~tracked, token = struct(); end
             if forward
@@ -3238,14 +4053,14 @@ classdef DocumentModel < handle
                 obj, obj.CurrentSource, owner, batch, changes, placements, [removed.Id], stateId);
             settings = yamada.model.SourcePropertyHistory.restoreIdentities(settings, identities);
             projection = obj.prepareSettingProjection(batch, execution, owner.Id);
-            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, state.Analysis, execution.Trace);
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = obj.Components
                 if component.Id == owner.Id, continue, end
                 update = yamada.model.SourceLocationUpdate(component, batch, ...
                     struct("SettingId", {}, "Value", {}), execution, state.Analysis, ...
                     obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component);
+                update.assertApplicable();
                 updates(end + 1) = update; %#ok<AGROW>
             end
             [creation, valid] = batch.mapSpan(owner.SourceSpans.Creation);
@@ -3256,19 +4071,18 @@ classdef DocumentModel < handle
             for update = updates, update.applyValidated(obj.getComponent(update.ComponentId)); end
             owner.SourceSpans = struct("Declaration", declaration, "Creation", creation);
             owner.synchronizeSourceSettings(settings, factoryArguments);
-            obj.Diagnostics = diagnostics;
-            obj.UnknownRegions = regions;
+            obj.publishAnnotations(annotations);
             visits = find(execution.Trace.Order == state.Analysis.statementIndices(creation));
             owner.Metadata.InitializationCreationSequence = execution.Creation(visits);
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.publishCurrentSource(state);
+            obj.publishReclassifiedSource(annotations.Source, state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, ...
                 previousContext, updates, edit.ComponentId, string({edit.Changes.Path}), token);
             changed = struct("ComponentId", {}, "Path", {});
             for path = string({edit.Changes.Path}), changed(end + 1) = struct("ComponentId", edit.ComponentId, "Path", path); end %#ok<AGROW>
-            obj.carryHistoryValidation(previousContext, carryValidation, previousDiagnostics, batch, changed);
+            obj.carryHistoryValidation(previousContext, carryValidation, evidence, batch, changed);
         end
 
         function applySourceBatchHistory(obj, edit, forward)
@@ -3279,8 +4093,7 @@ classdef DocumentModel < handle
                 forward (1, 1) logical
             end
             previousContext = obj.evaluationContext();
-            carryValidation = obj.hasCurrentValidation(); previousDiagnostics = yamada.model.Diagnostic.empty;
-            if carryValidation, previousDiagnostics = obj.Validation.Diagnostics; end
+            evidence = obj.validationEvidence(); carryValidation = ~isempty(evidence);
             [token, tracked] = previousContext.revisionToken(); if ~tracked, token = struct(); end
             if forward, edits = edit.SourceForward; stateId = edit.SourceAfterId;
             else, edits = edit.SourceInverse; stateId = edit.SourceBeforeId; end
@@ -3307,13 +4120,13 @@ classdef DocumentModel < handle
                 obj, obj.CurrentSource, specs, batch, stateId);
             ids = string({specs.ComponentId});
             projection = obj.prepareSettingProjection(batch, execution, ids);
-            [diagnostics, regions] = yamada.model.SourceLocationUpdate.annotations(obj, batch);
+            annotations = yamada.model.SourceLocationUpdate.annotations(obj, batch, state.Analysis, execution.Trace);
             updates = yamada.model.SourceLocationUpdate.empty;
             for component = obj.Components
                 if ismember(component.Id, ids), continue, end
                 update = yamada.model.SourceLocationUpdate(component, batch, ...
                     struct("SettingId", {}, "Value", {}), execution, state.Analysis, obj.ownerSettingProjection(component, projection));
-                update.assertCurrent(component); updates(end + 1) = update; %#ok<AGROW>
+                update.assertApplicable(); updates(end + 1) = update; %#ok<AGROW>
             end
             % Prepare every changed owner's occurrence identities and spans before any publication.
             spans = cell(1, numel(bindings));
@@ -3334,14 +4147,14 @@ classdef DocumentModel < handle
                 visit = find(execution.Trace.Order == state.Analysis.statementIndices(spans{index}.Creation));
                 owner.Metadata.InitializationCreationSequence = execution.Creation(visit);
             end
-            obj.Diagnostics = diagnostics; obj.UnknownRegions = regions;
+            obj.publishAnnotations(annotations);
             trace = execution.Trace;
             obj.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", state.Analysis.Layout);
-            obj.publishCurrentSource(state);
+            obj.publishReclassifiedSource(annotations.Source, state);
             obj.Evaluation = yamada.model.EvaluationContext.projectSource(obj, previousContext, ...
                 updates, ids, unique(string({edit.Changes.Path})), token);
-            obj.carryHistoryValidation(previousContext, carryValidation, previousDiagnostics, batch, edit.Changes);
+            obj.carryHistoryValidation(previousContext, carryValidation, evidence, batch, edit.Changes);
         end
 
         function applyRecordedHistory(obj, edit, forward)
@@ -3353,8 +4166,11 @@ classdef DocumentModel < handle
             end
             obj.SourcePublication = isfield(edit, "SourceForward");
             cleanup = onCleanup(@() obj.endSourcePublication()); %#ok<NASGU>
+            % Replaying the model changes the inputs, so the accepted state is read first.
+            baseline = obj.planBaseline();
             obj.applyHistory(edit, forward);
-            obj.restoreHistorySource(edit, forward);
+            if edit.Kind ~= "callback", baseline = yamada.model.EvaluationBaseline.empty; end
+            obj.restoreHistorySource(edit, forward, baseline);
         end
 
         function stepHistory(obj, forward)
@@ -3364,6 +4180,7 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 forward (1, 1) logical
             end
+            obj.AppliedEdits = obj.AppliedEdits + 1;
             if forward
                 obj.HistoryIndex = obj.HistoryIndex + 1;
                 obj.IsDirty = true;
@@ -3372,6 +4189,19 @@ classdef DocumentModel < handle
                 obj.IsDirty = ~(obj.HasSavedHistoryCheckpoint && ...
                     obj.HistoryIndex == obj.SavedHistoryIndex);
             end
+        end
+    end
+
+    methods (Access = {?yamada.model.DocumentModel, ?yamada.model.RestoreRecord})
+        function ready = hasCurrentValidation(obj)
+            % hasCurrentValidation Require a fully checked baseline for carrying unrelated validation through a local patch.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+            end
+            arguments (Output)
+                ready (1, 1) logical
+            end
+            ready = ~isempty(obj.Validation) && obj.Validation.isComplete(obj) && obj.Validation.isTracked();
         end
     end
 
@@ -3425,8 +4255,10 @@ classdef DocumentModel < handle
             candidate.Metadata.SourceSnapshotId = state.StateId;
             candidate.Metadata.InitializationContext = struct("Order", trace.Order, "Certain", trace.Certain, ...
                 "Returns", trace.Returns, "Layout", analysis.Layout);
-            candidate.Metadata.HasUnresolvedInitialization = false;
-            candidate.Diagnostics = diagnostics;
+            % Classify the emitted statements, so the first edit finds the record a parse would leave.
+            annotations = yamada.model.SourceLocationUpdate.annotations(candidate, ...
+                yamada.source.SourcePatchBatch(text), analysis, trace);
+            candidate.reclassifySource(annotations.Source, state, struct([]));
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
             diagnostics = candidate.validatePropertyCommit();
@@ -3436,24 +4268,26 @@ classdef DocumentModel < handle
             obj.publishParsedSource(state, candidate, true);
         end
 
-        function ready = hasCurrentValidation(obj)
-            % hasCurrentValidation Require a fully checked baseline for carrying unrelated validation through a local patch.
+        function evidence = validationEvidence(obj)
+            % validationEvidence Return the complete validation of the current inputs, or empty when none is current.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
-                ready (1, 1) logical
+                evidence yamada.validation.ValidationResult
             end
-            ready = ~isempty(obj.Validation) && obj.Validation.isComplete(obj) && obj.Validation.isTracked();
+            evidence = yamada.validation.ValidationResult.empty;
+            if obj.hasCurrentValidation(), evidence = obj.Validation.Result; end
         end
 
-        function carryHistoryValidation(obj, previous, ready, diagnostics, batch, changes)
+        function carryHistoryValidation(obj, previous, ready, evidence, batch, changes)
             % carryHistoryValidation Check changed dependency scopes and preserve the proven unrelated document baseline.
+            %   evidence is the complete validation of previous; ready reports that one exists.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 previous (1, 1) yamada.model.EvaluationContext
                 ready (1, 1) logical
-                diagnostics yamada.model.Diagnostic
+                evidence yamada.validation.ValidationResult
                 batch (1, 1) yamada.source.SourcePatchBatch
                 changes (1, :) struct
             end
@@ -3464,13 +4298,8 @@ classdef DocumentModel < handle
                 component = obj.getComponent(ids); parent = obj.getComponent(component.ParentId); parentFactory = "";
                 if ~isempty(parent), parentFactory = parent.Factory; end
                 definitions = registry.getEffectiveProperties(component.Factory, parentFactory, component.CreationArguments);
-                paths = string({changes.Path}); localPaths = yamada.model.PropertyStateResolver.ownerLocalPaths(definitions);
-                local = all(ismember(paths, localPaths));
-                for path = paths
-                    definition = definitions([definitions.Path] == path);
-                    local = local && (isempty(component.Children) || ...
-                        (~definition.AbsoluteGeometryImpact && definition.GridGeometryImpact ~= "required"));
-                end
+                paths = string({changes.Path});
+                local = yamada.model.EditImpact(previous.inputs(), context.inputs(), ids).IsLocal;
                 [baseline, found] = previous.lookup("states:" + ids);
                 if local && found && isequaln(baseline.Definitions, definitions)
                     context.inheritLiteralStates(previous, ids, batch, true);
@@ -3478,23 +4307,23 @@ classdef DocumentModel < handle
                     if isempty(stateDiagnostics)
                         try
                             result = yamada.validation.ModelValidator.prepareIndependentProperties(component, definitions, ...
-                                states, baseline.States, paths, diagnostics, batch);
+                                states, baseline.States, paths, evidence, batch);
                         catch exception
                             if string(exception.identifier) ~= "yamada:SourceLiteralTransaction:InvalidValue", rethrow(exception), end
                             result = struct("Ready", false);
                         end
                         if result.Ready
                             context.rememberValidatedStates(ids, struct("Definitions", definitions, "States", result.States, ...
-                                "Diagnostics", result.StateDiagnostics));
-                            obj.Validation = yamada.model.ValidationReuse(obj, context, result.Diagnostics);
-                            obj.Diagnostics = result.Diagnostics;
+                                "Diagnostics", result.StateDiagnostics), false);
+                            obj.Validation = yamada.model.ValidationReuse(obj, context, result.Result, "properties|" + ids);
+                            obj.publishValidationFindings(result.Result.Diagnostics);
                             return
                         end
                     end
                 end
             end
             % Replayed primary changes use the same bounded accepted-input checks.
-            obj.finishPlannedValidation(yamada.model.EvaluationBaseline(previous), ids, batch);
+            obj.finishPlannedValidation(yamada.model.EvaluationBaseline(previous, evidence), ids, batch);
         end
 
         function adopted = adoptValidationProof(obj, proof, context)
@@ -3510,15 +4339,16 @@ classdef DocumentModel < handle
             adopted = false;
             if isempty(proof), return, end
             [clock, revision, tracked] = obj.inputStamp(); if ~tracked, return, end
-            [owners, diagnostics, ready] = proof.rebind(obj);
+            [owners, result, ready] = proof.rebind(obj);
             if ~ready, return, end
             if isempty(context), context = yamada.model.EvaluationContext.fromValidated(obj); end
             if ~context.matches(obj), return, end
             [currentClock, currentRevision, currentTracked] = obj.inputStamp();
             if ~currentTracked || currentClock ~= clock || currentRevision ~= revision, return, end
-            for owner = owners, context.rememberValidatedStates(owner.ComponentId, owner.Resolved); end
-            obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, diagnostics);
-            obj.Diagnostics = diagnostics; adopted = true;
+            % The proof does not tell which of its results its own document only carried.
+            for owner = owners, context.rememberValidatedStates(owner.ComponentId, owner.Resolved, true); end
+            obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, result, strings(1, 0));
+            obj.publishValidationFindings(obj.Validation.Diagnostics); adopted = true;
         end
 
         function endSourcePublication(obj)
@@ -3535,9 +4365,55 @@ classdef DocumentModel < handle
                 obj (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
             end
+            % Shadow verification records the edit path that publishes, named before any helper runs.
+            caller = "";
+            if yamada.validation.ShadowVerification.isEnabled()
+                stack = dbstack(1);
+                caller = "unknown";
+                if ~isempty(stack), caller = string(stack(1).name); end
+            end
+            % A state an edit prepared is published only with a classification checked for that
+            % state, the current catalog, and records that read as they did when it was checked.
+            if ~isempty(state.Adoption)
+                stamp = obj.ClassifiedSource;
+                assert(~isempty(stamp) && stamp.StateId == state.StateId, "yamada:DocumentModel:UnclassifiedSource", ...
+                    "An edited source can be published only after its classification was checked.");
+                assert(~isempty(stamp.Registry) && stamp.Registry == yamada.model.ComponentRegistry.current() && ...
+                    ~ismissing(stamp.Model) && stamp.Model == yamada.source.SourceClassifier.bindingDigest(obj), ...
+                    "yamada:DocumentModel:UnclassifiedSource", ...
+                    "The catalog or the records changed after the classification was checked.");
+                assert(isequal(obj.SourceFindings, stamp.Findings) && ...
+                    isequal(yamada.model.DocumentModel.classificationFlags(obj.Metadata), stamp.Flags), ...
+                    "yamada:DocumentModel:UnclassifiedSource", ...
+                    "The findings or flags changed after the classification was checked.");
+            end
+            obj.publishSourceState(state, caller);
+        end
+
+        function publishSourceState(obj, state, caller)
+            % publishSourceState Publish STATE as the current source, after its classification was accepted.
+            %   publishCurrentSource compares the classification stamp
+            %   first; publishReclassifiedSource publishes right after its
+            %   own check. CALLER is the function that called that entry,
+            %   which shadow verification records as the publishing path.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                state (1, 1) yamada.model.CurrentSourceState
+                caller (1, 1) string
+            end
             obj.PlannedValidation = false;
             obj.CurrentSource = state;
             obj.SourceAnalysisData = state.Analysis;
+            % The owners of the published statements, which the next edit reads as they are now. A
+            % classification of this document read them for this state; its records still read the same.
+            owners = obj.SourceOwners;
+            if isempty(state.Analysis)
+                obj.SourceOwners = struct([]);
+            elseif isempty(owners) || owners.StateId ~= state.StateId || owners.Text ~= state.Text
+                obj.SourceOwners = struct("Text", state.Text, ...
+                    "Owners", yamada.model.SourceLocationUpdate.statementOwners(obj, state.Analysis.Statements), ...
+                    "StateId", state.StateId);
+            end
             obj.GeneratedText = state.Text;
             obj.PendingEdits = {};
             obj.CallbackEdits = yamada.model.CallbackEdit.empty;
@@ -3547,21 +4423,9 @@ classdef DocumentModel < handle
             obj.SourceInputRevision = revision;
             obj.HasPublishedInputStamp = true;
             assert(~isempty(clock));
-        end
-
-        function previous = planBaseline(obj)
-            % planBaseline Read the last accepted source state while a command's semantic delta is being prepared.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-            end
-            arguments (Output)
-                previous (1, 1) yamada.model.EvaluationBaseline
-            end
-            previous = obj.PlanBaseline;
-            if obj.hasCurrentValidation() || isempty(previous)
-                context = obj.Evaluation;
-                if isempty(context), context = obj.evaluationContext(); end
-                previous = yamada.model.EvaluationBaseline(context);
+            % Tests compare every analysis an edit prepared with a parse of the same text.
+            if yamada.validation.ShadowVerification.isEnabled() && ~isempty(state.Adoption)
+                yamada.validation.ShadowVerification.verifyAnalysis(state, caller);
             end
         end
 
@@ -3612,8 +4476,12 @@ classdef DocumentModel < handle
             end
         end
 
-        function diagnostics = finishPlannedValidation(obj, previous, changed, batch)
+        function [diagnostics, impact] = finishPlannedValidation(obj, previous, changed, batch)
             % finishPlannedValidation Check an edit's accepted inputs and retain unrelated diagnostics and states.
+            %   Checks the edit does not repeat are carried only from the
+            %   evidence of a completely validated baseline. Without that
+            %   evidence every check runs, so the issued reuse never certifies
+            %   a check that did not run.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 previous (1, 1) yamada.model.EvaluationBaseline
@@ -3622,36 +4490,56 @@ classdef DocumentModel < handle
             end
             arguments (Output)
                 diagnostics yamada.model.Diagnostic
+                impact (1, 1) yamada.model.EditImpact
             end
             registry = yamada.model.ComponentRegistry.current();
-            scope = previous.editScope(obj, changed);
-            [token, ~] = previous.revisionToken();
-            if token.Registry ~= registry
-                scope.Checked = string({obj.Components.Id}); scope.Invalidated = scope.Checked;
-            end
             context = obj.evaluationContext();
-            context.inheritPlannedStates(previous, scope.Invalidated, batch);
-            checked = yamada.validation.ModelValidator.validateOwners(obj, scope.Checked);
-            retained = obj.Diagnostics;
-            if ~isempty(retained)
-                retained = retained(~ismember(string({retained.ComponentId}), scope.Checked) & ...
-                    ismember(string({retained.ComponentId}), ["" string({obj.Components.Id})]));
+            impact = previous.editImpact(context, changed); invalidated = impact.Invalidated;
+            [token, ~] = previous.revisionToken();
+            evidence = previous.validationEvidence();
+            if token.Registry ~= registry
+                % Checks completed under another catalog answer nothing about this one.
+                invalidated = string({obj.Components.Id});
+                evidence = yamada.validation.ValidationResult.empty;
             end
-            diagnostics = [retained checked]; obj.Diagnostics = diagnostics;
-            obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, diagnostics);
-            obj.PlannedValidation = true; obj.PlannedScope = scope;
+            context.inheritPlannedStates(previous, invalidated, batch);
+
+            published = obj.ValidationDiagnostics;
+            if isempty(evidence)
+                % Nothing certifies the checks this edit does not repeat, so every check runs again.
+                fallback = yamada.validation.FastPathScope.allowFallback("unproven-baseline"); %#ok<NASGU>
+                result = yamada.validation.ModelValidator.check(obj); performed = result.Completed;
+            else
+                % Checked owners repeat their owner checks. An owner the evidence never covered,
+                % such as an inserted one, and a moved or renamed one also get the structure checks.
+                unseen = impact.Checked(~ismember("identity|" + impact.Checked, evidence.Completed) | ...
+                    ismember(impact.Checked, impact.Restructured));
+                [~, result] = yamada.validation.ModelValidator.validateOwners(obj, setdiff(impact.Checked, unseen, "stable"));
+                if ~isempty(unseen)
+                    [~, structure] = yamada.validation.ModelValidator.validateOwners(obj, unseen, true);
+                    result = structure.combine(result, obj);
+                end
+                performed = result.Completed;
+                % The checks replace only their own earlier findings; the evidence answers the rest.
+                result = result.combine(yamada.validation.ValidationResult(published, evidence.Completed), obj);
+            end
+            diagnostics = result.Diagnostics;
+            % Validation publishes only its own findings; source findings belong to the source update.
+            obj.publishValidationFindings(diagnostics);
+            obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, result, performed);
+            obj.PlannedValidation = true;
         end
 
         function plan = plannedResult(obj)
-            % plannedResult Export independent cached values and diagnostics for an already accepted source plan.
+            % plannedResult Export independent cached values and validation findings for an already accepted source plan.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
                 plan (1, 1) struct
             end
-            plan = struct("States", obj.Evaluation.stateValues(), "Diagnostics", obj.Diagnostics, ...
-                "Scope", obj.PlannedScope);
+            plan = struct("States", obj.Evaluation.stateValues(), "Result", obj.Validation.Result, ...
+                "Performed", obj.Validation.Performed);
         end
 
         function adoptPlannedResult(obj, plan, context)
@@ -3662,9 +4550,9 @@ classdef DocumentModel < handle
                 context yamada.model.EvaluationContext = yamada.model.EvaluationContext.empty
             end
             if isempty(context), context = yamada.model.EvaluationContext.fromValidated(obj); end
-            for owner = plan.States, context.rememberValidatedStates(owner.ComponentId, owner.Resolved); end
-            obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, plan.Diagnostics);
-            obj.Diagnostics = plan.Diagnostics; obj.PlannedValidation = true; obj.PlannedScope = plan.Scope;
+            for owner = plan.States, context.rememberValidatedStates(owner.ComponentId, owner.Resolved, owner.Carried); end
+            obj.Evaluation = context; obj.Validation = yamada.model.ValidationReuse(obj, context, plan.Result, plan.Performed);
+            obj.publishValidationFindings(obj.Validation.Diagnostics); obj.PlannedValidation = true;
         end
 
         function [parsed, diagnostics] = parseSource(obj, text, filePath)
@@ -3707,8 +4595,13 @@ classdef DocumentModel < handle
             end
         end
 
-        function bindInsertedComponents(obj, statements, names, analysis, state, allocator)
+        function bindInsertedComponents(obj, statements, names, analysis, state, allocator, restoring)
             % bindInsertedComponents Recover only editor-emitted factory and property tokens with stable numeric identities.
+            %   RESTORING is true when history returns recorded components to
+            %   the source they were recorded in. Each setting then takes the
+            %   identity of the one recorded occurrence at its statement, every
+            %   recorded occurrence returns, and anything else rejects the
+            %   restore. A new component keeps no recorded identity.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 statements omal.SourceStatement
@@ -3716,111 +4609,58 @@ classdef DocumentModel < handle
                 analysis (1, 1) yamada.source.SourceAnalysis
                 state (1, 1) yamada.model.CurrentSourceState
                 allocator (1, 1) yamada.model.DocumentModel
+                restoring (1, 1) logical = false
             end
-            registry = yamada.model.ComponentRegistry.current();
             if isempty(statements), return, end
             execution = analysis.executionIndex();
+            unchanged = yamada.source.SourcePatchBatch(state.Text);
             for name = names
                 component = obj.getComponentByName(name); if isempty(component), continue, end
-                previous = component.Settings;
-                settings = yamada.model.PropertySetting.empty;
-                declaration = omal.SourceSpan.empty; creation = declaration;
-                arguments = component.CreationArguments;
-                definition = registry.sourceDefinition(component);
+                % Locate the emitted declaration and factory, and the implicit calls this record held.
+                declaration = omal.SourceSpan.empty; creation = declaration; implicit = declaration;
                 for statement = statements
-                    code = statement.Text;
-                    declared = omal.PropertyDeclarationSyntax.read(code);
+                    declared = omal.PropertyDeclarationSyntax.read(statement.Text);
                     if declared.Valid && ~declared.HasDefault && declared.Name == name
-                        declaration = statement.Span; continue
-                    end
-                    written = yamada.source.ComponentReference.targetName(code);
-                    direct = written == name;
-                    if ~direct
-                        if strlength(written) > 0, continue, end
-                        [~, target, tokens, spans, forms] = yamada.source.PropertySettingSyntax.axesCall(statement);
-                        if target ~= name, continue, end
-                        [paths, values, argumentIndices, owned, elements] = yamada.catalog.AxesSettingFunctionCatalog.match( ...
-                            forms, component.Factory, tokens, false);
-                        [ownedSpans, editable] = yamada.source.AxesSettingPlacement.ownership( ...
-                            component.Factory, paths, owned, argumentIndices, tokens, spans, elements);
-                    end
-                    index = analysis.statementIndices(statement.Span); visit = find(execution.Trace.Order == index);
-                    assert(isscalar(visit), "yamada:DocumentModel:UnsafeSubtreeEdit", "An emitted statement requires one initialization visit.");
-                    if ~direct
-                        owner = analysis.Layout.Owner(index); scopes = analysis.Layout.Methods;
-                        scope = scopes(string({scopes.Name}) == owner); assert(isscalar(scope));
-                        for effect = 1:numel(paths)
-                            location = struct("Method", "functionCall", "Syntax", "call", ...
-                                "SourceSpan", statement.Span, "ValueSpan", ownedSpans{effect}, ...
-                                "SourceSnapshotId", state.StateId, "Sequence", execution.Assignment(visit) + effect - 1, ...
-                                "IsEditable", editable(effect));
-                            setting = yamada.model.PropertySetting(paths(effect), values{effect}, location).withScope(owner, scope.Span);
-                            old = previous(string({previous.Path}) == setting.Path & string({previous.Method}) == setting.Method);
-                            if isscalar(old), setting = setting.withIdentity(old.Id, old.SourceSnapshotId); end
-                            settings(end + 1) = allocator.canonicalizeSettings(setting); %#ok<AGROW>
-                        end
-                        continue
-                    end
-                    if yamada.source.ComponentReference.creationTargetText(code) == name
+                        declaration = statement.Span;
+                    elseif yamada.source.ComponentReference.creationTargetText(statement.Text) == name
                         creation = statement.Span;
-                        [parentName, arguments, factorySettings, ~, supported] = yamada.source.PropertySettingSyntax.factory(statement, definition, state.StateId);
-                        parent = obj.getComponent(component.ParentId);
-                        root = component.Id == obj.RootComponentId && component.Factory == "uifigure" && isempty(parent) && parentName == "";
-                        assert(supported && (root || ~isempty(parent) && parentName == parent.Name), ...
-                            "yamada:DocumentModel:UnsafeSubtreeEdit", "Emitted factories must match the prepared parent and positional arguments.");
-                        component.Metadata.InitializationCreationSequence = execution.Creation(visit);
-                        component.Metadata.InitializationCreationCertain = execution.Trace.Certain(visit);
-                        owner = analysis.Layout.Owner(index); scopes = analysis.Layout.Methods;
-                        scope = scopes(string({scopes.Name}) == owner); assert(isscalar(scope));
-                        for factoryIndex = 1:numel(factorySettings)
-                            setting = registry.protectSourceSetting(definition.Id, factorySettings(factoryIndex));
-                            record = setting.toStruct();
-                            record.Location.IsEditable = record.Location.IsEditable && ~component.isReleaseUnavailable();
-                            record.Location.Sequence = execution.Creation(visit) + factoryIndex;
-                            captured = yamada.model.PropertySetting(record.Path, record.Value, record.Location).withScope(owner, scope.Span);
-                            old = previous(string({previous.Path}) == captured.Path & string({previous.Method}) == "nameValue");
-                            if isscalar(old), captured = captured.withIdentity(old.Id, old.SourceSnapshotId); end
-                            settings(end + 1) = allocator.canonicalizeSettings(captured); %#ok<AGROW>
-                        end
-                        continue
+                    elseif yamada.source.AxesSettingPlacement.restoredImplicitOwner(obj, names, statement) == name
+                        implicit(end + 1) = statement.Span; %#ok<AGROW>
                     end
-                    setting = yamada.source.PropertySettingSyntax.assignment(statement, state.StateId, ...
-                        execution.Assignment(visit), execution.Trace.Certain(visit));
-                    setting = registry.protectSourceSetting(definition.Id, setting);
-                    if component.isReleaseUnavailable()
-                        record = setting.toStruct();
-                        record.Location.IsEditable = false;
-                        setting = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
-                    end
-                    owner = analysis.Layout.Owner(index); methods = analysis.Layout.Methods;
-                    scope = methods(string({methods.Name}) == owner);
-                    assert(isscalar(scope)); setting = setting.withScope(owner, scope.Span);
-                    old = previous(string({previous.Path}) == setting.Path & string({previous.Method}) == setting.Method);
-                    if isscalar(old), setting = setting.withIdentity(old.Id, old.SourceSnapshotId); end
-                    setting = allocator.canonicalizeSettings(setting);
-                    settings(end + 1) = setting; %#ok<AGROW>
                 end
                 restoringUndeclared = component.Origin == "parsed" && isempty(component.SourceSpans.Declaration);
                 assert(~isempty(creation) && (~isempty(declaration) || restoringUndeclared), ...
                     "yamada:DocumentModel:UnsafeSubtreeEdit", "Every new component needs its declaration and factory.");
-                component.SourceSpans = struct("Declaration", declaration, "Creation", creation);
-                component.synchronizeSourceSettings(settings, arguments);
-                % Keep static reference identities on initialized entries for later structural edits.
-                for path = ["SelectedTab", "SelectedObject", "ContextMenu"]
-                    entry = component.getProperty(path);
-                    if isempty(entry) || entry.ValueKind ~= "expression", continue, end
-                    target = yamada.model.SubtreeReferencePolicy.findTarget(obj, component, path, entry.SourceExpression);
-                    if ~isempty(target), entry.Metadata.SubtreeReferenceId = target.Id; end
+
+                % Read the settings as a parse of the edited source does, then carry the recorded identities.
+                current = yamada.model.SourceSettingRebinder.read(obj, component, analysis, execution, state.StateId, creation, implicit);
+                parent = obj.getComponent(component.ParentId);
+                root = component.Id == obj.RootComponentId && component.Factory == "uifigure" && isempty(parent) && current.ParentName == "";
+                assert(root || ~isempty(parent) && current.ParentName == parent.Name, ...
+                    "yamada:DocumentModel:UnsafeSubtreeEdit", "Emitted factories must match the prepared parent and positional arguments.");
+                settings = current.Settings; previous = component.Settings;
+                if restoring
+                    [settings, complete] = yamada.model.SourceSettingRebinder.identify(settings, previous, unchanged);
+                    assert(complete, "yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                        "A restored component must return every setting it recorded.");
+                else
+                    settings = yamada.model.DocumentModel.preparedIdentity(settings, previous);
                 end
+                settings = allocator.canonicalizeSettings(settings);
+                component.Metadata.InitializationCreationSequence = current.CreationSequence;
+                component.Metadata.InitializationCreationCertain = current.CreationCertain;
+                component.SourceSpans = struct("Declaration", declaration, "Creation", creation);
+                component.synchronizeSourceSettings(settings, current.FactoryArguments);
             end
         end
 
-        function restoreHistorySource(obj, edit, forward)
+        function restoreHistorySource(obj, edit, forward, baseline)
             % restoreHistorySource Restore an already validated structural source patch after semantic history replay.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 edit (1, 1) struct
                 forward (1, 1) logical
+                baseline yamada.model.EvaluationBaseline {mustBeScalarOrEmpty}
             end
             if ~isfield(edit, "SourceForward"), return, end
             if forward
@@ -3837,15 +4677,20 @@ classdef DocumentModel < handle
                 obj.publishAxesSource(obj.getComponent(edit.ComponentId),batch,delta,stateId,edit.Paths);
                 return
             end
-            callback = struct();
-            if edit.Kind == "callback" && isfield(edit, "ComponentId")
-                callback = struct("Context", obj.Evaluation, "ComponentId", edit.ComponentId);
+            % Occurrences the edit added or removed return with the identities it recorded for them.
+            recordedIds = struct("ComponentId", {}, "Identities", {});
+            if isfield(edit, "OwnerIdentities")
+                for owned = edit.OwnerIdentities
+                    identities = owned.Before; if forward, identities = owned.After; end
+                    recordedIds(end + 1) = struct("ComponentId", owned.ComponentId, "Identities", identities); %#ok<AGROW>
+                end
             end
-            [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, callback);
-            if isempty(fieldnames(callback))
+            [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, baseline, strings(1, 0), recordedIds);
+            if isempty(baseline)
                 obj.publishParsedSource(state, candidate, true);
             else
-                obj.publishCallbackSource(state, candidate, callback.ComponentId);
+                % A callback edit may keep errors it did not cause, which publishParsedSource rejects.
+                obj.publishPlannedSource(state, candidate);
             end
         end
 

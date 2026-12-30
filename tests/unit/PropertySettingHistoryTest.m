@@ -37,6 +37,23 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertySettingH
             end
         end
 
+        % Guarantee: an edit of a value that initialization reads on several visits gives every occurrence of that value the new value, also after Undo and Redo.
+        % Failure mode: only the occurrence the editor shows takes the new value, so the model keeps the old text of the other visit beside the edited source.
+        function editOfRepeatedlyRunValueUpdatesEveryVisit(testCase)
+            % editOfRepeatedlyRunValueUpdatesEveryVisit Edit a label text that a helper method writes twice.
+            source = strjoin(["classdef SettingApp < handle", "properties", "UIFigure", "StatusLabel", "end", ...
+                "methods", "function app = SettingApp", "app.UIFigure = uifigure(""Visible"", ""off"");", ...
+                "app.StatusLabel = uilabel(app.UIFigure);", "Run(app);", "Run(app);", "end", ...
+                "function Run(app)", "app.StatusLabel.Text = ""inside"";", "end", "end", "end"], string(newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            opened = EditAssertions.capture(document);
+            label = document.getComponentByName("StatusLabel");
+            document.commitPropertyChanges(label.Id, struct("Path", "Text", "Value", {'edited'}));
+            EditAssertions.verifySource(testCase, document);
+            testCase.verifyEqual(string({label.getSettings("Text").LiteralValue}), ["edited" "edited"]);
+            EditAssertions.verifyReplay(testCase, document, opened, EditAssertions.capture(document));
+        end
+
         function subtreeDeletionRemovesAllHistoricalAssignments(testCase)
             % subtreeDeletionRemovesAllHistoricalAssignments Avoid leaving shadowed settings after deletion.
             % Guarantee: deleting a component removes every assignment to it.

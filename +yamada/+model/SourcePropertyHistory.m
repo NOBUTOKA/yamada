@@ -40,6 +40,31 @@ classdef SourcePropertyHistory
             history = struct("Targets", targets, "Removed", removed, "Added", added);
         end
 
+        function owners = ownerIdentities(ids, before, after)
+            % ownerIdentities Record the occurrence identities of each owner whose set of occurrences an edit changed.
+            %   BEFORE and AFTER hold the settings of each component of IDS.
+            %   An owner that keeps every occurrence needs no record, because
+            %   replay carries its identities with the source patch.
+            arguments (Input)
+                ids (1, :) string
+                before (1, :) cell
+                after (1, :) cell
+            end
+            arguments (Output)
+                owners (1, :) struct
+            end
+            owners = struct("ComponentId", {}, "Before", {}, "After", {});
+            for index = 1:numel(ids)
+                old = before{index}; current = after{index};
+                % A value the edit has staged but not yet written is no occurrence of the source.
+                old = old(~startsWith(string({old.SourceSnapshotId}), "pending:"));
+                if isequal([old.Id], [current.Id]), continue, end
+                owners(end + 1) = struct("ComponentId", ids(index), ...
+                    "Before", yamada.model.SourcePropertyHistory.identities(old, true(1, numel(old))), ...
+                    "After", yamada.model.SourcePropertyHistory.identities(current, true(1, numel(current)))); %#ok<AGROW>
+            end
+        end
+
         function settings = restoreIdentities(settings, identities)
             % restoreIdentities Restore only primary occurrence identities after current positions are derived from source.
             arguments (Input)

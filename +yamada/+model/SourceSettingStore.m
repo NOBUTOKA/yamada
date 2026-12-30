@@ -240,7 +240,8 @@ classdef SourceSettingStore < handle
             arguments (Input)
                 obj (1, 1) yamada.model.SourceSettingStore
             end
-            slots = find(obj.Active);
+            % find returns a 0-by-0 result for a single inactive slot, so keep the row that the sort keys need.
+            slots = reshape(find(obj.Active), 1, []);
             [~, order] = sortrows([obj.SourceStarts(slots)' obj.ValueStarts(slots)'], [1 2]);
             obj.SourceOrder = slots(order);
         end

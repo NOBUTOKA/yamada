@@ -86,8 +86,8 @@ classdef (Abstract) CallbackEdit < yamada.model.EditOperation
                 after(end + 1) = yamada.model.CallbackEdit(componentId, name, action, handler, method, original, document.CurrentText, expression);
             end
 
-            % Apply only owned callback patches; value and hierarchy validation remains valid.
-            previousContext = document.evaluationContext();
+            % Apply only owned callback patches. The accepted state is read before staging changes the inputs.
+            baseline = document.planBaseline();
             scope = yamada.validation.FastPathScope.enter("callback"); %#ok<NASGU>
             document.stageCallbackEdits(after);
             [patches, diagnostics] = yamada.source.CallbackSourceEdits.build(document);
@@ -97,12 +97,13 @@ classdef (Abstract) CallbackEdit < yamada.model.EditOperation
             patches = yamada.source.CallbackSourceEdits.combineInsertions(patches);
             patches = yamada.source.SourceFormatting.cleanDeletions(document.CurrentText, patches);
             batch = yamada.source.SourcePatchBatch(document.CurrentText, patches);
-            callback = struct("Context", previousContext, "ComponentId", componentId);
-            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, batch.Edits, "", callback);
-            beforeSource = document.CurrentSource;
-            document.publishCallbackSource(candidate.CurrentSource, candidate, componentId);
+            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, batch.Edits, "", baseline);
+            beforeSource = document.CurrentSource; beforeSettings = component.Settings;
+            document.publishPlannedSource(candidate.CurrentSource, candidate);
             edit = struct("Kind", "callback", "ComponentId", componentId, "Before", before, ...
-                "After", after, "DeletedHandler", state.HandlerName, "SourceForward", batch.Edits, ...
+                "After", after, "DeletedHandler", state.HandlerName, ...
+                "OwnerIdentities", yamada.model.SourcePropertyHistory.ownerIdentities(componentId, {beforeSettings}, {component.Settings}), ...
+                "SourceForward", batch.Edits, ...
                 "SourceInverse", batch.InverseEdits, "SourceBeforeId", beforeSource.StateId, "SourceAfterId", document.CurrentSource.StateId);
             document.recordPublishedEdit(edit);
         end

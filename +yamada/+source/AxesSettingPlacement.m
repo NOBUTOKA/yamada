@@ -45,6 +45,35 @@ classdef AxesSettingPlacement
             call.IsSelection = call.Name == "axes" && ~call.IsBlocked && strlength(call.Target) > 0 && isempty(call.Tokens);
         end
 
+        function name = restoredImplicitOwner(document, names, statement)
+            % restoredImplicitOwner Return the record among NAMES that already holds the implicit call STATEMENT.
+            %   History that restores a component also restores its records
+            %   with the settings an implicit axes call gave them, at the
+            %   spans of the source it restores. A record that holds
+            %   implicitCall settings at exactly the span of STATEMENT is the
+            %   target the call had; any other inserted statement has none.
+            %   NAME is empty unless exactly one record of NAMES holds them.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                names (1, :) string
+                statement (1, 1) omal.SourceStatement
+            end
+            arguments (Output)
+                name (1, 1) string
+            end
+            name = "";
+            owners = strings(1, 0);
+            for candidate = names
+                component = document.getComponentByName(candidate);
+                if isempty(component) || isempty(component.Settings), continue, end
+                settings = component.Settings;
+                held = string({settings.Method}) == "functionCall" & string({settings.Syntax}) == "implicitCall" & ...
+                    arrayfun(@(setting) isequal(setting.SourceSpan, statement.Span), settings);
+                if any(held), owners(end + 1) = candidate; end %#ok<AGROW>
+            end
+            if isscalar(owners), name = owners; end
+        end
+
         function effects = callEffects(call, factory, implicit)
             % callEffects Return the catalogued effects of a recognized call on an axes of one factory.
             %   Paths is empty when no reviewed form accepts the tokens. Explicit targets

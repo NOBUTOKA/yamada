@@ -43,7 +43,9 @@ classdef (TestTags = {'fast', 'model', 'generation'}) FastPathScopeTest < matlab
                 "yamada:DocumentModel:InvalidComponentName");
             yamada.validation.FastPathScope.resetCalls();
             FastPathScopeTest.command("rename", @() document.renameComponent(button.Id, "RunButton"));
+            % The shadow comparison is the test harness's own work, not command work.
             calls = yamada.validation.FastPathScope.calls();
+            if isKey(calls, "shadow-verification"), calls("shadow-verification") = []; end
             testCase.verifyEqual(keys(calls), "unproven-baseline");
             testCase.verifySubstring(document.CurrentText, "app.RunButton");
         end

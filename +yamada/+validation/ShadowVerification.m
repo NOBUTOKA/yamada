@@ -4,12 +4,20 @@ classdef ShadowVerification
     %   property commit, replays the same request on the copy with every fast
     %   path disabled, and asks this class to compare the two results. The
     %   comparison covers the generated source, the component model that
-    %   Preview renders, the published diagnostics, and the cached effective
+    %   Preview renders, the model validation findings, and the cached effective
     %   states that the Inspector and Preview read, including replayed axes
-    %   call effects. It reads the committed document only; all full-path work
-    %   runs on the copy. A mismatch raises
-    %   yamada:validation:ShadowMismatch. The switch is off by default and is
-    %   intended for tests.
+    %   call effects. Source findings are compared with an independent parse of
+    %   the committed text instead, so a defect that both paths share still
+    %   differs. It reads the committed document only; all full-path work runs
+    %   on the copy or the independent parse. Every source analysis a document
+    %   publishes after preparing it from an earlier one is also compared with
+    %   a parse of its text (verifyAnalysis), whatever edit produced it, and
+    %   reachedPaths names the publishing functions that were compared. After
+    %   every edit of a published document, its source findings and the flags
+    %   its statements contribute are compared with the same parse
+    %   (verifyClassification). A
+    %   mismatch raises yamada:validation:ShadowMismatch. The switch is off by
+    %   default and is intended for tests.
     %
     %   Example:
     %       previous = yamada.validation.ShadowVerification.enable(true);
@@ -27,6 +35,19 @@ classdef ShadowVerification
             previous = yamada.validation.ShadowVerification.switchState(true, value);
         end
 
+        function paths = reachedPaths(reset)
+            % reachedPaths Return the functions whose published analyses were compared since the last reset.
+            %   Pass true to clear the record after reading it.
+            arguments (Input)
+                reset (1, 1) logical = false
+            end
+            arguments (Output)
+                paths (1, :) string
+            end
+            paths = yamada.validation.ShadowVerification.reachedState(false, "");
+            if reset, yamada.validation.ShadowVerification.reachedState(false, "", true); end
+        end
+
         function result = isEnabled()
             % isEnabled Return whether fast-path commits are compared with the full path.
             arguments (Output)
@@ -36,7 +57,7 @@ classdef ShadowVerification
         end
     end
 
-    methods (Static, Access = ?yamada.model.DocumentModel)
+    methods (Static, Access = {?yamada.model.DocumentModel, ?yamada.model.EditTransaction})
         function verify(document, candidate, replay)
             % verify Replay a committed request on the copy and require identical observable results.
             arguments (Input)
@@ -58,13 +79,26 @@ classdef ShadowVerification
                 mismatches(end + 1) = "component model (" + yamada.validation.ShadowVerification.firstDifference(fast.Model, full.Model, "Model") + ")";
             end
 
-            % Published diagnostics are compared only when the fast path certified them.
+            % Validation findings are compared only when the fast path certified them.
             if fast.HasDiagnostics
-                skip = fast.Pending;
-                if ~isequal(yamada.validation.ShadowVerification.diagnosticKeys(fast.Diagnostics, skip), ...
-                        yamada.validation.ShadowVerification.diagnosticKeys(full.Diagnostics, skip))
+                % Certified results are model validation findings.
+                if any(string({fast.Diagnostics.Check}) == "")
+                    mismatches(end + 1) = "validation findings (other findings certified)";
+                end
+                if ~isequal(yamada.validation.ShadowVerification.diagnosticKeys(fast.Diagnostics), ...
+                        yamada.validation.ShadowVerification.diagnosticKeys(full.Diagnostics))
                     mismatches(end + 1) = "diagnostics";
                 end
+            end
+
+            % Source findings are compared with an independent parse of the committed text,
+            % because the full path on the copy can share a defect with the fast path.
+            reference = yamada.source.AppSourceParser.parseText(fast.Text);
+            live = yamada.validation.ShadowVerification.sourceKeys(document, document.SourceFindings);
+            parsed = yamada.validation.ShadowVerification.sourceKeys(reference, reference.SourceFindings);
+            if ~isequal(live, parsed)
+                mismatches(end + 1) = "source findings (" + ...
+                    yamada.validation.ShadowVerification.firstDifference(live, parsed, "Findings") + ")";
             end
 
             % Every state the fast path retained must equal an independent resolution.
@@ -89,6 +123,60 @@ classdef ShadowVerification
             if ~isempty(mismatches)
                 error("yamada:validation:ShadowMismatch", ...
                     "A fast-path commit differs from the full path in: %s.", strjoin(mismatches, ", "));
+            end
+        end
+
+        function verifyAnalysis(state, caller)
+            % verifyAnalysis Require a published source analysis to equal a parse of its text.
+            %   Only a state prepared from an earlier one is compared, since a
+            %   parsed state holds the parse itself. The parse runs on its own
+            %   document. CALLER, the edit path that called the document's
+            %   publication entry, is recorded for reachedPaths; the
+            %   document names it, so helpers inside the publication do not
+            %   change it.
+            arguments (Input)
+                state (1, 1) yamada.model.CurrentSourceState
+                caller (1, 1) string
+            end
+            yamada.validation.ShadowVerification.reachedState(true, caller);
+
+            % Parse the published text independently, with the execution index its records give.
+            fallback = yamada.validation.FastPathScope.allowFallback("shadow-verification"); %#ok<NASGU>
+            reference = yamada.validation.ShadowVerification.parsed(state.Text);
+            execution = struct();
+            if ~isempty(fieldnames(state.Analysis.executionIndex())), execution = reference.shadowExecution(); end
+            labels = state.Analysis.differencesFrom(reference.sourceAnalysis(), execution);
+            if ~isempty(labels)
+                error("yamada:validation:ShadowMismatch", ...
+                    "The source analysis published by %s differs from a parse of its text in: %s.", caller, strjoin(labels, ", "));
+            end
+        end
+
+        function verifyClassification(document)
+            % verifyClassification Require an edited document's source findings and flags to equal a parse of its text.
+            %   The findings are compared by their keys and content, and the
+            %   unresolved-initialization and axes-call flags by value. The
+            %   parse is shared with verifyAnalysis for the same text.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+            end
+            fallback = yamada.validation.FastPathScope.allowFallback("shadow-verification"); %#ok<NASGU>
+            reference = yamada.validation.ShadowVerification.parsed(document.CurrentText);
+            mismatches = strings(1, 0);
+            live = yamada.validation.ShadowVerification.sourceKeys(document, document.SourceFindings);
+            parsed = yamada.validation.ShadowVerification.sourceKeys(reference, reference.SourceFindings);
+            if ~isequal(live, parsed)
+                mismatches(end + 1) = "source findings (" + ...
+                    yamada.validation.ShadowVerification.firstDifference(live, parsed, "Findings") + ")";
+            end
+            for flag = ["HasUnresolvedInitialization", "HasAxesSettingCalls", "HasImplicitAxesCalls"]
+                own = isfield(document.Metadata, flag) && document.Metadata.(flag);
+                other = isfield(reference.Metadata, flag) && reference.Metadata.(flag);
+                if own ~= other, mismatches(end + 1) = flag; end %#ok<AGROW>
+            end
+            if ~isempty(mismatches)
+                error("yamada:validation:ShadowMismatch", ...
+                    "An edited document differs from a parse of its text in: %s.", strjoin(mismatches, ", "));
             end
         end
 
@@ -130,6 +218,41 @@ classdef ShadowVerification
             if isempty(enabled), enabled = false; end
             previous = enabled;
             if assign, enabled = value; end
+        end
+
+        function reference = parsed(text)
+            % parsed Return an independent parse of TEXT, reusing the last one for the same text.
+            %   The parse is only read, so the comparisons that follow one
+            %   edit share it.
+            arguments (Input)
+                text (1, 1) string
+            end
+            arguments (Output)
+                reference (1, 1) yamada.model.DocumentModel
+            end
+            persistent lastText lastReference lastRegistry
+            registry = yamada.model.ComponentRegistry.current();
+            if isempty(lastReference) || lastText ~= text || lastRegistry ~= registry
+                lastReference = yamada.source.AppSourceParser.parseText(text);
+                lastText = text; lastRegistry = registry;
+            end
+            reference = lastReference;
+        end
+
+        function paths = reachedState(add, caller, reset)
+            % reachedState Hold the functions whose published analyses were compared.
+            arguments (Input)
+                add (1, 1) logical
+                caller (1, 1) string
+                reset (1, 1) logical = false
+            end
+            arguments (Output)
+                paths (1, :) string
+            end
+            persistent reached
+            if isempty(reached) || reset, reached = strings(1, 0); end
+            if add && ~any(reached == caller), reached(end + 1) = caller; end
+            paths = reached;
         end
 
         function where = firstDifference(fast, full, where)
@@ -174,21 +297,68 @@ classdef ShadowVerification
             end
         end
 
-        function keys = diagnosticKeys(diagnostics, skip)
-            % diagnosticKeys Order diagnostics by content, excluding owners still pending a recheck.
+        function keys = diagnosticKeys(diagnostics)
+            % diagnosticKeys Order diagnostics by content.
             arguments (Input)
                 diagnostics (1, :) struct
-                skip (1, :) string
             end
             arguments (Output)
                 keys (1, :) string
             end
             keys = strings(1, 0);
             for diagnostic = diagnostics
-                if any(diagnostic.Owner == skip), continue, end
                 keys(end + 1) = strjoin([diagnostic.Code, diagnostic.Severity, diagnostic.Owner, diagnostic.Message], "|"); %#ok<AGROW>
             end
             keys = sort(keys);
+        end
+
+        function keys = sourceKeys(document, findings)
+            % sourceKeys Describe source findings in order by stage, site, rule, diagnostic, and region.
+            %   The diagnostic part is its code, severity, owner, offsets, and
+            %   message; the region part is its reason, offsets, and text. An
+            %   owner that names no component of the document, such as an
+            %   unresolved name, is kept as written after a question mark. The
+            %   occurrence identity is left out: it is assigned per parse.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                findings yamada.model.SourceFinding
+            end
+            arguments (Output)
+                keys (1, :) string
+            end
+            ids = string({document.Components.Id}); names = string({document.Components.Name});
+            keys = strings(1, 0);
+            for finding = reshape(findings, 1, [])
+                parts = [finding.Stage, string(finding.Site), finding.Rule];
+                diagnostic = finding.Diagnostic;
+                if isempty(diagnostic)
+                    parts(end + 1) = "-"; %#ok<AGROW>
+                else
+                    owner = names(ids == diagnostic.ComponentId);
+                    if isempty(owner), owner = "?" + diagnostic.ComponentId; end
+                    parts = [parts, diagnostic.Code, diagnostic.Severity, owner(1), ...
+                        yamada.validation.ShadowVerification.spanKey(diagnostic.SourceSpan), diagnostic.Message]; %#ok<AGROW>
+                end
+                region = finding.Region;
+                if isempty(region)
+                    parts(end + 1) = "-"; %#ok<AGROW>
+                else
+                    parts = [parts, region.Reason, yamada.validation.ShadowVerification.spanKey(region.Span), region.Text]; %#ok<AGROW>
+                end
+                keys(end + 1) = strjoin(parts, "|"); %#ok<AGROW>
+            end
+        end
+
+        function key = spanKey(span)
+            % spanKey Describe a source span by its offsets, or "-" when it is absent.
+            arguments (Input)
+                span omal.SourceSpan {mustBeScalarOrEmpty}
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            key = "-";
+            if ~isempty(span), key = span.StartOffset + ":" + span.EndOffset; end
         end
     end
 end

@@ -339,7 +339,180 @@ classdef (TestTags = {'preview', 'ui'}) PreviewSynchronizationTest < matlab.unit
                 string({fresh(destination.Id).Children.Text}));
             clear referenceCleanup cleanup
         end
+
+        % Guarantee: after every editor command, the listed Preview reports are those of the current surface: one per
+        %   remaining problem, in the order and with the names of a fresh render, whether the command drew all of it, a part, or nothing.
+        % Failure mode: a partial update appends the reports of a scope it drew again, keeps a report whose cause was
+        %   edited or moved away, drops reports of components it did not draw, or a rename keeps the old name.
+        function reportsFollowTheDrawnScope(testCase)
+            % reportsFollowTheDrawnScope Compare the listed Preview reports with a fresh render after real editor commands.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            path = fullfile(folder.Folder, "PreviewReportFixture.m");
+            yamada.source.SourceWriter.write(path, reportFixture(), "CRLF");
+            service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, path)));
+            app = yamada(service, Visible="off"); cleanup = onCleanup(@() delete(app));
+            editor = findall(0, "Tag", "yamada-editor");
+            setappdata(editor, "yamadaPerformanceMeasurement", true);
+            invokeMenu(editor, "Open...");
+            invalid = "preview-property-failed|Invalid"; uncertain = "preview-position-unknown|Uncertain";
+            verifyReports(testCase, app, editor, [invalid uncertain], "open");
+
+            % An unrelated component is updated in place, so both reports stay.
+            editProperty(app, editor, "Other", "Text", "Edited");
+            verifyReports(testCase, app, editor, [invalid uncertain], "unrelated edit");
+            renders = getappdata(editor, "yamadaPreviewStatistics").renders;
+
+            % This property has no confirmed local effect, so the panel and its children are drawn again.
+            editProperty(app, editor, "Panel", "BorderWidth", 3);
+            verifyReports(testCase, app, editor, [invalid uncertain], "subtree rebuild");
+            statistics = getappdata(editor, "yamadaPreviewStatistics");
+            testCase.verifyEqual([statistics.renders statistics.subtreeRebuilds], [renders 1], ...
+                "The edit no longer rebuilds only its subtree; choose another property with an unknown effect.");
+
+            % A rename draws nothing, and a move draws the moved component alone.
+            selectComponent(app, editor, "Invalid");
+            tree = findall(editor, "Type", "uitree");
+            editor.CurrentObject = tree.SelectedNodes;
+            editor.WindowKeyPressFcn(editor, struct("Key", "f2", "Modifier", {{}}));
+            field = findall(editor, "Tag", "yamada-hierarchy-rename");
+            field.Value = "Renamed";
+            field.ValueChangedFcn(field, struct("Value", "Renamed"));
+            invalid = "preview-property-failed|Renamed";
+            verifyReports(testCase, app, editor, [invalid uncertain], "rename");
+            overlay = findall(editor, "Tag", "yamada-interaction-overlay");
+            overlay.HTMLEventReceivedFcn(overlay, struct("HTMLEventName", "Reparent", "HTMLEventData", struct( ...
+                "componentId", app.Document.getComponentByName("Renamed").Id, "parentId", app.Document.getComponentByName("Side").Id, ...
+                "modelRevision", overlay.Data.reparentRevision, "targetCell", [], "targetPosition", [10 10 80 22])));
+            testCase.assertEqual(app.Document.getComponentByName("Renamed").ParentId, app.Document.getComponentByName("Side").Id);
+            verifyReports(testCase, app, editor, [uncertain invalid], "move");
+
+            % Correcting the cause ends its report, and deleting the last owner empties the list.
+            editProperty(app, editor, "Renamed", "Enable", true);
+            verifyReports(testCase, app, editor, uncertain, "correction");
+            testCase.verifyEqual(getappdata(editor, "yamadaPreviewStatistics").renders, renders, "A partial update became a full render.");
+            selectComponent(app, editor, "Uncertain");
+            invokeMenu(editor, "Delete");
+            verifyReports(testCase, app, editor, strings(1, 0), "deletion");
+            invokeMenu(editor, "Undo");
+            verifyReports(testCase, app, editor, uncertain, "undo");
+            clear cleanup
+        end
+
+        % Guarantee: Preview reports end with the surface they describe: a document that Open replaces, or whose editor
+        %   closes, lists none, while canceling the replacement keeps the document and its reports.
+        % Failure mode: only the document shown next is cleared, so a caller that holds the earlier one reads warnings
+        %   about a surface that no longer exists, or a canceled replacement drops warnings that still apply.
+        function reportsEndWithTheDocumentSurface(testCase)
+            % reportsEndWithTheDocumentSurface Hold each document across a canceled Open, a completed Open, and closing.
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            path = fullfile(folder.Folder, "PreviewReportFixture.m");
+            yamada.source.SourceWriter.write(path, reportFixture(), "CRLF");
+            answer = containers.Map("Choice", "Cancel");
+            service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, path), ...
+                "ConfirmUnsavedChangesFcn", @() string(answer("Choice"))));
+            app = yamada(service, Visible="off"); cleanup = onCleanup(@() delete(app));
+            editor = findall(0, "Tag", "yamada-editor");
+            invokeMenu(editor, "Open...");
+            replaced = app.Document;
+            editProperty(app, editor, "Other", "Text", "Edited");
+            expected = ["preview-property-failed|Invalid" "preview-position-unknown|Uncertain"];
+
+            % The unsaved edit makes Open ask first, so the same command is canceled and then completed.
+            invokeMenu(editor, "Open...");
+            testCase.assertTrue(app.Document == replaced);
+            verifyReports(testCase, app, editor, expected, "canceled replacement");
+            answer("Choice") = "Discard";
+            invokeMenu(editor, "Open...");
+            closed = app.Document;
+            testCase.assertFalse(closed == replaced);
+            verifyReports(testCase, app, editor, expected, "completed replacement");
+            testCase.verifyFalse(any(startsWith(string({replaced.Diagnostics.Code}), "preview-")));
+
+            clear cleanup
+            testCase.verifyFalse(any(startsWith(string({closed.Diagnostics.Code}), "preview-")));
+        end
     end
+end
+
+function source = reportFixture()
+% reportFixture Return an app with one value MATLAB rejects and one position Preview cannot resolve.
+arguments (Output)
+    source (1, 1) string
+end
+source = strjoin(["classdef PreviewReportFixture < handle"; "properties"; "UIFigure"; "Panel"; "Invalid"; "Uncertain"; "Other"; "Side"; "end"; ...
+    "methods"; "function app = PreviewReportFixture"; "createComponents(app);"; "end"; "function createComponents(app)"; "app.UIFigure = uifigure(Visible='off');"; ...
+    "app.UIFigure.Position = [100 100 500 400];"; "app.Panel = uipanel(app.UIFigure);"; "app.Panel.Position = [10 10 250 250];"; ...
+    "app.Invalid = uibutton(app.Panel);"; "app.Invalid.Position = [10 10 80 22];"; "app.Invalid.Enable = 'maybe';"; ...
+    "app.Uncertain = uilabel(app.Panel);"; "app.Uncertain.Position = labelPosition;"; ...
+    "app.Other = uilabel(app.UIFigure);"; "app.Other.Position = [300 10 80 22];"; "app.Other.Text = 'Other';"; ...
+    "app.Side = uipanel(app.UIFigure);"; "app.Side.Position = [300 100 150 150];"; "end"; "end"; "end"], newline);
+end
+
+function verifyReports(testCase, app, editor, expected, step)
+% verifyReports Require the expected report owners, the reports of a fresh render, and an up-to-date list.
+arguments (Input)
+    testCase (1, 1) matlab.unittest.TestCase
+    app (1, 1) yamada
+    editor (1, 1) matlab.ui.Figure
+    expected (1, :) string
+    step (1, 1) string
+end
+listed = app.Document.Diagnostics;
+reports = listed(startsWith(string({listed.Code}), "preview-"));
+owners = arrayfun(@(report) report.Code + "|" + app.Document.getComponent(report.ComponentId).Name, reports);
+testCase.verifyEqual(reshape(string(owners), 1, []), reshape(expected, 1, []), step);
+parsed = yamada.source.AppSourceParser.parseText(app.Document.CurrentText);
+parent = uifigure(Visible="off"); cleanup = onCleanup(@() delete(parent));
+[~, fresh] = yamada.ui.PreviewRenderer().render(parsed, parent);
+testCase.verifyEqual(string({reports.Message}), string({fresh.Message}), step);
+tables = findall(editor, "Type", "uitable");
+shown = tables(arrayfun(@(table) any(string(table.ColumnName) == "Severity"), tables));
+testCase.verifyEqual(reshape(string(shown.Data(:, 2)), 1, []), reshape(string({listed.Code}), 1, []), step);
+clear cleanup
+end
+
+function selectComponent(app, editor, name)
+% selectComponent Select one component through its hierarchy node.
+arguments (Input)
+    app (1, 1) yamada
+    editor (1, 1) matlab.ui.Figure
+    name (1, 1) string
+end
+tree = findall(editor, "Type", "uitree");
+nodes = findall(tree, "Type", "uitreenode");
+node = nodes(arrayfun(@(item) string(item.NodeData) == app.Document.getComponentByName(name).Id, nodes));
+tree.SelectedNodes = node;
+tree.SelectionChangedFcn(tree, struct("SelectedNodes", node));
+drawnow;
+end
+
+function editProperty(app, editor, name, path, value)
+% editProperty Commit one value through its Inspector row.
+arguments (Input)
+    app (1, 1) yamada
+    editor (1, 1) matlab.ui.Figure
+    name (1, 1) string
+    path (1, 1) string
+    value
+end
+selectComponent(app, editor, name);
+labels = findall(editor, "Type", "uilabel", "Tag", "yamada-inspector-property-label");
+label = labels(string({labels.Text}) == path);
+control = findall(label.Parent, "Tag", "yamada-inspector-property-editor");
+control.Value = value;
+control.ValueChangedFcn(control, struct());
+end
+
+function invokeMenu(editor, text)
+% invokeMenu Run one editor menu command.
+arguments (Input)
+    editor (1, 1) matlab.ui.Figure
+    text (1, 1) string
+end
+menus = findall(editor, "Type", "uimenu");
+menu = menus(string({menus.Tag}) == "yamada-edit-" + lower(text));
+if isempty(menu), menu = menus(erase(string({menus.Text}), "&") == text); end
+menu.MenuSelectedFcn(menu, struct());
 end
 
 function lines = labelLines(name, parent)

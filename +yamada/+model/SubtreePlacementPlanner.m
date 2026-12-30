@@ -3,11 +3,6 @@ classdef SubtreePlacementPlanner
     %   This utility never mutates records. Reparent and Paste share its catalog,
     %   grid occupancy, and absolute/grid conversion rules.
 
-    properties (Constant, GetAccess = {?yamada.model.DocumentEditAvailability, ?yamada.model.SourceLiteralTransaction})
-        % InputPropertyPaths - Stored settings consumed by placement and occupancy planning.
-        InputPropertyPaths string = ["Position", "Layout.Row", "Layout.Column", "RowHeight", "ColumnWidth"]
-    end
-
     methods (Static)
         function accepted = accepts(document, parent, definition, excludedIds)
             % accepts Decide catalog and child-family compatibility before constructing a placement edit.
@@ -70,7 +65,7 @@ classdef SubtreePlacementPlanner
                 if ~isempty(selected) && isfield(selected.Metadata, "SubtreeReferenceId") && ...
                         string(selected.Metadata.SubtreeReferenceId) == root.Id
                     error("yamada:SubtreePlacementPlanner:InvalidParent", ...
-                        "An editor-owned SelectedTab reference requires its current tab group.");
+                        "The SelectedTab setting of the tab group names this tab, so the tab cannot leave the group.");
                 end
             end
             if root.Id == document.RootComponentId
@@ -109,6 +104,11 @@ classdef SubtreePlacementPlanner
                         record.Id == root.Id && ~yamada.model.SubtreePlacementPlanner.accepts(document, parent, definition, excludedIds)
                     error("yamada:SubtreePlacementPlanner:InvalidParent", "The destination does not accept this construction style.");
                 end
+            end
+            % A root that the running catalog knows is unavailable only through its parent, so another parent would change what it is.
+            if isfield(root.Metadata, "UnavailableRelease") && rootCatalog == registry && parentId ~= root.ParentId
+                error("yamada:SubtreePlacementPlanner:ParentUnavailable", ...
+                    "This component is read-only because its parent is unavailable in this MATLAB release, so it cannot leave that parent.");
             end
             definitions = rootCatalog.getEffectiveProperties(root.Factory, parent.Factory, root.CreationArguments);
             if movingSourceOnly

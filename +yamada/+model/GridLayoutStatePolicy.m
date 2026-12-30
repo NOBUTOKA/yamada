@@ -137,9 +137,28 @@ classdef GridLayoutStatePolicy
                 resolution = states(index).Resolution;
                 if resolution.IsKnown
                     entries(end + 1) = yamada.model.PropertyEntry(path, resolution.EffectiveValue, "generated"); %#ok<AGROW>
-                else
-                    reason = "Cannot resolve " + path + ": " + resolution.Reason;
                 end
+            end
+            reason = yamada.model.GridLayoutStatePolicy.previewReason(states);
+        end
+
+        function reason = previewReason(states)
+            % previewReason Explain why Preview cannot lay out a component with these effective states, or return "".
+            %   A grid needs its tracks, and a child of a grid needs its cells.
+            arguments (Input)
+                states (1, :) struct
+            end
+            arguments (Output)
+                reason (1, 1) string
+            end
+            reason = "";
+            for path = ["RowHeight", "ColumnWidth", "Layout.Row", "Layout.Column"]
+                index = find(arrayfun(@(state) state.Definition.Path == path, states), 1);
+                if isempty(index) || states(index).Resolution.IsKnown || ...
+                        ~any(states(index).Definition.Application.ValuePolicy == ["gridTracks", "layout"])
+                    continue
+                end
+                reason = "Cannot resolve " + path + ": " + states(index).Resolution.Reason;
             end
         end
 

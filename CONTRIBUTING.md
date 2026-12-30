@@ -271,7 +271,7 @@ yamada applies a property edit, such as one made in the Inspector, in one of two
 - **Fast path:** update only the affected literal in the existing source and re-evaluate only the edited component.
 - **Full path:** regenerate the source and parse the whole app again.
 
-Both must produce the same document. Shadow verification checks this during tests. After each fast-path edit, it repeats the edit on a copy of the document through the full path. If the source, component model, diagnostics, or resolved property values differ, the test fails with `ShadowMismatch`. For details, see [Verification Boundaries](doc/ARCHITECTURE.md#verification-boundaries).
+Both must produce the same document. Shadow verification checks this during tests. After each fast-path edit, it repeats the edit on a copy of the document through the full path. If the source, component model, validation diagnostics, or resolved property values differ, the test fails with `ShadowMismatch`. For details, see [Verification Boundaries](doc/ARCHITECTURE.md#verification-boundaries).
 
 It runs automatically in these runs, which restore the previous setting when they end:
 

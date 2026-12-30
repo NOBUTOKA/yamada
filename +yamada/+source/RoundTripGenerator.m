@@ -20,6 +20,9 @@ classdef RoundTripGenerator
 
         function [source, diagnostics, edits] = generate(obj, document)
             % generate Produce a localized source preview for one parsed document.
+            %   The validation it runs publishes only validation findings; the
+            %   findings of generation itself are returned to the caller and
+            %   never published, so other findings of the document stay.
             arguments (Input)
                 obj (1, 1) yamada.source.RoundTripGenerator
                 document (1, 1) yamada.model.DocumentModel
@@ -44,7 +47,6 @@ classdef RoundTripGenerator
                 source = "";
                 diagnostics = yamada.model.Diagnostic("stale-source-snapshot", "error", ...
                     "The source baseline changed without reparsing its setting locations.");
-                document.Diagnostics = diagnostics;
                 return
             end
             source = document.CurrentText;
@@ -65,7 +67,6 @@ classdef RoundTripGenerator
                     source = emitted.Text;
                     edits = emitted.Edits;
                     document.GeneratedText = source;
-                    document.Diagnostics = diagnostics;
                     return
                 end
             end
@@ -88,7 +89,6 @@ classdef RoundTripGenerator
                 end
             end
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                document.Diagnostics = diagnostics;
                 return
             end
 
@@ -99,7 +99,6 @@ classdef RoundTripGenerator
             catch exception
                 diagnostics(end + 1) = yamada.model.Diagnostic("unsafe-subtree-reparent", ...
                     "error", string(exception.message));
-                document.Diagnostics = diagnostics;
                 return
             end
             % Rewrite only parsed assignment statements whose literal value changed.
@@ -122,7 +121,6 @@ classdef RoundTripGenerator
                     catch exception
                         diagnostics(end + 1) = obj.error("unsafe-property-insertion", component, string(exception.message)); %#ok<AGROW>
                         source = "";
-                        document.Diagnostics = diagnostics;
                         return
                     end
                 end
@@ -146,7 +144,6 @@ classdef RoundTripGenerator
                             diagnostics(end + 1) = obj.error("ambiguous-property-setting", component, ...
                                 "Property value ownership is unknown."); %#ok<AGROW>
                             source = "";
-                            document.Diagnostics = diagnostics;
                             return
                         end
                         if ~isequaln(originalSetting(end).LiteralValue, entry.LiteralValue)
@@ -164,7 +161,6 @@ classdef RoundTripGenerator
                                     diagnostics(end + 1) = obj.error("invalid-call-value", component, ...
                                         "The value of " + entry.Path + " does not fit its call argument."); %#ok<AGROW>
                                     source = "";
-                                    document.Diagnostics = diagnostics;
                                     return
                                 end
                             end
@@ -206,12 +202,10 @@ classdef RoundTripGenerator
                     diagnostics(end + 1) = yamada.model.Diagnostic("overlapping-source-edits", ...
                         "error", "Source edits overlap and cannot be applied safely.");
                 end
-                document.Diagnostics = diagnostics;
                 return
             end
             source = obj.applyEdits(source, edits);
             document.GeneratedText = source;
-            document.Diagnostics = diagnostics;
         end
     end
 

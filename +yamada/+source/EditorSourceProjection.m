@@ -5,6 +5,8 @@ classdef EditorSourceProjection
     methods (Static)
         function mapping = statementMap(before, after, batch)
             % statementMap Join surviving statement ranges without comparing or parsing their bodies.
+            %   AFTER derives the map once for its inputs and returns it to
+            %   every later reader of the same update.
             arguments (Input)
                 before (1, 1) yamada.source.SourceAnalysis
                 after (1, 1) yamada.source.SourceAnalysis
@@ -13,118 +15,8 @@ classdef EditorSourceProjection
             arguments (Output)
                 mapping (1, :) double
             end
-            [spans, valid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, before.Statements));
-            ranges = [after.Statements.Span];
-            mapping = zeros(1, numel(spans));
-            for index = find(valid)
-                span = spans{index};
-                match = find([ranges.StartOffset] == span.StartOffset & [ranges.EndOffset] == span.EndOffset);
-                if isscalar(match), mapping(index) = match; end
-            end
-            % A neighboring insertion may change only the CR/trivia owned by a statement end.
-            for index = find(mapping == 0)
-                offsets = before.Statements(index).CodeOffsets;
-                if isempty(offsets), continue, end
-                [span, survives] = batch.mapSpan(omal.SourceSpan(offsets(1), offsets(end)));
-                if ~survives, continue, end
-                for candidate = find([ranges.StartOffset] == span.StartOffset)
-                    current = after.Statements(candidate).CodeOffsets;
-                    if ~isempty(current) && current(end) == span.EndOffset, mapping(index) = candidate; break, end
-                end
-            end
-        end
-
-        function names = changedMembers(analysis, positions)
-            % changedMembers Read only changed class property declarations outside method bodies.
-            arguments (Input)
-                analysis (1, 1) yamada.source.SourceAnalysis
-                positions (1, :) double
-            end
-            arguments (Output)
-                names (1, :) string
-            end
-            names = strings(1, 0);
-            for index = positions
-                if analysis.Layout.Owner(index) ~= "", continue, end
-                token = regexp(analysis.Statements(index).Text, '^(\w+)(?:\s+[A-Za-z]\w*(?:\.\w+)*|$)', 'tokens', 'once');
-                if ~isempty(token) && isvarname(token{1}) && ~iskeyword(token{1})
-                    names(end + 1) = string(token{1}); %#ok<AGROW>
-                end
-            end
-        end
-
-        function layout = layout(before, after, batch)
-            % layout Retain established scopes and compile only complete inserted callback methods.
-            arguments (Input)
-                before (1, 1) yamada.source.SourceAnalysis
-                after (1, 1) yamada.source.SourceAnalysis
-                batch (1, 1) yamada.source.SourcePatchBatch
-            end
-            arguments (Output)
-                layout (1, 1) struct
-            end
-            layout = before.Layout; oldMethods = layout.Methods;
-            mapping = yamada.source.EditorSourceProjection.statementMap(before, after, batch);
-            oldRanges = [before.Statements.Span]; methods = oldMethods([]);
-            for method = oldMethods
-                first = find([oldRanges.StartOffset] == method.Span.StartOffset);
-                last = find([oldRanges.EndOffset] == method.Span.EndOffset);
-                if ~isscalar(first) || ~isscalar(last) || mapping(first) == 0 || mapping(last) == 0, continue, end
-                method.Span = omal.SourceSpan(after.Statements(mapping(first)).Span.StartOffset, ...
-                    after.Statements(mapping(last)).Span.EndOffset);
-                methods(end + 1) = method; %#ok<AGROW>
-            end
-            methodStatements = omal.SourceStatement.empty;
-            methodOwner = strings(1, 0); methodDirect = false(1, 0); methodStraight = false(1, 0);
-            shift = 0;
-            for edit = batch.Edits
-                if ~isempty(regexp(edit.Text, '(?m)^\s*function\s', 'once'))
-                    prefix = "classdef " + layout.ClassName + " < handle" + newline + "methods" + newline;
-                    fragment = yamada.source.SourceAnalysis(prefix + edit.Text + newline + "end" + newline + "end");
-                    compiled = fragment.Layout;
-                    assert(compiled.Valid, "yamada:EditorSourceProjection:InvalidMethod", "Inserted methods must be complete editor-owned syntax.");
-                    offset = edit.Start + shift - strlength(prefix) - 1;
-                    for index = 1:numel(fragment.Statements)
-                        statement = fragment.Statements(index); span = statement.Span;
-                        if span.StartOffset <= strlength(prefix) || span.EndOffset > strlength(prefix + edit.Text), continue, end
-                        methodStatements(end + 1) = statement.withSpan(omal.SourceSpan(span.StartOffset + offset, span.EndOffset + offset)); %#ok<AGROW>
-                        methodOwner(end + 1) = compiled.Owner(index); methodDirect(end + 1) = compiled.Direct(index); %#ok<AGROW>
-                        methodStraight(end + 1) = compiled.StraightLine(index); %#ok<AGROW>
-                    end
-                    for method = compiled.Methods
-                        offset = edit.Start + shift - strlength(prefix) - 1;
-                        method.Span = omal.SourceSpan(method.Span.StartOffset + offset, method.Span.EndOffset + offset);
-                        methods(end + 1) = method; %#ok<AGROW>
-                    end
-                end
-                shift = shift + strlength(edit.Text) - (edit.End - edit.Start + 1);
-            end
-            if ~isempty(methods)
-                spans = [methods.Span]; [~, order] = sort([spans.StartOffset]); methods = methods(order);
-            end
-            layout.Methods = methods; layout.InstanceNames = string({methods.Name});
-            [layout.MethodAnchor, valid] = batch.mapBoundary(layout.MethodAnchor, "right"); assert(valid);
-            count = numel(after.Statements); layout.Owner = strings(1, count);
-            layout.Direct = false(1, count); layout.StraightLine = false(1, count);
-            mapping = yamada.source.EditorSourceProjection.statementMap(before, after, batch);
-            for index = find(mapping > 0)
-                for field = ["Owner", "Direct", "StraightLine"], layout.(field)(mapping(index)) = before.Layout.(field)(index); end
-            end
-            for index = setdiff(1:count, mapping(mapping > 0))
-                statement = after.Statements(index); position = statement.Span.StartOffset;
-                if ~isempty(methodStatements)
-                    spans = [methodStatements.Span]; found = find([spans.StartOffset] == position);
-                    if isscalar(found)
-                        layout.Owner(index) = methodOwner(found); layout.Direct(index) = methodDirect(found);
-                        layout.StraightLine(index) = methodStraight(found); continue
-                    end
-                end
-                owners = find(arrayfun(@(item) item.Span.StartOffset < position && item.Span.EndOffset >= position, methods));
-                if isempty(owners), continue, end
-                assert(isscalar(owners)); owner = methods(owners).Name;
-                layout.Owner(index) = owner; layout.StraightLine(index) = true;
-                layout.Direct(index) = owner == "createComponents" && statement.Text ~= "end";
-            end
+            mapping = after.recallStatementMap(before, batch, ...
+                @() yamada.source.EditorSourceProjection.deriveStatementMap(before, after, batch));
         end
 
         function execution = execution(before, after, batch, components)
@@ -146,7 +38,13 @@ classdef EditorSourceProjection
             projected = yamada.source.EditorSourceProjection.frame(before, after, mapping, trace, 1, numel(trace.Order), true, calls);
             diagnostics = yamada.model.SourceLocationUpdate.relocateDiagnostics(trace.Diagnostics, batch);
             current = struct("Order", projected.Order, "Certain", projected.Certain, ...
-                "Returns", projected.Returns, "Diagnostics", diagnostics);
+                "Returns", projected.Returns, "Diagnostics", diagnostics, ...
+                "Continues", true(size(projected.Order)), "FrameCertain", false(size(projected.Order)));
+            % Kept visits leave their methods as before; an added assignment leaves the state it found.
+            kept = projected.OldRows > 0;
+            current.Continues(kept) = trace.Continues(projected.OldRows(kept));
+            current.FrameCertain(kept) = trace.FrameCertain(projected.OldRows(kept));
+            current = yamada.source.InitializationSourceAnalyzer.completeContinuation(current, kept, after.Layout);
             count = numel(current.Order); counts = zeros(1, count);
             creation = zeros(1, count); assignment = zeros(1, count); owners = zeros(1, numel(components));
             creationCounts = zeros(size(owners));
@@ -171,27 +69,31 @@ classdef EditorSourceProjection
                 owners(index) = statement;
                 old = find(mapping == statement, 1);
                 if ~isempty(old) && before.Statements(old).Text == after.Statements(statement).Text
-                    creationCounts(index) = nnz(string({component.Settings.Method}) == "nameValue");
+                    creationCounts(index) = yamada.source.VisitSettings.perCreation(component);
                 else
                     definition = registry.sourceDefinition(component);
                     [~, ~, settings, ~, supported] = yamada.source.PropertySettingSyntax.factory(after.Statements(statement), definition, "editor");
                     assert(supported); creationCounts(index) = numel(settings);
                 end
             end
-            names = string({components.Name}); sequence = 0;
+            % As in a parse, only a visit after the creation of its component writes settings of it.
+            names = string({components.Name}); sequence = 0; created = strings(1, 0);
             for visit = 1:count
                 statement = current.Order(visit); owner = find(owners == statement, 1);
                 if ~isempty(owner)
                     counts(visit) = 1 + creationCounts(owner); creation(visit) = sequence + 1;
-                elseif projected.OldRows(visit) > 0
+                    created(end + 1) = names(owner); %#ok<AGROW>
+                elseif any(created == after.Facts.ComponentName(statement))
                     old = projected.OldRows(visit);
-                    if previous.Assignment(old) > 0, counts(visit) = previous.Counts(old); assignment(visit) = sequence + 1; end
-                elseif calls.Counts(statement) > 0
-                    % A new reviewed call records one event per catalogued effect, like the parser.
-                    counts(visit) = calls.Counts(statement); assignment(visit) = sequence + 1;
-                else
-                    name = yamada.source.ComponentReference.propertyTargetText(after.Statements(statement).Text);
-                    if strlength(name) > 0 && any(names == name), counts(visit) = 1; assignment(visit) = sequence + 1; end
+                    if old > 0 && previous.Assignment(old) > 0
+                        counts(visit) = previous.Counts(old);
+                    elseif calls.Counts(statement) > 0
+                        % A new reviewed call records one event per catalogued effect when it certainly runs once.
+                        if current.Certain(visit) && nnz(current.Order == statement) == 1, counts(visit) = calls.Counts(statement); end
+                    elseif strlength(yamada.source.ComponentReference.propertyTargetText(after.Statements(statement).Text)) > 0
+                        counts(visit) = 1;
+                    end
+                    if counts(visit) > 0, assignment(visit) = sequence + 1; end
                 end
                 sequence = sequence + counts(visit);
             end
@@ -243,6 +145,39 @@ classdef EditorSourceProjection
     end
 
     methods (Static, Access = private)
+        function mapping = deriveStatementMap(before, after, batch)
+            % deriveStatementMap Join surviving statement ranges, as statementMap returns them.
+            arguments (Input)
+                before (1, 1) yamada.source.SourceAnalysis
+                after (1, 1) yamada.source.SourceAnalysis
+                batch (1, 1) yamada.source.SourcePatchBatch
+            end
+            arguments (Output)
+                mapping (1, :) double
+            end
+            [spans, valid] = batch.mapSpanCells(arrayfun(@(item) {item.Span}, before.Statements));
+            ranges = [after.Statements.Span];
+            starts = [ranges.StartOffset]; ends = [ranges.EndOffset];
+            mapping = zeros(1, numel(spans));
+            % Statements do not overlap, so a range names at most one edited statement.
+            if any(valid)
+                mapped = [spans{valid}];
+                [~, match] = ismember([[mapped.StartOffset]; [mapped.EndOffset]]', [starts; ends]', "rows");
+                mapping(valid) = match';
+            end
+            % A neighboring insertion may change only the CR/trivia owned by a statement end.
+            for index = find(mapping == 0)
+                offsets = before.Statements(index).CodeOffsets;
+                if isempty(offsets), continue, end
+                [span, survives] = batch.mapSpan(omal.SourceSpan(offsets(1), offsets(end)));
+                if ~survives, continue, end
+                for candidate = find(starts == span.StartOffset)
+                    current = after.Statements(candidate).CodeOffsets;
+                    if ~isempty(current) && current(end) == span.EndOffset, mapping(index) = candidate; break, end
+                end
+            end
+        end
+
         function result = frame(before, after, mapping, trace, first, last, certain, calls)
             % frame Project one already-proven method invocation, retaining its existing nested calls.
             %   A new statement is admitted only as an assignment or as a reviewed axes call

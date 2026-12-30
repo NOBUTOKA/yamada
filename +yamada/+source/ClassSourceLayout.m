@@ -18,7 +18,8 @@ classdef ClassSourceLayout
             %   closed before a structural error remain listed even when the layout
             %   is not valid; a block left open is omitted. LAYOUT.VALID tells
             %   whether every block was closed and every function header named,
-            %   so that method ranges are known; when it is false,
+            %   so that method ranges are known, and LAYOUT.PROPERTYBLOCKS holds
+            %   PROPERTYBLOCKS; when LAYOUT.VALID is false,
             %   LAYOUT.UNRESOLVED is the index of the first statement that
             %   decided it: an end without a block, a function header whose name
             %   is not read, or the opening of a block left open.
@@ -140,6 +141,8 @@ classdef ClassSourceLayout
                 layout.Valid = false;
                 layout.Unresolved = structure.Unresolved;
             end
+            % The layout keeps the blocks, so readers of declarations need not analyze the source again.
+            layout.PropertyBlocks = propertyBlocks;
         end
     end
 

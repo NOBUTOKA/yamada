@@ -313,6 +313,48 @@ classdef EditorAxesInteractionTest < matlab.uitest.TestCase
             testCase.verifyTrue(findall(dialog,"Tag","yamada-axes-detail-FontWeight").Value);
         end
 
+        % Guarantee: an axes edit updates Preview and ends the reports of an earlier blocked save also when the full history
+        %   drops its oldest edit, and entering the same value again keeps later reports.
+        % Failure mode: at the history limit the source changes while Preview and the reports stay those of the previous edit.
+        function axesEditsUpdateViewsAtTheHistoryLimit(testCase)
+            % axesEditsUpdateViewsAtTheHistoryLimit Edit a tick format past the limit with a blocked save before each edit.
+            path = string(tempname()) + ".m";
+            testCase.addTeardown(@() delete(path));
+            [~,name] = fileparts(path);
+            % The class-name rewrite of a save refuses a continued class declaration.
+            source = strjoin(["classdef " + name + " < ...", "        handle", "properties", ...
+                "UIFigure", "Axes", "end", "methods", "function app = " + name, ...
+                "app.UIFigure = uifigure(Visible='off');", "app.Axes = uiaxes(app.UIFigure);", ...
+                "end", "end", "end"],newline);
+            yamada.source.SourceWriter.write(path,source);
+            app = yamada(yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn",@() deal(true,path))),Visible="off");
+            cleanup = onCleanup(@() deleteIfValid(app));
+            figure = findall(0,"Type","figure","Tag","yamada-editor");
+            menus = findall(figure,"Type","uimenu");
+            open = menus(erase(string({menus.Text}),"&") == "Open...");
+            save = menus(erase(string({menus.Text}),"&") == "Save");
+            open.MenuSelectedFcn(open,struct());
+            app.Document.HistoryLimit = 2;
+            tree = findall(figure,"Type","uitree");
+            node = findall(tree,"Type","uitreenode","NodeData",app.Document.getComponentByName("Axes").Id);
+            tree.SelectedNodes = node;
+            tree.SelectionChangedFcn(tree,struct("SelectedNodes",node));
+            blocked = @() any(string({app.Document.Diagnostics.Code}) == "class-rename-unsupported");
+            for format = ["%.1f" "%.2f" "%.3f" "%.4f"]
+                save.MenuSelectedFcn(save,struct());
+                testCase.assertTrue(blocked());
+                enterTickFormat(figure,format);
+                testCase.verifySubstring(app.Document.CurrentText,format);
+                native = findall(figure,"-isa","matlab.ui.control.UIAxes");
+                testCase.verifyEqual(string(native.XAxis.TickLabelFormat),format);
+                testCase.verifyFalse(blocked(),format);
+            end
+            testCase.assertEqual(app.Document.HistoryIndex,2);
+            save.MenuSelectedFcn(save,struct());
+            enterTickFormat(figure,format);
+            testCase.verifyTrue(blocked());
+        end
+
         function editsNonPixelAxesGeometryInTheirOwnUnits(testCase)
             % editsNonPixelAxesGeometryInTheirOwnUnits Convert overlay gestures and keep Units before Position.
             % Guarantee: overlay gestures on non-pixel axes are written in the axes' own units, with Units before Position.
@@ -569,6 +611,20 @@ row = labels(string({labels.Text}) == "PlotBoxAspectRatio").Parent;
 found = findall(row,"Tag","yamada-inspector-conflict-indicator");
 marker = struct("Visible","off","Tooltip","","Columns",numel(row.ColumnWidth));
 if ~isempty(found), marker.Visible = string(found.Visible); marker.Tooltip = string(found.Tooltip); end
+end
+
+function enterTickFormat(figure, format)
+% enterTickFormat Commit one X tick label format through its Inspector row.
+arguments (Input)
+    figure (1,1) matlab.ui.Figure
+    format (1,1) string
+end
+
+labels = findall(figure,"Tag","yamada-inspector-property-label");
+row = labels(string({labels.Text}) == "X Tick Label Format").Parent;
+editor = findall(row,"Tag","yamada-inspector-property-editor");
+editor.Value = format;
+editor.ValueChangedFcn(editor,struct());
 end
 
 function preview = firstPreview(figure)

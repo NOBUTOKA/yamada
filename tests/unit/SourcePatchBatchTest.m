@@ -233,14 +233,12 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             testCase.verifyEmpty(owner.getProperty("FontSize"));
             parsed = yamada.source.AppSourceParser.parseText(candidate.AfterSource.Text);
             expected = parsed.getComponentByName(owner.Name);
-            candidate.applyModel(document, state);
+            candidate.applyModel(document);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
             testCase.verifyEqual(entry.LiteralValue, "Longer changed text");
             testCase.verifyEqual(owner.getProperty("FontSize").LiteralValue, 23);
             testCase.verifyEqual(string({owner.Settings.Path}), string({expected.Settings.Path}));
             testCase.verifyEqual([owner.Settings.Sequence], [expected.Settings.Sequence]);
-            testCase.verifyError(@() candidate.applyModel(document, state), ...
-                "yamada:SourceLocationUpdate:StaleComponent");
         end
 
         function documentPublishesCurrentTextAndExactHistory(testCase)

@@ -84,6 +84,60 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
             testCase.verifyEqual(document.CurrentText, after);
         end
 
+        % Guarantee: after a deletion and its Undo and Redo, a pasted reference records the component it names now: another button of the group, or none when its context menu is gone.
+        % Failure mode: the pasted component keeps the ID of the deleted button or menu, because only SelectedTab or only owners with a changed statement are read again.
+        function deletionLeavesNoTargetToRemovedComponent(testCase)
+            % deletionLeavesNoTargetToRemovedComponent Check the targets of SelectedObject and ContextMenu references.
+            [document, ~, ~, button, menu] = SubtreeReferenceTest.fixture();
+            source = replace(document.OriginalText, "app." + button.Name + " = uibutton(", ...
+                "app.Choice = uibuttongroup(app.UIFigure);" + newline + "app.ChoiceA = uiradiobutton(app.Choice);" + newline + ...
+                "app.ChoiceB = uiradiobutton(app.Choice);" + newline + "app.Choice.SelectedObject = app.ChoiceB;" + newline + ...
+                "app." + button.Name + " = uibutton(");
+            source = replace(source, "properties", "properties" + newline + "Choice" + newline + "ChoiceA" + newline + "ChoiceB");
+            document = yamada.source.AppSourceParser.parseText(source);
+            button = document.getComponentByName(button.Name); menu = document.getComponentByName(menu.Name);
+            choice = document.getComponentByName("Choice");
+
+            % The group statement names another button after the deletion.
+            copied = document.pasteSubtree(document.copySubtree(choice.Id), document.RootComponentId);
+            [kept, removed] = deal(copied.Children(1), copied.Children(2));
+            target = @() string(copied.getProperty("SelectedObject").Metadata.SubtreeReferenceId);
+            testCase.assertEqual(target(), removed);
+            document.removeSubtree(removed); testCase.verifyEqual(target(), kept);
+            document.undo(); testCase.verifyEqual(target(), removed);
+            document.redo(); testCase.verifyEqual(target(), kept);
+
+            % The button statement stays, but the menu it names is gone.
+            copied = document.pasteSubtree(document.copySubtree(button.Id), document.RootComponentId);
+            recorded = @() isfield(copied.getProperty("ContextMenu").Metadata, "SubtreeReferenceId");
+            testCase.assertTrue(recorded());
+            document.removeSubtree(menu.Id); testCase.verifyFalse(recorded());
+            document.undo(); testCase.verifyEqual(string(copied.getProperty("ContextMenu").Metadata.SubtreeReferenceId), menu.Id);
+            document.redo(); testCase.verifyFalse(recorded());
+        end
+
+        % Guarantee: the last tab of a group can be deleted when the source sets other group properties after SelectedTab, and Undo and Redo return the same source.
+        % Failure mode: the deletion is refused because Undo would return the values of the group in another order.
+        function lastTabLeavesGroupWithLaterSettings(testCase)
+            % lastTabLeavesGroupWithLaterSettings Delete the only tab of a group whose Position follows its selection.
+            source = strjoin(["classdef LastTabApp < handle", "properties", "UIFigure", "Group", "Tab", "end", "methods", ...
+                "function app = LastTabApp", "createComponents(app);", "end", "function createComponents(app)", ...
+                "app.UIFigure = uifigure('Visible', 'off');", "app.Group = uitabgroup(app.UIFigure);", ...
+                "app.Tab = uitab(app.Group);", "app.Group.SelectedTab = app.Tab;", "app.Group.Position = [10 10 200 100];", ...
+                "end", "end", "end"], newline);
+            document = yamada.source.AppSourceParser.parseText(source);
+            document.removeSubtree(document.getComponentByName("Tab").Id);
+            deleted = document.CurrentText;
+            group = document.getComponentByName("Group");
+            testCase.verifyEmpty(group.Children);
+            testCase.verifyEmpty(group.getProperty("SelectedTab"));
+            document.undo();
+            testCase.verifyEqual(document.CurrentText, source);
+            testCase.verifyEqual(group.getProperty("SelectedTab").SourceExpression, "app.Tab");
+            document.redo();
+            testCase.verifyEqual(document.CurrentText, deleted);
+        end
+
         % Guarantee: deleting a tab that several writes select removes each write made before any other tab exists, retargets each later write keeping its setting identity, preserves its edited statement text after the deletion and Redo, and undoes both in one step.
         % Failure mode: one write keeps the deleted name, the retargeted write takes the removed write's identity, its preserved region keeps the deleted name, or Undo or Redo binds stale settings or new identities.
         function deletionRepairsEveryWriteOfTheSelection(testCase)

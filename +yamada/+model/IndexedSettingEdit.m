@@ -54,6 +54,8 @@ classdef IndexedSettingEdit
             constructorDelta = zeros(size(execution.Trace.Order));
             addedOwners = strings(1, 0); addedCounts = zeros(1, 0);
             bindings = struct("ComponentId", {}, "Settings", {}, "FactoryArguments", {});
+            % Each requested value replaces one source token; every occurrence that reads it shares it.
+            requested = struct("Id", {}, "Path", {}, "Method", {}, "Before", {}, "After", {}, "Value", {});
             for spec = specs
                 component = document.getComponent(spec.ComponentId);
                 changes = spec.Changes; placements = spec.Placements; removedIds = spec.RemovedIds;
@@ -105,7 +107,16 @@ classdef IndexedSettingEdit
                     % A value implied by a call owns no token, so the call keeps implying it while a new
                     % setting supersedes it.
                     if settings(index).Method == "functionCall" && isempty(settings(index).ValueSpan), change = []; end
-                    if ~isempty(change), record.Value = changes(change).Value; end
+                    if ~isempty(change)
+                        record.Value = changes(change).Value;
+                        if ~isempty(settings(index).ValueSpan)
+                            requested(end + 1) = struct("Id", settings(index).Id, "Path", settings(index).Path, ...
+                                "Method", settings(index).Method, ...
+                                "Before", yamada.model.IndexedSettingEdit.tokenKey(settings(index).SourceSpan, settings(index).ValueSpan), ...
+                                "After", yamada.model.IndexedSettingEdit.tokenKey(record.Location.SourceSpan, record.Location.ValueSpan), ...
+                                "Value", {record.Value}); %#ok<AGROW>
+                        end
+                    end
                     settings(index) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
                 end
                 constructorDelta(creationVisit) = constructorDelta(creationVisit) - nnz(remove & string({original.Method}) == "nameValue");
@@ -206,6 +217,7 @@ classdef IndexedSettingEdit
                 bindings(end + 1) = struct("ComponentId", component.Id, "Settings", settings, ...
                     "FactoryArguments", {component.CreationArguments}); %#ok<AGROW>
             end
+            bindings = yamada.model.IndexedSettingEdit.shareRequestedValues(document, bindings, requested);
             [analysis, execution] = analysis.withLiteralPatches(batch, additions, anchors, removedStatements, constructorDelta, execution, addedOwners, ...
                 struct("OldName", {}, "NewName", {}), repmat("assignment", 1, numel(additions)), addedCounts);
             state = source.withBatch(batch, restoredStateId, analysis);
@@ -218,6 +230,9 @@ classdef IndexedSettingEdit
                 values = arrayfun(@(item) yamada.model.IndexedSettingEdit.valueOrder(item), settings);
                 [~, order] = sortrows([starts(:) values(:)], [1 2]); settings = settings(order);
                 constructor = string({settings.Method}) == "nameValue";
+                % A name the factory call repeats stays uncertain however certainly the call runs.
+                certain = true(1, numel(settings));
+                certain(constructor) = yamada.source.PropertySettingSyntax.certainArguments(string({settings(constructor).Path}));
                 oldConstructor = original([original.FactoryArgumentIndex] > 0);
                 factoryArguments = component.CreationArguments;
                 if ~isempty(oldConstructor), factoryArguments = factoryArguments(1:min([oldConstructor.FactoryArgumentIndex]) - 2); end
@@ -235,7 +250,7 @@ classdef IndexedSettingEdit
                         continue
                     end
                     assert(isscalar(visit), "yamada:SourceLiteralTransaction:WiderProof", "A setting needs one owned execution visit.");
-                    record.Location.IsCertain = execution.Trace.Certain(visit);
+                    record.Location.IsCertain = certain(index) && execution.Trace.Certain(visit);
                     if constructor(index)
                         ordinal = ordinal + 1;
                         record.Location.Sequence = execution.Creation(visit) + ordinal;
@@ -258,6 +273,73 @@ classdef IndexedSettingEdit
         end
     end
     methods (Static, Access = private)
+        function bindings = shareRequestedValues(document, bindings, requested)
+            % shareRequestedValues Give each occurrence that reads a requested token the requested value.
+            %   A statement that initialization runs more than once, as in a
+            %   helper method called twice, records one occurrence per visit.
+            %   They have the same path, method, statement, and value token,
+            %   so a value written into the token is the value of each of
+            %   them; the occurrence the request named is only the one the
+            %   editor shows. Two requests for one token must agree. An
+            %   occurrence of a component this edit does not bind would keep
+            %   its old value, so such an edit needs a wider proof.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                bindings (1, :) struct
+                requested (1, :) struct
+            end
+            arguments (Output)
+                bindings (1, :) struct
+            end
+            if isempty(requested), return, end
+            keys = arrayfun(@(item) item.Path + "|" + item.Method + "|" + item.After, requested);
+            [groupKeys, first] = unique(keys, "stable");
+            for group = 1:numel(groupKeys)
+                values = {requested(keys == groupKeys(group)).Value};
+                assert(all(cellfun(@(value) isequaln(value, values{1}), values)), ...
+                    "yamada:SourceLiteralTransaction:WiderProof", "Two requests write different values into one source token.");
+            end
+            % An occurrence outside the bound components cannot take the value here.
+            bound = string({bindings.ComponentId});
+            before = unique(arrayfun(@(item) item.Before, requested));
+            for component = document.Components(~ismember(string({document.Components.Id}), bound))
+                for setting = component.Settings
+                    if isempty(setting.ValueSpan), continue, end
+                    key = yamada.model.IndexedSettingEdit.tokenKey(setting.SourceSpan, setting.ValueSpan);
+                    assert(~any(before == key), "yamada:SourceLiteralTransaction:WiderProof", ...
+                        "Another component reads the source token this edit replaces.");
+                end
+            end
+            % Every bound occurrence of a requested token takes its value and keeps its identity.
+            ids = [requested.Id];
+            for ownerIndex = 1:numel(bindings)
+                settings = bindings(ownerIndex).Settings;
+                for index = 1:numel(settings)
+                    setting = settings(index);
+                    if isempty(setting.ValueSpan) || any(ids == setting.Id), continue, end
+                    key = setting.Path + "|" + setting.Method + "|" + ...
+                        yamada.model.IndexedSettingEdit.tokenKey(setting.SourceSpan, setting.ValueSpan);
+                    group = find(groupKeys == key, 1);
+                    if isempty(group), continue, end
+                    record = setting.toStruct();
+                    settings(index) = yamada.model.PropertySetting(record.Path, requested(first(group)).Value, record.Location);
+                end
+                bindings(ownerIndex).Settings = settings;
+            end
+        end
+
+        function key = tokenKey(sourceSpan, valueSpan)
+            % tokenKey Name the value token of an occurrence by its statement and token offsets.
+            arguments (Input)
+                sourceSpan omal.SourceSpan
+                valueSpan omal.SourceSpan
+            end
+            arguments (Output)
+                key (1, 1) string
+            end
+            key = sourceSpan.StartOffset + ":" + valueSpan.StartOffset + ":" + valueSpan.EndOffset;
+        end
+
         function settings = identify(document, settings, reserve)
             % identify Reserve document identities for new settings only when the patch is being published.
             arguments (Input)

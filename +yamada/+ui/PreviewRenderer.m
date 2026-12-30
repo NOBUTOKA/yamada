@@ -21,6 +21,10 @@ classdef PreviewRenderer < handle
         SynchronizationCount double = 0
         SubtreeRebuildCount double = 0
         FallbackReason string = ""
+        % Reports describe the current surface; Draft is the copy that a drawing operation
+        % changes, and the operation adopts it only when its drawing is accepted.
+        Reports yamada.ui.PreviewReportSet = yamada.ui.PreviewReportSet()
+        Draft yamada.ui.PreviewReportSet = yamada.ui.PreviewReportSet()
     end
 
     methods
@@ -30,6 +34,8 @@ classdef PreviewRenderer < handle
             %   source, structure, or registry changes retain full reconstruction.
             %   The returned handles replace the caller's handles because a
             %   subtree rebuild retires and recreates native components.
+            %   diagnostics holds every report of the updated surface, including
+            %   those of components this update did not touch.
             arguments (Input)
                 obj (1, 1) yamada.ui.PreviewRenderer
                 document (1, 1) yamada.model.DocumentModel
@@ -56,6 +62,7 @@ classdef PreviewRenderer < handle
             certified = context.isLiteralTransition(obj.RenderedToken, request);
             if inputs.OriginalText == obj.RenderedInputs.OriginalText && isequaln(inputs, obj.RenderedInputs)
                 obj.FallbackReason = "";
+                diagnostics = obj.Reports.diagnostics(document);
                 applied = true;
                 return
             end
@@ -81,6 +88,12 @@ classdef PreviewRenderer < handle
                 obj.FallbackReason = "unrelated-inputs";
                 return
             end
+            % A surface drawn without its combined configuration cannot be corrected locally.
+            if obj.Reports.hasConfigurationFailure()
+                obj.FallbackReason = "unresolved-configuration";
+                return
+            end
+            obj.Draft = obj.Reports;
             reconstructed = false;
             % Reuse existing model resolution and catalog policies, without rehearsing a document edit.
             for id = request.ComponentIds
@@ -97,8 +110,7 @@ classdef PreviewRenderer < handle
                 if component.Factory == "geoaxes" && any(ismember(localPaths, ...
                         ["RequestedLatitudeLimits","RequestedLongitudeLimits"]))
                     % Reapply ordered geographic effects within the affected axes scope.
-                    [repaired, localDiagnostics, handles] = obj.rebuildScope(document,component,handles);
-                    diagnostics = [diagnostics localDiagnostics]; %#ok<AGROW>
+                    [repaired, handles] = obj.rebuildScope(document,component,handles);
                     if ~repaired, return, end
                     geometryChanged = true;
                     reconstructed = true;
@@ -126,9 +138,9 @@ classdef PreviewRenderer < handle
                 end
                 try
                     if strlength(reason) > 0, error("yamada:PreviewRenderer:Reconstruct", "%s", reason); end
-                    indices = yamada.ui.PreviewUpdatePlanner.plan(states, localPaths, preview);
+                    [indices, related] = yamada.ui.PreviewUpdatePlanner.plan(states, localPaths, preview);
                     if obj.prepareNativeTransition(preview, states, indices)
-                        indices = yamada.ui.PreviewUpdatePlanner.plan(states, localPaths, preview);
+                        [indices, related] = yamada.ui.PreviewUpdatePlanner.plan(states, localPaths, preview);
                     end
                     for index = indices
                         state = states(index);
@@ -137,7 +149,11 @@ classdef PreviewRenderer < handle
                         if state.Definition.PreviewPolicy == "adapt" && state.Definition.Editor == "asset"
                             value = obj.resolveImageSource(value, document);
                         end
-                        obj.setProperty(preview, state.Definition.Path, value, component);
+                        obj.writeProperty(preview, state.Definition.Path, value, component);
+                    end
+                    % An earlier failure that depends on this change and was not written again is unproven.
+                    if obj.Draft.hasFailure(id, [paths(related), setdiff(obj.Draft.failedPaths(id), paths)])
+                        error("yamada:PreviewRenderer:UnprovenFailure", "An earlier failure needs reconstruction.");
                     end
                     obj.synchronizeCoupledScope(document, component, handles, states(requested));
                     if ~isempty(component.Children) && componentRequest.affectsGeometry(document, handles)
@@ -148,13 +164,14 @@ classdef PreviewRenderer < handle
                 catch exception
                     % A failed native transition is repaired from the accepted model, never left half-applied.
                     obj.FallbackReason = "local-reconstruction:" + string(exception.identifier);
-                    [repaired, localDiagnostics, handles] = obj.rebuildScope(document, component, handles);
-                    diagnostics = [diagnostics localDiagnostics]; %#ok<AGROW>
+                    [repaired, handles] = obj.rebuildScope(document, component, handles);
                     if ~repaired, return, end
                     geometryChanged = true;
                     reconstructed = true;
                 end
             end
+            if ~obj.adoptReports(document, inputs, request.ComponentIds), return, end
+            diagnostics = obj.Reports.diagnostics(document);
             obj.RenderedInputs = inputs;
             obj.RenderedToken = document.evaluationContext().revisionToken();
             obj.RenderedVisualInputs = visualAfter;
@@ -165,6 +182,7 @@ classdef PreviewRenderer < handle
 
         function [applied, diagnostics, handles] = synchronizeStructure(obj, document, handles, id)
             % synchronizeStructure Publish one accepted insertion or relocation on the current preview.
+            %   diagnostics holds every report of the updated surface.
             arguments (Input)
                 obj (1, 1) yamada.ui.PreviewRenderer
                 document (1, 1) yamada.model.DocumentModel
@@ -179,7 +197,7 @@ classdef PreviewRenderer < handle
             applied = false;
             diagnostics = yamada.model.Diagnostic.empty;
             before = obj.RenderedInputs;
-            if isempty(fieldnames(before)) || obj.UsesCombinedConfiguration || ...
+            if isempty(fieldnames(before)) || obj.UsesCombinedConfiguration || obj.Reports.hasConfigurationFailure() || ...
                     isempty(obj.PreviewSurface) || ~isvalid(obj.PreviewSurface) || ...
                     before.RootComponentId ~= document.RootComponentId || ...
                     yamada.model.PropertyStateResolver.hasUnresolvedExecution(document)
@@ -236,7 +254,7 @@ classdef PreviewRenderer < handle
             context = document.evaluationContext();
             inputs = context.inputs();
             % The editor passes the accepted source configuration after publishing the structural edit.
-            obj.Diagnostics = yamada.model.Diagnostic.empty;
+            obj.Draft = obj.Reports;
             try
                 if ~isempty(old)
                     if ~isKey(handles, id) || ~isvalid(handles(id)), return, end
@@ -244,6 +262,7 @@ classdef PreviewRenderer < handle
                     ids = string({moved.Records.Id});
                     delete(handles(id));
                     handles(ids(isKey(handles, ids))) = [];
+                    obj.Draft = obj.Draft.retire(ids);
                 end
                 handles = obj.renderComponent(document, id, nativeParent, handles);
                 if ~isKey(handles, id) || ~isvalid(handles(id)), return, end
@@ -259,8 +278,8 @@ classdef PreviewRenderer < handle
                 % The editor reconstructs the full surface if a native transition cannot complete.
                 return
             end
-            diagnostics = obj.Diagnostics;
-            obj.Diagnostics = yamada.model.Diagnostic.empty;
+            if ~obj.adoptReports(document, inputs), return, end
+            diagnostics = obj.Reports.diagnostics(document);
             obj.RenderedInputs = inputs;
             obj.RenderedToken = context.revisionToken();
             obj.RenderedVisualInputs = struct();
@@ -268,16 +287,19 @@ classdef PreviewRenderer < handle
             applied = true;
         end
 
-        function applied = acknowledgeCallbackChanges(obj, document)
+        function [applied, diagnostics] = acknowledgeCallbackChanges(obj, document)
             % acknowledgeCallbackChanges Advance source-only callback intentions without touching native controls.
+            %   diagnostics holds every report of the kept surface.
             arguments (Input)
                 obj (1, 1) yamada.ui.PreviewRenderer
                 document (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
                 applied (1, 1) logical
+                diagnostics yamada.model.Diagnostic
             end
             applied = false;
+            diagnostics = yamada.model.Diagnostic.empty;
             inputs = document.evaluationContext().inputs();
             if isempty(fieldnames(obj.RenderedInputs))
                 return
@@ -287,6 +309,9 @@ classdef PreviewRenderer < handle
                     ~obj.sameSourceOnlyInputs(obj.RenderedInputs, inputs, false)
                 return
             end
+            obj.Draft = obj.Reports;
+            if ~obj.adoptReports(document, inputs, strings(1, 0)), return, end
+            diagnostics = obj.Reports.diagnostics(document);
             obj.RenderedInputs = inputs;
             obj.RenderedToken = document.evaluationContext().revisionToken();
             obj.RenderedVisualInputs = struct();
@@ -294,16 +319,19 @@ classdef PreviewRenderer < handle
             applied = true;
         end
 
-        function applied = acknowledgeRenameChanges(obj, document)
+        function [applied, diagnostics] = acknowledgeRenameChanges(obj, document)
             % acknowledgeRenameChanges Retain native controls when only source member names changed.
+            %   diagnostics holds every report of the kept surface with the current names.
             arguments (Input)
                 obj (1, 1) yamada.ui.PreviewRenderer
                 document (1, 1) yamada.model.DocumentModel
             end
             arguments (Output)
                 applied (1, 1) logical
+                diagnostics yamada.model.Diagnostic
             end
             applied = false;
+            diagnostics = yamada.model.Diagnostic.empty;
             inputs = document.evaluationContext().inputs();
             if isempty(fieldnames(obj.RenderedInputs))
                 return
@@ -312,6 +340,11 @@ classdef PreviewRenderer < handle
                     ~obj.sameSourceOnlyInputs(obj.RenderedInputs, inputs, true)
                 return
             end
+            obj.Draft = obj.Reports;
+            renamed = string({inputs.Components.Name}) ~= string({obj.RenderedInputs.Components.Name});
+            ids = string({inputs.Components.Id});
+            if ~obj.adoptReports(document, inputs, ids(renamed)), return, end
+            diagnostics = obj.Reports.diagnostics(document);
             obj.RenderedInputs = inputs;
             obj.RenderedToken = document.evaluationContext().revisionToken();
             obj.RenderedVisualInputs = struct();
@@ -344,6 +377,7 @@ classdef PreviewRenderer < handle
 
         function [handles, diagnostics, surface] = render(obj, document, parent)
             % render Rebuild a safe preview and return handles by component identity.
+            %   diagnostics holds every report of the new surface.
             arguments (Input)
                 obj (1, 1) yamada.ui.PreviewRenderer
                 document (1, 1) yamada.model.DocumentModel
@@ -364,7 +398,8 @@ classdef PreviewRenderer < handle
             handles = yamada.ui.PreviewRenderer.emptyHandles();
             diagnostics = yamada.model.Diagnostic.empty;
             surface = [];
-            obj.Diagnostics = yamada.model.Diagnostic.empty;
+            obj.Reports = yamada.ui.PreviewReportSet();
+            obj.Draft = yamada.ui.PreviewReportSet();
             obj.CombinedConfiguration = yamada.model.DocumentModel.empty;
             obj.UsesCombinedConfiguration = false;
             root = document.getComponent(document.RootComponentId);
@@ -382,8 +417,7 @@ classdef PreviewRenderer < handle
                     obj.CombinedConfiguration = plan.Document;
                     obj.CombinedConfiguration.FilePath = document.FilePath;
                 catch exception
-                    obj.Diagnostics(end + 1) = yamada.model.Diagnostic("preview-grid-unknown", "warning", ...
-                        "Cannot resolve combined grid initialization: " + string(exception.message));
+                    obj.Draft = obj.Draft.addConfigurationFailure(string(exception.message));
                 end
             end
 
@@ -393,8 +427,8 @@ classdef PreviewRenderer < handle
             for index = 1:numel(root.Children)
                 handles = obj.renderComponent(document, root.Children(index), obj.PreviewSurface, handles);
             end
-            diagnostics = obj.Diagnostics;
-            obj.Diagnostics = yamada.model.Diagnostic.empty;
+            obj.Reports = obj.Draft;
+            diagnostics = obj.Reports.diagnostics(document);
             inputs = document.evaluationContext().inputs();
             obj.RenderedInputs = inputs;
             obj.RenderedToken = document.evaluationContext().revisionToken();
@@ -411,11 +445,48 @@ classdef PreviewRenderer < handle
         end
     end
 
-    properties (Access = private)
-        Diagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
-    end
-
     methods (Access = private)
+        function adopted = adoptReports(obj, document, inputs, changed)
+            % adoptReports Take the drafted reports for an accepted partial update, unless the surface is stale.
+            %   INPUTS are the model inputs the surface now shows. The rules that
+            %   decide which states an edit affects also decide which placements to
+            %   judge. CHANGED names the components that differ when the caller has
+            %   proved the others equal; without it, every component is compared.
+            arguments (Input)
+                obj (1, 1) yamada.ui.PreviewRenderer
+                document (1, 1) yamada.model.DocumentModel
+                inputs (1, 1) struct
+                changed string = string(missing)
+            end
+            arguments (Output)
+                adopted (1, 1) logical
+            end
+            if any(ismissing(changed))
+                affected = yamada.model.EditImpact(obj.RenderedInputs, inputs).Invalidated;
+            else
+                affected = yamada.model.EditImpact.invalidatedBy(obj.RenderedInputs, inputs, changed);
+            end
+            [settled, adopted] = obj.Draft.settle(document, affected);
+            if adopted
+                obj.Reports = settled;
+            else
+                obj.FallbackReason = "stale-placement";
+            end
+        end
+
+        function writeProperty(obj, target, path, value, component)
+            % writeProperty Apply one property to a drawn component and resolve the reports the write answers.
+            arguments (Input)
+                obj (1, 1) yamada.ui.PreviewRenderer
+                target
+                path (1, 1) string
+                value
+                component (1, 1) yamada.model.ComponentRecord
+            end
+            obj.setProperty(target, path, value, component);
+            obj.Draft = obj.Draft.clearWritten(component.Id, path);
+        end
+
         function result = sameSourceOnlyInputs(obj, before, after, allowRename)
             % sameSourceOnlyInputs Compare visual model values independently from published source coordinates.
             arguments (Input)
@@ -614,7 +685,7 @@ classdef PreviewRenderer < handle
                     for state = states
                         if state.Definition.Application.ValuePolicy == "layout" && ...
                                 state.Resolution.IsKnown && state.Resolution.IsEditable
-                            obj.setProperty(handles(id), state.Definition.Path, state.Resolution.EffectiveValue, child);
+                            obj.writeProperty(handles(id), state.Definition.Path, state.Resolution.EffectiveValue, child);
                         end
                     end
                 end
@@ -643,11 +714,11 @@ classdef PreviewRenderer < handle
                 if ~states(index).Resolution.IsKnown
                     error("yamada:PreviewRenderer:UnknownChildGeometry", "Child geometry needs local reconstruction.");
                 end
-                obj.setProperty(handles(id), "Position", states(index).Resolution.EffectiveValue, child);
+                obj.writeProperty(handles(id), "Position", states(index).Resolution.EffectiveValue, child);
             end
         end
 
-        function [repaired, diagnostics, handles] = rebuildScope(obj, document, component, handles)
+        function [repaired, handles] = rebuildScope(obj, document, component, handles)
             % rebuildScope Reconstruct only the local ownership scope after an uncertain or failed transition.
             %   The returned handles omit retired descendants and add their
             %   replacements, including after a failed partial rebuild.
@@ -659,11 +730,9 @@ classdef PreviewRenderer < handle
             end
             arguments (Output)
                 repaired (1, 1) logical
-                diagnostics yamada.model.Diagnostic
                 handles dictionary
             end
             repaired = false;
-            diagnostics = yamada.model.Diagnostic.empty;
             scope = component;
             parent = document.getComponent(component.ParentId);
             if component.Factory == "colorbar" && ~isempty(parent)
@@ -702,6 +771,7 @@ classdef PreviewRenderer < handle
                 end
                 delete(target);
                 handles(ids(isKey(handles, ids))) = [];
+                obj.Draft = obj.Draft.retire(ids);
                 handles = obj.renderComponent(document, scope.Id, nativeParent, handles);
                 if isKey(handles, scope.Id) && ~isempty(slot)
                     % Preserve native tab order and stacking among unchanged siblings.
@@ -711,7 +781,7 @@ classdef PreviewRenderer < handle
                     catch orderException
                         enclosing = document.getComponent(scope.ParentId);
                         if ~isempty(enclosing) && enclosing.Id ~= document.RootComponentId
-                            [repaired, diagnostics, handles] = obj.rebuildScope(document, enclosing, handles);
+                            [repaired, handles] = obj.rebuildScope(document, enclosing, handles);
                             return
                         end
                         rethrow(orderException);
@@ -722,8 +792,6 @@ classdef PreviewRenderer < handle
                 elseif ~isempty(selectedTab) && isvalid(selectedTab)
                     nativeParent.SelectedTab = selectedTab;
                 end
-                diagnostics = obj.Diagnostics;
-                obj.Diagnostics = yamada.model.Diagnostic.empty;
                 repaired = isKey(handles, scope.Id) && isvalid(handles(scope.Id));
                 if repaired, obj.SubtreeRebuildCount = obj.SubtreeRebuildCount + 1; end
             catch
@@ -737,7 +805,6 @@ classdef PreviewRenderer < handle
                 obj (1, 1) yamada.ui.PreviewRenderer
                 document (1, 1) yamada.model.DocumentModel
             end
-            obj.Diagnostics = yamada.model.Diagnostic.empty;
             obj.CombinedConfiguration = yamada.model.DocumentModel.empty;
             obj.UsesCombinedConfiguration = any(arrayfun(@(component) ...
                 yamada.model.GridLayoutStatePolicy.requiresCombinedPlan(component, document) || ...
@@ -818,7 +885,7 @@ classdef PreviewRenderer < handle
                 end
                 preview = obj.createPreviewComponent(configured, parent);
                 handles(component.Id) = preview;
-                obj.applyProperties(preview, configured, configurationDocument);
+                obj.applyProperties(preview, configured, configurationDocument, component.Id);
                 for index = 1:numel(component.Children)
                     handles = obj.renderComponent(document, component.Children(index), preview, handles);
                 end
@@ -836,10 +903,7 @@ classdef PreviewRenderer < handle
                     end
                 end
             catch exception
-                obj.Diagnostics(end + 1) = yamada.model.Diagnostic( ...
-                    "preview-render-failed", "warning", ...
-                    "Preview could not render " + component.Name + ": " + ...
-                    string(exception.message), component.Id);
+                obj.Draft = obj.Draft.addFailure(component.Id, "", string(exception.message));
             end
         end
 
@@ -877,27 +941,23 @@ classdef PreviewRenderer < handle
             end
         end
 
-        function applyProperties(obj, preview, component, document)
+        function applyProperties(obj, preview, component, document, ownerId)
             % applyProperties Assign editable literal properties without source evaluation.
+            %   COMPONENT may come from a planned copy of the document, so reports
+            %   name OWNERID, the drawn component of the displayed document.
             arguments (Input)
                 obj (1, 1) yamada.ui.PreviewRenderer
                 preview
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
+                ownerId (1, 1) string
             end
 
             % Isolate unsupported preview assignments as nonblocking diagnostics.
             definition = obj.Registry.get(component.Factory, component.CreationArguments);
             [entries, positionReason, gridReason] = yamada.model.PropertyApplicationPlanner.forPreview( ...
                 component, document);
-            if strlength(positionReason) > 0
-                obj.Diagnostics(end + 1) = yamada.model.Diagnostic("preview-position-unknown", "warning", ...
-                    "Preview position is uncertain for " + component.Name + ": " + positionReason, component.Id);
-            end
-            if strlength(gridReason) > 0
-                obj.Diagnostics(end + 1) = yamada.model.Diagnostic("preview-grid-unknown", "warning", ...
-                    "Preview layout is uncertain for " + component.Name + ": " + gridReason, component.Id);
-            end
+            obj.Draft = obj.Draft.addPlacement(ownerId, positionReason, gridReason);
             for index = 1:numel(entries)
                 entry = entries(index);
                 if entry.ValueKind ~= "literal" || ~entry.IsEditable || ...
@@ -926,11 +986,7 @@ classdef PreviewRenderer < handle
                     end
                     obj.setProperty(preview, entry.Path, value, component);
                 catch exception
-                    obj.Diagnostics(end + 1) = yamada.model.Diagnostic( ...
-                        "preview-property-failed", "warning", ...
-                        "Preview could not apply " + entry.Path + " on " + ...
-                        component.Name + ": " + string(exception.message), ...
-                        component.Id);
+                    obj.Draft = obj.Draft.addFailure(ownerId, entry.Path, string(exception.message));
                 end
             end
         end

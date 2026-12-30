@@ -24,7 +24,7 @@ You can also select **yamada** in MATLAB's **Apps** tab. You do not need to add 
 2. Add a **Label** and a **Button** from the palette.
 3. Select the label and change its **Text** in the Property Inspector.
 4. Move and resize the components on the canvas.
-5. Choose **Tools > Validate** and review any messages, then **Tools > Diff Preview** to inspect the code.
+5. Review any messages in the diagnostics area, then choose **Edit > Diff Preview** to inspect the code.
 6. Choose **File > Save** and save `MyFirstApp.m` in a writable folder of your own.
 7. In MATLAB, change to that folder and enter `MyFirstApp` to run it. Close the app's window when finished.
 
@@ -41,7 +41,7 @@ fullfile(fileparts(which("yamada")), "examples", "WelcomeApp.m")
 1. Open that file using **File > Open** in yamada.
 2. Select **GreetingLabel** in **Hierarchy** and change its **Text** or **FontSize**.
 3. Select **GreetButton** and change its **Text** or position.
-4. Review **Validate** and **Diff Preview**, then use **Save As** to save your own copy as `MyWelcomeApp.m` outside the installation folder.
+4. Review the diagnostics area and **Edit > Diff Preview**, then use **Save As** to save your own copy as `MyWelcomeApp.m` outside the installation folder.
 5. Change to your saved folder in MATLAB and enter `MyWelcomeApp` to run it. The button's callback runs in the finished application; clicking the preview does not execute it.
 
 ![The WelcomeApp example opened in yamada](images/welcome-example.png)

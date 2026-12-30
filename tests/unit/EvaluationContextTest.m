@@ -307,7 +307,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             context = document.evaluationContext();
             document.GeneratedText = "derived output";
-            document.Diagnostics = yamada.model.Diagnostic("example", "warning", "Derived diagnostic.");
+            document.presentOutput(string.empty, yamada.model.Diagnostic("example", "warning", "Derived diagnostic."));
             testCase.verifyTrue(context.matches(document));
             document.Metadata.DirectInput = 1;
             testCase.verifyFalse(context.matches(document));

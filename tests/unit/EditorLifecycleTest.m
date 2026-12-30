@@ -102,9 +102,9 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
         end
 
         function diffPreviewReceivesOriginalAndCommittedSource(testCase)
-            % diffPreviewReceivesOriginalAndCommittedSource Open the comparison from the Tools menu.
+            % diffPreviewReceivesOriginalAndCommittedSource Open the comparison from the Edit menu.
             % Guarantee: the diff view compares original and current source.
-            % Failure mode: the diff shows generated text from a different state.
+            % Failure mode: the diff shows generated text from a different state, or the documented Edit command is missing.
             [target, ~] = reloadFixture();
             fileCleanup = onCleanup(@() deleteTemporaryFile(target));
             app = yamada(lifecycleForTest(struct("OpenPath", target)), Visible="off");
@@ -114,6 +114,13 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             original = app.Document.OriginalText;
             generated = app.Document.CurrentText;
             testCase.assertNotEqual(original, generated);
+
+            % The editor has no other menu for document commands.
+            menus = findall(editorFigure(), "Type", "uimenu");
+            command = menus(erase(string({menus.Text}), "&") == "Diff Preview");
+            testCase.assertNumElements(command, 1);
+            testCase.verifyEqual(erase(string(command.Parent.Text), "&"), "Edit");
+            testCase.verifyEmpty(menus(ismember(erase(string({menus.Text}), "&"), ["Tools", "Validate"])));
 
             invokeEditorMenu("Diff Preview");
             window = findall(0, "Type", "figure", "Name", "Source Diff Preview");
@@ -235,33 +242,111 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             end
         end
 
-        function reloadChangedReadAndSaveFailureRetainCurrentState(testCase)
-            % reloadChangedReadAndSaveFailureRetainCurrentState Reject changing snapshots and failed saves atomically.
+        % Guarantee: Reload shows the text and the findings of the bytes it read, and the next activation offers a later
+        %   change of the text, but not a byte order mark alone.
+        % Failure mode: the parser opens the file again, so the document mixes two versions, or the reload is refused.
+        function reloadUsesTheBytesItRead(testCase)
+            % reloadUsesTheBytesItRead Replace the file right after each reload reads it, without and with local edits.
+            for dirty = [false true]
+                [target, source] = reloadFixture();
+                fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+                change = containers.Map("KeyType", "char", "ValueType", "any");
+                change("Bytes") = uint8.empty;
+                [confirm, count] = externalPromptCounter();
+                service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, target), ...
+                    "ReadSourceBytesFcn", @(path) readThenReplace(path, change), "ConfirmUnsavedChangesFcn", @() "Discard", ...
+                    "ConfirmExternalSourceChangeFcn", confirm));
+                app = yamada(service, Visible="off");
+                appCleanup = onCleanup(@() deleteIfValid(app));
+                invokeEditorMenu("Open...");
+                read = string(fileread(target));
+
+                % The replacement differs in its text and has a byte order mark; the next one differs in the mark alone.
+                for text = [source + "% Later revision" + newline, read]
+                    if dirty, addPaletteComponent("Button"); end
+                    previous = app.Document;
+                    change("Bytes") = [uint8([239 187 191]) unicode2native(text, "UTF-8")];
+                    writeBytes(target, unicode2native(read, "UTF-8"));
+                    before = count();
+                    invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
+                    testCase.assertFalse(app.Document == previous);
+                    testCase.verifyEqual(app.Document.OriginalText, read);
+                    testCase.verifyFalse(any(string({app.Document.Diagnostics.Code}) == "utf8-bom"));
+                    notify(editorFigure(), "FigureActivated");
+                    testCase.verifyEqual(count() - before, double(text ~= read));
+                end
+                clear appCleanup fileCleanup
+            end
+        end
+
+        % Guarantee: choosing Save during a reload keeps an external change made while the question was open, and the local edits.
+        % Failure mode: the save overwrites the external change without a warning.
+        function reloadSaveKeepsAChangeMadeDuringTheQuestion(testCase)
+            % reloadSaveKeepsAChangeMadeDuringTheQuestion Change the file from inside the confirmation, then answer Save.
+            [target, source] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            external = unicode2native(source + "% External revision" + newline, "UTF-8");
+            service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, target), ...
+                "ConfirmUnsavedChangesFcn", @() changeAndSave(target, external)));
+            app = yamada(service, Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
+            addPaletteComponent("Button");
+            edited = app.Document;
+            invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
+            testCase.verifyTrue(app.Document == edited);
+            testCase.verifyTrue(app.Document.IsDirty);
+            testCase.verifySubstring(string(fileread(target)), "% External revision");
+        end
+
+        function reloadSaveFailureRetainsCurrentState(testCase)
+            % reloadSaveFailureRetainsCurrentState Keep the edited document when the save before a reload fails.
             [target, ~] = reloadFixture();
             fileCleanup = onCleanup(@() deleteTemporaryFile(target));
-            [reader, armReader] = changingReader(target);
-            service = yamada.ui.DocumentLifecycleService(struct( ...
-                "RequestOpenPathFcn", @() deal(true, target), "ReadSourceBytesFcn", reader));
-            app = yamada(service, Visible="off");
+            app = yamada(lifecycleForTest(struct("OpenPath", target, "UnsavedChoice", "Save", "WriteSucceeds", false)), Visible="off");
             appCleanup = onCleanup(@() deleteIfValid(app));
             tool = findall(editorFigure(), "Tag", "yamada-refresh-source");
             testCase.verifyEqual(string(tool.Enable), "off");
-            invokeEditorMenu("Open...");
-            original = app.Document;
-            % Change the snapshot between the reload's first and second reads.
-            armReader();
-            invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
-            testCase.verifyTrue(app.Document == original);
-            testCase.verifyEqual(string(tool.Enable), "on");
-            clear appCleanup
-            app = yamada(lifecycleForTest(struct("OpenPath", target, "UnsavedChoice", "Save", "WriteSucceeds", false)), Visible="off");
-            appCleanup = onCleanup(@() deleteIfValid(app));
             invokeEditorMenu("Open...");
             original = app.Document;
             addPaletteComponent("Button");
             invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
             testCase.verifyTrue(app.Document == original);
             testCase.verifyTrue(app.Document.IsDirty);
+            testCase.verifyEqual(string(tool.Enable), "on");
+        end
+
+        % Guarantee: Reload Source and Refresh are disabled while a reload runs and enabled once it ends, also during an inline rename.
+        % Failure mode: an open rename editor freezes both commands, so they stay enabled during a reload or disabled after
+        %   a reload that saved the document and then failed.
+        function reloadCommandsFollowTheReloadDuringRename(testCase)
+            % reloadCommandsFollowTheReloadDuringRename Cancel a reload, then save into a broken file, with the rename editor open.
+            [target, ~] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            seen = containers.Map("KeyType", "double", "ValueType", "any");
+            choices = ["Cancel" "Save"];
+            service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, target), ...
+                "ConfirmUnsavedChangesFcn", @() recordReloadCommands(seen, choices), "ReportLoadFailureFcn", @(~, ~) [], ...
+                "WriteSourceFcn", @(path, ~, lineEnding) yamada.source.SourceWriter.write(path, "not a class", lineEnding)));
+            app = yamada(service, Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
+            addPaletteComponent("Button");
+            edited = app.Document;
+            figure = editorFigure();
+            figure.CurrentObject = findall(figure, "Type", "uitree");
+            figure.WindowKeyPressFcn(figure, struct("Key", "f2", "Modifier", {{}}));
+
+            % The first reload stops at the question; the second saves, and the file is broken when it is read back.
+            for attempt = 1:2
+                invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
+                testCase.assertNumElements(findall(figure, "Tag", "yamada-hierarchy-rename"), 1);
+                testCase.assertEqual(double(seen.Count), attempt);
+                testCase.verifyEqual(seen(attempt), ["off" "off"]);
+                testCase.verifyEqual(reloadCommandStates(), ["on" "on"]);
+            end
+            testCase.verifyTrue(app.Document == edited);
+            testCase.verifyFalse(app.Document.IsDirty);
         end
 
         function reloadEntriesReadFreshSourceAndResetHistory(testCase)
@@ -309,7 +394,7 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
         end
 
         % Guarantee: Open and Reload refuse a file with a MATLAB syntax error, keep the current document, and report the error.
-        % Failure mode: the erroneous file replaces the document, the refusal is silent, or Reload reports a concurrent change instead of the error.
+        % Failure mode: the erroneous file replaces the document, or the refusal is silent.
         function syntaxErrorsAreRefusedAndReported(testCase)
             % syntaxErrorsAreRefusedAndReported Keep the open document when Open or Reload meets a syntax error.
             [target, source] = reloadFixture();
@@ -329,6 +414,56 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             reports = [failures(1); failures(2)];
             testCase.verifyEqual(reports(:, 1), ["Reload Failed"; "Open Failed"]);
             testCase.verifyTrue(all(contains(reports(:, 2), "Line ")));
+        end
+
+        % Guarantee: a file that cannot be read is refused with the read failure alone, and the current document stays.
+        %   Reload names that failure in the status line.
+        % Failure mode: the unread text is judged as an empty source, so the user is told that a valid class is not a handle class.
+        function unreadableFileReportsOnlyTheReadFailure(testCase)
+            % unreadableFileReportsOnlyTheReadFailure Open and parse a file another program holds, then retry after its release.
+            [target, ~] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            failures = containers.Map("KeyType", "double", "ValueType", "any");
+            app = yamada(lifecycleForTest(struct("OpenPath", target, "LoadFailures", failures)), Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            original = app.Document;
+
+            % One lock refuses to open the file; the other opens it and refuses the read.
+            for wholeFile = [true false]
+                if wholeFile
+                    stream = System.IO.FileStream(target, System.IO.FileMode.Open, ...
+                        System.IO.FileAccess.Read, System.IO.FileShare.None);
+                else
+                    stream = System.IO.FileStream(target, System.IO.FileMode.Open, ...
+                        System.IO.FileAccess.ReadWrite, System.IO.FileShare.ReadWrite);
+                    stream.Lock(0, stream.Length);
+                end
+                streamCleanup = onCleanup(@() stream.Dispose());
+                [candidate, diagnostics] = yamada.source.AppSourceParser.parseFile(target);
+                testCase.verifyEqual(string({diagnostics.Code}), "read-failed");
+                testCase.verifyEqual(string({candidate.Diagnostics.Code}), "read-failed");
+                invokeEditorMenu("Open...");
+                testCase.verifyTrue(app.Document == original);
+                clear streamCleanup
+            end
+            testCase.verifyEqual(double(failures.Count), 2);
+            testCase.verifyFalse(any(contains(string(failures(1)), "handle")));
+
+            invokeEditorMenu("Open...");
+            testCase.verifyEqual(app.Document.FilePath, target);
+
+            % Reload stops at its own read, so nothing about the contents may be claimed.
+            opened = app.Document;
+            stream = System.IO.FileStream(target, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.None);
+            streamCleanup = onCleanup(@() stream.Dispose());
+            [file, reason] = fopen(target, "rb");
+            testCase.assertEqual(file, -1);
+            invokeEditorMenu("Reload Source" + string(char(9)) + "(F5)");
+            testCase.verifyTrue(app.Document == opened);
+            labels = findall(editorFigure(), "Type", "uilabel");
+            texts = arrayfun(@(label) strjoin(string(label.Text), " "), labels);
+            testCase.verifyEqual(texts(startsWith(texts, "Reload failed")), "Reload failed; the current document stays open: " + string(reason));
+            clear streamCleanup
         end
 
         function reloadConflictProtectsExternalFileDuringSaveAs(testCase)
@@ -370,7 +505,12 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             addPaletteComponent("Button");
             item = findall(editorFigure(), "Type", "uimenu", "Accelerator", "S");
             testCase.verifyEqual(string(item.Enable), "on");
+            reload = findall(editorFigure(), "Tag", "yamada-reload-source");
+            refresh = findall(editorFigure(), "Tag", "yamada-refresh-source");
+            testCase.verifyEqual([string(reload.Enable) string(refresh.Enable)], ["off" "off"]);
             invokeEditorMenu("Save");
+            % The confirmed path makes the file reloadable without a further edit or selection.
+            testCase.verifyEqual([string(reload.Enable) string(refresh.Enable)], ["on" "on"]);
             testCase.verifyTrue(isfile(target));
             testCase.verifyEqual(app.Document.FilePath, target);
             [~, name] = fileparts(target);
@@ -712,6 +852,47 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             clear cleanup
         end
 
+        % Guarantee: opening the current file again and choosing Save shows the file just saved, also when it had a BOM,
+        %   and a file that cannot be loaded after that save leaves the saved document open.
+        % Failure mode: Open shows the source it read before the save, so the next save silently removes the saved edits.
+        function reopeningTheFileKeepsEditsSavedByTheGuard(testCase)
+            % reopeningTheFileKeepsEditsSavedByTheGuard Save through Open's question, edit again, and save again.
+            [target, source] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            file = fopen(target, "w");
+            fwrite(file, [239 187 191 unicode2native(source, "UTF-8")], "uint8");
+            fclose(file);
+            broken = containers.Map("Value", false);
+            service = yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn", @() deal(true, target), ...
+                "WriteSourceFcn", @(path, text, lineEnding) writeOrBreak(path, text, lineEnding, broken), ...
+                "ReportLoadFailureFcn", @(~, ~) [], "ConfirmUnsavedChangesFcn", @() "Save"));
+            app = yamada(service, Visible="off");
+            appCleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
+            testCase.assertTrue(any(string({app.Document.Diagnostics.Code}) == "utf8-bom"));
+            count = numel(app.Document.Components);
+
+            addPaletteComponent("Button");
+            edited = app.Document;
+            invokeEditorMenu("Open...");
+            testCase.verifyFalse(app.Document == edited);
+            testCase.verifyEqual(numel(app.Document.Components), count + 1);
+            testCase.verifyFalse(app.Document.IsDirty || app.Document.canUndo());
+            testCase.verifyFalse(any(string({app.Document.Diagnostics.Code}) == "utf8-bom"));
+            addPaletteComponent("Label");
+            invokeEditorMenu("Save");
+            testCase.verifyEqual(numel(yamada.source.AppSourceParser.parseFile(target).Components), count + 2);
+
+            % The file is broken as soon as it is saved.
+            addPaletteComponent("Button");
+            edited = app.Document;
+            broken("Value") = true;
+            invokeEditorMenu("Open...");
+            testCase.verifyTrue(app.Document == edited);
+            testCase.verifyFalse(app.Document.IsDirty);
+            testCase.verifyTrue(app.Document.canUndo());
+        end
+
         function closeGuardSupportsCancelSaveDiscardAndCleanClose(testCase)
             % closeGuardSupportsCancelSaveDiscardAndCleanClose Exercise all editor close decisions.
 
@@ -781,6 +962,55 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             clear cleanup
         end
 
+        % Guarantee: an applied edit ends the reports of the previous operation, such as a blocked save, and a gesture that changes nothing keeps them; neither the reports nor their end changes whether Save is available.
+        % Failure mode: a save report stays listed after an edit changed the document it described, a rename to the same name drops it, or a blocked save leaves Save disabled in a valid document.
+        function appliedEditEndsOperationReports(testCase)
+            % appliedEditEndsOperationReports Keep reports through a same-name rename and drop them once Undo applies.
+            [target, source] = reloadFixture();
+            fileCleanup = onCleanup(@() deleteTemporaryFile(target));
+            % The parser accepts a continued class declaration that the class-name rewrite of a save refuses.
+            split = replace(source, "classdef ReloadFixture < handle", "classdef ReloadFixture < ..." + newline + "        handle");
+            testCase.assertNotEqual(split, source);
+            yamada.source.SourceWriter.write(target, split, "CRLF");
+            bytes = fileread(target);
+            app = yamada(lifecycleForTest(struct("OpenPath", target)), Visible="off");
+            cleanup = onCleanup(@() deleteIfValid(app));
+            invokeEditorMenu("Open...");
+            addPaletteComponent("Button");
+            testCase.assertEqual(app.Document.HistoryIndex, 1);
+            menus = findall(editorFigure(), "Type", "uimenu");
+            save = menus(erase(string({menus.Text}), "&") == "Save");
+
+            % The save is blocked before it writes, and changes neither the document nor its findings.
+            before = {app.Document.CurrentText, app.Document.ValidationDiagnostics, app.Document.SourceDiagnostics};
+            invokeEditorMenu("Save");
+            reported = @() any(string({app.Document.Diagnostics.Code}) == "class-rename-unsupported");
+            testCase.assertTrue(reported());
+            testCase.verifyEqual(fileread(target), bytes);
+            testCase.verifyTrue(app.Document.IsDirty);
+            testCase.verifyEqual({app.Document.CurrentText, app.Document.ValidationDiagnostics, app.Document.SourceDiagnostics}, before);
+            testCase.verifyEqual(string(save.Enable), "on");
+
+            % Committing the inline rename with the same name changes nothing.
+            figure = editorFigure();
+            tree = findall(figure, "Type", "uitree");
+            node = tree.SelectedNodes;
+            tree.SelectionChangedFcn(tree, struct("SelectedNodes", node));
+            figure.CurrentObject = node;
+            figure.WindowKeyPressFcn(figure, struct("Key", "f2", "Modifier", {{}}));
+            testCase.assertNumElements(findall(figure, "Tag", "yamada-hierarchy-rename"), 1);
+            figure.WindowKeyPressFcn(figure, struct("Key", "return", "Modifier", {{}}));
+            testCase.verifyEqual(app.Document.HistoryIndex, 1);
+            testCase.verifyTrue(reported());
+            testCase.verifyEqual(string(save.Enable), "on");
+
+            invokeEditorMenu("Undo");
+            testCase.verifyEqual(app.Document.HistoryIndex, 0);
+            testCase.verifyFalse(reported());
+            testCase.verifyEqual(string(save.Enable), "on");
+            clear cleanup
+        end
+
         % Guarantee: Close chosen while Save As waits for its target runs after the save completes.
         % Failure mode: the editor is deleted while Save As still uses it, or the Close request is lost.
         function closeChosenDuringSaveAsRunsAfterTheSave(testCase)
@@ -828,33 +1058,58 @@ writer = @write;
     end
 end
 
-function [reader, arm] = changingReader(target)
-% changingReader Return a reader whose second snapshot after arming differs from the parsed file.
-%   Window activation also reads the source to detect external changes, and
-%   the number of activations depends on the operating system, so only reads
-%   after arm() count toward the changed snapshot.
+function bytes = readThenReplace(path, change)
+% readThenReplace Return the bytes of a file, then store the pending replacement in it once.
 arguments (Input)
-    target (1, 1) string
+    path (1, 1) string
+    change containers.Map
 end
 arguments (Output)
-    reader (1, 1) function_handle
-    arm (1, 1) function_handle
+    bytes uint8
 end
-count = 0;
-armed = false;
-reader = @read;
-arm = @start;
-    function bytes = read(~)
-        % read Supply deterministic byte snapshots to exercise concurrent change detection.
-        if armed, count = count + 1; end
-        bytes = unicode2native(fileread(target), "UTF-8");
-        if count == 2, bytes(end + 1) = uint8(32); end
-    end
-    function start()
-        % start Begin counting the reads of the operation under test.
-        armed = true;
-        count = 0;
-    end
+file = fopen(path, "rb");
+bytes = fread(file, Inf, "*uint8")';
+fclose(file);
+if ~isempty(change("Bytes"))
+    writeBytes(path, change("Bytes"));
+    change("Bytes") = uint8.empty;
+end
+end
+
+function writeBytes(path, bytes)
+% writeBytes Replace a file with exact bytes.
+arguments (Input)
+    path (1, 1) string
+    bytes uint8
+end
+file = fopen(path, "wb");
+fwrite(file, bytes, "uint8");
+fclose(file);
+end
+
+function choice = changeAndSave(path, bytes)
+% changeAndSave Change the file while the question is open, then answer Save.
+arguments (Input)
+    path (1, 1) string
+    bytes uint8
+end
+arguments (Output)
+    choice (1, 1) string
+end
+writeBytes(path, bytes);
+choice = "Save";
+end
+
+function writeOrBreak(path, source, lineEnding, broken)
+% writeOrBreak Save the source, or store text that is not a class once the flag is set.
+arguments (Input)
+    path (1, 1) string
+    source (1, 1) string
+    lineEnding (1, 1) string
+    broken containers.Map
+end
+if broken("Value"), source = "not a class"; end
+yamada.source.SourceWriter.write(path, source, lineEnding);
 end
 
 function [target, source] = reloadFixture()
@@ -870,6 +1125,30 @@ folder = string(tempname);
 mkdir(folder);
 target = fullfile(folder, "ReloadFixture.m");
 yamada.source.SourceWriter.write(target, source, "CRLF");
+end
+
+function choice = recordReloadCommands(seen, choices)
+% recordReloadCommands Record the reload commands' states and return the next answer.
+arguments (Input)
+    seen containers.Map
+    choices (1, :) string
+end
+arguments (Output)
+    choice (1, 1) string
+end
+seen(double(seen.Count) + 1) = reloadCommandStates();
+choice = choices(double(seen.Count));
+end
+
+function states = reloadCommandStates()
+% reloadCommandStates Return the enablement of the Refresh tool and the Reload Source menu item.
+arguments (Output)
+    states (1, 2) string
+end
+figure = editorFigure();
+items = findall(figure, "Type", "uimenu");
+item = items(startsWith(string({items.Text}), "Reload Source"));
+states = [string(findall(figure, "Tag", "yamada-refresh-source").Enable) string(item.Enable)];
 end
 
 function service = lifecycleForTest(options)
