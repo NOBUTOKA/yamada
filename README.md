@@ -100,10 +100,13 @@ Select a component in **Hierarchy** or on the canvas, then use **Edit > Copy / C
 - Copying or cutting a container includes the components inside it. **Cut** removes them immediately; **Undo** restores them.
 - Select a component or container before pasting. When you choose **Paste**, yamada looks for the nearest compatible container and checks whether it has room. If the paste cannot proceed, the status line explains why.
 - Pasted components receive names that do not conflict with existing components. You can paste the same copy more than once.
-- **Copy** and **Cut** carry the component’s callback connections. Pasted components use the existing callback methods. **Delete** removes the component and its connections while keeping the methods. Components with a read-only Inspector can also be copied, cut, or deleted.
+- **Copy** and **Cut** carry the component’s callback connections. Pasted components reuse the destination app’s existing methods. If a method is missing, yamada keeps the connection and shows a warning.
+- **Delete** removes the component and its connections while keeping the methods. Components with a read-only Inspector can also be copied, cut, or deleted.
 - **Delete** and **Cut** do not update code that you wrote elsewhere in the app, such as a callback that uses `app.Button`. Update or remove such references in MATLAB.
 
-The component clipboard works within the current document only. Switching documents or successfully reloading the current one clears it. Shortcuts inside text fields keep their normal text-editing behavior.
+To paste a component into another app, copy or cut it, then open or create the destination app in the same yamada window. Select a container and choose **Edit > Paste**. Reloading a file also keeps the component clipboard intact.
+
+Shortcuts inside text fields keep their normal text-editing behavior.
 
 ### Move components into another container
 
