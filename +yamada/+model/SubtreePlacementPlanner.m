@@ -58,16 +58,7 @@ classdef SubtreePlacementPlanner
                 error("yamada:SubtreePlacementPlanner:CyclicParent", "A subtree cannot move under itself or its descendants.");
             end
             root = snapshot.Records(1);
-            % A selected tab must remain a direct child of its referencing group.
             originalParent = document.getComponent(root.ParentId);
-            if any(excludedIds == root.Id) && root.Factory == "uitab" && ~isempty(originalParent) && parentId ~= root.ParentId
-                selected = originalParent.getProperty("SelectedTab");
-                if ~isempty(selected) && isfield(selected.Metadata, "SubtreeReferenceId") && ...
-                        string(selected.Metadata.SubtreeReferenceId) == root.Id
-                    error("yamada:SubtreePlacementPlanner:InvalidParent", ...
-                        "The SelectedTab setting of the tab group names this tab, so the tab cannot leave the group.");
-                end
-            end
             if root.Id == document.RootComponentId
                 error("yamada:SubtreePlacementPlanner:RootOperation", "The document root cannot be moved or pasted.");
             end

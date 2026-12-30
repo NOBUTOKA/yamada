@@ -55,18 +55,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SubtreeReferenceTest < mat
 
         function deletionRetargetsCopiedSelectedTab(testCase)
             % deletionRetargetsCopiedSelectedTab Repair a surviving group selection in the same undoable deletion.
-            % Guarantee: deleting the tab a copied group selects retargets the selection in the same undo step.
-            % Failure mode: the deletion leaves a dangling SelectedTab reference or needs a second undo step.
+            % Guarantee: deleting or moving away the tab a copied group selects retargets the selection in the same undo step.
+            % Failure mode: the edit leaves a dangling SelectedTab reference or needs a second undo step.
             [document, registry, group] = SubtreeReferenceTest.fixture();
             clipboard = yamada.model.ComponentClipboard();
             clipboard.copy(document, group.Id);
             copied = clipboard.paste(document, document.RootComponentId);
             target = document.getComponent(copied.getProperty("SelectedTab").Metadata.SubtreeReferenceId);
             history = document.HistoryIndex;
-            testCase.verifyError(@() document.reparentSubtree(target.Id, group.Id), "yamada:DocumentModel:UnsafeSubtreeEdit");
-            testCase.verifyEqual(target.ParentId, copied.Id);
             before = document.CurrentText;
             previous = document.getComponent(copied.Children(1));
+            document.reparentSubtree(target.Id, group.Id);
+            testCase.verifyEqual(target.ParentId, group.Id);
+            testCase.verifyEqual(copied.getProperty("SelectedTab").Metadata.SubtreeReferenceId, previous.Id);
+            testCase.verifyEqual(document.HistoryIndex, history + 1);
+            document.undo();
+            testCase.verifyEqual(document.CurrentText, before);
+            testCase.verifyEqual(copied.getProperty("SelectedTab").Metadata.SubtreeReferenceId, target.Id);
             document.removeSubtree(target.Id);
             after = document.CurrentText;
             testCase.verifyEqual(copied.getProperty("SelectedTab").SourceExpression, "app." + previous.Name);

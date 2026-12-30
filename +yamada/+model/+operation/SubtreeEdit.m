@@ -279,14 +279,16 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 "Children", {oldParent.Children, newParent.Children});
             beforeComponents = document.Components;
             beforePending = document.PendingEdits;
+            referenceEdits = struct("Start", {}, "End", {}, "Text", {});
             candidate = document.structuralCandidate();
             candidateRoot = candidate.getComponent(id);
             candidateOldParent = candidate.getComponent(root.ParentId);
             candidateNewParent = candidate.getComponent(parentId);
             candidate.relinkSubtreeRoot(id, parentId);
-            % Only the root's placement values change. Source relocation emits exactly these
-            % (SubtreeReparentSourceEdits.parsedInitialization or inPlaceEdits); a value on
-            % any other path would need its own emission there.
+            % Only the root's placement values change in the model. Source relocation emits exactly
+            % these (SubtreeReparentSourceEdits.parsedInitialization or inPlaceEdits); a value on
+            % any other path would need its own emission there. The repair of the old parent's
+            % selection below is a source edit, whose settings are read back from the edited source.
             for change = plan.Changes
                 if change.Remove
                     candidateRoot.removeProperty(change.Path);
@@ -331,17 +333,11 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                         error("yamada:DocumentModel:UnsafeSubtreeEdit", ...
                             "Subtree relocation requires a source that records every model value.");
                     end
-                    % The old parent's selection of the root is found as a deletion would repair it;
-                    % relocation then keeps the whole-subtree move, whose checks refuse such a move.
-                    % A selection that is not an owned assignment, which the repair refuses, counts too.
-                    try
-                        selected = ~isempty(document.childReferenceDeletionEdits(oldParent, root));
-                    catch exception
-                        if exception.identifier ~= "yamada:DocumentModel:UnsafeSubtreeEdit", rethrow(exception); end
-                        selected = true;
-                    end
+                    % The old parent's selections of the root are repaired as a deletion repairs them.
+                    % A selection that is not an owned assignment rejects the move.
+                    referenceEdits = document.childReferenceDeletionEdits(oldParent, root);
                     candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", ...
-                        "OriginalRecords", snapshot.Records, "ParentSelectsRoot", selected);
+                        "OriginalRecords", snapshot.Records, "ReferenceEdits", referenceEdits);
                     [sourcePatches, ~, placedDocument, children] = yamada.source.SubtreeReparentSourceEdits.build(candidate);
                     % The model lists the destination's children in the order the edited source creates them.
                     if ~isempty(placedDocument) && ~isequal(children, candidateNewParent.Children)
@@ -363,6 +359,10 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             [~, indices] = ismember(placedDocument.creationOrder(), string({document.Components.Id}));
             afterComponents = document.Components(indices);
 
+            % Undo of a repaired selection must give back the document as it is now, recorded before it changes.
+            restored = yamada.model.RestoreRecord.empty;
+            if ~isempty(referenceEdits), restored = yamada.model.RestoreRecord(document); end
+
             % Apply only validated changes, retaining existing component handles.
             document.applySubtreeReparentState(id, afterRoot, afterParents, afterComponents, candidate.PendingEdits);
             % Recording publishes the placed source and its findings.
@@ -372,6 +372,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 "BeforeParents", beforeParents, "AfterParents", afterParents, ...
                 "BeforeComponents", beforeComponents, "AfterComponents", afterComponents, ...
                 "BeforePending", {beforePending}, "AfterPending", {candidate.PendingEdits}), source, placedDocument, sourcePatches);
+            % A failure here also takes the recorded step back with the enclosing transaction.
+            if ~isempty(restored), document.assertReparentUndoable(restored); end
         end
     end
 end
