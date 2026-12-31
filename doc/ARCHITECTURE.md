@@ -266,7 +266,7 @@ Input and setting-store revisions only advance, so no result computed during the
 
 - Positional arguments and construction styles stay distinct from named property settings.
 - Source occurrence history is separate from user Undo/Redo. Editing a value keeps the setting's identity; repeated edits do not add occurrences. Adding an unset property creates one pending setting, and later edits update it.
-- Existing settings keep their location and form. If an in-place change would fail at an intermediate setter or lose its final value, the edit is rejected; yamada does not move settings, change their form, or add a compensating assignment.
+- Existing settings keep their location and form. If an in-place change would fail at an intermediate setter or lose its final value, the edit is rejected; yamada does not change their form or add a compensating assignment. The only setting it moves is a position alias that a later alias overrides, as [Position geometry](#position-geometry) defines.
 - A final expression or uncertain setting never exposes an earlier literal as the editable value.
 - Initialization order follows proven same-class calls, not file order. A creation or an assignment counts only where initialization visits it, so creations and writes inside runtime callbacks are not part of the initial model. A statement of an `arguments` block is a declaration even in a visited method, and creates no component. Implicit defaults and setter effects belong to resolved state, not to source history.
 
@@ -325,7 +325,7 @@ Before this, an Inspector `Units` change adds geometry literals measured on the 
 - Setter access, product disposition, parent applicability, literal safety, source ownership, and full candidate validation each constrain insertion on their own.
 - A creation statement that sets properties only through named arguments may get more named arguments only when ownership, writable direct properties, dependencies, and reference availability are proven. Positional or mixed initialization never implies that permission.
 - Constructor arguments follow their own application policy; they are not assumed to behave like a sequence of assignments.
-- Unknown statements bound insertion intervals. Existing code is never moved, and the effects of unknown calls belong to the user. Without a valid owned position, insertion is rejected.
+- Unknown statements bound insertion intervals. Adding a setting never moves existing code, and the effects of unknown calls belong to the user. Without a valid owned position, insertion is rejected.
 - Insertions at the same offset are combined in stable dependency order.
 
 **Details**
@@ -640,12 +640,28 @@ For an unknown property, the resolver projects stored inputs and catalog default
 - Preview rendering and both resize paths use the same geometry rules. Existing occurrences are still edited at their own value spans, and Paste checks root placement against the same size constraints.
 - An unknown alias invalidates its group until a later certain literal restores it. Grid-managed aliases stay unknown with a layout reason. Unknown geometry produces a diagnostic instead of using an earlier value.
 - The alias family does not describe decorated sliders, knobs, containers, or axes. Original constructor arguments and ownership stay unchanged.
+- A written alias must decide the rectangle: its last setting must be the one that the effective value comes from. Equal values do not prove this, because a later alias of the same value would override the next edit.
 
 **Details**
 
 - `PositionGeometry` owns rectangle normalization, linked fields, fixed slider thickness, and resize anchors.
 - `switchPosition` and `semicircularPosition` use Orientation-aware ratios and replay the native size swap in actual setter order, including constructor arguments. `linearPosition` keeps independent dimensions while replaying the swap; its resize capability is `free`.
 - `positionAlias` and `squarePositionAlias` cover 14 reviewed simple controls. `PositionAliasPolicy` carries a public setter's value and setting identity across the shared getters without changing their inputs. A lamp uses its smaller size for both dimensions.
+- [`PositionAliasPlacement`](../+yamada/+source/PositionAliasPlacement.m) chooses the place of a written alias from the component's source settings and the analysis of the unedited source. The *decider* is the last alias setting in execution order. The plan tries no candidate and changes nothing. A property edit and a move to another parent share it:
+
+  | Last setting of the written path | Action |
+  | --- | --- |
+  | It is the decider | Replace its value in place. |
+  | It precedes the decider | Move its statement right after the decider, with the new value. |
+  | None, but another alias is the decider | Add a setting right after the decider. |
+  | None, and no alias is set | Use the ordinary insertion rules. |
+
+- A statement moves only when it is an owned literal assignment that sets nothing else, it and the decider are assignments of the same initializer, and both certainly run exactly once in straight-line code. The decider's value may be an expression.
+- When other code follows the decider on its line, the moved statement must also end with a semicolon or comma and have no trailing comment. The plan reads this from the scanned statement, never from the last character of its text, which can belong to a comment.
+- When the decider is a named argument, a property edit can add `Position` as the next named argument. A move always adds an assignment, right after the creation statement.
+- Without a proven place, a property edit is rejected. A move instead relocates the initialization and writes `Position` after the retained aliases, and is rejected only when that relocation is unsafe.
+- Moving a statement does not consider the expressions between the two places, which may then read another `Position`. The setting keeps its identity.
+- The published result is checked against the decider rule. A failure restores the document; no other place is tried.
 - Preview drops skipped named arguments before calling native factories and applies known alias geometry once through `Position`. Named `ImageSource` values use the asset adapter after construction.
 
 ### Grid track state
@@ -723,7 +739,7 @@ New subtree creation shares an execution-order anchor with grid event replay.
 **Conditions to preserve**
 
 - Copy keeps the original `Position` alias statements and records the root position resolved in its original context. Paste places the root from that position, or from supplied measured geometry, and checks the change against native size constraints first.
-- A move keeps the original alias statements, reparses the generated output, and checks each requested placement before committing. An earlier `Position` overwritten by a kept later alias cannot silently decide the destination.
+- A move keeps the original alias statements, reparses the generated output, and checks each requested placement before committing. A `Position` is written after every kept alias, as [Position geometry](#position-geometry) defines.
 - Native-verified zero sizes are valid for these alias families in validation and placement. Other families keep their size constraints.
 
 **Details**

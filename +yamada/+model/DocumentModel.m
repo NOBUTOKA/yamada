@@ -2897,8 +2897,66 @@ classdef DocumentModel < handle
             end
         end
 
-        function parsed = preflightPropertyChanges(obj, componentId, changes)
+        function placements = aliasPlacements(obj, component, changes)
+            % aliasPlacements Plan every written position alias that shares its rectangle with another alias.
+            %   Each result holds the Path, the requested Value, and the Plan of
+            %   PositionAliasPlacement. A request that repeats its stored value
+            %   writes nothing unless a later alias gives the rectangle another
+            %   value. A write without a safe place is rejected.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                changes (1, :) struct
+            end
+            arguments (Output)
+                placements (1, :) struct
+            end
+            placements = struct("Path", {}, "Value", {}, "Plan", {});
+            rectangles = ismember(string({changes.Path}), yamada.model.PositionGeometry.RectanglePaths);
+            if ~any(rectangles) || ~yamada.model.SourceOwnership.hasSource(component), return, end
+            definitions = obj.componentDefinitions(component);
+            for index = find(rectangles)
+                path = string(changes(index).Path);
+                plan = yamada.source.PositionAliasPlacement.plan(obj, component, definitions, path);
+                if plan.Action == "none", continue, end
+                entry = component.getProperty(path);
+                if ~isempty(entry) && isequaln(entry.LiteralValue, changes(index).Value)
+                    state = yamada.model.DocumentModel.pathState(obj.getEffectivePropertyStates(component.Id), path);
+                    if yamada.model.PropertyStateResolver.matchesRequested(state, changes(index).Value), continue, end
+                end
+                if plan.Action == "unresolved"
+                    error("yamada:DocumentModel:UnsafePropertyEdit", ...
+                        "%s cannot be written where it decides the rectangle. %s", path, plan.Reason);
+                end
+                placements(end + 1) = struct("Path", path, "Value", {changes(index).Value}, "Plan", plan); %#ok<AGROW>
+            end
+        end
+
+        function assertAliasesDecided(obj, componentId, placements)
+            % assertAliasesDecided Require each written alias to decide its shared rectangle in the published document.
+            %   The plan chose the place, so another place is not tried. The
+            %   enclosing edit transaction restores the document.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                componentId (1, 1) string
+                placements (1, :) struct
+            end
+            if isempty(placements), return, end
+            resolved = obj.getEffectivePropertyStates(componentId);
+            states = [resolved.Resolution];
+            for placement = placements
+                if ~yamada.model.PositionAliasPolicy.decides(states, placement.Path, placement.Value)
+                    error("yamada:DocumentModel:UnsafePropertyEdit", ...
+                        "The written %s does not decide the rectangle after initialization.", placement.Path);
+                end
+            end
+        end
+
+        function [parsed, patches] = preflightPropertyChanges(obj, componentId, changes)
             % preflightPropertyChanges Validate generated candidate source before mutating live records.
+            %   A setting that aliasPlacements moves is patched here with its new
+            %   value; the generator writes the other changes. PATCHES are the
+            %   edits of the current source that produce the candidate.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 componentId (1, 1) string
@@ -2906,6 +2964,7 @@ classdef DocumentModel < handle
             end
             arguments (Output)
                 parsed (1, 1) yamada.model.DocumentModel
+                patches struct
             end
             % Fast commands declare any whole-document work they reach.
             yamada.validation.FastPathScope.check("preflight");
@@ -2921,9 +2980,11 @@ classdef DocumentModel < handle
                     error("yamada:DocumentModel:UnsafePropertyEdit", "%s", exception.message);
                 end
             end
+            moves = obj.aliasPlacements(obj.getComponent(componentId), changes);
+            moves = moves(arrayfun(@(move) move.Plan.Action == "move", moves));
             candidate = obj.structuralCandidate();
             component = candidate.getComponent(componentId);
-            for change = changes
+            for change = changes(~ismember(string({changes.Path}), string({moves.Path})))
                 % A call-implied value is superseded by a new setting, as in the committed edit.
                 if yamada.source.AxesSettingPlacement.isImplied(component.getProperty(string(change.Path)))
                     component.removeProperty(string(change.Path));
@@ -2931,14 +2992,23 @@ classdef DocumentModel < handle
                 component.setProperty(string(change.Path), change.Value);
             end
             generator = yamada.source.RoundTripGenerator();
-            [source, diagnostics, sourcePatches] = generator.generate(candidate);
+            [source, diagnostics, patches] = generator.generate(candidate);
             if strlength(source) == 0 || yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafePropertyEdit", "%s", ...
                     strjoin(string({diagnostics.Message}), newline));
             end
+            if ~isempty(moves)
+                % At a shared anchor the moved setting comes first, right after its decider.
+                for move = moves
+                    patches = [yamada.source.PositionAliasPlacement.moveEdits(obj, move.Plan, move.Value) patches]; %#ok<AGROW>
+                end
+                patches = yamada.source.SourceFormatting.cleanDeletions(obj.CurrentText, ...
+                    yamada.source.CallbackSourceEdits.combineInsertions(patches));
+                source = yamada.source.SourcePatchBatch(obj.CurrentText, patches).AfterText;
+            end
 
             % Reparse output without executing the app and check each requested literal.
-            [parsed, ~] = candidate.editedSourceCandidate(source, sourcePatches);
+            [parsed, ~] = candidate.editedSourceCandidate(source, patches);
             diagnostics = parsed.Diagnostics;
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 error("yamada:DocumentModel:UnsafePropertyEdit", "%s", ...

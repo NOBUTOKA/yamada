@@ -64,6 +64,48 @@ classdef PositionAliasPolicy
             result = any(definition.Application.ValuePolicy == ["positionAlias", "squarePositionAlias"]);
         end
 
+        function settings = writes(component, definitions, path)
+            % writes Return the source settings that write PATH's shared rectangle, in execution order.
+            %   The last one decides the rectangle. PATH itself need not have a
+            %   setting. The result is empty when PATH is no alias, or when a
+            %   parent layout owns the geometry and no setting decides it.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+                definitions yamada.model.PropertyDefinition
+                path (1, 1) string
+            end
+            arguments (Output)
+                settings yamada.model.PropertySetting
+            end
+            settings = yamada.model.PropertySetting.empty;
+            % A read-only getter in the source writes nothing, as the state resolver replays it.
+            aliases = definitions(arrayfun(@(definition) definition.IsEditable && ...
+                yamada.model.PositionAliasPolicy.applies(definition), definitions));
+            if ~all(ismember(["Position", path], string({aliases.Path}))), return, end
+            source = component.Settings;
+            settings = source(string({source.Method}) ~= "generated" & ~[source.IsReleaseUnavailable] & ...
+                ismember(string({source.Path}), string({aliases.Path})));
+            [~, order] = sort([settings.Sequence]);
+            settings = settings(order);
+        end
+
+        function result = decides(states, path, value)
+            % decides Test whether the last write of an alias decides the shared rectangle with VALUE.
+            %   Equal values are not enough: a later alias of the same value
+            %   would still decide the rectangle, and override the next edit.
+            arguments (Input)
+                states yamada.model.PropertyState
+                path (1, 1) string
+                value
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            state = states(string({states.Path}) == path);
+            result = isscalar(state) && state.LastSettingId ~= 0 && state.EffectSettingId == state.LastSettingId && ...
+                yamada.model.PropertyStateResolver.matchesRequested(state, value);
+        end
+
         function [states, message] = apply(states, definitions, path, id)
             % apply Propagate one public alias setter to its shared getters without editing inputs.
             arguments (Input)
