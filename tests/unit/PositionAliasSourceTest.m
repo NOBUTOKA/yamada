@@ -269,8 +269,8 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             end
         end
 
-        function relocationCombinesAliasPlacementWithSelectionRepairAndExpressions(testCase)
-            % relocationCombinesAliasPlacementWithSelectionRepairAndExpressions Merge three patches of one source without losing findings.
+        function relocationCombinesAliasPlacementWithSelectionRepair(testCase)
+            % relocationCombinesAliasPlacementWithSelectionRepair Merge three patches of one source without losing findings.
             % Guarantee and failure mode: shared with shadowedPositionEditsMoveAfterTheDecidingAlias. The old group
             % selects the moved button, and expressions with parse findings surround the deciding alias.
             source = strjoin(["classdef PositionAliasGroups < handle", "properties", "UIFigure", "Old", "New", ...
