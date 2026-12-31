@@ -42,24 +42,69 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
             testCase.verifyEqual(control.settingSnapshot(), before);
         end
 
-        % Guarantee: geometry edits are written at a slot after every alias that would override them.
+        % Guarantee: geometry edits are written at a slot after every alias that would override them, or refused.
         % Failure mode: an edit to an earlier token is overridden at run time by a later InnerPosition or OuterPosition.
-        function shadowedPositionEditsFailAtomically(testCase)
-            % shadowedPositionEditsFailAtomically Refuse edits at an earlier token overridden by a later alias.
-            [document, registry, control] = testCase.fixture([ ...
-                "app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", ...
-                "app.Control.InnerPosition = [30 40 150 45];"]);
-            before = control.settingSnapshot();
-            testCase.verifyError(@() document.setProperty(control.Id, struct("Path", "Position", "Value", {[50 60 170 55]})), ...
-                "yamada:DocumentModel:UnsafePropertyEdit");
-            testCase.verifyEqual(control.settingSnapshot(), before);
-            testCase.verifyEqual(document.HistoryIndex, 0);
-            testCase.verifyFalse(document.IsDirty);
+        function shadowedPositionEditsMoveAfterTheDecidingAlias(testCase)
+            % shadowedPositionEditsMoveAfterTheDecidingAlias Move only the Position statement, and keep its identity and comments.
+            % The requests include the stored Position literal and the alias's own value, which a value-only check
+            % would accept while the alias still decides the rectangle.
+            position = "app.Control.Position = [10 20 130 35]; % own";
+            alias = "app.Control.InnerPosition = [30 40 150 45]; % alias";
+            unknown = "app.Control.InnerPosition = [30 40 150 45] + [0 0 0 0];";
+            reader = "app.Left.UserData = app.Control.Position;";
+            bodies = {[position, alias], [position, reader, alias], [position, alias, unknown]};
+            for body = bodies
+                for request = {[50 60 170 55], [10 20 130 35], [30 40 150 45]}
+                    [document, registry, control] = testCase.fixture(["app.Control = uibutton(app.Left);", body{1}, ...
+                        "app.Control.Text = 'after';"]);
+                    before = EditAssertions.capture(document);
+                    id = control.getSettings("Position").Id;
+                    changes = struct("Path", {"Enable", "Position"}, "Value", {'off', request{1}});
+                    document.setProperty(control.Id, changes);
+
+                    % The rewritten statement follows the last alias directly, and every other statement keeps its order.
+                    moved = "app.Control.Position = " + omal.LiteralEncoder.encode(request{1}) + "; % own";
+                    lines = strtrim(splitlines(document.CurrentText));
+                    first = find(lines == "app.Control = uibutton(app.Left);");
+                    expected = ["app.Control = uibutton(app.Left);", body{1}(2:end), moved];
+                    actual = lines(first:end)';
+                    actual(actual == "" | startsWith(actual, "app.Control.Enable")) = [];
+                    testCase.verifyEqual(actual(1:numel(expected)), expected);
+                    state = testCase.state(document, registry, control, "Position");
+                    testCase.verifyEqual(state.EffectiveValue, request{1});
+                    testCase.verifyEqual([state.LastSettingId, state.EffectSettingId], [id, id]);
+                    EditAssertions.verifySource(testCase, document, before);
+                    EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+                end
+            end
+        end
+
+        function shadowedPositionEditsWithoutASafePlaceFailAtomically(testCase)
+            % shadowedPositionEditsWithoutASafePlaceFailAtomically Refuse settings that cannot follow the deciding alias.
+            % Guarantee and failure mode: shared with shadowedPositionEditsMoveAfterTheDecidingAlias. A comment that
+            % ends with a semicolon must not let the moved statement take in the code after the alias.
+            bodies = {"app.Control = uibutton(app.Left, Position=[10 20 130 35], InnerPosition=[30 40 150 45]);", ...
+                ["app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", ...
+                "if true", "app.Control.InnerPosition = [30 40 150 45];", "end"], ...
+                ["app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35] % ends with;", ...
+                "app.Control.InnerPosition = [30 40 150 45]; app.Control.Text = 'after';"], ...
+                ["app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35]; % ends with;", ...
+                "app.Control.InnerPosition = [30 40 150 45]; app.Control.Text = 'after';"]};
+            for body = bodies
+                for request = {[50 60 170 55], [30 40 150 45]}
+                    [document, ~, control] = testCase.fixture(body{1});
+                    before = EditAssertions.capture(document);
+                    testCase.verifyError(@() document.setProperty(control.Id, ...
+                        struct("Path", "Position", "Value", {request{1}})), "yamada:DocumentModel:UnsafePropertyEdit");
+                    testCase.verifyEqual(EditAssertions.capture(document), before);
+                end
+            end
         end
 
         function newPositionsUseAValidatedSlotAfterAliases(testCase)
             % newPositionsUseAValidatedSlotAfterAliases Preserve assignment and both constructor spellings through insertion and history.
             bodies = {["app.Control = uibutton(app.Left);", "app.Control.InnerPosition = [30 40 150 45];"], ...
+                ["app.Control = uibutton(app.Left);", "app.Control.InnerPosition = [30 40 150 45] + [0 0 0 0];"], ...
                 "app.Control = uibutton(app.Left, InnerPosition=[30 40 150 45]);", ...
                 "app.Control = uibutton(app.Left, 'InnerPosition', [30 40 150 45]);"};
             for index = 1:numel(bodies)
@@ -72,7 +117,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                 reopened = yamada.source.AppSourceParser.parseText(source);
                 other = reopened.getComponentByName("Control");
                 method = "nameValue";
-                if index == 1, method = "assignment"; end
+                if index <= 2, method = "assignment"; end
                 testCase.verifyEqual(other.getSettings("Position").Method, method);
                 testCase.verifyNumElements(other.getSettings("Position"), 1);
                 testCase.verifyLessThan(other.getSettings("InnerPosition").Sequence, other.getSettings("Position").Sequence);
@@ -138,7 +183,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
 
         function relocationPlacesRequestedPositionAfterPreservedAlias(testCase)
             % relocationPlacesRequestedPositionAfterPreservedAlias Compile final placement after retained aliases and restore exact source on Undo.
-            % Guarantee and failure mode: shared with shadowedPositionEditsFailAtomically. A destination created
+            % Guarantee and failure mode: shared with shadowedPositionEditsMoveAfterTheDecidingAlias. A destination created
             % first lets the move keep the control's statements in place, and one created later lets it move the
             % destination forward. The requests include the existing Position literal and the alias's own value,
             % which a value-only check would accept while the alias still overrides the written statement.
@@ -152,7 +197,12 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                     document.reparentSubtree(control.Id, target.Id, [], [], requested);
                     testCase.verifyEqual(control.ParentId, target.Id);
                     testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, requested);
-                    testCase.verifyTrue(contains(document.CurrentText, "app.Control.InnerPosition = [30 40 150 45];"));
+                    % Only the Position statement moves within the control's own initialization.
+                    lines = strtrim(splitlines(document.CurrentText))';
+                    first = find(lines == "app.Control = uibutton(app.Right);");
+                    testCase.verifyEqual(lines(first:first + 2), ["app.Control = uibutton(app.Right);", ...
+                        "app.Control.InnerPosition = [30 40 150 45];", ...
+                        "app.Control.Position = " + omal.LiteralEncoder.encode(requested) + ";"]);
                     parsed = yamada.source.AppSourceParser.parseText(document.CurrentText);
                     testCase.verifyEqual(testCase.state(parsed, registry, parsed.getComponentByName(control.Name), "Position").EffectiveValue, requested);
                     % The written Position decides the placement, so a later Position edit is not shadowed.
@@ -166,6 +216,85 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
                     testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, requested);
                 end
             end
+        end
+
+        function relocationAddsPositionRightAfterTheDecidingAlias(testCase)
+            % relocationAddsPositionRightAfterTheDecidingAlias Place a new Position where a property edit places it.
+            % Guarantee and failure mode: shared with shadowedPositionEditsMoveAfterTheDecidingAlias. A reader and
+            % another setting follow the alias, so a place after all settings of the control differs.
+            for targetFirst = [true false]
+                [document, registry, control, target] = testCase.fixture(["app.Control = uibutton(app.Left);", ...
+                    "app.Control.InnerPosition = [30 40 150 45];", "app.Left.UserData = app.Control.Position;", ...
+                    "app.Control.Text = 'after';"], "uibutton-push", false, targetFirst);
+                before = EditAssertions.capture(document);
+                document.reparentSubtree(control.Id, target.Id, [], [], [50 60 170 55]);
+                lines = strtrim(splitlines(document.CurrentText))';
+                first = find(lines == "app.Control = uibutton(app.Right);");
+                testCase.assertNumElements(first, 1);
+                testCase.verifyEqual(lines(first:first + 4), ["app.Control = uibutton(app.Right);", ...
+                    "app.Control.InnerPosition = [30 40 150 45];", "app.Control.Position = [50 60 170 55];", ...
+                    "app.Left.UserData = app.Control.Position;", "app.Control.Text = 'after';"]);
+                testCase.verifyEqual(testCase.state(document, registry, control, "Position").EffectiveValue, [50 60 170 55]);
+                EditAssertions.verifySource(testCase, document, before);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
+
+        function relocationWithoutASafePlaceWritesPositionLastOrFails(testCase)
+            % relocationWithoutASafePlaceWritesPositionLastOrFails Relocate the initialization when only the place is unproven.
+            % Guarantee and failure mode: shared with shadowedPositionEditsMoveAfterTheDecidingAlias. A property edit
+            % refuses each of these sources; a move refuses only the one whose initialization cannot move.
+            alias = "app.Control.InnerPosition = [30 40 150 45];";
+            bodies = {["app.Control = uibutton(app.Left, Position=[10 20 130 35]);", alias], ...
+                ["app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35]; % ends with;", ...
+                alias + " app.Control.Text = 'after';"], ...
+                ["app.Control = uibutton(app.Left);", "app.Control.Position = [10 20 130 35];", "if true", alias, "end"]};
+            for index = 1:numel(bodies)
+                [document, registry, control, target] = testCase.fixture(bodies{index}, "uibutton-push", false, true);
+                before = EditAssertions.capture(document);
+                move = @() document.reparentSubtree(control.Id, target.Id, [], [], [50 60 170 55]);
+                if index == 3
+                    testCase.verifyError(move, "yamada:DocumentModel:UnsafeSubtreeEdit");
+                    testCase.verifyEqual(EditAssertions.capture(document), before);
+                    continue
+                end
+                move();
+                state = testCase.state(document, registry, control, "Position");
+                testCase.verifyEqual(state.EffectiveValue, [50 60 170 55]);
+                testCase.verifyEqual(state.EffectSettingId, state.LastSettingId);
+                written = control.getSettings("Position");
+                testCase.verifyEqual(written(end).Sequence, max([control.Settings.Sequence]));
+                EditAssertions.verifySource(testCase, document, before);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
+
+        function relocationCombinesAliasPlacementWithSelectionRepairAndExpressions(testCase)
+            % relocationCombinesAliasPlacementWithSelectionRepairAndExpressions Merge three patches of one source without losing findings.
+            % Guarantee and failure mode: shared with shadowedPositionEditsMoveAfterTheDecidingAlias. The old group
+            % selects the moved button, and expressions with parse findings surround the deciding alias.
+            source = strjoin(["classdef PositionAliasGroups < handle", "properties", "UIFigure", "Old", "New", ...
+                "Kept", "Control", "end", "methods", "function app = PositionAliasGroups", "createComponents(app);", "end", ...
+                "function createComponents(app)", "app.UIFigure = uifigure(Visible='off');", ...
+                "app.New = uibuttongroup(app.UIFigure);", "app.New.Position = [210 1 200 150];", ...
+                "app.Old = uibuttongroup(app.UIFigure);", "app.Old.Position = [1 1 200 150];", ...
+                "app.Kept = uiradiobutton(app.Old);", "app.Control = uiradiobutton(app.Old);", ...
+                "app.Control.Position = [10 20 130 35];", "app.Control.Text = app.UIFigure.Name;", ...
+                "app.Old.SelectedObject = app.Control;", "app.Control.InnerPosition = [30 40 150 45];", ...
+                "app.Control.Tag = app.UIFigure.Name;", "end", "end", "end"], newline);
+            expected = ["app.Control = uiradiobutton(app.New);", "app.Control.Text = app.UIFigure.Name;", ...
+                "app.Old.SelectedObject = app.Kept;", "app.Control.InnerPosition = [30 40 150 45];", ...
+                "app.Control.Position = [50 60 170 55];", "app.Control.Tag = app.UIFigure.Name;", "end"];
+            document = yamada.source.AppSourceParser.parseText(source);
+            before = EditAssertions.capture(document);
+            document.reparentSubtree(document.getComponentByName("Control").Id, ...
+                document.getComponentByName("New").Id, [], [], [50 60 170 55]);
+            lines = strtrim(splitlines(document.CurrentText))';
+            first = find(lines == expected(1));
+            testCase.assertNumElements(first, 1);
+            testCase.verifyEqual(lines(first:first + numel(expected) - 1), expected);
+            EditAssertions.verifySource(testCase, document, before);
+            EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
         end
 
         function lampCopiesUseTheCoercedSquareAndKeepOriginalVectors(testCase)
@@ -197,7 +326,7 @@ classdef (TestTags = {'model', 'parser', 'generation', 'preview'}) PositionAlias
 
         function relocationUsesEffectiveGeometryAndRetainsAliasStatements(testCase)
             % relocationUsesEffectiveGeometryAndRetainsAliasStatements Add a destination position after a preserved sole alias.
-            % Guarantee and failure mode: shared with shadowedPositionEditsFailAtomically.
+            % Guarantee and failure mode: shared with shadowedPositionEditsMoveAfterTheDecidingAlias.
             [document, registry, control, target] = testCase.fixture([ ...
                 "app.Control = uibutton(app.Left);", "app.Control.InnerPosition = [30 40 150 45];"]);
             document.reparentSubtree(control.Id, target.Id, [], [], [60 70 150 45]);

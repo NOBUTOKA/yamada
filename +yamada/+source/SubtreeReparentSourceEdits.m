@@ -133,7 +133,7 @@ classdef SubtreeReparentSourceEdits
                     inPlace = [inPlace retargets];
                     owners = [owners repaired];
                     placed = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, inPlace, owners);
-                    % A later setting of the same rectangle or layout could override a value written in place.
+                    % A later setting outside the alias rule could override a value written in place.
                     if yamada.source.SubtreeReparentSourceEdits.keepsPlacement(placed, document.getComponent(originals(1).Id))
                         edits = inPlace;
                         movedIds = owners;
@@ -433,8 +433,10 @@ classdef SubtreeReparentSourceEdits
             %   to just before the root (forwardEdits). OWNERS lists the
             %   components whose statements the edits change. REMOVALS are
             %   further statements the move removes, merged with the edits' own
-            %   removals. The caller checks that no later setting overrides the
-            %   root's placement.
+            %   removals. A Position that a later alias overrides moves right
+            %   after that alias, and a new one is added there
+            %   (PositionAliasPlacement); the caller checks that the root's
+            %   settings decide its placement.
             %   It returns empty CHILDREN when any condition does not hold.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
@@ -494,6 +496,14 @@ classdef SubtreeReparentSourceEdits
                 return
             end
 
+            % Position must decide the rectangle, so the shared plan chooses its place among the aliases.
+            alias = struct("Action", "none");
+            if ~isempty(root.getProperty("Position"))
+                definitions = registry.getEffectiveProperties(root.Factory, parent.Factory, root.CreationArguments);
+                alias = yamada.source.PositionAliasPlacement.plan(document, root, definitions, "Position");
+                if alias.Action == "unresolved", return, end
+            end
+
             % Name the new parent as its own creation statement assigns it.
             creationIndex = analysis.statementIndices(record.SourceSpans.Creation);
             parentIndex = analysis.statementIndices(parent.SourceSpans.Creation);
@@ -527,6 +537,11 @@ classdef SubtreeReparentSourceEdits
                     continue
                 end
                 bound(end + 1) = setting.Path; %#ok<AGROW>
+                if alias.Action == "move" && setting.Id == alias.Setting.Id
+                    relocation = yamada.source.PositionAliasPlacement.moveEdits(document, alias, entry.LiteralValue);
+                    deletions(end + 1) = relocation(1); %#ok<AGROW>
+                    continue
+                end
                 if entry.ValueKind == "literal" && ~isequaln(entry.LiteralValue, setting.LiteralValue)
                     if isempty(setting.ValueSpan), edits = edits([]); return, end
                     edits(end + 1) = struct("Start", setting.ValueSpan.StartOffset, "End", setting.ValueSpan.EndOffset, ...
@@ -535,6 +550,11 @@ classdef SubtreeReparentSourceEdits
             end
             edits = [edits yamada.source.FactoryCallEditor.remove(statements(creationIndex), removed)];
             deletions = yamada.source.SourceFormatting.cleanDeletions(source, [deletions removals]);
+            if alias.Action == "move"
+                [point, separate] = yamada.source.SubtreeReparentSourceEdits.insertionPoint(source, deletions, relocation(2).End);
+                if ~separate, edits = edits([]); return, end
+                edits(end + 1) = struct("Start", point + 1, "End", point, "Text", relocation(2).Text);
+            end
 
             % The root's settings must all run before its children exist, as the moved block orders them.
             childSequences = arrayfun(@(id) sequence(document.getComponent(id)), root.Children);
@@ -546,16 +566,26 @@ classdef SubtreeReparentSourceEdits
                 last = max(last, setting.SourceSpan.EndOffset);
             end
 
-            % Write new placement values after the root's settings.
             missing = placementPaths(arrayfun(@(path) ~isempty(root.getProperty(path)) && ~any(bound == path), placementPaths));
+            ending = string(newline);
+            if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
+            % A new Position follows the alias that decides the rectangle, as a property edit places it.
+            if alias.Action == "add" && any(missing == "Position")
+                slot = yamada.source.PositionAliasPlacement.anchorAfter(analysis, root, alias.Decider);
+                [point, separate] = yamada.source.SubtreeReparentSourceEdits.insertionPoint(source, deletions, slot.Offset);
+                if ~separate, edits = edits([]); return, end
+                edits(end + 1) = struct("Start", point + 1, "End", point, "Text", ending + slot.Indent + ...
+                    "app." + root.Name + ".Position = " + omal.LiteralEncoder.encode(root.getProperty("Position").LiteralValue) + ";");
+                missing(missing == "Position") = [];
+            end
+
+            % Write other new placement values after the root's settings.
             if ~isempty(missing)
                 last = yamada.source.SubtreeReparentSourceEdits.withTrailingComment(source, omal.SourceSpan(last, last)).EndOffset;
                 % Indent new statements like the root's creation line.
                 indent = regexp(char(extractBefore(source, start)), '(?:^|\n)([ \t]*)$', 'tokens', 'once');
                 if isempty(indent), edits = edits([]); return, end
                 indent = string(indent{1});
-                ending = string(newline);
-                if document.LineEnding == "CRLF", ending = string(sprintf("\r\n")); end
                 text = "";
                 for path = missing
                     text = text + ending + indent + "app." + root.Name + "." + path + " = " + ...
@@ -785,10 +815,10 @@ classdef SubtreeReparentSourceEdits
             % keepsPlacement Test whether the root's own placement statements decide its resolved placement.
             %   For each placement value the move writes, PropertyStateResolver
             %   must attribute the effective value to the last statement of that
-            %   path, and the value must match the request. A value that a later
-            %   alias such as InnerPosition overrides fails even when the two
-            %   happen to be equal, because the written statement does not
-            %   decide it; the whole-subtree move writes placement last instead.
+            %   path, and the value must match the request
+            %   (PositionAliasPolicy.decides). Geometry outside the alias rule,
+            %   such as a container's InnerPosition, can still fail here; the
+            %   whole-subtree move writes placement last instead.
             arguments (Input)
                 candidate (1, 1) yamada.model.DocumentModel
                 root (1, 1) yamada.model.ComponentRecord
@@ -799,18 +829,10 @@ classdef SubtreeReparentSourceEdits
             result = true;
             states = yamada.model.PropertyState.empty;
             for item = candidate.getEffectivePropertyStates(root.Id), states(end + 1) = item.Resolution; end %#ok<AGROW>
-            available = string({states.Path});
             for path = ["Position", "Layout.Row", "Layout.Column"]
                 entry = root.getProperty(path);
                 if isempty(entry), continue, end
-                match = find(available == path, 1);
-                if isempty(match), result = false; return, end
-                state = states(match);
-                if state.LastSettingId == 0 || state.EffectSettingId ~= state.LastSettingId || ...
-                        ~yamada.model.PropertyStateResolver.matchesRequested(state, entry.LiteralValue)
-                    result = false;
-                    return
-                end
+                if ~yamada.model.PositionAliasPolicy.decides(states, path, entry.LiteralValue), result = false; return, end
             end
         end
 

@@ -450,6 +450,10 @@ classdef PropertyInsertionPlanner
                 if ~isempty(forms{index}), attempts = "functionCall"; end
                 if nv(index), attempts(end + 1) = "nameValue"; end
                 attempts(end + 1) = "assignment"; %#ok<AGROW>
+                % A position alias has one place, right after the alias that decides the rectangle.
+                alias = yamada.source.PositionAliasPlacement.plan(document, component, definitions, entry.Path);
+                follows = alias.Action == "add";
+                if follows, attempts = attempts(1); end
                 for kind = attempts
                     % Prefer the existing constructor style only for verified arguments.
                     if kind == "nameValue"
@@ -466,7 +470,9 @@ classdef PropertyInsertionPlanner
                             if any(dependents == constructor(argument).Path), upper = argument - 1; end
                         end
                         upper = max(upper, lower);
-                        for slot = [lower:upper, upper + 1:numel(constructor)]
+                        slots = [lower:upper, upper + 1:numel(constructor)];
+                        if follows, slots = slots(slots == find([constructor.Id] == alias.Decider.Id, 1)); end
+                        for slot = slots
                             before = yamada.model.PropertySetting.empty;
                             if slot < numel(constructor), before = constructor(slot + 1); end
                             edit = yamada.source.FactoryCallEditor.insert(source, statements(creation), entry, constructor(1), before);
@@ -525,7 +531,12 @@ classdef PropertyInsertionPlanner
                         end
                     end
                     early = [anchors.Visit] < preferred;
-                    for anchor = [anchors(early) anchors(~early)]
+                    slots = [anchors(early) anchors(~early)];
+                    if follows
+                        slots = yamada.source.PositionAliasPlacement.anchorAfter(analysis, component, alias.Decider);
+                        upper = inf;
+                    end
+                    for anchor = slots
                         if anchor.Visit < lower || anchor.Visit >= upper, continue, end
                         if kind == "functionCall"
                             text = yamada.source.PropertyInsertionPlanner.call(document, name, entry, anchor, forms{index});

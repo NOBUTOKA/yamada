@@ -78,16 +78,30 @@ classdef (Abstract) PropertyEdit < yamada.model.EditOperation
 
             unchanged = arrayfun(@(change) change.HadOldValue && ...
                 isequaln(change.OldValue, change.NewValue), historyChanges);
+            % A stored value that a later alias overrides is written again, after that alias.
+            document.ensureCurrentSource();
+            aliases = document.aliasPlacements(component, changes);
+            overridden = ismember(paths, string({aliases.Path}));
+            unchanged(overridden) = false;
             requested = changes;
             historyChanges(unchanged) = [];
             changes(unchanged) = [];
             implied(unchanged) = [];
+            if any(arrayfun(@(alias) alias.Plan.Action == "move", aliases))
+                % Moving a statement binds its owner again, so the proven candidate is what gets published.
+                [parsed, patches] = document.preflightPropertyChanges(componentId, requested);
+                entries = yamada.model.operation.PropertyEdit.applyChanges(document, component, historyChanges, implied, ...
+                    parsed.CurrentText, parsed, patches);
+                document.assertAliasesDecided(componentId, aliases);
+                return
+            end
             shadow = yamada.model.DocumentModel.empty;
             if ~isempty(changes), shadow = document.beginShadow(); end
             if ~isempty(changes) && document.tryImmediateProperties(componentId, requested)
                 document.finishShadow(shadow, @(copy) copy.setProperty(componentId, inputChanges));
                 entries = yamada.model.PropertyEntry.empty;
                 for path = string({changes.Path}), entries(end + 1) = component.getProperty(path); end %#ok<AGROW>
+                document.assertAliasesDecided(componentId, aliases);
                 return
             end
             % A call-implied value that needs the wider proof becomes an ordinary pending value;
@@ -99,18 +113,8 @@ classdef (Abstract) PropertyEdit < yamada.model.EditOperation
                 document.assertRequestedStates(states, requested);
             end
 
-            % Apply each change; the edit transaction restores a failure part-way.
-            entries = yamada.model.PropertyEntry.empty;
-            for index = 1:numel(changes)
-                if implied(index), component.removeProperty(historyChanges(index).Path); end
-                entries(end + 1) = component.setProperty( ...
-                    historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
-                historyChanges(index).TargetSettingId = document.propertySettingId(entries(end));
-            end
-            if ~isempty(historyChanges)
-                document.recordHistory(struct("Kind", "property-batch", ...
-                    "ComponentId", componentId, "Changes", historyChanges));
-            end
+            entries = yamada.model.operation.PropertyEdit.applyChanges(document, component, historyChanges, implied);
+            document.assertAliasesDecided(componentId, aliases);
         end
 
         function changes = commitChanges(document, componentId, changes)
@@ -275,6 +279,36 @@ classdef (Abstract) PropertyEdit < yamada.model.EditOperation
     end
 
     methods (Static, Access = private)
+        function entries = applyChanges(document, component, historyChanges, implied, source, parsed, patches)
+            % applyChanges Write a checked batch into the live records and record it as one history step.
+            %   SOURCE, PARSED, and PATCHES give the candidate to publish.
+            %   Without them the source is generated from the changed records.
+            %   The edit transaction restores a failure part-way.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                component (1, 1) yamada.model.ComponentRecord
+                historyChanges (1, :) struct
+                implied (1, :) logical
+                source (1, 1) string = ""
+                parsed yamada.model.DocumentModel = yamada.model.DocumentModel.empty
+                patches struct = struct([])
+            end
+            arguments (Output)
+                entries yamada.model.PropertyEntry
+            end
+            entries = yamada.model.PropertyEntry.empty;
+            for index = 1:numel(historyChanges)
+                if implied(index), component.removeProperty(historyChanges(index).Path); end
+                entries(end + 1) = component.setProperty( ...
+                    historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
+                historyChanges(index).TargetSettingId = document.propertySettingId(entries(end));
+            end
+            if ~isempty(historyChanges)
+                document.recordHistory(struct("Kind", "property-batch", ...
+                    "ComponentId", component.Id, "Changes", historyChanges), source, parsed, patches);
+            end
+        end
+
         function validateGridLayoutTarget(grid, component, path, value)
             % validateGridLayoutTarget Restrict a grid change set to its owned layout surface.
             arguments (Input)
