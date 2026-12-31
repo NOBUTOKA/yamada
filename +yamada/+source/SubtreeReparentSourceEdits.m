@@ -11,6 +11,8 @@ classdef SubtreeReparentSourceEdits
             %   just before it, keeps its statements in place. Otherwise only the
             %   components created before the new parent is ready move after it,
             %   or else the whole subtree moves after the owned initialization.
+            %   Every method also carries the request's repairs of the old
+            %   parent's selection of the root, planned on the same source.
             %   MOVEDIDS lists the components whose statements the edits own,
             %   and CHILDREN gives the destination parent's children in the
             %   order the edited source creates them.
@@ -44,12 +46,16 @@ classdef SubtreeReparentSourceEdits
             candidate = yamada.model.DocumentModel.empty;
             originals = struct([]);
             requests = 0;
-            selected = false;
+            repairs = struct("Start", {}, "End", {}, "Text", {});
+            repaired = strings(1, 0);
             for index = 1:numel(document.PendingEdits)
                 pending = document.PendingEdits{index};
                 if ~isstruct(pending) || ~isfield(pending, "Kind") || pending.Kind ~= "reparent-subtree", continue, end
                 requests = requests + 1;
-                selected = selected || ~isfield(pending, "ParentSelectsRoot") || pending.ParentSelectsRoot;
+                if ~isempty(pending.ReferenceEdits)
+                    repairs = [repairs pending.ReferenceEdits]; %#ok<AGROW>
+                    repaired(end + 1) = pending.OriginalRecords(1).ParentId; %#ok<AGROW>
+                end
                 for record = pending.OriginalRecords
                     if ~yamada.model.SourceOwnership.hasSource(record) || isempty(document.getComponent(record.Id)), continue, end
                     if ~any(movedIds == record.Id)
@@ -112,11 +118,20 @@ classdef SubtreeReparentSourceEdits
                 error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Destination parent no longer exists.");
             end
 
-            % Keep every statement in place when the new parent is already initialized. A selection
-            % in the old parent that names the root is left to the whole-subtree move's checks.
-            if requests == 1 && ~selected
-                [inPlace, order, owners] = yamada.source.SubtreeReparentSourceEdits.inPlaceEdits(document, analysis, originals(1));
+            % A repair either removes a selection of the old parent or names another child in it, so
+            % its statement no longer names the root and does not constrain where the root goes.
+            removals = repairs(string({repairs.Text}) == "");
+            retargets = repairs(string({repairs.Text}) ~= "");
+            firsts = arrayfun(@(statement) statement.Span.StartOffset, statements);
+            repairedStatements = arrayfun(@(edit) find(firsts <= edit.Start, 1, "last"), repairs);
+
+            % Keep every statement in place when the new parent is already initialized.
+            if requests == 1
+                [inPlace, order, owners] = yamada.source.SubtreeReparentSourceEdits.inPlaceEdits( ...
+                    document, analysis, originals(1), removals);
                 if ~isempty(order)
+                    inPlace = [inPlace retargets];
+                    owners = [owners repaired];
                     placed = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, inPlace, owners);
                     % A later setting of the same rectangle or layout could override a value written in place.
                     if yamada.source.SubtreeReparentSourceEdits.keepsPlacement(placed, document.getComponent(originals(1).Id))
@@ -133,8 +148,9 @@ classdef SubtreeReparentSourceEdits
 
             % Move only the components created before the new parent is ready, right after it.
             anchor = 0;
-            if requests == 1 && ~selected
-                [anchor, keep, children] = yamada.source.SubtreeReparentSourceEdits.partialScope(document, analysis, originals);
+            if requests == 1
+                [anchor, keep, children] = yamada.source.SubtreeReparentSourceEdits.partialScope( ...
+                    document, analysis, originals, repairedStatements);
                 if anchor > 0
                     kept = ismember(string({originals.Id}), keep);
                     originals = originals(kept);
@@ -173,6 +189,7 @@ classdef SubtreeReparentSourceEdits
             found = found(yamada.source.ComponentNameRewriter.componentTargets(found));
             if ~isempty(found)
                 for position = [found.Start]
+                    if any(repairedStatements == find(firsts <= position, 1, "last")), continue, end
                     owned = any([spans.StartOffset] <= position & [spans.EndOffset] >= position);
                     if ~owned && position >= methodSpan.StartOffset && position <= anchor
                         error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "Initialization outside the moved subtree depends on its original order.");
@@ -216,8 +233,16 @@ classdef SubtreeReparentSourceEdits
             for span = spans
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, "Text", ""); %#ok<AGROW>
             end
-            edits = yamada.source.SourceFormatting.cleanDeletions(source, edits);
+            % The last initialization statement may itself move or be removed, so anchor on text that stays.
+            anchor = yamada.source.SubtreeReparentSourceEdits.remainingAnchor(source, [edits removals], anchor);
+            edits = yamada.source.SourceFormatting.cleanDeletions(source, [edits removals]);
+            [anchor, separate] = yamada.source.SubtreeReparentSourceEdits.insertionPoint(source, edits, anchor);
+            if ~separate
+                error("yamada:SubtreeReparentSourceEdits:UnsafeSource", "The moved initialization has no separate insertion line.");
+            end
             edits(end + 1) = struct("Start", anchor + 1, "End", anchor, "Text", block);
+            edits = [edits retargets];
+            movedIds = [movedIds repaired];
             candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, edits, movedIds);
             context.rememberConfiguration(key, candidate);
             context.remember(key, struct("Edits", edits, "MovedIds", movedIds, "Children", children));
@@ -352,7 +377,51 @@ classdef SubtreeReparentSourceEdits
             creation = yamada.source.SubtreeReparentSourceEdits.applyRange(source, span, patches);
         end
 
-        function [edits, children, owners] = inPlaceEdits(document, analysis, record)
+        function anchor = remainingAnchor(source, removals, anchor)
+            % remainingAnchor Return the end of the last text up to ANCHOR that REMOVALS leave in the source.
+            %   Only removed text and blanks lie between the result and
+            %   ANCHOR, so inserted statements still run after every statement
+            %   that stays, and a comment above a removed statement keeps its
+            %   place above them.
+            arguments (Input)
+                source (1, 1) string
+                removals struct
+                anchor (1, 1) double
+            end
+            arguments (Output)
+                anchor (1, 1) double
+            end
+            if ~any([removals.Start] <= anchor & [removals.End] >= anchor), return, end
+            remaining = char(extractBefore(source, anchor + 1));
+            for removal = reshape(removals, 1, [])
+                remaining(removal.Start:min(removal.End, anchor)) = ' ';
+            end
+            anchor = find(~isspace(remaining), 1, "last");
+        end
+
+        function [point, separate] = insertionPoint(source, deletions, point)
+            % insertionPoint Return where to insert after POINT when a removal may start right there.
+            %   Text that stays ends at POINT. A removal of the following line
+            %   starts at the line break, so the insertion goes after it
+            %   instead and the two only touch. SEPARATE is false when other
+            %   text follows the removal on its line.
+            arguments (Input)
+                source (1, 1) string
+                deletions struct
+                point (1, 1) double
+            end
+            arguments (Output)
+                point (1, 1) double
+                separate (1, 1) logical
+            end
+            separate = true;
+            removal = find([deletions.Start] == point + 1, 1);
+            if isempty(removal), return, end
+            point = deletions(removal).End;
+            separate = ~isempty(regexp(extractAfter(source, point), '^[ \t]*(\r?\n|$)', 'once'));
+        end
+
+        function [edits, children, owners] = inPlaceEdits(document, analysis, record, removals)
             % inPlaceEdits Retarget a moved root where it stands when its new parent can be initialized first.
             %   The root and its descendants keep their statements. Only the
             %   parent argument and the root's placement values change, so the
@@ -362,13 +431,16 @@ classdef SubtreeReparentSourceEdits
             %   groups and grids) gets the root before an existing child. A new
             %   parent created after the root first moves its own initialization
             %   to just before the root (forwardEdits). OWNERS lists the
-            %   components whose statements the edits change. The caller
-            %   checks that no later setting overrides the root's placement.
+            %   components whose statements the edits change. REMOVALS are
+            %   further statements the move removes, merged with the edits' own
+            %   removals. The caller checks that no later setting overrides the
+            %   root's placement.
             %   It returns empty CHILDREN when any condition does not hold.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
                 analysis (1, 1) yamada.source.SourceAnalysis
                 record (1, 1) struct
+                removals struct
             end
             arguments (Output)
                 edits struct
@@ -462,7 +534,7 @@ classdef SubtreeReparentSourceEdits
                 end
             end
             edits = [edits yamada.source.FactoryCallEditor.remove(statements(creationIndex), removed)];
-            deletions = yamada.source.SourceFormatting.cleanDeletions(source, deletions);
+            deletions = yamada.source.SourceFormatting.cleanDeletions(source, [deletions removals]);
 
             % The root's settings must all run before its children exist, as the moved block orders them.
             childSequences = arrayfun(@(id) sequence(document.getComponent(id)), root.Children);
@@ -489,20 +561,8 @@ classdef SubtreeReparentSourceEdits
                     text = text + ending + indent + "app." + root.Name + "." + path + " = " + ...
                         omal.LiteralEncoder.encode(root.getProperty(path).LiteralValue) + ";";
                 end
-                % A removed line starting right there gives up its leading line break instead,
-                % so the insertion and the removal only touch.
-                shifted = find([deletions.Start] == last + 1, 1);
-                if ~isempty(shifted)
-                    width = strlength(ending);
-                    after = deletions(shifted).End;
-                    if after + width > strlength(source) || ...
-                            extractBetween(source, after + 1, after + width) ~= ending || ...
-                            extractBetween(source, last + 1, last + width) ~= ending
-                        edits = edits([]); return
-                    end
-                    deletions(shifted).Start = deletions(shifted).Start + width;
-                    deletions(shifted).End = after + width;
-                end
+                [last, separate] = yamada.source.SubtreeReparentSourceEdits.insertionPoint(source, deletions, last);
+                if ~separate, edits = edits([]); return, end
                 edits(end + 1) = struct("Start", last + 1, "End", last, "Text", text);
             end
             edits = [edits deletions];
@@ -621,7 +681,7 @@ classdef SubtreeReparentSourceEdits
             insertion = struct("Start", lineStart, "End", lineStart - 1, "Text", text);
         end
 
-        function [anchor, keep, children] = partialScope(document, analysis, originals)
+        function [anchor, keep, children] = partialScope(document, analysis, originals, repairedStatements)
             % partialScope Choose the part of a subtree that must move after its new parent's initialization.
             %   The anchor follows the last statement that creates or configures
             %   the new parent or sets the rectangle of one of its ancestors, so
@@ -630,7 +690,8 @@ classdef SubtreeReparentSourceEdits
             %   before the anchor; every statement of theirs must precede it,
             %   while the components created later keep their statements. No
             %   statement they move after may name a component they create
-            %   (namesBeforeCreation); when an expression reads a value is not
+            %   (namesBeforeCreation), except REPAIREDSTATEMENTS, whose names the
+            %   move replaces or removes; when an expression reads a value is not
             %   checked. A child-order-coupled parent with a later child keeps
             %   the root last instead. It returns a zero ANCHOR when the move
             %   does not apply.
@@ -638,6 +699,7 @@ classdef SubtreeReparentSourceEdits
                 document (1, 1) yamada.model.DocumentModel
                 analysis (1, 1) yamada.source.SourceAnalysis
                 originals struct
+                repairedStatements (1, :) double
             end
             arguments (Output)
                 anchor (1, 1) double
@@ -702,7 +764,7 @@ classdef SubtreeReparentSourceEdits
             % Each moved statement now runs after the statements up to the anchor, so none of those may name what it creates.
             moved = unique(moved);
             starts = arrayfun(@(statement) statement.Span.StartOffset, analysis.Statements);
-            crossed = setdiff(find(starts > min(starts(moved)) & starts <= point), moved);
+            crossed = setdiff(find(starts > min(starts(moved)) & starts <= point), [moved repairedStatements]);
             if yamada.source.SubtreeReparentSourceEdits.namesBeforeCreation(document, analysis, crossed, moved)
                 keep = strings(1, 0); return
             end

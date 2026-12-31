@@ -107,14 +107,15 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
             testCase.verifyEqual(leaf.ParentId, tab.Id);
         end
 
-        function generatedSelectedTabReferencesConstrainLaterEdits(testCase)
-            % generatedSelectedTabReferencesConstrainLaterEdits Keep source SelectedTab links valid.
+        function conditionalSelectionKeepsItsTab(testCase)
+            % conditionalSelectionKeepsItsTab Refuse to move a tab whose selection yamada cannot repair.
             % Guarantee and failure mode: shared with fullGridIsRejectedAtPaste. A destination group created
             % before the selected tab lets the move keep the tab's statements in place, and one created later
             % lets it move the destination forward; neither may leave the old group selecting the moved tab.
             registry = yamada.model.ComponentRegistry.current();
             selecting = ["app.Group = uitabgroup(app.UIFigure);", "app.Group.Position = [10 10 200 150];", ...
-                "app.Selected = uitab(app.Group);", "app.Group.SelectedTab = app.Selected;"];
+                "app.Selected = uitab(app.Group);", ...
+                "if isvalid(app)", "app.Group.SelectedTab = app.Selected;", "end"];
             destination = ["app.SecondGroup = uitabgroup(app.Right);", "app.SecondGroup.Position = [10 10 200 150];"];
             for body = {[selecting destination], [destination selecting]}
                 source = strjoin(["classdef ReferenceFixture < handle", "properties", ...
@@ -130,9 +131,11 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditAvailabilityTest < mat
                 tab = document.getComponentByName("Selected");
                 second = document.getComponentByName("SecondGroup");
                 testCase.verifyFalse(EditAvailabilityTest.movable(document, tab.Id, second.Id, registry));
-                testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, tab.Id).Enabled);
                 testCase.verifyTrue(yamada.model.DocumentEditAvailability.deletion(document, group.Id).Enabled);
+                captured = EditAssertions.capture(document);
                 testCase.verifyError(@() document.reparentSubtree(tab.Id, second.Id), "yamada:DocumentModel:UnsafeSubtreeEdit");
+                EditAssertions.verifyUnchanged(testCase, document, captured);
+                testCase.verifyEqual(document.HistoryIndex, 0);
             end
         end
 

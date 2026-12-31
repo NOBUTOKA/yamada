@@ -3275,6 +3275,8 @@ classdef DocumentModel < handle
     methods (Access = ?yamada.model.operation.SubtreeEdit)
         function edits = childReferenceDeletionEdits(obj, parent, child)
             % childReferenceDeletionEdits Retarget owned parent selections or remove their final reference.
+            %   CHILD is about to leave PARENT, by a deletion or a move, and
+            %   is still among its children.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 parent (1, 1) yamada.model.ComponentRecord
@@ -3852,6 +3854,39 @@ classdef DocumentModel < handle
             catch cause
                 exception = MException("yamada:DocumentModel:UnsafeSubtreeEdit", ...
                     "The edit is rejected because its Undo would not restore the source: %s", cause.message);
+                throw(exception.addCause(cause));
+            end
+        end
+
+        function assertReparentUndoable(obj, restored)
+            % assertReparentUndoable Reject the move just recorded when its Undo would not give back RESTORED.
+            %   The Undo is prepared on a candidate as applyRecordedHistory
+            %   replays it: the recorded hierarchy first, then the inverse
+            %   source patch. RESTORED records the document before the move.
+            %   A rejection leaves restoring the document and its history to
+            %   the enclosing yamada.model.EditTransaction.
+            arguments (Input)
+                obj (1, 1) yamada.model.DocumentModel
+                restored (1, 1) yamada.model.RestoreRecord
+            end
+            edit = obj.History{obj.HistoryIndex};
+            try
+                candidate = obj.structuralCandidate();
+                [~, order] = ismember(string({edit.BeforeComponents.Id}), string({candidate.Components.Id}));
+                % The inverse patch derives the settings, as it does during replay.
+                candidate.SourcePublication = true;
+                candidate.applySubtreeReparentState(edit.RootId, edit.BeforeRoot, edit.BeforeParents, ...
+                    candidate.Components(order), edit.BeforePending);
+                batch = yamada.source.SourcePatchBatch(obj.CurrentText, edit.SourceInverse);
+                [undone, state] = candidate.editedSourceCandidate(batch.AfterText, batch.Edits, edit.SourceBeforeId, ...
+                    yamada.model.EvaluationBaseline.empty, strings(1, 0), ...
+                    yamada.model.DocumentModel.recordedOccurrences(edit, false));
+                % The candidate lists its components by hierarchy; replay uses the recorded order.
+                restored.assertBinding(undone, state, true);
+                restored.assertPublication(undone, true);
+            catch cause
+                exception = MException("yamada:DocumentModel:UnsafeSubtreeEdit", ...
+                    "The move is rejected because its Undo would not restore the source: %s", cause.message);
                 throw(exception.addCause(cause));
             end
         end
@@ -4677,14 +4712,7 @@ classdef DocumentModel < handle
                 obj.publishAxesSource(obj.getComponent(edit.ComponentId),batch,delta,stateId,edit.Paths);
                 return
             end
-            % Occurrences the edit added or removed return with the identities it recorded for them.
-            recordedIds = struct("ComponentId", {}, "Identities", {});
-            if isfield(edit, "OwnerIdentities")
-                for owned = edit.OwnerIdentities
-                    identities = owned.Before; if forward, identities = owned.After; end
-                    recordedIds(end + 1) = struct("ComponentId", owned.ComponentId, "Identities", identities); %#ok<AGROW>
-                end
-            end
+            recordedIds = yamada.model.DocumentModel.recordedOccurrences(edit, forward);
             [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, baseline, strings(1, 0), recordedIds);
             if isempty(baseline)
                 obj.publishParsedSource(state, candidate, true);
@@ -4903,6 +4931,25 @@ classdef DocumentModel < handle
     end
 
     methods (Static, Access = private)
+        function recorded = recordedOccurrences(edit, forward)
+            % recordedOccurrences Return the setting identities a history step restores, by component.
+            %   Occurrences the edit added or removed return with the
+            %   identities it recorded for them.
+            arguments (Input)
+                edit (1, 1) struct
+                forward (1, 1) logical
+            end
+            arguments (Output)
+                recorded struct
+            end
+            recorded = struct("ComponentId", {}, "Identities", {});
+            if ~isfield(edit, "OwnerIdentities"), return, end
+            for owned = edit.OwnerIdentities
+                identities = owned.Before; if forward, identities = owned.After; end
+                recorded(end + 1) = struct("ComponentId", owned.ComponentId, "Identities", identities); %#ok<AGROW>
+            end
+        end
+
         function changes = clampedChanges(changes, candidates, states)
             % clampedChanges Append current bounded values clamped into newly requested Limits.
             arguments (Input)

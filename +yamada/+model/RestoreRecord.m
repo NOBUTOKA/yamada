@@ -1,7 +1,8 @@
 classdef RestoreRecord
     % RestoreRecord Values of a published document that replaying history must give back.
-    %   A deletion records the document it is applied to before changing
-    %   it. Its Undo, prepared before the deletion is committed, must give
+    %   A deletion, or a move that repairs the old parent's selection,
+    %   records the document it is applied to before changing it. Its
+    %   Undo, prepared before the edit is committed, must give
     %   back the same document: the same components in the same order and
     %   hierarchy, each setting with its identity, range, execution order,
     %   value, and editability, the same explicit property values, and,
@@ -46,12 +47,15 @@ classdef RestoreRecord
     end
 
     methods (Access = ?yamada.model.DocumentModel)
-        function assertBinding(obj, candidate, state)
+        function assertBinding(obj, candidate, state, anyOrder)
             % assertBinding Require CANDIDATE, rebound on the source STATE, to hold the recorded source, components, settings, and explicit values.
+            %   With ANYORDER, components are matched by ID, for a replay that
+            %   puts them in the order its history step recorded.
             arguments (Input)
                 obj (1, 1) yamada.model.RestoreRecord
                 candidate (1, 1) yamada.model.DocumentModel
                 state (1, 1) yamada.model.CurrentSourceState
+                anyOrder (1, 1) logical = false
             end
             yamada.model.RestoreRecord.assertSame(state.Text == obj.Text, "the source text");
             % Classification reads the initialization trace with the source. It derives the axes-call
@@ -59,6 +63,10 @@ classdef RestoreRecord
             actual = yamada.model.RestoreRecord.findingValues(candidate);
             yamada.model.RestoreRecord.assertSame(isequaln(actual.Trace, obj.Findings.Trace), "the initialization trace");
             actual = yamada.model.RestoreRecord.componentValues(candidate);
+            if anyOrder && numel(actual) == numel(obj.Components)
+                [~, order] = ismember(string({obj.Components.Id}), string({actual.Id}));
+                if all(order), actual = actual(order); end
+            end
             yamada.model.RestoreRecord.assertSame(numel(actual) == numel(obj.Components) && ...
                 isequal(string({actual.Id}), string({obj.Components.Id})), "the components or their order");
             for index = 1:numel(actual)
@@ -87,18 +95,23 @@ classdef RestoreRecord
             reusable = obj.Reusable;
         end
 
-        function assertPublication(obj, candidate)
+        function assertPublication(obj, candidate, anyOrder)
             % assertPublication Require the classified and validated CANDIDATE to hold the recorded findings.
             %   Validation findings are compared when both documents hold a
-            %   complete validation of their inputs.
+            %   complete validation of their inputs. With ANYORDER they are
+            %   compared without order, because publication puts them in the
+            %   component order of the receiving document.
             arguments (Input)
                 obj (1, 1) yamada.model.RestoreRecord
                 candidate (1, 1) yamada.model.DocumentModel
+                anyOrder (1, 1) logical = false
             end
             actual = yamada.model.RestoreRecord.findingValues(candidate);
             for field = string(fieldnames(actual))'
                 if field == "Validation" && ~(obj.Validated && candidate.hasCurrentValidation()), continue, end
-                yamada.model.RestoreRecord.assertSame(isequaln(actual.(field), obj.Findings.(field)), "the " + field);
+                recorded = obj.Findings.(field); found = actual.(field);
+                if field == "Validation" && anyOrder, recorded = sort(recorded); found = sort(found); end
+                yamada.model.RestoreRecord.assertSame(isequaln(found, recorded), "the " + field);
             end
         end
     end

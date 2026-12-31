@@ -65,7 +65,8 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyRelocati
             before = component.settingSnapshot();
             parent = component.ParentId;
             snapshot = yamada.model.SubtreeSnapshot(document, component.Id);
-            document.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records);
+            document.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", "OriginalRecords", snapshot.Records, ...
+                "ReferenceEdits", struct("Start", {}, "End", {}, "Text", {}));
             testCase.verifyError(@() yamada.source.SubtreeReparentSourceEdits.build(document), ...
                 "yamada:SubtreeReparentSourceEdits:UnsafeSource");
             testCase.verifyEqual(component.ParentId, parent);

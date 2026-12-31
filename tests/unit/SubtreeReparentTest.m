@@ -13,6 +13,10 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
         ValueRead = {"destinationReadsWrittenParent", "statementReadsDestination"}
         % Creation - Which component created before the later destination its own setting names.
         Creation = {"laterComponent", "root"}
+        % Destination - Where the new parent is created, which decides how the move relocates the root.
+        Destination = {"before", "after", "afterSibling", "beforeWithLaterChild"}
+        % Selection - Which children the old parent keeps when the child it selects leaves.
+        Selection = {"previousTab", "onlyTab", "onlyTabSelectedLast", "previousButton"}
     end
 
     methods (Test)
@@ -214,6 +218,85 @@ classdef (TestTags = {'fast', 'model', 'generation', 'gridOverlay'}) SubtreeRepa
             moved = document.CurrentText;
             document.undo(); testCase.verifyEqual(document.CurrentText, source);
             document.redo(); testCase.verifyEqual(document.CurrentText, moved);
+        end
+
+        % Guarantee: moving the tab its old group selects repairs every selection of it in the same step, however the
+        % move relocates the tab: a selection made before another tab exists is removed, and a later one names the
+        % nearest remaining tab. The new group's own selection stays, and Undo restores each setting identity.
+        % Failure mode: one relocation method refuses the move, leaves a selection of the moved tab, drops the repair,
+        % moves statements that could stay, or loses the group's other findings, or Undo binds the restored selection to a new identity.
+        function movedSelectedTabLeavesNoSelectionBehind(testCase, Destination)
+            % movedSelectedTabLeavesNoSelectionBehind Repair the old group's selections with each relocation method.
+            old = ["app.Old = uitabgroup(app.UIFigure);"; "app.Old.Position = [1 1 200 150];"; ...
+                "app.Moved = uitab(app.Old);"; "app.Old.SelectedTab = app.Moved;"; "app.Old.Tag = app.UIFigure.Name;"; ...
+                "app.Kept = uitab(app.Old);"; "app.Old.SelectedTab = app.Moved;"];
+            new = ["app.Dest = uitabgroup(app.UIFigure);"; "app.Dest.Position = [210 1 200 150];"];
+            child = ["app.Child = uitab(app.Dest);"; "app.Dest.SelectedTab = app.Child;"];
+            switch Destination
+                case "before", body = [new; child; old]; expected = ["Child" "Moved"];
+                case "after", body = [old; new]; expected = "Moved";
+                case "afterSibling"
+                    % Only the tab has to move; its button, created after another component, stays there.
+                    stay = ["app.Tail = uipanel(app.UIFigure);"; "app.Inner = uibutton(app.Moved);"];
+                    body = [old; "app.Other = uipanel(app.UIFigure);"; new; stay]; expected = "Moved";
+                case "beforeWithLaterChild", body = [new; old; child]; expected = ["Child" "Moved"];
+            end
+            [document, source] = SubtreeReparentTest.parseBody(body);
+            group = document.getComponentByName("Old");
+            destination = document.getComponentByName("Dest");
+            ids = [group.getSettings("SelectedTab").Id];
+            captured = EditAssertions.capture(document);
+            document.reparentSubtree(document.getComponentByName("Moved").Id, destination.Id);
+            EditAssertions.verifySource(testCase, document);
+            testCase.verifyEqual(arrayfun(@(id) document.getComponent(id).Name, destination.Children), expected);
+            testCase.verifyEqual(string({group.getSettings("SelectedTab").SourceExpression}), "app.Kept");
+            testCase.verifyEqual([group.getSettings("SelectedTab").Id], ids(2));
+            testCase.verifyEqual(contains(document.CurrentText, "app.Dest.SelectedTab = app.Child;"), any(expected == "Child"));
+            if Destination == "afterSibling"
+                testCase.verifySubstring(document.CurrentText, strjoin(stay, string(sprintf("\r\n"))));
+            end
+            testCase.verifyEqual(document.HistoryIndex, 1);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            document.undo();
+            testCase.verifyEqual(document.CurrentText, source);
+            testCase.verifyEqual([group.getSettings("SelectedTab").Id], ids);
+        end
+
+        % Guarantee: the old parent's selection moves to the nearest earlier child, disappears when no child is left,
+        % and follows the same rule for button groups.
+        % Failure mode: a move picks another child than Delete does, keeps a selection in an empty group, repairs
+        % tab groups only, or is refused because it places the tab relative to a selection that it removes.
+        function movedSelectedChildPassesSelectionOn(testCase, Selection)
+            % movedSelectedChildPassesSelectionOn Select the remaining child that a deletion would select.
+            groupFactory = "uitabgroup"; factory = "uitab"; path = "SelectedTab";
+            if Selection == "previousButton", groupFactory = "uibuttongroup"; factory = "uiradiobutton"; path = "SelectedObject"; end
+            names = ["First" "Previous" "Moved" "Next"];
+            if startsWith(Selection, "onlyTab"), names = "Moved"; end
+            body = ["app.Dest = " + groupFactory + "(app.UIFigure);"; "app.Dest.Position = [210 1 200 150];"; ...
+                "app.Old = " + groupFactory + "(app.UIFigure);"; "app.Old.Position = [1 1 200 150];"];
+            for name = names
+                body(end + 1, 1) = "app." + name + " = " + factory + "(app.Old);"; %#ok<AGROW>
+                if factory ~= "uitab"
+                    body(end + 1, 1) = "app." + name + ".Position = [10 " + 30 * find(names == name) + " 90 22];"; %#ok<AGROW>
+                end
+            end
+            body(end + 1, 1) = "app.Old." + path + " = app.Moved;";
+            if Selection == "onlyTabSelectedLast"
+                % A later child of the destination makes the tab move after the last statement.
+                body = [body(1:end - 1); "app.Child = uitab(app.Dest);"; body(end) + "  "];
+            end
+            document = SubtreeReparentTest.parseBody(body);
+            deleted = SubtreeReparentTest.parseBody(body);
+            deleted.removeSubtree(deleted.getComponentByName("Moved").Id);
+            captured = EditAssertions.capture(document);
+            document.reparentSubtree(document.getComponentByName("Moved").Id, document.getComponentByName("Dest").Id);
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, captured, EditAssertions.capture(document));
+            settings = document.getComponentByName("Old").getSettings(path);
+            expected = "app.Previous"; if startsWith(Selection, "onlyTab"), expected = strings(1, 0); end
+            testCase.verifyEqual(reshape(string({settings.SourceExpression}), 1, []), expected);
+            remaining = deleted.getComponentByName("Old").getSettings(path);
+            testCase.verifyEqual(string({settings.SourceExpression}), string({remaining.SourceExpression}));
         end
 
         % Guarantee: a reparent is one undoable step that keeps identities and restores exact parent, order, and placement fields.
