@@ -1,7 +1,7 @@
 classdef PropertySourcePlan
     % PropertySourcePlan Share parsed property placement across state and Preview consumers.
-    %   Source additions and pending subtree relocations produce independent
-    %   parsed configurations. Original records and edit identities stay intact.
+    %   Source additions produce independent parsed configurations. Original
+    %   records and edit identities stay intact.
 
     methods (Static)
         function plan = combined(document, component)
