@@ -97,7 +97,8 @@ classdef (Abstract) CallbackEdit < yamada.model.EditOperation
             patches = yamada.source.CallbackSourceEdits.combineInsertions(patches);
             patches = yamada.source.SourceFormatting.cleanDeletions(document.CurrentText, patches);
             batch = yamada.source.SourcePatchBatch(document.CurrentText, patches);
-            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, batch.Edits, "", baseline);
+            [candidate, ~] = document.editedSourceCandidate(batch.AfterText, batch.Edits, "", baseline, ...
+                AcceptUnrelatedErrors=true);
             beforeSource = document.CurrentSource; beforeSettings = component.Settings;
             document.publishPlannedSource(candidate.CurrentSource, candidate);
             edit = struct("Kind", "callback", "ComponentId", componentId, "Before", before, ...

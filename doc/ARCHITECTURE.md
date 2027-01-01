@@ -1253,6 +1253,7 @@ Editor commands update the source and the model locally from known patches inste
 - Editor commands publish only an exact, current, validated result. A missing proof rejects publication rather than silently reparsing the whole source.
 - User history keeps primary source patches and semantic edits, never a candidate document or a transient full source.
 - Property Undo/Redo derive state from the patches, reuse only unaffected dependency scopes, and keep the full validation baseline after checking the changed scope. Derived state and positions are never stored in history.
+- A replay that changes the model before its source reads the accepted state before the first change and checks only what differs from it. Without a complete validation of that state every check runs. The accepted state lives only for the replay. Only a callback replay may keep an error outside its impact.
 - A validation proof carried to the live document must match its catalog revision, components, values, and source positions, and never makes candidate objects live. Stale or untracked inputs take the normal validation route.
 
 **Details**

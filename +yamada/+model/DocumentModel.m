@@ -3491,14 +3491,17 @@ classdef DocumentModel < handle
     end
 
     methods (Access = {?yamada.model.operation.CallbackEdit, ?yamada.model.operation.PropertyEdit, ?yamada.model.operation.SubtreeEdit, ?yamada.source.PropertyInsertionPlanner, ?yamada.source.PropertySourcePlan, ?yamada.source.SubtreeReparentSourceEdits})
-        function [candidate, state] = editedSourceCandidate(obj, text, edits, stateId, baseline, relocatedIds, recordedIds)
+        function [candidate, state] = editedSourceCandidate(obj, text, edits, stateId, baseline, relocatedIds, recordedIds, options)
             % editedSourceCandidate Bind only changed owners against projected lexical and initialization indexes.
             %   The classification of the candidate compares its targets
             %   with the classification record of this document, which a
             %   structuralCandidate inherits from the document it was made
-            %   from. BASELINE is given for a callback edit only: the accepted
-            %   state from before the edit staged its callbacks. RECORDEDIDS restores setting identities on replay; see
-            %   rebindChangedOwners.
+            %   from. BASELINE is the accepted state from before the caller
+            %   changed this document; without it, the state the document
+            %   holds now is read. RECORDEDIDS restores setting identities on
+            %   replay; see rebindChangedOwners. AcceptUnrelatedErrors is set
+            %   for a callback edit only: it changes no property, so an error
+            %   it cannot affect predates it and does not reject it.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 text (1, 1) string
@@ -3507,6 +3510,7 @@ classdef DocumentModel < handle
                 baseline yamada.model.EvaluationBaseline {mustBeScalarOrEmpty} = yamada.model.EvaluationBaseline.empty
                 relocatedIds (1, :) string = strings(1, 0)
                 recordedIds struct = struct("ComponentId", {}, "Identities", {})
+                options.AcceptUnrelatedErrors (1, 1) logical = false
             end
             arguments (Output)
                 candidate (1, 1) yamada.model.DocumentModel
@@ -3647,11 +3651,9 @@ classdef DocumentModel < handle
             candidate.reclassifySource(annotations.Source, state, obj.ClassificationRecord);
             yamada.model.SourceEffectSummary.refresh(candidate);
             candidate.publishCurrentSource(state);
-            if isempty(baseline)
-                diagnostics = candidate.finishPlannedValidation(obj.planBaseline(), changed, batch);
-            else
-                [diagnostics, impact] = candidate.finishPlannedValidation(baseline, changed, batch);
-                % A callback changes no property, so an error it cannot affect predates it and does not reject it.
+            if isempty(baseline), baseline = obj.planBaseline(); end
+            [diagnostics, impact] = candidate.finishPlannedValidation(baseline, changed, batch);
+            if options.AcceptUnrelatedErrors
                 diagnostics = diagnostics(ismember(string({diagnostics.ComponentId}), impact.Checked));
             end
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
@@ -4262,7 +4264,6 @@ classdef DocumentModel < handle
             % Replaying the model changes the inputs, so the accepted state is read first.
             baseline = obj.planBaseline();
             obj.applyHistory(edit, forward);
-            if edit.Kind ~= "callback", baseline = yamada.model.EvaluationBaseline.empty; end
             obj.restoreHistorySource(edit, forward, baseline);
         end
 
@@ -4749,11 +4750,12 @@ classdef DocumentModel < handle
 
         function restoreHistorySource(obj, edit, forward, baseline)
             % restoreHistorySource Restore an already validated structural source patch after semantic history replay.
+            %   BASELINE is the accepted state from before the model was replayed.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
                 edit (1, 1) struct
                 forward (1, 1) logical
-                baseline yamada.model.EvaluationBaseline {mustBeScalarOrEmpty}
+                baseline (1, 1) yamada.model.EvaluationBaseline
             end
             if ~isfield(edit, "SourceForward"), return, end
             if forward
@@ -4771,12 +4773,14 @@ classdef DocumentModel < handle
                 return
             end
             recordedIds = yamada.model.DocumentModel.recordedOccurrences(edit, forward);
-            [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, baseline, strings(1, 0), recordedIds);
-            if isempty(baseline)
-                obj.publishParsedSource(state, candidate, true);
-            else
+            callback = edit.Kind == "callback";
+            [candidate, state] = obj.editedSourceCandidate(batch.AfterText, batch.Edits, stateId, baseline, ...
+                strings(1, 0), recordedIds, AcceptUnrelatedErrors=callback);
+            if callback
                 % A callback edit may keep errors it did not cause, which publishParsedSource rejects.
                 obj.publishPlannedSource(state, candidate);
+            else
+                obj.publishParsedSource(state, candidate, true);
             end
         end
 
