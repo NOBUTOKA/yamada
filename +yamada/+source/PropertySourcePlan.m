@@ -62,9 +62,7 @@ classdef PropertySourcePlan
             arguments (Output)
                 result (1, 1) logical
             end
-            result = yamada.model.SourceOwnership.hasSource(component) && ...
-                (yamada.source.SubtreeReparentSourceEdits.contains(document, component.Id) || ...
-                yamada.source.PropertyInsertionPlanner.needsPlan(document, component));
+            result = yamada.source.PropertyInsertionPlanner.needsPlan(document, component);
         end
 
         function plan = plan(document, component)
@@ -85,13 +83,7 @@ classdef PropertySourcePlan
             context = document.evaluationContext();
             [plan, found] = context.configuration("combined", component.Name);
             if found, return, end
-            if yamada.source.SubtreeReparentSourceEdits.contains(document, component.Id)
-                [~, ~, candidate] = yamada.source.SubtreeReparentSourceEdits.build(document);
-                configured = candidate.getComponentByName(document.getComponent(component.Id).Name);
-                plan = struct("Document", candidate, "Component", configured);
-            else
-                plan = yamada.source.PropertyInsertionPlanner.plan(document, component);
-            end
+            plan = yamada.source.PropertyInsertionPlanner.plan(document, component);
         end
     end
 end

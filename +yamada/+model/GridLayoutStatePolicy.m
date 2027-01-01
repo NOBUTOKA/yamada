@@ -465,10 +465,7 @@ classdef GridLayoutStatePolicy
             scope = context.readScope(); %#ok<NASGU>
             for index = find(planned)
                 member = members(index);
-                if yamada.source.SubtreeReparentSourceEdits.contains(document, member.Id) || ...
-                        ~registry.contains(member.Factory)
-                    continue
-                end
+                if ~registry.contains(member.Factory), continue, end
                 % Individual insertion checks still validate ownership, literals, and source order.
                 entries = member.Properties;
                 entries = entries(arrayfun(@(entry) isempty(entry.SourceSpan) && entry.ValueKind == "literal" && ...

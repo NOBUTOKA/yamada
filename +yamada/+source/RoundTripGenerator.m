@@ -92,19 +92,10 @@ classdef RoundTripGenerator
                 return
             end
 
-            % Relocate source-owned subtree initialization before ordinary property rewrites.
-            try
-                [relocations, movedIds] = yamada.source.SubtreeReparentSourceEdits.build(document);
-                edits = [edits relocations];
-            catch exception
-                diagnostics(end + 1) = yamada.model.Diagnostic("unsafe-subtree-reparent", ...
-                    "error", string(exception.message));
-                return
-            end
             % Rewrite only parsed assignment statements whose literal value changed.
             for index = 1:numel(document.Components)
                 component = document.Components(index);
-                if component.isReleaseUnavailable() || any(movedIds == component.Id), continue, end
+                if component.isReleaseUnavailable(), continue, end
                 if yamada.source.PropertyInsertionPlanner.needsPlan(document, component)
                     try
                         if isempty(obj.PreparedInsertions)
