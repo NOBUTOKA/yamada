@@ -220,6 +220,20 @@ results = runYamadaFullTestPartition("ui");
 
 Use quick and area profiles while iterating. Start the runner from the executable of the release under test. Parallel local workers start from the same `matlabroot`.
 
+### Keeping Test Windows off Your Desktop
+
+If MATLAB windows interrupt your work, we recommend running unattended tests on a separate Windows desktop. From the repository root in PowerShell, pass the MATLAB commands you normally run to `-Batch`. For example, to run the [local UI check](#pull-request-validation), adjust the executable path for your installation.
+
+```powershell
+.\dev\Invoke-IsolatedMatlab.ps1 -Matlab 'C:\Program Files\MATLAB\R2023a\bin\matlab.exe' -Batch 'addpath(pwd, fullfile(pwd, "tests")); results = runYamadaFullTestPartition("ui");'
+```
+
+Each invocation uses Windows `CreateDesktop` to create one desktop for MATLAB and its local test workers. Your desktop stays active. You still need a graphical Windows session. Run MATLAB directly when you need to see or interact with the windows.
+
+Omit `-Matlab` to use `matlab.exe` on your path. The script prints the log location, waits for MATLAB and returns its exit code in `$LASTEXITCODE`. Use `-LogFile` to choose a log path instead of the default file in your temporary directory.
+
+The launcher closes its desktop handle when MATLAB exits. Shared MathWorks services can keep the desktop alive after the tests finish.
+
 ### Local Test Profiles
 
 The quick profile contains every non-UI test except catalog-wide sweeps, plus a bounded UI smoke set. Catalog-wide sweeps, which repeat a check for every catalog variant through rendering, generation, or ledger comparison, carry the `exhaustive` tag instead of `fast`; they run in the full suite and in area profiles that select them.
