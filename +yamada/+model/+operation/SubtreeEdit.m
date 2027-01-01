@@ -278,7 +278,6 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             beforeParents = struct("Id", {oldParent.Id, newParent.Id}, ...
                 "Children", {oldParent.Children, newParent.Children});
             beforeComponents = document.Components;
-            beforePending = document.PendingEdits;
             referenceEdits = struct("Start", {}, "End", {}, "Text", {});
             candidate = document.structuralCandidate();
             candidateRoot = candidate.getComponent(id);
@@ -304,12 +303,6 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 end
             end
 
-            % Derive generation order from the complete changed hierarchy.
-            hierarchy = yamada.model.SubtreeSnapshot(candidate, candidate.RootComponentId);
-            orderedIds = string({hierarchy.Records.Id});
-            currentIds = string({candidate.Components.Id});
-            [~, indices] = ismember(orderedIds, currentIds);
-            candidate.reorderComponents(indices);
             try
                 if sameParent
                     % A move within one parent patches placement literals in place.
@@ -336,16 +329,12 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                     % The old parent's selections of the root are repaired as a deletion repairs them.
                     % A selection that is not an owned assignment rejects the move.
                     referenceEdits = document.childReferenceDeletionEdits(oldParent, root);
-                    candidate.PendingEdits{end + 1} = struct("Kind", "reparent-subtree", ...
-                        "OriginalRecords", snapshot.Records, "ReferenceEdits", referenceEdits);
-                    [sourcePatches, ~, placedDocument, children] = yamada.source.SubtreeReparentSourceEdits.build(candidate);
+                    [sourcePatches, placedDocument, children] = yamada.source.SubtreeReparentSourceEdits.build( ...
+                        candidate, snapshot.Records, referenceEdits);
                     % The model lists the destination's children in the order the edited source creates them.
-                    if ~isempty(placedDocument) && ~isequal(children, candidateNewParent.Children)
+                    if ~isequal(children, candidateNewParent.Children)
                         candidate.orderChildren(parentId, children);
                     end
-                end
-                if isempty(placedDocument)
-                    error("yamada:DocumentModel:UnsafeSubtreeEdit", "The relocation plan did not produce a source candidate.");
                 end
             catch exception
                 error("yamada:DocumentModel:UnsafeSubtreeEdit", "%s", string(exception.message));
@@ -364,14 +353,13 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             if ~isempty(referenceEdits), restored = yamada.model.RestoreRecord(document); end
 
             % Apply only validated changes, retaining existing component handles.
-            document.applySubtreeReparentState(id, afterRoot, afterParents, afterComponents, candidate.PendingEdits);
+            document.applySubtreeReparentState(id, afterRoot, afterParents, afterComponents);
             % Recording publishes the placed source and its findings.
             document.GeneratedText = source;
             document.recordHistory(struct("Kind", "subtree-reparent", "RootId", id, ...
                 "BeforeRoot", snapshot.Records(1), "AfterRoot", afterRoot, ...
                 "BeforeParents", beforeParents, "AfterParents", afterParents, ...
-                "BeforeComponents", beforeComponents, "AfterComponents", afterComponents, ...
-                "BeforePending", {beforePending}, "AfterPending", {candidate.PendingEdits}), source, placedDocument, sourcePatches);
+                "BeforeComponents", beforeComponents, "AfterComponents", afterComponents), source, placedDocument, sourcePatches);
             % A failure here also takes the recorded step back with the enclosing transaction.
             if ~isempty(restored), document.assertReparentUndoable(restored); end
         end

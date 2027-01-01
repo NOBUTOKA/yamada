@@ -6,7 +6,7 @@ classdef PropertyInsertionPlanner
 
     methods (Static)
         function result = needsPlan(document, component)
-            % needsPlan Identify source additions owned by this planner rather than relocation.
+            % needsPlan Identify source additions owned by this planner.
             %   The planner's own selection decides, so a true result always leaves evaluate
             %   at least one setting to insert. The cheap source checks run first; only a
             %   component that still holds a pending literal consults the catalog.
@@ -20,15 +20,6 @@ classdef PropertyInsertionPlanner
             result = yamada.model.SourceOwnership.hasSource(component) && ...
                 isscalar(document.CurrentText) && strlength(document.CurrentText) > 0;
             if ~result, return, end
-            % A pending relocation owns this component's source instead.
-            for pending = document.PendingEdits
-                edit = pending{1};
-                if isstruct(edit) && isfield(edit, "Kind") && edit.Kind == "reparent-subtree" && ...
-                        any(string({edit.OriginalRecords.Id}) == component.Id)
-                    result = false;
-                    return
-                end
-            end
             result = ~isempty(yamada.source.PropertyInsertionPlanner.pendingEntries(document, component));
         end
 
@@ -244,7 +235,7 @@ classdef PropertyInsertionPlanner
             end
             plans = struct("ComponentId", {}, "Edits", {}, "Placements", {});
             parsed = yamada.model.DocumentModel.empty;
-            % Relocation, deletion, and callback edits retain their established proof paths.
+            % Deletion and callback edits retain their established proof paths.
             origins = string({document.Components.Origin});
             if ~isempty(document.PendingEdits) || ~isempty(document.CallbackEdits) || ...
                     any(~ismember(origins, ["parsed", "generated"]))

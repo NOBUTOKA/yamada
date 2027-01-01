@@ -4,67 +4,36 @@ classdef SubtreeReparentSourceEdits
     %   statements with known ownership can be relocated.
 
     methods (Static)
-        function [edits, movedIds, candidate, children] = build(document)
-            % build Generate subtree relocation edits against the original source snapshot.
+        function [edits, candidate, children] = build(document, originals, repairs)
+            % build Plan the relocation of one moved subtree against the original source snapshot.
+            %   DOCUMENT is a detached candidate whose hierarchy and placement
+            %   values already show the move, and ORIGINALS holds the subtree's
+            %   records from before it, the moved root first.
             %   The first method that safely meets the request is used. A root
             %   whose new parent is already initialized, or can be initialized
             %   just before it, keeps its statements in place. Otherwise only the
             %   components created before the new parent is ready move after it,
             %   or else the whole subtree moves after the owned initialization.
-            %   Every method also carries the request's repairs of the old
+            %   Every method also carries REPAIRS, the edits that repair the old
             %   parent's selection of the root, planned on the same source.
-            %   MOVEDIDS lists the components whose statements the edits own,
-            %   and CHILDREN gives the destination parent's children in the
-            %   order the edited source creates them.
+            %   CANDIDATE is the validated document of the edited source, and
+            %   CHILDREN gives the destination parent's children in the order
+            %   the edited source creates them.
             arguments (Input)
                 document (1, 1) yamada.model.DocumentModel
+                originals (1, :) struct
+                repairs (1, :) struct
             end
             arguments (Output)
                 edits struct
-                movedIds string
                 candidate yamada.model.DocumentModel
                 children string
             end
 
-            context = document.evaluationContext();
-            key = "relocation";
-            [data, found] = context.lookup(key);
-            if found
-                [configuration, found] = context.configuration(key, ...
-                    document.getComponent(document.RootComponentId).Name);
-                if found
-                    edits = data.Edits;
-                    movedIds = data.MovedIds;
-                    children = data.Children;
-                    candidate = configuration.Document;
-                    return
-                end
-            end
             edits = struct("Start", {}, "End", {}, "Text", {});
-            movedIds = strings(1, 0);
-            children = strings(1, 0);
-            candidate = yamada.model.DocumentModel.empty;
-            originals = struct([]);
-            requests = 0;
-            repairs = struct("Start", {}, "End", {}, "Text", {});
+            movedIds = string({originals.Id});
             repaired = strings(1, 0);
-            for index = 1:numel(document.PendingEdits)
-                pending = document.PendingEdits{index};
-                if ~isstruct(pending) || ~isfield(pending, "Kind") || pending.Kind ~= "reparent-subtree", continue, end
-                requests = requests + 1;
-                if ~isempty(pending.ReferenceEdits)
-                    repairs = [repairs pending.ReferenceEdits]; %#ok<AGROW>
-                    repaired(end + 1) = pending.OriginalRecords(1).ParentId; %#ok<AGROW>
-                end
-                for record = pending.OriginalRecords
-                    if ~yamada.model.SourceOwnership.hasSource(record) || isempty(document.getComponent(record.Id)), continue, end
-                    if ~any(movedIds == record.Id)
-                        movedIds(end + 1) = record.Id; %#ok<AGROW>
-                        if isempty(originals), originals = record; else, originals(end + 1) = record; end %#ok<AGROW>
-                    end
-                end
-            end
-            if isempty(movedIds), return, end
+            if ~isempty(repairs), repaired = originals(1).ParentId; end
             source = document.CurrentText;
             analysis = document.sourceAnalysis();
             statements = analysis.Statements;
@@ -126,38 +95,27 @@ classdef SubtreeReparentSourceEdits
             repairedStatements = arrayfun(@(edit) find(firsts <= edit.Start, 1, "last"), repairs);
 
             % Keep every statement in place when the new parent is already initialized.
-            if requests == 1
-                [inPlace, order, owners] = yamada.source.SubtreeReparentSourceEdits.inPlaceEdits( ...
-                    document, analysis, originals(1), removals);
-                if ~isempty(order)
-                    inPlace = [inPlace retargets];
-                    owners = [owners repaired];
-                    placed = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, inPlace, owners);
-                    % A later setting outside the alias rule could override a value written in place.
-                    if yamada.source.SubtreeReparentSourceEdits.keepsPlacement(placed, document.getComponent(originals(1).Id))
-                        edits = inPlace;
-                        movedIds = owners;
-                        children = order;
-                        candidate = placed;
-                        context.rememberConfiguration(key, candidate);
-                        context.remember(key, struct("Edits", edits, "MovedIds", movedIds, "Children", children));
-                        return
-                    end
+            [inPlace, children, owners] = yamada.source.SubtreeReparentSourceEdits.inPlaceEdits( ...
+                document, analysis, originals(1), removals);
+            if ~isempty(children)
+                inPlace = [inPlace retargets];
+                candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, inPlace, [owners repaired]);
+                % A later setting outside the alias rule could override a value written in place.
+                if yamada.source.SubtreeReparentSourceEdits.keepsPlacement(candidate, document.getComponent(originals(1).Id))
+                    edits = inPlace;
+                    return
                 end
             end
 
             % Move only the components created before the new parent is ready, right after it.
-            anchor = 0;
-            if requests == 1
-                [anchor, keep, children] = yamada.source.SubtreeReparentSourceEdits.partialScope( ...
-                    document, analysis, originals, repairedStatements);
-                if anchor > 0
-                    kept = ismember(string({originals.Id}), keep);
-                    originals = originals(kept);
-                    names = names(kept);
-                    movedIds = movedIds(ismember(movedIds, keep));
-                    spans = spans(ismember(spanOwners, keep));
-                end
+            [anchor, keep, children] = yamada.source.SubtreeReparentSourceEdits.partialScope( ...
+                document, analysis, originals, repairedStatements);
+            if anchor > 0
+                kept = ismember(movedIds, keep);
+                originals = originals(kept);
+                names = names(kept);
+                movedIds = movedIds(kept);
+                spans = spans(ismember(spanOwners, keep));
             end
 
             % Otherwise insert after owned initialization, with all destination parents already created.
@@ -242,30 +200,7 @@ classdef SubtreeReparentSourceEdits
             end
             edits(end + 1) = struct("Start", anchor + 1, "End", anchor, "Text", block);
             edits = [edits retargets];
-            movedIds = [movedIds repaired];
-            candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, edits, movedIds);
-            context.rememberConfiguration(key, candidate);
-            context.remember(key, struct("Edits", edits, "MovedIds", movedIds, "Children", children));
-        end
-
-        function result = contains(document, componentId)
-            % contains Test whether parsed initialization belongs to a pending relocation.
-            arguments (Input)
-                document (1, 1) yamada.model.DocumentModel
-                componentId (1, 1) string
-            end
-            arguments (Output)
-                result (1, 1) logical
-            end
-            result = false;
-            for pending = document.PendingEdits
-                edit = pending{1};
-                if isstruct(edit) && isfield(edit, "Kind") && edit.Kind == "reparent-subtree" && ...
-                        any(string({edit.OriginalRecords.Id}) == componentId)
-                    result = true;
-                    return
-                end
-            end
+            candidate = yamada.source.SubtreeReparentSourceEdits.relocatedCandidate(document, edits, [movedIds repaired]);
         end
     end
 

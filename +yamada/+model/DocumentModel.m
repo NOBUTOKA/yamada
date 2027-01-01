@@ -3401,7 +3401,7 @@ classdef DocumentModel < handle
             end
         end
 
-        function applySubtreeReparentState(obj, id, rootState, parentStates, components, pending)
+        function applySubtreeReparentState(obj, id, rootState, parentStates, components)
             % applySubtreeReparentState Restore one validated hierarchy and placement state.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
@@ -3409,7 +3409,6 @@ classdef DocumentModel < handle
                 rootState (1, 1) struct
                 parentStates struct
                 components yamada.model.ComponentRecord
-                pending cell
             end
 
             obj.Components = components;
@@ -3422,7 +3421,6 @@ classdef DocumentModel < handle
                 parent = obj.getComponent(state.Id);
                 parent.replaceChildren(state.Children);
             end
-            obj.PendingEdits = pending;
         end
 
         function detachSubtree(obj, ids, parentId, rootId)
@@ -3489,16 +3487,6 @@ classdef DocumentModel < handle
             [~, ranks] = ismember(statements, targets.Creations);
             [~, order] = sort(ranks);
             ids = string({obj.Components(order).Id});
-        end
-
-        function reorderComponents(obj, indices)
-            % reorderComponents Put the components of this document in a new order.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                indices (1, :) double
-            end
-            assert(isequal(sort(indices), 1:numel(obj.Components)));
-            obj.Components = obj.Components(indices);
         end
     end
 
@@ -3946,7 +3934,7 @@ classdef DocumentModel < handle
                 % The inverse patch derives the settings, as it does during replay.
                 candidate.SourcePublication = true;
                 candidate.applySubtreeReparentState(edit.RootId, edit.BeforeRoot, edit.BeforeParents, ...
-                    candidate.Components(order), edit.BeforePending);
+                    candidate.Components(order));
                 batch = yamada.source.SourcePatchBatch(obj.CurrentText, edit.SourceInverse);
                 [undone, state] = candidate.editedSourceCandidate(batch.AfterText, batch.Edits, edit.SourceBeforeId, ...
                     yamada.model.EvaluationBaseline.empty, strings(1, 0), ...
@@ -4826,10 +4814,10 @@ classdef DocumentModel < handle
                 case "subtree-reparent"
                     if forward
                         obj.applySubtreeReparentState(edit.RootId, edit.AfterRoot, edit.AfterParents, ...
-                            edit.AfterComponents, edit.AfterPending);
+                            edit.AfterComponents);
                     else
                         obj.applySubtreeReparentState(edit.RootId, edit.BeforeRoot, edit.BeforeParents, ...
-                            edit.BeforeComponents, edit.BeforePending);
+                            edit.BeforeComponents);
                     end
                 case "subtree-insert"
                     parent = obj.getComponent(edit.ParentId);
