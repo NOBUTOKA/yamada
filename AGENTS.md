@@ -62,7 +62,7 @@ These rules apply to project-owned Markdown documents.
 
 - Add or keep a test only as the Test Admission rules in the Testing section of `CONTRIBUTING.md` allow. Give each new test or test group its `Guarantee:` and `Failure mode:` comment.
 - Keep an approved `Admission exception:` test within its recorded scope. To create or widen an exception, name the rule it violates and the reason, and obtain the maintainer's explicit approval.
-- Run unattended local MATLAB tests on Windows using [the CreateDesktop launcher](CONTRIBUTING.md#keeping-test-windows-off-your-desktop) by default. Use a visible session for checks that require interaction or visual inspection.
+- Run local MATLAB tests with the [CreateDesktop launcher](CONTRIBUTING.md#keeping-test-windows-off-your-desktop).
 - Before each commit, run the test files or `area` profiles of `tests/runYamadaTests.m` that cover the changed code.
 - After those checks pass, push and open the pull request; CI runs the `full` suites. Meanwhile, run the local R2023a UI subset required by the Testing section of `CONTRIBUTING.md`, plus its catalog checks for catalog changes, and add the results to the pull request. Before a release, follow `doc/RELEASING.md`.
 - Report completed test results and identify checks that could not be run.
