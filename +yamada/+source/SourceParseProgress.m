@@ -53,6 +53,7 @@ classdef SourceParseProgress < handle
             %   The notification opens over parent, the editor figure by default,
             %   so a modal window over the editor can show it instead. Nothing
             %   opens while that figure is hidden or another notification is open.
+            %   An error raised while the notification opens closes it too.
             arguments (Input)
                 obj (1, 1) yamada.source.SourceParseProgress
                 title (1, 1) string
@@ -63,8 +64,18 @@ classdef SourceParseProgress < handle
                 cleanup (1, 1) onCleanup
             end
             if isempty(parent), parent = obj.Parent; end
-            dialog = obj.open(title, message, parent);
+            if ~isvalid(parent) || parent.Visible ~= "on" || ~isempty(obj.Dialog)
+                cleanup = onCleanup(@() []);
+                return
+            end
+            dialog = uiprogressdlg(parent, "Title", title, "Message", message, ...
+                "Indeterminate", "on", "Cancelable", "off");
+            obj.Dialog = dialog;
+            % Register the close before notifying or drawing, because either can raise.
             cleanup = onCleanup(@() obj.finish(dialog));
+            notify(obj, "Started");
+            % Let the dialog render before the synchronous parse blocks the event queue.
+            drawnow nocallbacks
         end
 
         function follow(obj, notice)
@@ -98,27 +109,6 @@ classdef SourceParseProgress < handle
     end
 
     methods (Access = private)
-        function dialog = open(obj, title, message, parent)
-            % open Create the modal notification when its figure can show one.
-            arguments (Input)
-                obj (1, 1) yamada.source.SourceParseProgress
-                title (1, 1) string
-                message (1, 1) string
-                parent (1, 1) matlab.ui.Figure
-            end
-            arguments (Output)
-                dialog matlab.ui.dialog.ProgressDialog
-            end
-            dialog = matlab.ui.dialog.ProgressDialog.empty;
-            if ~isvalid(parent) || parent.Visible ~= "on" || ~isempty(obj.Dialog), return, end
-            dialog = uiprogressdlg(parent, "Title", title, "Message", message, ...
-                "Indeterminate", "on", "Cancelable", "off");
-            obj.Dialog = dialog;
-            notify(obj, "Started");
-            % Let the dialog render before the synchronous parse blocks the event queue.
-            drawnow nocallbacks
-        end
-
         function noticeStarted(obj)
             % noticeStarted Open the loading notification for a document command's parse.
             arguments (Input)
