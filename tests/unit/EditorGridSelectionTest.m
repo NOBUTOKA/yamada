@@ -49,6 +49,60 @@ classdef EditorGridSelectionTest < matlab.unittest.TestCase
             clear cleanup
         end
 
+        % Guarantee: selecting a component on the canvas, in a grid or placed by position, gives Copy, Cut, Paste, and Delete the state that selecting it in Hierarchy gives, without a history entry.
+        % Failure mode: the commands keep the state of the previous selection, so Delete stays disabled for a component selected on the canvas.
+        function canvasSelectionRefreshesEditCommands(testCase)
+            % canvasSelectionRefreshesEditCommands Select each component from the root by both routes.
+            app = yamada();
+            cleanup = onCleanup(@() deleteIfValid(app));
+            drawnow;
+            figure = findall(0, "Type", "figure", "Tag", "yamada-editor");
+            tables = findall(figure, "Type", "uitable");
+            palette = tables(arrayfun(@(table) any(string(table.ColumnName) == "Component") && ...
+                any(string(table.ColumnName) == "Category"), tables));
+            tree = findall(figure, "Type", "uitree");
+            for name = ["Button" "Grid Layout" "Label"]
+                if name == "Grid Layout"
+                    testCase.assertNotEmpty(app.Document.getComponentByName("Button"));
+                    tree.SelectedNodes = tree.Children(1);
+                    tree.SelectionChangedFcn(tree, struct("SelectedNodes", tree.Children(1)));
+                end
+                row = find(string(palette.Data(:, 1)) == name, 1);
+                palette.DoubleClickedFcn(palette, struct("InteractionInformation", struct("Row", row)));
+                drawnow;
+            end
+            overlay = findall(figure, "Type", "uihtml");
+            items = ["copy" "cut" "paste" "delete"];
+            states = @() arrayfun(@(item) string(findall(figure, "Tag", "yamada-edit-" + item).Enable), items);
+            history = app.Document.HistoryIndex;
+            for name = ["Label" "Button"]
+                target = app.Document.getComponentByName(name);
+                nodes = findall(tree, "Type", "uitreenode");
+                for node = [nodes(string({nodes.NodeData}) == target.Id) tree.Children(1)]
+                    tree.SelectedNodes = node;
+                    tree.SelectionChangedFcn(tree, struct("SelectedNodes", node));
+                    if node ~= tree.Children(1), expected = states(); end
+                end
+                testCase.assertNotEqual(states(), expected);
+                if name == "Label"
+                    event = struct("HTMLEventName", "GridAction", "HTMLEventData", struct("action", "select-child", ...
+                        "revision", overlay.Data.gridEditor.revision, "activeGridId", target.ParentId, "childId", target.Id));
+                else
+                    event = struct("HTMLEventName", "Pointer", "HTMLEventData", struct("phase", "pointerdown", ...
+                        "x", 0, "y", 0, "componentId", target.Id, "handle", "", "nativeGeometryRevision", overlay.Data.nativeGeometryRevision));
+                end
+                overlay.HTMLEventReceivedFcn(overlay, event);
+                testCase.assertEqual(app.SelectedComponentId, target.Id, name);
+                testCase.verifyEqual(states(), expected, name);
+                if name == "Button"
+                    event.HTMLEventData.phase = "pointerup";
+                    overlay.HTMLEventReceivedFcn(overlay, event);
+                end
+            end
+            testCase.verifyEqual(app.Document.HistoryIndex, history);
+            clear cleanup
+        end
+
         function gridOverlaySelectsChildBeforeAnyGridIsActive(testCase)
             % gridOverlaySelectsChildBeforeAnyGridIsActive Expose grid-child selection after returning to the root.
 
