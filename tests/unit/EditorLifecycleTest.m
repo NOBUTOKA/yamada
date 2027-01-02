@@ -416,6 +416,37 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
             testCase.verifyTrue(all(contains(reports(:, 2), "Line ")));
         end
 
+        % Guarantee: New with an unusable class name and Open of a file that disappeared report the reason and keep the document and its history.
+        % Failure mode: the failure escapes the menu callback, so the user sees no report of why nothing was created or opened.
+        function newAndOpenReportInputFailures(testCase)
+            % newAndOpenReportInputFailures Request keyword, malformed and missing inputs after one edit.
+            failures = containers.Map("KeyType", "double", "ValueType", "any");
+            names = ["end" "1App" "My App"];
+            missing = string(tempname) + ".m";
+            options = struct("OpenPath", missing, "LoadFailures", failures, "ConfirmMustNotRun", true);
+            for name = names
+                options.NewClassName = name;
+                app = yamada(lifecycleForTest(options), Visible="off");
+                appCleanup = onCleanup(@() deleteIfValid(app));
+                addPaletteComponent("Button");
+                original = app.Document;
+                source = original.CurrentText;
+                invokeEditorMenu("New");
+                report = failures(double(failures.Count));
+                testCase.verifyEqual(report(1), "New Failed");
+                testCase.verifySubstring(report(2), """" + name + """ is not a valid class name");
+                invokeEditorMenu("Open...");
+                report = failures(double(failures.Count));
+                testCase.verifyEqual(report(1), "Open Failed");
+                testCase.verifySubstring(report(2), "does not exist");
+                testCase.verifyTrue(app.Document == original);
+                testCase.verifyEqual(app.Document.CurrentText, source);
+                testCase.verifyEqual(app.Document.HistoryIndex, 1);
+                clear appCleanup
+            end
+            testCase.verifyEqual(double(failures.Count), 2 * numel(names));
+        end
+
         % Guarantee: a file that cannot be read is refused with the read failure alone, and the current document stays.
         %   Reload names that failure in the status line.
         % Failure mode: the unread text is judged as an empty source, so the user is told that a valid class is not a handle class.
