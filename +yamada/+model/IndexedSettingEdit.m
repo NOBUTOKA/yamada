@@ -226,8 +226,7 @@ classdef IndexedSettingEdit
                 original = component.Settings; settings = bindings(ownerIndex).Settings;
                 % Project execution order numerically, retaining constructor argument order separately.
                 starts = arrayfun(@(item) item.SourceSpan.StartOffset, settings);
-                % Implied call effects own no token and follow the call's owned values.
-                values = arrayfun(@(item) yamada.model.IndexedSettingEdit.valueOrder(item), settings);
+                values = yamada.model.IndexedSettingEdit.valueOrder(settings);
                 [~, order] = sortrows([starts(:) values(:)], [1 2]); settings = settings(order);
                 constructor = string({settings.Method}) == "nameValue";
                 % A name the factory call repeats stays uncertain however certainly the call runs.
@@ -353,19 +352,25 @@ classdef IndexedSettingEdit
             if reserve, settings = document.canonicalizeSettings(settings); end
         end
 
-        function key = valueOrder(setting)
-            % valueOrder Order a setting within its statement by its value token.
-            %   An implied call effect has no token and follows the call's owned values.
+        function keys = valueOrder(settings)
+            % valueOrder Order the settings of each statement by their value tokens.
+            %   An implied call effect has no token and stays behind the setting it
+            %   follows in its call, so each keyword of axis keeps its own effects.
             arguments (Input)
-                setting (1, 1) yamada.model.PropertySetting
+                settings yamada.model.PropertySetting
             end
             arguments (Output)
-                key (1, 1) double
+                keys (1, :) double
             end
-            if isempty(setting.ValueSpan)
-                key = setting.SourceSpan.EndOffset;
-            else
-                key = setting.ValueSpan.StartOffset;
+            keys = zeros(1, numel(settings));
+            for index = 1:numel(settings)
+                if ~isempty(settings(index).ValueSpan)
+                    keys(index) = settings(index).ValueSpan.StartOffset;
+                elseif index > 1 && isequal(settings(index).SourceSpan, settings(index - 1).SourceSpan)
+                    keys(index) = keys(index - 1);
+                else
+                    keys(index) = settings(index).SourceSpan.StartOffset;
+                end
             end
         end
 
