@@ -114,9 +114,9 @@ classdef AppSourceParser
             % Split source lexically before applying limited structural recognition.
             source = join(reshape(source, 1, []), "");
             statements = omal.MatlabLexicalScanner.splitStatements(source);
-            [className, isHandle] = yamada.source.AppSourceParser.findHandleClass( ...
-                statements);
-            if strlength(className) == 0
+            className = yamada.source.ClassDeclaration.read(statements);
+            isHandle = className ~= "";
+            if ~isHandle
                 className = "ParsedApp";
             end
             document = yamada.model.DocumentModel(className);
@@ -526,30 +526,6 @@ classdef AppSourceParser
             decoded = native2unicode(bytes, "UTF-8");
             encoded = unicode2native(decoded, "UTF-8");
             result = isequal(bytes, encoded);
-        end
-
-        function [className, isHandle] = findHandleClass(statements)
-            % findHandleClass Locate a supported handle-based class declaration.
-            arguments (Input)
-                statements omal.SourceStatement
-            end
-            arguments (Output)
-                className string
-                isHandle logical
-            end
-
-            % Match only one declaration form and leave all others unsupported.
-            className = "";
-            isHandle = false;
-            pattern = '^classdef\s+(?<name>[A-Za-z]\w*)\s*<\s*handle\s*$';
-            for index = 1:numel(statements)
-                tokens = regexp(char(statements(index).Text), pattern, "names", "once");
-                if ~isempty(tokens)
-                    className = string(tokens.name);
-                    isHandle = true;
-                    return
-                end
-            end
         end
 
         function result = lineEnding(source)

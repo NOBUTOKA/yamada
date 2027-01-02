@@ -19,21 +19,36 @@ classdef SourceHistoryRebaser
             end
             sources = strings(1, numel(history) + 1);
             sources(index + 1) = current;
+            steps = cell(size(sources));
             for cursor = index:-1:1
                 assert(isfield(history{cursor}, "SourceInverse"), ...
                     "yamada:SourceHistoryRebaser:UnpublishedHistory", "History must own exact source patches before Save As.");
                 batch = yamada.source.SourcePatchBatch(sources(cursor + 1), history{cursor}.SourceInverse);
-                sources(cursor) = batch.AfterText;
+                sources(cursor) = batch.AfterText; steps{cursor} = batch;
             end
             for cursor = index + 1:numel(history)
                 batch = yamada.source.SourcePatchBatch(sources(cursor), history{cursor}.SourceForward);
-                sources(cursor + 1) = batch.AfterText;
+                sources(cursor + 1) = batch.AfterText; steps{cursor + 1} = batch;
             end
             renamed = strings(size(sources));
             mappings = cell(size(sources));
-            for cursor = 1:numel(sources)
-                [renamed(cursor), diagnostics] = yamada.source.AppClassIdentityRewriter.rewrite(sources(cursor), className);
-                assert(~yamada.validation.ModelValidator.hasErrors(diagnostics));
+            names = cell(size(sources));
+            for cursor = [index + 1, index:-1:1, index + 2:numel(sources)]
+                neighbor = cursor + 1;
+                if cursor > index + 1, neighbor = cursor - 1; end
+                known = false;
+                if cursor ~= index + 1
+                    [names{cursor}, known] = yamada.model.SourceHistoryRebaser.carriedNames( ...
+                        names{neighbor}, steps{cursor}, [previousName className]);
+                end
+                if ~known
+                    [names{cursor}, diagnostics] = yamada.source.AppClassIdentityRewriter.identityNames(sources(cursor), className);
+                    if yamada.validation.ModelValidator.hasErrors(diagnostics)
+                        error("yamada:SourceHistoryRebaser:ClassName", "Undo and Redo cannot follow the new class name. %s", ...
+                            strjoin(string({diagnostics.Message}), newline));
+                    end
+                end
+                renamed(cursor) = yamada.source.AppClassIdentityRewriter.replaceNames(sources(cursor), names{cursor}, className);
                 mappings{cursor} = yamada.model.SourceHistoryRebaser.lineChanges(sources(cursor), renamed(cursor));
             end
             for cursor = 1:numel(history)
@@ -108,6 +123,27 @@ classdef SourceHistoryRebaser
         end
     end
     methods (Static, Access = private)
+        function [names, known] = carriedNames(names, step, classNames)
+            % carriedNames Carry the class name positions across a history step that mentions neither class name.
+            %   Such a step adds and removes no place to rename and no member that
+            %   could collide, so the source need not be read again. KNOWN is false
+            %   when the step mentions one or a position does not map.
+            arguments (Input)
+                names omal.SourceSpan
+                step (1, 1) yamada.source.SourcePatchBatch
+                classNames (1, :) string
+            end
+            arguments (Output)
+                names omal.SourceSpan
+                known (1, 1) logical
+            end
+            known = ~any(contains([string({step.Edits.Text}), string({step.InverseEdits.Text})], classNames));
+            for index = 1:numel(names)
+                if ~known, return, end
+                [names(index), known] = step.mapSpan(names(index));
+            end
+        end
+
         function assertOwned(recorded, relocated, before, after)
             % assertOwned Require each relocated record location to select in AFTER the text it selected in BEFORE.
             %   RECORDED holds the locations in BEFORE and RELOCATED the same

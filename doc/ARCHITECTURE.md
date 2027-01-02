@@ -504,6 +504,7 @@ Palette insertion asks the registry for the selected variant and allowed parent,
   - [`MatlabLexicalScanner`](../external/omal/+omal/MatlabLexicalScanner.m) alone decides quoted text, transposes, escaped quotes, and bracket pairs.
   - [`SourceBlocks`](../external/omal/+omal/SourceBlocks.m) alone reads block nesting, names, and attribute lists; [`ClassSourceLayout`](../+yamada/+source/ClassSourceLayout.m) alone interprets them as class members.
   - [`PropertyDeclarationSyntax`](../external/omal/+omal/PropertyDeclarationSyntax.m) alone reads one property declaration.
+  - [`ClassDeclaration`](../+yamada/+source/ClassDeclaration.m) alone decides which class declaration is supported and where its name stands, for opening a file and for renaming its class.
 - A class whose layout is not valid is refused with a `method-layout-unresolved` diagnostic, so readers of a maintained layout can assert `Layout.Valid`.
 - Open and Reload must publish the source and complete the [analysis results](#analysis-results-at-an-edit-boundary) before the editor adopts the document.
 
@@ -1501,6 +1502,7 @@ Diff Preview passes `OriginalText` and `CurrentText` to an HTML viewer without g
 - `confirmSavedSource` runs as an edit transaction. It rejects a document while an edit or another save confirmation is running, or after a failed restore, before it changes anything; it claims the document while it runs, so a listener woken by its reparse cannot start an edit; and a confirmation that fails partway restores the document.
 - `OriginalText` serves the original side of Diff, not current offsets. `CurrentSourceState` keeps a publication revision separate from the history `StateId`.
 - Save As rebases class identity, history patches, and setting ranges across Undo/Redo without adding an Undo step. Output normalization keeps its own saved positions and never replaces the working source.
+- The rename changes the class declaration, the constructor, self types in `arguments` blocks, and the help of the class and constructor. It refuses a name that a property or function of the class has in the current source or in a source that Undo or Redo restores.
 - `SavedSourceCheckpoint` renames the history before the file is written, so a history that cannot follow the new name blocks the save. The records a deletion or insertion restores move to the renamed source before or after that step and must select the same statements there. Confirming the save adopts the renamed history only while the history is still the one the checkpoint renamed.
 - `SourceHistoryRebaser` must carry every source position a history entry records, and every method name that may be the constructor, which the rename also changes. A replay reads a position in the source it starts from or in the one it produces, so each field follows the rename of its own side.
 
