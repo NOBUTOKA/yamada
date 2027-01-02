@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2025b",
-  "inputSha256": "27ae8609a6df0ed59ec7c9c981c3e76a06bcd1942f09799693d774088a8c431b",
+  "inputSha256": "6443ba42fd581fa42deb41fcafb8d215ce06a0fad8aa81f82cc62f9ceba29151",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -482,7 +482,7 @@
       ]
     },
     {
-      "id": "exact.colorandtransparencymaps.f5a93b62d519",
+      "id": "exact.colorandtransparencymaps.998fffca680c",
       "kind": "exactCategory",
       "categoryId": "colorandtransparencymaps",
       "entries": [
@@ -544,7 +544,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -641,7 +645,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -2355,7 +2363,7 @@
       ]
     },
     {
-      "id": "exact.ticks.aacea59a1886",
+      "id": "exact.ticks.146bf602e08c",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [
@@ -2367,8 +2375,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -2388,8 +2400,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -2410,7 +2426,11 @@
             ],
             "shape": "vector",
             "allowsEmpty": true,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -4946,9 +4966,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -4967,9 +4992,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -4990,7 +5020,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -8422,7 +8456,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -8470,7 +8508,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -8793,8 +8835,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -8890,8 +8936,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -11142,9 +11192,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -11163,9 +11218,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -11186,7 +11246,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,

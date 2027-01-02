@@ -1795,7 +1795,7 @@
       "entries": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Colormap",
@@ -1803,7 +1803,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 1,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "color",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1830,7 +1830,7 @@
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ColorScale",
@@ -1838,7 +1838,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 2,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1868,7 +1868,7 @@
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLim",
@@ -1876,7 +1876,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 3,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1889,7 +1889,11 @@
               ],
               "shape": "fixedLengthVector",
               "allowsEmpty": false,
-              "constraints": [],
+              "constraints": [
+                {
+                  "kind": "strictlyIncreasing"
+                }
+              ],
               "fixedLength": 2
             },
             "application": {
@@ -1907,7 +1911,7 @@
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "CLimMode",
@@ -1915,7 +1919,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 4,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1951,7 +1955,7 @@
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "Alphamap",
@@ -1959,7 +1963,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 5,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -1986,7 +1990,7 @@
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "AlphaScale",
@@ -1994,7 +1998,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 6,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2024,7 +2028,7 @@
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALim",
@@ -2032,7 +2036,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 7,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "numericVector",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",
@@ -2045,7 +2049,11 @@
               ],
               "shape": "fixedLengthVector",
               "allowsEmpty": false,
-              "constraints": [],
+              "constraints": [
+                {
+                  "kind": "strictlyIncreasing"
+                }
+              ],
               "fixedLength": 2
             },
             "application": {
@@ -2063,7 +2071,7 @@
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public",
           "metadata": {
             "displayName": "ALimMode",
@@ -2071,7 +2079,7 @@
             "categoryId": "colorandtransparencymaps",
             "category": "Color and Transparency Maps",
             "order": 8,
-            "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+            "groupId": "exact.colorandtransparencymaps.998fffca680c",
             "editor": "enum",
             "previewPolicy": "apply",
             "gridGeometryImpact": "required",

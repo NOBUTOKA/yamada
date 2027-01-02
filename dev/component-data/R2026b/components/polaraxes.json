@@ -637,8 +637,12 @@
       "valueContract": {
         "kind": "numericArray",
         "shape": "vector",
-        "allowsEmpty": false,
-        "constraints": [],
+        "allowsEmpty": true,
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ]
@@ -904,8 +908,12 @@
       "valueContract": {
         "kind": "numericArray",
         "shape": "vector",
-        "allowsEmpty": false,
-        "constraints": [],
+        "allowsEmpty": true,
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ]
@@ -1697,7 +1705,11 @@
         "kind": "numericArray",
         "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ],
@@ -1831,7 +1843,11 @@
         "kind": "numericArray",
         "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ],
@@ -4341,7 +4357,11 @@
         "kind": "numericArray",
         "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ],
@@ -4562,7 +4582,11 @@
         "kind": "numericArray",
         "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ],

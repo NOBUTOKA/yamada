@@ -135,8 +135,13 @@ classdef PropertyBatchValidator
                                 end
                             end
                         case "strictlyIncreasing"
-                            if numel(value) ~= 2 || value(1) >= value(2)
-                                message = "The end date must be later than the start date.";
+                            if isdatetime(value)
+                                if numel(value) ~= 2 || value(1) >= value(2)
+                                    message = "The end date must be later than the start date.";
+                                    return
+                                end
+                            elseif any(value(1:end - 1) >= value(2:end))
+                                message = "Enter values in increasing order without duplicates.";
                                 return
                             end
                         case "sortedAscending"
@@ -190,7 +195,8 @@ classdef PropertyBatchValidator
             elseif isfield(schema, "length")
                 requiredLength = schema.length;
             end
-            if ~isempty(value) && ~isempty(requiredLength) && numel(value) ~= requiredLength
+            % The caller has already accepted an empty value where the schema allows one.
+            if ~isempty(requiredLength) && numel(value) ~= requiredLength
                 message = "Enter a vector with the required number of values.";
             elseif isfield(schema, "minimum") && any(value < schema.minimum)
                 message = "Vector values are below the allowed minimum.";

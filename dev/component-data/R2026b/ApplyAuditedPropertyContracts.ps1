@@ -245,6 +245,31 @@ foreach ($componentId in $fixedVectors.Keys) {
     Save-Json $path $document
 }
 
+# Axes limits are two increasing values, and axes ticks are strictly increasing values.
+$axesRanges = [ordered]@{
+    "axes" = @{ Limits = @("ALim", "CLim", "XLim", "YLim", "ZLim"); Ticks = @("XTick", "YTick", "ZTick") }
+    "geoaxes" = @{ Limits = @("ALim", "CLim"); Ticks = @() }
+    "polaraxes" = @{ Limits = @("ALim", "CLim", "RLim", "ThetaLim"); Ticks = @("RTick", "ThetaTick") }
+    "uiaxes" = @{ Limits = @("ALim", "CLim", "XLim", "YLim", "ZLim"); Ticks = @("XTick", "YTick", "ZTick") }
+}
+foreach ($componentId in $axesRanges.Keys) {
+    $path = Join-Path $componentDirectory ($componentId + ".json")
+    $document = Get-Content -Raw $path | ConvertFrom-Json
+    foreach ($propertyPath in $axesRanges[$componentId].Limits) {
+        $property = Set-PropertyMetadata $document $propertyPath "numericVector" "editable" @()
+        Set-ValueContract $property "numericArray" @("double") "fixedLengthVector" $false @(
+            [ordered]@{ kind = "strictlyIncreasing" }
+        ) ([ordered]@{ fixedLength = 2 })
+    }
+    foreach ($propertyPath in $axesRanges[$componentId].Ticks) {
+        $property = Set-PropertyMetadata $document $propertyPath "numericVector" "editable" @()
+        Set-ValueContract $property "numericArray" @("double") "vector" $true @(
+            [ordered]@{ kind = "strictlyIncreasing" }
+        )
+    }
+    Save-Json $path $document
+}
+
 # These three documented range surfaces expressly allow positive or negative infinity.
 foreach ($target in @(
     @{ ComponentId = "uieditfield-numeric"; Path = "Limits" },

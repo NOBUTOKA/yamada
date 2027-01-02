@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "f0549016923ea9e90ce7a0cc5387c0a0ca263bdfed0a66504b6851bd6e6b1123",
+  "inputSha256": "a3960861e635e748a737e7676ad2d041420f6b11e860d7665ad5792d9819d5e6",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -653,7 +653,7 @@
       ]
     },
     {
-      "id": "exact.colorandtransparencymaps.f5a93b62d519",
+      "id": "exact.colorandtransparencymaps.998fffca680c",
       "kind": "exactCategory",
       "categoryId": "colorandtransparencymaps",
       "capabilities": [
@@ -727,7 +727,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -859,7 +863,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -3038,7 +3046,7 @@
       ]
     },
     {
-      "id": "exact.rulers.bc18fedb8fde",
+      "id": "exact.rulers.c7ca545a6577",
       "kind": "exactCategory",
       "categoryId": "rulers",
       "capabilities": [
@@ -3049,9 +3057,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -3085,9 +3098,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -3123,7 +3141,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -4140,7 +4162,7 @@
       ]
     },
     {
-      "id": "exact.ticks.aacea59a1886",
+      "id": "exact.ticks.146bf602e08c",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "capabilities": [
@@ -4152,8 +4174,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -4188,8 +4214,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -4225,7 +4255,11 @@
             ],
             "shape": "vector",
             "allowsEmpty": true,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -11661,7 +11695,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -11736,7 +11774,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -12188,8 +12230,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -12335,8 +12381,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -45826,127 +45876,127 @@
       "propertyOwners": [
         {
           "path": "XTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabel",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabel",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabel",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabelMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabelMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabelMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickLabelInterpreter",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabelRotation",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabelRotation",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabelRotation",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabelRotationMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabelRotationMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabelRotationMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XMinorTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YMinorTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZMinorTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickDir",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickDirMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickLength",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         }
       ]
@@ -45986,132 +46036,132 @@
       "propertyOwners": [
         {
           "path": "XLim",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YLim",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZLim",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XLimMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YLimMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZLimMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XLimitMethod",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YLimitMethod",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZLimitMethod",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XAxis",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YAxis",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "restricted"
         },
         {
           "path": "ZAxis",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XAxisLocation",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YAxisLocation",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XColor",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YColor",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZColor",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XColorMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YColorMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZColorMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XDir",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YDir",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZDir",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XScale",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YScale",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZScale",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         }
       ]
@@ -46376,42 +46426,42 @@
       "propertyOwners": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         }
       ]
@@ -47156,42 +47206,42 @@
       "propertyOwners": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         }
       ]
@@ -47942,42 +47992,42 @@
       "propertyOwners": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         }
       ]
@@ -48358,127 +48408,127 @@
       "propertyOwners": [
         {
           "path": "XTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabel",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabel",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabel",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabelMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabelMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabelMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickLabelInterpreter",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabelRotation",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabelRotation",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabelRotation",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XTickLabelRotationMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YTickLabelRotationMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZTickLabelRotationMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XMinorTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YMinorTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZMinorTick",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickDir",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickDirMode",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "TickLength",
-          "groupId": "exact.ticks.aacea59a1886",
+          "groupId": "exact.ticks.146bf602e08c",
           "runtimeSetAccess": "public"
         }
       ]
@@ -48518,132 +48568,132 @@
       "propertyOwners": [
         {
           "path": "XLim",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YLim",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZLim",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XLimMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YLimMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZLimMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XLimitMethod",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YLimitMethod",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZLimitMethod",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XAxis",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YAxis",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "restricted"
         },
         {
           "path": "ZAxis",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XAxisLocation",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YAxisLocation",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XColor",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YColor",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZColor",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XColorMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YColorMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZColorMode",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XDir",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YDir",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZDir",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "XScale",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "YScale",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ZScale",
-          "groupId": "exact.rulers.bc18fedb8fde",
+          "groupId": "exact.rulers.c7ca545a6577",
           "runtimeSetAccess": "public"
         }
       ]
@@ -48908,42 +48958,42 @@
       "propertyOwners": [
         {
           "path": "Colormap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ColorScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "CLimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "Alphamap",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "AlphaScale",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALim",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         },
         {
           "path": "ALimMode",
-          "groupId": "exact.colorandtransparencymaps.f5a93b62d519",
+          "groupId": "exact.colorandtransparencymaps.998fffca680c",
           "runtimeSetAccess": "public"
         }
       ]
