@@ -41,7 +41,8 @@ classdef CallbackMethodSignature
             % Only argument blocks immediately following the declaration describe its inputs.
             index = 2;
             inputPosition = 0;
-            while index < numel(statements) && startsWith(strtrim(statements(index).Text), "arguments")
+            header = '^arguments\s*(\(.*\))?$';
+            while index < numel(statements) && ~isempty(regexp(strtrim(statements(index).Text), header, 'once'))
                 declaration = strtrim(statements(index).Text);
                 output = ~isempty(regexp(declaration, '^arguments\s*\(\s*Output\s*\)$', 'once'));
                 if ~output && isempty(regexp(declaration, '^arguments(?:\s*\(\s*Input\s*\))?$', 'once'))

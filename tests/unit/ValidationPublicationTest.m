@@ -289,6 +289,18 @@ classdef (TestTags = {'fast', 'model', 'parser', 'generation'}) ValidationPublic
             clear restore
         end
 
+        % Guarantee: a callback that names createComponents gets the missing-method warning exactly when the class does not define that method.
+        % Failure mode: the name is always taken as defined, so an app that initializes in its constructor fails when the callback runs without an earlier warning.
+        function undefinedInitializerCallbackWarns(testCase)
+            % undefinedInitializerCallbackWarns Parse the same binding with the initialization in each place.
+            defined = auditSource("app.Button.ButtonPushedFcn = @(~,~) app.createComponents();");
+            testCase.verifyEmpty(findingKeys(yamada.source.AppSourceParser.parseText(defined)));
+            missing = strjoin(["classdef AuditApp < handle", "properties", "UIFigure", "Button", "end", "methods", ...
+                "function app = AuditApp", "app.UIFigure = uifigure('Visible','off');", "app.Button = uibutton(app.UIFigure);", ...
+                "app.Button.ButtonPushedFcn = @(~,~) app.createComponents();", "end", "end", "end"], newline);
+            testCase.verifyEqual(findingKeys(yamada.source.AppSourceParser.parseText(missing)), "missing-callback-method|Button");
+        end
+
         % Guarantee: a rename gives each region its statement's edited text as the parser records it, so the next correct edit passes Shadow verification.
         % Failure mode: a renamed region keeps the statement terminator, and Shadow verification rejects the next edit as a source findings mismatch.
         function renameKeepsRegionTextAsParsed(testCase)
