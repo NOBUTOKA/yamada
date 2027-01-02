@@ -372,9 +372,7 @@ classdef AxesInspectorEdits
                 "yamada:AxesInspectorEdits:Ownership","This axis call cannot be replaced safely.");
             statement = yamada.source.AxesInspectorEdits.callStatement(document,call);
             [~, target, raw, spans] = yamada.source.PropertySettingSyntax.axesCall(statement);
-            receiver = "app." + document.getComponent(component.Id).Name;
-            assert(target == document.getComponent(component.Id).Name && ...
-                startsWith(statement.Text,regexpPattern("axis\s*\(\s*" + regexptranslate("escape",receiver) + "\s*,")), ...
+            assert(target == document.getComponent(component.Id).Name, ...
                 "yamada:AxesInspectorEdits:Ownership","An axis call without its explicit target is read-only.");
             tokens = strings(1,numel(raw));
             for index = 1:numel(raw)
@@ -523,7 +521,7 @@ classdef AxesInspectorEdits
                     elseif ischar(original.LiteralValue)
                         if isscalar(lines)
                             value = char(lines);
-                        elseif ~isrow(original.LiteralValue)
+                        elseif ~isempty(original.LiteralValue) && ~isrow(original.LiteralValue)
                             value = char(lines);
                         else
                             value = cellstr(reshape(lines,1,[]));
@@ -623,6 +621,23 @@ classdef AxesInspectorEdits
             end
         end
 
+        function result = isResetAfter(component,path,main)
+            % isResetAfter Tell whether a setting after a call returns a value to automatic, as FontSize does to Title.FontSize.
+            arguments (Input)
+                component (1,1) yamada.model.ComponentRecord
+                path (1,1) string
+                main (1,1) yamada.model.PropertySetting
+            end
+            arguments (Output)
+                result (1,1) logical
+            end
+            definitions = yamada.model.ComponentRegistry.current().getEffectiveProperties( ...
+                component.Factory,"",component.CreationArguments);
+            resets = arrayfun(@(definition) any(definition.Application.effectTargets("setAutomaticValue") == path),definitions);
+            later = component.Settings([component.Settings.Sequence] > main.Sequence);
+            result = any(ismember(string({later.Path}),string({definitions(resets).Path})));
+        end
+
         function [edit, placement] = insert(document,component,path,encoded,value,original,companion,afterAll)
             % insert Emit one setting beside a proven initialization statement.
             %   A companion form is written after every certain setting, which includes the
@@ -666,8 +681,12 @@ classdef AxesInspectorEdits
                 mainSettings = yamada.model.PropertySetting.empty;
                 if ~isempty(main), mainSettings = component.getSettings(main); end
                 if ~isempty(mainSettings) && mainSettings(end).Method == "functionCall"
-                    [edit, merged, callEnd] = yamada.source.AxesSettingPlacement.optionMerge( ...
-                        document,component,path,value,groupForm);
+                    % An option inside a call that a later setting overrides would have no effect.
+                    edit = [];
+                    if ~yamada.source.AxesInspectorEdits.isResetAfter(component,path,mainSettings(end))
+                        [edit, merged, callEnd] = yamada.source.AxesSettingPlacement.optionMerge( ...
+                            document,component,path,value,groupForm);
+                    end
                     if ~isempty(edit)
                         placement = struct("Statement",omal.SourceStatement.empty, ...
                             "Setting",merged,"Offset",callEnd);

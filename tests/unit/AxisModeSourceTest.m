@@ -568,6 +568,27 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
+        % Guarantee: An axis call whose target has spaces or a continuation, such as axis(app . Control, "equal"), takes a style edit that changes only its keywords and keeps the written target.
+        % Failure mode: Only the exact text app.Control is accepted, so a call that the parser reads is refused. The other axis tests write the target without spaces.
+        function spacedAxisTargetIsEditedInPlace(testCase)
+            % spacedAxisTargetIsEditedInPlace Change the style and vis3d of each written target.
+            for target = ["app . Control", "app. Control ", "app. ... target" + sprintf('\r\n') + "    Control"]
+                call = "axis(" + target + ",""equal"");";
+                [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", call + " % aspect"]);
+                before = EditAssertions.capture(document);
+                original = document.CurrentText;
+                document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
+                testCase.verifyEqual(document.CurrentText, replace(original, """equal""", """square"""), target);
+                EditAssertions.verifySource(testCase, document, before);
+                styled = EditAssertions.capture(document);
+                EditAssertions.verifyReplay(testCase, document, before, styled);
+                document.editAxesInspector(control.Id, "AxisVis3d", true, "set");
+                testCase.verifyEqual(document.CurrentText, replace(original, """equal""", """square"", ""vis3d"""), target);
+                EditAssertions.verifySource(testCase, document, styled);
+                EditAssertions.verifyReplay(testCase, document, styled, EditAssertions.capture(document));
+            end
+        end
+
         % Guarantee: Calls separated by commas on one line, such as axis equal, grid on, are read as separate calls, and an Inspector edit of one of them adds an explicit call on its own line after that line.
         % Failure mode: The line is read as one unrecognized statement, so its axes effects are dropped, or the new call is written inside the line.
         function commaSeparatedCallsAreReadAndSuperseded(testCase)
@@ -631,6 +652,42 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
                 strfind(source, "app.Control.Title.FontSize = 14;"));
             states = document.getEffectivePropertyStates(control.Id);
             testCase.verifyEqual(testCase.state(states, "Title.FontSize").EffectiveValue, 14);
+        end
+
+        % Guarantee: A new title size follows the last axes FontSize when that FontSize comes after the title call, and keeps the title text and the axes size.
+        % Failure mode: The size joins the title call as an option, where the later axes FontSize returns it to automatic. explicitTextValuesFollowTheirAutomaticRules starts from a title that already has a size.
+        function newTitleSizeFollowsALaterAxesSize(testCase)
+            % newTitleSizeFollowsALaterAxesSize Compare an axes size after the title call with one before it.
+            [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", ...
+                "title(app.Control, 'A');", "app.Control.FontSize = 14;", "app.Control.Box = 'on';"]);
+            before = EditAssertions.capture(document);
+            document.editAxesInspector(control.Id, "Title.FontSize", 20, "set");
+            testCase.verifySubstring(document.CurrentText, strjoin(["title(app.Control, 'A');", ...
+                "app.Control.FontSize = 14;", "app.Control.Box = 'on';", "app.Control.Title.FontSize = 20;"], sprintf('\r\n')));
+            states = document.getEffectivePropertyStates(control.Id);
+            testCase.verifyEqual(testCase.state(states, "Title.FontSize").EffectiveValue, 20);
+            testCase.verifyEqual(testCase.state(states, "FontSize").EffectiveValue, 14);
+            EditAssertions.verifySource(testCase, document, before);
+            EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", ...
+                "app.Control.FontSize = 14;", "title(app.Control, 'A');"]);
+            document.editAxesInspector(control.Id, "Title.FontSize", 20, "set");
+            testCase.verifySubstring(document.CurrentText, "title(app.Control, 'A', ""FontSize"", 20);");
+        end
+
+        % Guarantee: Several lines entered for a title whose text is empty are written as a supported literal that a parse reads back as the same lines.
+        % Failure mode: The empty text is taken for a character matrix, and encoding lines of different lengths fails. editsAxesTextAndSubtitleLink replaces nonempty text.
+        function emptyTitleAcceptsSeveralLines(testCase)
+            % emptyTitleAcceptsSeveralLines Replace each empty text form with two lines of different lengths.
+            for statement = ["app.Control.Title.String = '';", "title(app.Control, '');", "app.Control.Title.String = """";", "app.Control.Title.String = {};"]
+                [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", statement]);
+                before = EditAssertions.capture(document);
+                document.editAxesInspector(control.Id, "Title.String", ["A", "Long"], "set");
+                reopened = yamada.source.AppSourceParser.parseText(document.CurrentText).getComponentByName("Control");
+                testCase.verifyEqual(string(reopened.getSettings("Title.String").LiteralValue), ["A", "Long"], statement);
+                EditAssertions.verifySource(testCase, document, before);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
         end
 
         % Guarantee: Undoing an option added to an existing call removes only that option.
