@@ -1502,6 +1502,7 @@ Diff Preview passes `OriginalText` and `CurrentText` to an HTML viewer without g
 - `OriginalText` serves the original side of Diff, not current offsets. `CurrentSourceState` keeps a publication revision separate from the history `StateId`.
 - Save As rebases class identity, history patches, and setting ranges across Undo/Redo without adding an Undo step. Output normalization keeps its own saved positions and never replaces the working source.
 - `SavedSourceCheckpoint` renames the history before the file is written, so a history that cannot follow the new name blocks the save. The records a deletion or insertion restores move to the renamed source before or after that step and must select the same statements there. Confirming the save adopts the renamed history only while the history is still the one the checkpoint renamed.
+- `SourceHistoryRebaser` must carry every source position a history entry records, and every method name that may be the constructor, which the rename also changes. A replay reads a position in the source it starts from or in the one it produces, so each field follows the rename of its own side.
 
 **Details**
 

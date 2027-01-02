@@ -99,7 +99,7 @@ classdef SavedSourceCheckpoint
             obj.HistoryNodes = yamada.model.SavedSourceCheckpoint.historyNodes(document.History);
             if strlength(document.CurrentText) > 0 && saved.ClassName ~= document.ClassName
                 [obj.RenamedText, obj.RenamedHistory] = yamada.model.SourceHistoryRebaser.rename( ...
-                    document.CurrentText, document.History, document.HistoryIndex, saved.ClassName);
+                    document.CurrentText, document.History, document.HistoryIndex, document.ClassName, saved.ClassName);
             end
             obj.Validation = saved.captureValidationProof();
             obj.Snapshot = yamada.model.SubtreeSnapshot(saved, saved.RootComponentId);
