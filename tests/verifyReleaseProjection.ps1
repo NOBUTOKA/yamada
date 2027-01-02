@@ -6,7 +6,7 @@
 .SYNOPSIS
 Verifies release projections of the surface ledger and their committed outputs.
 .DESCRIPTION
-Copies the component data tools, ledger, and packaged catalogs into an owned
+Copies the component data tools, ledger, and packaged resources into an owned
 temporary tree and regenerates every release there. The catalogs, availability
 index, projection reports, surface grouping artifacts, and refreshed ledger text
 must equal the committed files, so a stale output fails. Synthetic annotations
@@ -94,8 +94,8 @@ try {
     $tools = Join-Path $temporaryRoot 'dev/component-data'
     New-Item -ItemType Directory -Path (Split-Path -Parent $tools) -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $projectRoot 'dev/component-data') -Destination $tools -Recurse
-    New-Item -ItemType Directory -Path (Join-Path $temporaryRoot 'resources') -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources/component-catalog') -Destination (Join-Path $temporaryRoot 'resources/component-catalog') -Recurse
+    # The tools also read shared vocabulary beside the catalogs, so copy the whole resource folder.
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'resources') -Destination (Join-Path $temporaryRoot 'resources') -Recurse
     & (Join-Path $tools 'RegenerateReleaseCatalogs.ps1') -RepositoryRoot $temporaryRoot -ToolDirectory $tools | Out-Null
     $releases = Get-Content -LiteralPath (Join-Path $tools 'releases.json') -Raw | ConvertFrom-Json
     $surface = [string]$releases.surfaceRelease
