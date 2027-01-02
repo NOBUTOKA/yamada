@@ -523,7 +523,7 @@ classdef AxesInspectorEdits
                     elseif ischar(original.LiteralValue)
                         if isscalar(lines)
                             value = char(lines);
-                        elseif ~isrow(original.LiteralValue)
+                        elseif ~isempty(original.LiteralValue) && ~isrow(original.LiteralValue)
                             value = char(lines);
                         else
                             value = cellstr(reshape(lines,1,[]));

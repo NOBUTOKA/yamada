@@ -654,6 +654,21 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifySubstring(document.CurrentText, "title(app.Control, 'A', ""FontSize"", 20);");
         end
 
+        % Guarantee: Several lines entered for a title whose text is empty are written as a supported literal that a parse reads back as the same lines.
+        % Failure mode: The empty text is taken for a character matrix, and encoding lines of different lengths fails. editsAxesTextAndSubtitleLink replaces nonempty text.
+        function emptyTitleAcceptsSeveralLines(testCase)
+            % emptyTitleAcceptsSeveralLines Replace each empty text form with two lines of different lengths.
+            for statement = ["app.Control.Title.String = '';", "title(app.Control, '');", "app.Control.Title.String = """";", "app.Control.Title.String = {};"]
+                [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", statement]);
+                before = EditAssertions.capture(document);
+                document.editAxesInspector(control.Id, "Title.String", ["A", "Long"], "set");
+                reopened = yamada.source.AppSourceParser.parseText(document.CurrentText).getComponentByName("Control");
+                testCase.verifyEqual(string(reopened.getSettings("Title.String").LiteralValue), ["A", "Long"], statement);
+                EditAssertions.verifySource(testCase, document, before);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
+
         % Guarantee: Undoing an option added to an existing call removes only that option.
         % Failure mode: The option shares the call's statement, so dropping the statement also deletes the main text.
         function undoingAnAddedOptionKeepsItsCall(testCase)
