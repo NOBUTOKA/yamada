@@ -139,19 +139,23 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EditedSourceAgreementTest 
             testCase.verifyEdit(document, @() document.commitPropertyChanges(id, struct("Path", "FontSize", "Value", 14)));
         end
 
-        % Guarantee: the resize warning of a child follows its parent's name and AutoResizeChildren value.
-        % Failure mode: the warning keeps the old parent name after a rename, or stays absent or stale after the parent's value changes. Other validation tests change the component that the finding names.
+        % Guarantee: the resize warning of a child follows its parent, that parent's name, and its AutoResizeChildren value.
+        % Failure mode: the warning keeps the old parent name after a rename, or stays absent or stale after the parent's value changes or a move, its Undo, or its Redo gives the child another parent. Other validation tests change the component that the finding names.
         function childWarningFollowsItsParent(testCase)
-            % childWarningFollowsItsParent Rename the parent of a normalized panel, then turn its resizing off and on.
+            % childWarningFollowsItsParent Rename the parent of a normalized panel, turn its resizing off and on, then move the panel to a parent that does not resize.
             document = yamada.source.AppSourceParser.parseText(appSource(["app.Holder = uipanel(app.UIFigure);", ...
+                "app.Fixed = uipanel(app.UIFigure);", "app.Fixed.AutoResizeChildren = 'off';", ...
                 "app.Target = uipanel(app.Holder);", "app.Target.Units = 'normalized';", ...
-                "app.Target.Position = [0.1 0.1 0.2 0.2];"], ["Holder", "Target"]));
+                "app.Target.Position = [0.1 0.1 0.2 0.2];"], ["Holder", "Fixed", "Target"]));
             id = document.getComponentByName("Holder").Id;
             testCase.assertTrue(any(contains(string({document.Diagnostics.Message}), "Holder")));
             testCase.verifyEdit(document, @() document.renameComponent(id, "Frame"));
             for value = ["off", "on"]
                 testCase.verifyEdit(document, @() document.commitPropertyChanges(id, struct("Path", "AutoResizeChildren", "Value", char(value))));
             end
+            moved = [document.getComponentByName("Target").Id, document.getComponentByName("Fixed").Id];
+            testCase.verifyEdit(document, @() document.reparentSubtree(moved(1), moved(2), [5 5 80 80]));
+            testCase.verifyFalse(any(string({document.Diagnostics.Code}) == "auto-resize-nonpixel-units"));
         end
 
         % Guarantee: moving a component to another parent leaves the components in the order in which opening the source lists them.
