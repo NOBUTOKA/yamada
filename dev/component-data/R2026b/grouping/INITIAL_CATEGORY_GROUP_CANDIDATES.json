@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026b",
-  "inputSha256": "3b4da7b2b430e9519051c1af385a78b8e6f374bea0449eda03ca7abfdd756ba8",
+  "inputSha256": "1c52e6b00ac6343e93f81cc37029ef4d6264684a7173181c9c1c02a8003f95ee",
   "selectionRule": "Complete exact category surfaces with reuseCount >= 2. Candidate IDs are temporary until Step 9 assigns reviewed stable identifiers.",
   "candidates": [
     {
@@ -431,12 +431,12 @@
       ]
     },
     {
-      "candidateId": "candidate.colorandtransparencymaps.f5a93b62d519",
+      "candidateId": "candidate.colorandtransparencymaps.998fffca680c",
       "categoryId": "colorandtransparencymaps",
       "categoryDisplayName": "Color and Transparency Maps",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family map configuration.",
-      "capabilitySha256": "f5a93b62d5193e90dbc9e3944ca3f387cecfb089e88647cb2df9894cf8899ec5",
+      "capabilitySha256": "998fffca680c65bdc518fec3906d362ee2ffcba766a20481200c2c96bd0df0eb",
       "propertyPaths": [
         "Colormap",
         "ColorScale",
@@ -450,11 +450,11 @@
       "propertyCapabilitySha256": [
         "e0c022964b6cc183e9baa64daf7f310ffa6f01e8ad6a093560a46bba8100ee0a",
         "abdf9b086ac75b6e814764048e0135d60d4fc3ce5f4f167dddd632d6a42b97ba",
-        "2977c4bdc0ccafbff51da9541983e81e92f1bcd4c8d8e802e87a8f5b27b34455",
+        "f46123e73080b5b224543ccaaa8930a82f8aaa3923421fb070c2405451589a9f",
         "9a0a6a6b5ec4f6d1bbe2ffc8b86ba1175c6d9021d896bb00a5c60cc6dbad06ad",
         "3d9e3860fd5d360bb6c6764753de8a9f2edbd01be581de3af26b56bc227919ee",
         "0f0714b62d9429036ea246ab62e8286da34586daaad7e32d30cbd2b61ab33417",
-        "83d07b7ed344c8a81d6c16dd742ce48dc0a60eb828b575307537dfa3801e2f61",
+        "780469ce335f20facd413feba83c4e39419dca71d4882817dff1626fe2c18575",
         "cba7564058067bf87084c6bb9385f0249f3de3935729fe55e129870a78080951"
       ],
       "memberVariantIds": [
@@ -1389,12 +1389,12 @@
       ]
     },
     {
-      "candidateId": "candidate.rulers.bc18fedb8fde",
+      "candidateId": "candidate.rulers.c7ca545a6577",
       "categoryId": "rulers",
       "categoryDisplayName": "Rulers",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes-family ruler settings.",
-      "capabilitySha256": "bc18fedb8fde0f650a31c2413f55fab85b74bc87678627af0f994f0ab3a94b27",
+      "capabilitySha256": "c7ca545a65771bdbfb135a3e737d3ea4cdada618dc41cea9791a66821183d64d",
       "propertyPaths": [
         "XLim",
         "YLim",
@@ -1424,9 +1424,9 @@
         "ZScale"
       ],
       "propertyCapabilitySha256": [
-        "2bc5b92d932be62efbd743d3a27fb44765944dfe7bd9a6f3d44ac38b9051ce73",
-        "ec30b03092aa73f36a452b281373aa915cb3b179369005bcf737d406a0e95a31",
-        "101d04a11b21e17fec813d7269abb8b26c666727a0b1217eb472a3019460c6ea",
+        "594515156552b91cb99da8bb97a9dd08f1d49d57a601dd19f0d9be106a2c1a94",
+        "f3a575f47e005cb69453257ca4a96bb11bb37864031b36e26fbc95c2196ac582",
+        "72661847be4b85752c59330131de5e7daed3bc6e71470db0786f7b4d10c3a503",
         "ab2054c0df842224e5f85dab9e0046d2ec32cf63084487b430516a06d61a898d",
         "6ae2bdb36031940a99c8ffa8b40a4ea7375059e7b0087a5771b8f347a11c5e31",
         "16c4f84c9dbcd4a03e14c2564850ae6b569d6f10e65fdeec17e32bf5dada5cd4",
@@ -1491,12 +1491,12 @@
       ]
     },
     {
-      "candidateId": "candidate.ticks.aacea59a1886",
+      "candidateId": "candidate.ticks.146bf602e08c",
       "categoryId": "ticks",
       "categoryDisplayName": "Ticks",
       "sharingScope": "familyScoped",
       "scopeRationale": "Axes and instrumentation tick surfaces differ by family.",
-      "capabilitySha256": "aacea59a1886eba99c854218a656ff471959d5944352400a99d7828bf881485f",
+      "capabilitySha256": "146bf602e08cc7dfb461e3b10c20796d8c314272841b8d87919352826af3c8f9",
       "propertyPaths": [
         "XTick",
         "YTick",
@@ -1525,9 +1525,9 @@
         "TickLength"
       ],
       "propertyCapabilitySha256": [
-        "d9afb01680ec878249ca6c35015dde48c1702df500e81ddf4f08833d0a105af2",
-        "9d4c990a417aba992fc14596801b9e42246113f0b9cdf8efc5e01b118de9cbda",
-        "27c962b6151c225b1cfa5434062035fa16b02e0fed73113d318adf7cbd1d45a9",
+        "374e35e2d1db8c26d9423674f56902a020cd039599e7bf214b5890e61657ac9b",
+        "abf4981b2270772b67ce1f470c3553b97b6812f94603980ec50f8499c7fbd0e1",
+        "95b827a32e6397a7b29e6a0273c93b8125fbd0473fdf490180d9116b1222d0a9",
         "1806641198ea5da40532ebb5afe76b74b35ed731d35a2e5da5e591058ceaaad1",
         "3dafa7ed027cd018babff758cfe3444ec557f4af33977b82405ad642b87f377c",
         "7f70e82be0b98b01046ffa04715117de66c6ba0cad98d60e9edb987bab5fb1ec",

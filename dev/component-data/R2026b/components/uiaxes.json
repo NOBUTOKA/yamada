@@ -681,8 +681,12 @@
       "valueContract": {
         "kind": "numericArray",
         "shape": "vector",
-        "allowsEmpty": false,
-        "constraints": [],
+        "allowsEmpty": true,
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ]
@@ -740,8 +744,12 @@
       "valueContract": {
         "kind": "numericArray",
         "shape": "vector",
-        "allowsEmpty": false,
-        "constraints": [],
+        "allowsEmpty": true,
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ]
@@ -804,7 +812,11 @@
         "kind": "numericArray",
         "shape": "vector",
         "allowsEmpty": true,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ]
@@ -2194,12 +2206,17 @@
       "summary": "Displayed interval of the X axis.",
       "valueContract": {
         "kind": "numericArray",
-        "shape": "vector",
+        "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
-        ]
+        ],
+        "fixedLength": 2
       },
       "affectsDisplay": true,
       "previewPolicy": "apply",
@@ -2253,12 +2270,17 @@
       "summary": "Displayed interval of the Y axis.",
       "valueContract": {
         "kind": "numericArray",
-        "shape": "vector",
+        "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
-        ]
+        ],
+        "fixedLength": 2
       },
       "affectsDisplay": true,
       "previewPolicy": "apply",
@@ -2318,7 +2340,11 @@
         "kind": "numericArray",
         "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ],
@@ -6084,7 +6110,11 @@
         "kind": "numericArray",
         "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ],
@@ -6305,7 +6335,11 @@
         "kind": "numericArray",
         "shape": "fixedLengthVector",
         "allowsEmpty": false,
-        "constraints": [],
+        "constraints": [
+          {
+            "kind": "strictlyIncreasing"
+          }
+        ],
         "matlabClasses": [
           "double"
         ],

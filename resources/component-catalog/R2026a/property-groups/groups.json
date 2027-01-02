@@ -1,7 +1,7 @@
 {
   "artifactVersion": 1,
   "matlabRelease": "R2026a",
-  "inputSha256": "c10cd497ab1ad6fee7dd09b174548313018b81b80b626eac5db742ddf3f63f27",
+  "inputSha256": "51efcc10e4af0142fe3a0476649e99be4ad026955acb10d986934f83a9945dcc",
   "groups": [
     {
       "id": "buttonAlignment",
@@ -482,7 +482,7 @@
       ]
     },
     {
-      "id": "exact.colorandtransparencymaps.f5a93b62d519",
+      "id": "exact.colorandtransparencymaps.998fffca680c",
       "kind": "exactCategory",
       "categoryId": "colorandtransparencymaps",
       "entries": [
@@ -544,7 +544,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -641,7 +645,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -2280,7 +2288,7 @@
       ]
     },
     {
-      "id": "exact.rulers.bc18fedb8fde",
+      "id": "exact.rulers.c7ca545a6577",
       "kind": "exactCategory",
       "categoryId": "rulers",
       "entries": [
@@ -2291,9 +2299,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -2312,9 +2325,14 @@
             "matlabClasses": [
               "double"
             ],
-            "shape": "vector",
+            "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
+            "fixedLength": 2
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -2335,7 +2353,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -3064,7 +3086,7 @@
       ]
     },
     {
-      "id": "exact.ticks.aacea59a1886",
+      "id": "exact.ticks.146bf602e08c",
       "kind": "exactCategory",
       "categoryId": "ticks",
       "entries": [
@@ -3076,8 +3098,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -3097,8 +3123,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -3119,7 +3149,11 @@
             ],
             "shape": "vector",
             "allowsEmpty": true,
-            "constraints": []
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -8528,7 +8562,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -8576,7 +8614,11 @@
             ],
             "shape": "fixedLengthVector",
             "allowsEmpty": false,
-            "constraints": [],
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ],
             "fixedLength": 2
           },
           "affectsDisplay": true,
@@ -8899,8 +8941,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",
@@ -8996,8 +9042,12 @@
               "double"
             ],
             "shape": "vector",
-            "allowsEmpty": false,
-            "constraints": []
+            "allowsEmpty": true,
+            "constraints": [
+              {
+                "kind": "strictlyIncreasing"
+              }
+            ]
           },
           "affectsDisplay": true,
           "gridGeometryImpact": "required",

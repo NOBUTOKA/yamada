@@ -66,6 +66,46 @@ classdef (TestTags = {'fast', 'inspector', 'model'}) PropertyTransactionTest < m
             testCase.verifyEqual(message, "");
         end
 
+        function rejectsUnorderedAxesRanges(testCase)
+            % rejectsUnorderedAxesRanges Compare refused and accepted limits and ticks, as new settings and as replacements.
+            % Guarantee: axes limits need two increasing values and ticks need increasing values, whether the setting is new or already in source.
+            % Failure mode: a commit writes limits or ticks that the native axes reject, so the saved app fails when it starts.
+            for factory = ["uiaxes" "polaraxes"]
+                document = yamada.source.AppSourceParser.parseText(strjoin(["classdef AxesRangeFixture < handle"; ...
+                    "    properties"; "        Figure"; "        Axes"; "    end"; "    methods"; ...
+                    "        function app = AxesRangeFixture"; "            app.Figure = uifigure();"; ...
+                    "            app.Axes = " + factory + "(app.Figure);"; "        end"; "    end"; "end"; ""], newline));
+                axes = document.getComponentByName("Axes");
+                paths = ["XLim" "XTick" "CLim"];
+                if factory == "polaraxes", paths = ["RLim" "ThetaTick" "ALim"]; end
+                for path = paths
+                    valid = {[0 1], [2 5]};
+                    invalid = {[1 0], [1 1]};
+                    if endsWith(path, "Tick")
+                        valid = [valid {[1 2 3], 4}]; %#ok<AGROW>
+                        invalid = [invalid {[3 2 1]}]; %#ok<AGROW>
+                    else
+                        invalid = [invalid {[0 1 2], []}]; %#ok<AGROW>
+                    end
+                    for value = [invalid valid(1) invalid valid(2:end)]
+                        before = document.CurrentText;
+                        index = document.HistoryIndex;
+                        change = struct("Path", path, "Value", value);
+                        label = factory + " " + path + " " + mat2str(value{1});
+                        if any(cellfun(@(item) isequal(item, value{1}), valid))
+                            document.commitPropertyChanges(axes.Id, change);
+                            testCase.verifyEqual(axes.getProperty(path).LiteralValue, value{1}, label);
+                            continue
+                        end
+                        testCase.verifyError(@() document.commitPropertyChanges(axes.Id, change), ...
+                            "yamada:DocumentModel:UnsafePropertyEdit", label);
+                        testCase.verifyEqual(document.CurrentText, before, label);
+                        testCase.verifyEqual(document.HistoryIndex, index, label);
+                    end
+                end
+            end
+        end
+
         function validatesFixedLengthStringLists(testCase)
             % validatesFixedLengthStringLists Reject a switch state list with the wrong cardinality.
 
