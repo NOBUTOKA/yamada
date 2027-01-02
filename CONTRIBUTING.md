@@ -74,7 +74,7 @@ See the [product specification](SPECIFICATION.md) for the public feature set, in
 | `doc/RELEASING.md` | Maintainer workflow, release gates, versioning, and GitHub settings |
 | `tests/unit` | MATLAB unit tests |
 | `tests/fixtures` | Input fixtures for source preservation, parsing, and preview |
-| `tests/runYamadaTests.m` | Developer-only quick, area, and full test-profile runner |
+| `tests/runYamadaTests.m` | Developer-only quick, area, full, and single-tag test runner |
 
 Folders whose names begin with `.`, at any depth, are reserved for tool configuration and local working material. They are not project-owned source: project conventions and their checks do not apply to them, so do not place project-owned MATLAB files there.
 
@@ -215,7 +215,7 @@ From the repository root in R2023a, run the UI portion of the full suite with:
 
 ```matlab
 addpath(pwd, fullfile(pwd, "tests"));
-results = runYamadaFullTestPartition("ui");
+results = runYamadaTests("ui", Workers=4);
 ```
 
 Use quick and area profiles while iterating. Start the runner from the executable of the release under test. Parallel local workers start from the same `matlabroot`.
@@ -225,7 +225,7 @@ Use quick and area profiles while iterating. Start the runner from the executabl
 If MATLAB windows interrupt your work, we recommend running unattended tests on a separate Windows desktop. From the repository root in PowerShell, pass the MATLAB commands you normally run to `-Batch`. For example, to run the [local UI check](#pull-request-validation), adjust the executable path for your installation.
 
 ```powershell
-.\dev\Invoke-IsolatedMatlab.ps1 -Matlab 'C:\Program Files\MATLAB\R2023a\bin\matlab.exe' -Batch 'addpath(pwd, fullfile(pwd, "tests")); results = runYamadaFullTestPartition("ui");'
+.\dev\Invoke-IsolatedMatlab.ps1 -Matlab 'C:\Program Files\MATLAB\R2023a\bin\matlab.exe' -Batch 'addpath(pwd, fullfile(pwd, "tests")); results = runYamadaTests("ui", Workers=4);'
 ```
 
 Each invocation uses Windows `CreateDesktop` to create one desktop for MATLAB and its local test workers. Your desktop stays active. You still need a graphical Windows session. Run MATLAB directly when you need to see or interact with the windows.
@@ -236,9 +236,11 @@ The launcher closes its desktop handle when MATLAB exits. Shared MathWorks servi
 
 ### Local Test Profiles
 
-The quick profile contains every non-UI test except catalog-wide sweeps, plus a bounded UI smoke set. Catalog-wide sweeps, which repeat a check for every catalog variant through rendering, generation, or ledger comparison, carry the `exhaustive` tag instead of `fast`; they run in the full suite and in area profiles that select them.
+The quick profile contains every non-UI test except catalog-wide sweeps, plus a bounded UI smoke set. Catalog-wide sweeps, which repeat a check for every catalog variant through rendering, generation, or ledger comparison, carry the `exhaustive` tag instead of `fast`; they run in the full suite, in area profiles that select them, and in runs of a tag that they carry.
 
 Area profiles add their tagged tests to the quick profile. The area tags are `parser`, `catalog`, `model`, `generation`, `preview`, `gridOverlay`, `inspector`, `dialog`, `editorShell`, `previewTab`, `lifecycle`, and `exhaustive`. Run the `exhaustive` area while iterating on catalog changes.
+
+To run only the tests that carry one tag, without the quick profile, pass the tag instead of a profile name. Any tag that a test carries is accepted, including `ui`. The tag may contain the wildcards `*` for any characters and `?` for one character, so `"preview*"` selects both `preview` and `previewTab`.
 
 Use `yamada(Visible="off")` in tests that exercise editor handles and callbacks without requiring a visible window. A test that creates a native figure or control still carries the `ui` tag, including when the figure is hidden. Keep source and model checks free of figure creation so that the R2023a non-UI CI suite can run them. The CI matrix assigns whole test classes to jobs, so group editor integration tests into focused classes that can run independently.
 
@@ -254,9 +256,10 @@ The other profiles are available as:
 ```matlab
 quickResults = runYamadaTests("quick");
 areaResults = runYamadaTests("area", ["inspector", "dialog"]);
+uiResults = runYamadaTests("ui");
 ```
 
-Any profile can run in parallel by adding `Workers`. The runner starts that many batch MATLAB processes, splits the suite by test class, and returns the combined results in suite order. Each worker needs its own MATLAB session and memory, so choose a count that fits the host; four workers suit an eight-core machine. With the default of one worker, tests run in the current session.
+Any of these runs can be parallel by adding `Workers`. The runner starts that many batch MATLAB processes, splits the suite by test class, and returns the combined results in suite order. Each worker needs its own MATLAB session and memory, so choose a count that fits the host; four workers suit an eight-core machine. With the default of one worker, tests run in the current session.
 
 ```matlab
 results = runYamadaTests("full", Workers=4);
@@ -289,8 +292,8 @@ Both must produce the same document. Shadow verification checks this during test
 
 It runs automatically in these runs, which restore the previous setting when they end:
 
-- the full profile;
-- `runYamadaFullTestPartition`, which CI and the release checks use;
+- the full profile and single-tag runs;
+- `runYamadaFullTestPartition`, which CI uses;
 - area profiles that include `model` or `generation`.
 
 When a change can affect fast-path edits and you check it with another profile, set `YAMADA_SHADOW` to `1` first. Only `runYamadaTests` reads this variable; `runtests` on a single file ignores it. Shadow verification makes a full run about 1.4 times as long.

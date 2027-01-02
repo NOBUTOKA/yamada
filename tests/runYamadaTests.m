@@ -3,18 +3,21 @@ function results = runYamadaTests(profile, areas, options)
 %   RESULTS = runYamadaTests(PROFILE) runs the quick or full profile.
 %   RESULTS = runYamadaTests("area", AREAS) runs quick coverage together
 %   with tests for the requested functional areas.
+%   RESULTS = runYamadaTests(TAG) runs only the tests that carry TAG, such
+%   as "ui". TAG may contain the wildcards * (any characters) and ? (one
+%   character), as in "preview*".
 %   RESULTS = runYamadaTests(..., Workers=N) splits the selected suite by
 %   test class across N separate batch MATLAB processes and returns the
 %   combined results in suite order. The default of 1 runs in this session.
-%   The full profile and area runs that include "model" or "generation"
-%   compare every fast-path property commit with the full path
+%   The full profile, tag runs, and area runs that include "model" or
+%   "generation" compare every fast-path property commit with the full path
 %   (yamada.validation.ShadowVerification); set the environment variable
 %   YAMADA_SHADOW to "1" to do so in any profile.
 %   This developer-only entry point is kept with the test suite; add the
 %   tests folder to the MATLAB path before calling it.
 
 arguments (Input)
-    profile (1, 1) string {mustBeMember(profile, ["quick", "area", "full"])}
+    profile (1, 1) string
     areas (1, :) string = string.empty(1, 0)
     options.Workers (1, 1) double {mustBeInteger, mustBePositive} = 1
 end

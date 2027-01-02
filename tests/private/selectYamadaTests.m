@@ -3,9 +3,11 @@ function suite = selectYamadaTests(profile, areas)
 %   SUITE = selectYamadaTests(PROFILE) returns the quick or full unit-test
 %   suite. SUITE = selectYamadaTests("area", AREAS) returns the quick suite
 %   plus tests tagged for each requested functional area.
+%   SUITE = selectYamadaTests(TAG) returns only the tests that carry TAG,
+%   which may contain the wildcards * and ?.
 
 arguments (Input)
-    profile (1, 1) string {mustBeMember(profile, ["quick", "area", "full"])}
+    profile (1, 1) string
     areas (1, :) string = string.empty(1, 0)
 end
 arguments (Output)
@@ -32,6 +34,14 @@ switch profile
     case "full"
         validateNoAreas(profile, areas);
         suite = testsuite(testRoot);
+    otherwise
+        % Treat any other name as a tag pattern, and reject one that matches no test.
+        validateNoAreas(profile, areas);
+        suite = testsuite(testRoot, "Tag", profile);
+        if isempty(suite)
+            error("yamada:TestSelection:UnknownProfile", ...
+                "%s is neither a test profile nor a tag pattern that matches a test.", profile);
+        end
 end
 
 if isempty(suite)
