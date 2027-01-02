@@ -3,7 +3,7 @@
 // This file is part of yamada. See LICENSE for the license text.
 
 // Guarantee: cross-container drags compute target geometry, overlap, and clipped spans, and commit or cancel exactly once.
-// Failure mode: a drop reaches the wrong container or cell, or a cancelled gesture commits.
+// Failure mode: a drop reaches the wrong container or cell, a grid with one row or column refuses it, or a cancelled gesture commits.
 // Exercise cross-container target geometry, overlap, clipped spans, commit and cancellation.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -45,6 +45,19 @@ assert.deepEqual(Array.from(overlapping.targetCell), [1, 2]);
 context.sendReparent('child', overlapping, 4);
 assert.equal(sent.pop().data.parentId, 'right');
 right.grid.children = [];
+// MATLAB sends the only track of a one-row or one-column grid as an object, not as an array of one.
+const tracks = {rowTracks: right.grid.rowTracks, columnTracks: right.grid.columnTracks};
+for (const [axis, cell, bounds] of [['rowTracks', [1, 2], [320, 0, 100, 300]], ['columnTracks', [1, 1], [220, 150, 200, 150]]]) {
+  const only = {index: 1, bounds: right.bounds};
+  for (const value of [[only], only]) {
+    Object.assign(right.grid, tracks, {[axis]: value});
+    const single = context.dropCandidate(gesture, {x: 350, y: 200});
+    assert.equal(single.enabled, true, axis);
+    assert.deepEqual(Array.from(single.targetCell), cell);
+    assert.deepEqual(Array.from(single.bounds), bounds);
+  }
+}
+Object.assign(right.grid, tracks);
 source.rowSpan = 2;
 source.columnSpan = 2;
 const clipped = context.dropCandidate(gesture, {x: 350, y: 50});

@@ -2365,9 +2365,18 @@ classdef yamada < handle
 
             % Selection is disposable UI state and must not create an edit history entry.
             app.SelectedComponentId = childId;
+            app.showCanvasSelection();
+        end
+
+        function showCanvasSelection(app)
+            % showCanvasSelection Show a component selected on the canvas in every view that depends on the selection.
+            arguments (Input)
+                app (1, 1) yamada
+            end
             app.synchronizeHierarchySelection();
             app.refreshInspector();
             app.updateInteractionOverlay();
+            app.refreshEditCommands();
         end
 
         function gridChildActionEvent(app, action, gridId, data)
@@ -2447,9 +2456,7 @@ classdef yamada < handle
             end
             if component.isReleaseUnavailable()
                 app.SelectedComponentId = componentId;
-                app.synchronizeHierarchySelection();
-                app.refreshInspector();
-                app.updateInteractionOverlay();
+                app.showCanvasSelection();
                 return
             end
             position = component.getProperty("Position");
@@ -2480,9 +2487,7 @@ classdef yamada < handle
             if startsWith(handle, "root-")
                 app.createRootResizeGuide();
             end
-            app.synchronizeHierarchySelection();
-            app.refreshInspector();
-            app.updateInteractionOverlay();
+            app.showCanvasSelection();
         end
 
         function selectTabFromOverlay(app, componentId, tabIndex)
@@ -3399,6 +3404,7 @@ classdef yamada < handle
             app.refreshInspector();
             if component.Id == app.Document.RootComponentId || ...
                     strlength(component.ParentId) == 0
+                app.refreshEditCommands();
                 return
             end
             parent = app.Document.getComponent(component.ParentId);
