@@ -210,7 +210,10 @@ classdef (TestTags = {'preview', 'ui'}) PreviewRendererTest < matlab.unittest.Te
             [toolsDocument, toolsHandles, toolsDiagnostics, toolsPanel] = ...
                 testCase.renderFixture(registry, fixtureFolder, "FigureToolsApp", previewFigure);
             toolsCleanup = onCleanup(@() deleteIfValid(toolsPanel));
-            testCase.verifyEmpty(toolsDocument.Diagnostics);
+            % The catalog has no Visible for a context menu, so that write is reported as the cause of the read-only properties.
+            testCase.verifyTrue(toolsDocument.Metadata.HasUnrecognizedSetter);
+            testCase.verifyEqual(string({toolsDocument.Diagnostics.Code}), "document-wide-write");
+            testCase.verifyEqual(toolsDocument.Diagnostics.ComponentId, toolsDocument.getComponentByName("ActionContextMenu").Id);
             testCase.verifyEqual(string({toolsDiagnostics.Code}), "preview-position-unknown");
             testCase.verifyEqual(string({toolsDiagnostics.Severity}), "warning");
             testCase.verifyEqual(numEntries(toolsHandles), 1);
