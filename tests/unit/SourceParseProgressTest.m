@@ -5,6 +5,7 @@ classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest
 
     properties (Access = private)
         Counts double = [0 0]
+        LastDialog matlab.ui.dialog.ProgressDialog = matlab.ui.dialog.ProgressDialog.empty
     end
 
     methods (Test)
@@ -25,6 +26,41 @@ classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest
             parent.Visible = "off";
             shown = display.show("Loading", "Loading source..."); %#ok<NASGU>
             testCase.verifyEmpty(display.Dialog);
+        end
+
+        % Guarantee: a notification that fails while it opens is closed, and the next one can open.
+        % Failure mode: an error or Ctrl+C after the dialog is created, but before show returns its cleanup, leaves a modal dialog over the editor.
+        function failedOpeningClosesNotification(testCase)
+            % failedOpeningClosesNotification Raise an error from the drawing step that shows the dialog.
+            parent = uifigure("Visible", "on", "Position", [100 100 320 200]); cleanup = onCleanup(@() delete(parent));
+            display = yamada.source.SourceParseProgress(parent);
+            displayCleanup = onCleanup(@() delete(display));
+            listener = addlistener(display, "Started", @(~, ~) testCase.capture(display, 1)); %#ok<NASGU>
+
+            % Shadow drawnow so that only the call made by the notification fails.
+            testCase.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture("MATLAB:dispatcher:nameConflict"));
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            writelines(["function drawnow(varargin)", ...
+                "stack = dbstack;", ...
+                "if numel(stack) > 1 && startsWith(stack(2).name, ""SourceParseProgress."")", ...
+                "    error(""SourceParseProgressTest:Drawing"", ""Expected drawing failure."");", ...
+                "end", ...
+                "builtin(""drawnow"", varargin{:});", ...
+                "end"], fullfile(folder, "drawnow.m"));
+            shadow = matlab.unittest.fixtures.PathFixture(folder);
+            shadow.setup();
+            shadowCleanup = onCleanup(@() shadow.teardown());
+            testCase.verifyError(@() display.show("Loading", "Loading source..."), "SourceParseProgressTest:Drawing");
+            testCase.verifyEqual(testCase.Counts(1), 1);
+            testCase.verifyEmpty(display.Dialog);
+            % The owner drops its reference before closing, so check the dialog itself.
+            testCase.assertNotEmpty(testCase.LastDialog);
+            testCase.verifyFalse(isvalid(testCase.LastDialog));
+
+            % The failed opening must not block the next notification.
+            clear shadowCleanup
+            shown = display.show("Loading", "Loading source..."); %#ok<NASGU>
+            testCase.verifyNotEmpty(display.Dialog);
         end
 
         % Guarantee: parses run by a document's commands notify only the editor that follows that document, and close afterwards.
@@ -57,7 +93,7 @@ classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest
 
     methods (Access = private)
         function capture(testCase, display, index)
-            % capture Count notifications while the synchronous parse is active.
+            % capture Count notifications and keep the latest dialog while the synchronous parse is active.
             arguments (Input)
                 testCase (1, 1) SourceParseProgressTest
                 display (1, 1) yamada.source.SourceParseProgress
@@ -65,6 +101,7 @@ classdef (TestTags = {'ui', 'parser'}) SourceParseProgressTest < matlab.unittest
             end
             testCase.assertTrue(isvalid(display.Dialog));
             testCase.Counts(index) = testCase.Counts(index) + 1;
+            testCase.LastDialog = display.Dialog;
         end
     end
 
