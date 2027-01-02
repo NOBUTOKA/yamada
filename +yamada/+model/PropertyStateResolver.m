@@ -191,6 +191,12 @@ classdef PropertyStateResolver
                 cursor = groupEnd + 1;
             end
 
+            % An indexed or dynamic write leaves its property, and what that property sets, unknown.
+            partial = yamada.model.PropertyStateResolver.partialPaths(component, string({definitions.Path}));
+            for path = partial
+                states = yamada.model.PropertyStateResolver.apply(states, definitions, path, [], false, "partial:" + component.Id);
+            end
+
             % New settings have no source span yet; legacy entries also use this path.
             entries = component.Properties;
             if ~isempty(settings), entries = entries(arrayfun(@(entry) isempty(entry.SourceSpan), entries)); end
@@ -219,6 +225,38 @@ classdef PropertyStateResolver
             end
             states = yamada.model.PropertyStateResolver.retainUnreviewedEffects(states, definitions, component);
             states = yamada.model.PropertyStateResolver.ineffectiveParameters(states, component.Factory);
+            % No policy above or pending value can make such a property known or editable again.
+            for path = partial
+                index = find(string({states.Path}) == path, 1);
+                states(index) = states(index).withEffective([], false, "partial:" + component.Id, ...
+                    "An indexed or dynamic assignment in the source may change this property.", "partial-write");
+                states(index) = states(index).withReadOnly(states(index).Reason);
+            end
+        end
+
+        function paths = partialPaths(component, available)
+            % partialPaths List the available properties that an indexed or dynamic write of a component may change.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+                available (1, :) string
+            end
+            arguments (Output)
+                paths (1, :) string
+            end
+            selected = false(size(available));
+            if isfield(component.Metadata, "PartialWrites")
+                for written = component.Metadata.PartialWrites
+                    % A dynamic part can name any property below the static part before it.
+                    known = extractBefore(written + "*", "*");
+                    if contains(written, "*")
+                        selected = selected | startsWith(available, known);
+                    else
+                        owner = arrayfun(@(path) startsWith(written, path + "."), available);
+                        selected = selected | available == written | startsWith(available, written + ".") | owner;
+                    end
+                end
+            end
+            paths = available(selected);
         end
 
         function states = ineffectiveParameters(states, factory)

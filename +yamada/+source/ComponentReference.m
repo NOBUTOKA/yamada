@@ -125,6 +125,58 @@ classdef ComponentReference
             pathFirst = extents(2, 1); pathLast = extents(2, 2); separator = finish;
         end
 
+        function target = partialTarget(statement)
+            % partialTarget Read the target of an assignment that indexes a property or names one dynamically.
+            %   TARGET holds Component and Path, as in app.Name.Path(1) = value or
+            %   app.Name.("Path") = value. A name that only running the source can
+            %   give is "*". An index or field of the property's value ends Path.
+            %   TARGET is empty for every other statement, including an indexed app
+            %   property with no member, such as app.Data(3) = value.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+            end
+            arguments (Output)
+                target struct {mustBeScalarOrEmpty}
+            end
+
+            target = struct("Component", {}, "Path", {});
+            % Most statements are not such an assignment, so check the text before reading tokens.
+            text = char(statement.Text);
+            if isempty(regexp(text, '^app\s*\.[^=]*[({].*=', 'once')), return, end
+            tokens = statement.tokens();
+            kinds = tokens.Kind;
+            names = strings(1, 0);
+            partial = false; closed = false;
+            index = 2;
+            while index <= numel(kinds) && kinds(index) ~= "="
+                following = "";
+                if index < numel(kinds), following = kinds(index + 1); end
+                if kinds(index) == "." && following == "identifier"
+                    name = string(text(tokens.Start(index + 1):tokens.Stop(index + 1)));
+                    last = index + 1;
+                elseif kinds(index) == "." && following == "("
+                    partial = true;
+                    name = "*";
+                    last = tokens.Partner(index + 1);
+                    if last == index + 3 && any(kinds(index + 2) == ["string", "characters"])
+                        name = string(text(tokens.Start(index + 2) + 1:tokens.Stop(index + 2) - 1));
+                    end
+                elseif any(kinds(index) == ["(", "{"])
+                    partial = true;
+                    closed = closed || numel(names) > 1;
+                    name = "";
+                    last = tokens.Partner(index);
+                else
+                    return
+                end
+                if last == 0, return, end
+                if ~closed && name ~= "", names(end + 1) = name; end %#ok<AGROW>
+                index = last + 1;
+            end
+            if ~partial || index > numel(kinds) || numel(names) < 2, return, end
+            target = struct("Component", names(1), "Path", strjoin(names(2:end), "."));
+        end
+
         function name = targetName(text)
             % targetName Return the component written by a creation or property assignment.
             arguments (Input)

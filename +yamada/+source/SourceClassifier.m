@@ -143,8 +143,8 @@ classdef SourceClassifier < handle
             %   the record of an earlier classification and, for each of its
             %   statements, the edited statement it maps to (0 for none).
             %   BINDER holds the
-            %   function handles Create, Creation, Assignment, Record, and
-            %   Effects, and optionally RecordsSettings, true for a binder
+            %   function handles Create, Creation, Partial, Assignment,
+            %   Record, and Effects, and optionally RecordsSettings, true for a binder
             %   that records the factory settings of each creation it binds.
             arguments (Input)
                 context (1, 1) struct
@@ -450,7 +450,7 @@ classdef SourceClassifier < handle
             end
             positions = yamada.source.SourceClassifier.namePositions(document.Components);
             binder = struct("Create", @(plan) yamada.source.SourceClassifier.boundCreation(document, plan, positions), ...
-                "Creation", @(varargin) [], ...
+                "Creation", @(varargin) [], "Partial", @(varargin) [], ...
                 "Assignment", @yamada.source.SourceClassifier.boundAssignment, ...
                 "Record", @(varargin) [], "Effects", @yamada.source.SourceClassifier.boundEffects, ...
                 "SettingIndex", @() yamada.source.SourceClassifier.settingIndex(document));
@@ -898,6 +898,12 @@ classdef SourceClassifier < handle
                 % An unmodeled selection or call invalidates the implicit target.
                 obj.writeAxes("");
             end
+            partial = struct([]);
+            if isempty(assignment), partial = yamada.source.ComponentReference.partialTarget(statement); end
+            if ~isempty(partial) && obj.applyPartialWrite(pass, partial)
+                if unresolvedCall, obj.writeAxes(""); end
+                return
+            end
             if isempty(assignment)
                 % Capture reviewed call effects without executing source or granting write ownership.
                 call = yamada.source.AxesSettingPlacement.recognizeCall(statement, obj.methodNames());
@@ -1076,6 +1082,29 @@ classdef SourceClassifier < handle
             end
             result = obj.MayCreate(index);
             obj.note("may-create", string(result));
+        end
+
+        function applied = applyPartialWrite(obj, pass, partial)
+            % applyPartialWrite Report an indexed or dynamic property write and make its property uncertain.
+            %   A write to an app property that is not a component stays unreported, as other user
+            %   code, and a dynamic component name already makes the statement an unresolved call.
+            arguments (Input)
+                obj (1, 1) yamada.source.SourceClassifier
+                pass (1, 1) double
+                partial (1, 1) struct
+            end
+            arguments (Output)
+                applied (1, 1) logical
+            end
+            component = obj.boundNamed(partial.Component);
+            applied = ~isempty(component);
+            if ~applied, return, end
+            obj.Binder.Partial(component, partial.Path);
+            subject = "the written property is";
+            if contains(partial.Path, "*"), subject = "every property it can name is"; end
+            obj.report("initialization", pass, "partial-property-write", ...
+                "An indexed or dynamic property write is preserved as source and not evaluated; " + subject + " read-only.", ...
+                component.Id, true);
         end
 
         function result = isUnresolvedCall(obj, index)
@@ -1654,9 +1683,18 @@ classdef SourceClassifier < handle
                 obj.report("initialization", pass, "source-release-value", ...
                     "This property's value is unavailable in the loaded MATLAB catalog and was retained as source.", component.Id, false);
             end
+            % Explain a write that makes values of every component uncertain where no other rule names it.
+            figureTool = registry.isFigureTool(component.Factory);
+            if yamada.model.SourceEffectSummary.writesHierarchy(assignment.Path) || (figureTool && ...
+                    yamada.model.SourceEffectSummary.isUncataloged(registry, ...
+                    registry.get(component.Factory, component.CreationArguments), assignment.Path))
+                obj.report("initialization", pass, "document-wide-write", "The effect of writing " + assignment.Path + ...
+                    " on other components is unknown, so component properties are read-only while this assignment is present.", ...
+                    component.Id, false);
+            end
             if ~yamada.source.SourceClassifier.editableOnSurface(component, effectiveProperties, assignment.Path)
                 obj.Binder.Record(component, setting, false);
-                if ~setting.IsReleaseUnavailable && ~registry.isFigureTool(component.Factory)
+                if ~setting.IsReleaseUnavailable && ~figureTool
                     obj.report("initialization", pass, "context-inapplicable-property", ...
                         "Property assignment is preserved read-only outside its direct-parent context.", component.Id, false);
                 end
