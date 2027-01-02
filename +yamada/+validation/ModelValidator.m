@@ -545,11 +545,11 @@ classdef ModelValidator
         end
 
         function diagnostics = referenceWarnings(component, document, parentFactory)
-            % referenceWarnings Warn about copied references whose targets the class does not define.
-            %   A pasted ContextMenu reference and a callback binding are copied as
-            %   written, and keeping their targets is the source author's
-            %   responsibility. A missing target only warns, so editing and saving
-            %   continue until the author connects or removes it.
+            % referenceWarnings Warn about references and callbacks whose targets the class does not define.
+            %   The source author owns these expressions, and a pasted ContextMenu
+            %   reference or callback binding is copied as written. A missing target
+            %   only warns, so editing and saving continue until the author connects
+            %   or removes it.
             arguments (Input)
                 component (1, 1) yamada.model.ComponentRecord
                 document (1, 1) yamada.model.DocumentModel
@@ -566,14 +566,16 @@ classdef ModelValidator
             callbacks = registry.getEffectiveCallbacks(component.Factory, parentFactory, component.CreationArguments);
             callbackPaths = string({callbacks.Path});
             for entry = component.Properties(arrayfun(@(item) item.ValueKind == "expression", component.Properties))
-                % A static context menu reference must name a context menu of this document.
-                if entry.Path == "ContextMenu"
+                % A static reference must name a component of this document, and a context menu reference one of that type.
+                if any(entry.Path == yamada.model.SubtreeReferencePolicy.Paths)
                     name = yamada.source.ComponentReference.expressionName(entry.SourceExpression);
                     if strlength(name) == 0, continue, end
                     target = document.getComponentByName(name);
-                    if isempty(target) || target.Factory ~= "uicontextmenu"
+                    kind = "component";
+                    if entry.Path == "ContextMenu", kind = "context menu"; end
+                    if isempty(target) || (kind == "context menu" && target.Factory ~= "uicontextmenu")
                         diagnostics(end + 1) = yamada.model.Diagnostic("missing-reference-target", "warning", ...
-                            sprintf("ContextMenu refers to ""%s"", which is not a context menu of this app.", name), ...
+                            sprintf("%s refers to ""%s"", which is not a %s of this app.", entry.Path, name, kind), ...
                             component.Id, entry.SourceSpan); %#ok<AGROW>
                     end
                     continue

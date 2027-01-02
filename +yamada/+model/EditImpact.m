@@ -442,7 +442,7 @@ classdef EditImpact
         end
 
         function ids = referringOwners(components, names, methods)
-            % referringOwners Return the components with a menu reference to one of NAMES or a binding to one of METHODS.
+            % referringOwners Return the components with a component reference to one of NAMES or a binding to one of METHODS.
             %   yamada.validation.ModelValidator.referenceWarnings looks both
             %   up. Any expression that names such a method counts, which can
             %   only add owners to check.
@@ -459,7 +459,7 @@ classdef EditImpact
             for component = reshape(components, 1, [])
                 for entry = reshape(component.Properties, 1, [])
                     if entry.ValueKind ~= "expression", continue, end
-                    if (entry.Path == "ContextMenu" && ...
+                    if (any(entry.Path == yamada.model.SubtreeReferencePolicy.Paths) && ...
                             any(names == yamada.source.ComponentReference.expressionName(entry.SourceExpression))) || ...
                             any(methods == yamada.source.CallbackSourceAnalyzer.bindingHandler(entry.SourceExpression))
                         ids(end + 1) = component.Id; %#ok<AGROW>
