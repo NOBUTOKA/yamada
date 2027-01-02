@@ -55,6 +55,18 @@ classdef (TestTags = {'fast', 'parser'}) CallbackMethodSignatureTest < matlab.un
             end
         end
 
+        % Guarantee: a first statement whose name only starts with arguments is part of the method body, so the method stays eligible.
+        % Failure mode: argumentsList = event is read as a malformed arguments block, and the method is not offered as a callback.
+        function bodyNamesStartingWithArgumentsKeepEligibility(testCase)
+            % bodyNamesStartingWithArgumentsKeepEligibility Read each statement with and without a real block before it.
+            for statement = ["argumentsList = event;", "argumentsOf(event);", "arguments_ = 1;"]
+                for block = {strings(0, 1), ["arguments"; "app"; "event"; "end"]}
+                    analysis = CallbackMethodSignatureTest.compile(["function run(app, event)"; block{1}; statement; "end"]);
+                    testCase.verifyTrue(analysis.Layout.Methods.Signature.Eligible, statement);
+                end
+            end
+        end
+
         function unsupportedInputsStayOutOfTheIndex(testCase)
             % unsupportedInputsStayOutOfTheIndex Reject uncertain and nonpositional declarations conservatively.
             cases = {["function run(app, src, event, optional)"; "arguments"; ...

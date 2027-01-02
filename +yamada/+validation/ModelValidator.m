@@ -581,7 +581,8 @@ classdef ModelValidator
                 % A callback binding must name a method of the class or one pending creation.
                 if ~any(callbackPaths == entry.Path), continue, end
                 handler = yamada.source.CallbackSourceAnalyzer.bindingHandler(entry.SourceExpression);
-                if strlength(handler) == 0 || any(handler == ["delete", "createComponents"]), continue, end
+                % Every handle object has delete, even when the class does not define it.
+                if strlength(handler) == 0 || handler == "delete", continue, end
                 if isempty(defined)
                     analysis = document.sourceAnalysis();
                     if isfield(analysis.Layout, "Methods"), defined = string({analysis.Layout.Methods.Name}); end

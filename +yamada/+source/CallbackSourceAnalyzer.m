@@ -17,11 +17,27 @@ classdef CallbackSourceAnalyzer
             end
             relevant = false(1, numel(statements));
             for index = 1:numel(statements)
-                text = statements(index).Text;
-                relevant(index) = contains(text, name) || ~isempty(regexp(text, ...
-                    '(?<!\w)(eval|evalc|evalin|feval|str2func|subsref|subsasgn)\s*\(|app\s*\.\s*\(', 'once'));
+                relevant(index) = contains(statements(index).Text, name) || ...
+                    yamada.source.CallbackSourceAnalyzer.dispatchesDynamically(statements(index));
             end
             indices = find(relevant);
+        end
+    end
+
+    methods (Static, Access = private)
+        function dynamic = dispatchesDynamically(statement)
+            % dispatchesDynamically Tell whether the code of a statement can reach a member that its text does not name.
+            %   Quoted text is not code, so a label that shows eval(x) does not count.
+            arguments (Input)
+                statement (1, 1) omal.SourceStatement
+            end
+            arguments (Output)
+                dynamic (1, 1) logical
+            end
+            pattern = '(?<!\w)(eval|evalc|evalin|feval|str2func|subsref|subsasgn)\s*\(|app\s*\.\s*\(';
+            % Few statements match at all, so only those are divided into tokens.
+            dynamic = ~isempty(regexp(statement.Text, pattern, 'once')) && ...
+                ~isempty(regexp(yamada.source.ComponentNameRewriter.statementMask(statement), pattern, 'once'));
         end
     end
 
@@ -209,7 +225,7 @@ classdef CallbackSourceAnalyzer
             for index = candidates
                 text = statements(index).Text;
                 % Dynamic dispatch prevents proving exclusive ownership of any handler.
-                if ~isempty(regexp(text, '(?<!\w)(eval|evalc|evalin|feval|str2func|subsref|subsasgn)\s*\(|app\s*\.\s*\(', 'once'))
+                if yamada.source.CallbackSourceAnalyzer.dispatchesDynamically(statements(index))
                     reason = "Dynamic source references prevent safe callback editing.";
                     return
                 end

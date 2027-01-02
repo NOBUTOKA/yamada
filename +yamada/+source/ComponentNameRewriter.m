@@ -252,7 +252,7 @@ classdef ComponentNameRewriter
         end
     end
 
-    methods (Static, Access = {?yamada.source.InitializationSourceAnalyzer, ?yamada.source.SourceAnalysis})
+    methods (Static, Access = {?yamada.source.InitializationSourceAnalyzer, ?yamada.source.SourceAnalysis, ?yamada.source.CallbackSourceAnalyzer})
         function code = statementMask(statement)
             % statementMask Mask the text of one statement, blanking quoted text and command arguments.
             arguments (Input)

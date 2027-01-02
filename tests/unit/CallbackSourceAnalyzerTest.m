@@ -45,6 +45,24 @@ classdef (TestTags = {'fast', 'parser'}) CallbackSourceAnalyzerTest < matlab.uni
             testCase.verifyEqual(state.State, "unsupported");
         end
 
+        % Guarantee: quoted text that looks like dynamic dispatch, such as a label that shows eval(x), does not block callback edits; the same text as code does.
+        % Failure mode: display text makes every callback of the app read-only, or a dispatch beside or inside quotes is no longer found.
+        function quotedDispatchTextIsNotCode(testCase)
+            % quotedDispatchTextIsNotCode Compare quoted and executed dispatch in otherwise equal apps.
+            cases = {"app.Label.Text = 'Run eval(x)';", "absent"; "app.Label.Text = ""app.(name) or feval(f)"";", "absent"; ...
+                "eval('Run(x)');", "unsupported"; "app.Label.Text = ['eval(' eval('x') ')'];", "unsupported"; ...
+                "app.Label.Text = app.('Name');", "unsupported"; "value = data'; feval(data');", "unsupported"};
+            for index = 1:size(cases, 1)
+                source = CallbackSourceAnalyzerTest.fixture(cases{index, 1}, "");
+                [state, document] = CallbackSourceAnalyzerTest.inspect(source);
+                testCase.verifyEqual(state.State, cases{index, 2}, cases{index, 1});
+                if state.State ~= "absent", continue, end
+                document.applyCallbackAction(document.getComponentByName("Button").Id, "ButtonPushedFcn", "New", "onPushed");
+                testCase.verifySubstring(document.CurrentText, cases{index, 1});
+                testCase.verifySubstring(document.CurrentText, "function onPushed(");
+            end
+        end
+
         function changedSourceReplacesCandidateIndicesIndependently(testCase)
             % changedSourceReplacesCandidateIndicesIndependently Recompile changed text without poisoning another source owner.
             % Guarantee and failure mode: shared with queriesKeepParsedOwnersIndependent.
