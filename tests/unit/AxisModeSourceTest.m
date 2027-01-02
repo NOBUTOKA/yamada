@@ -633,6 +633,27 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(testCase.state(states, "Title.FontSize").EffectiveValue, 14);
         end
 
+        % Guarantee: A new title size follows the last axes FontSize when that FontSize comes after the title call, and keeps the title text and the axes size.
+        % Failure mode: The size joins the title call as an option, where the later axes FontSize returns it to automatic. explicitTextValuesFollowTheirAutomaticRules starts from a title that already has a size.
+        function newTitleSizeFollowsALaterAxesSize(testCase)
+            % newTitleSizeFollowsALaterAxesSize Compare an axes size after the title call with one before it.
+            [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", ...
+                "title(app.Control, 'A');", "app.Control.FontSize = 14;", "app.Control.Box = 'on';"]);
+            before = EditAssertions.capture(document);
+            document.editAxesInspector(control.Id, "Title.FontSize", 20, "set");
+            testCase.verifySubstring(document.CurrentText, strjoin(["title(app.Control, 'A');", ...
+                "app.Control.FontSize = 14;", "app.Control.Box = 'on';", "app.Control.Title.FontSize = 20;"], sprintf('\r\n')));
+            states = document.getEffectivePropertyStates(control.Id);
+            testCase.verifyEqual(testCase.state(states, "Title.FontSize").EffectiveValue, 20);
+            testCase.verifyEqual(testCase.state(states, "FontSize").EffectiveValue, 14);
+            EditAssertions.verifySource(testCase, document, before);
+            EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", ...
+                "app.Control.FontSize = 14;", "title(app.Control, 'A');"]);
+            document.editAxesInspector(control.Id, "Title.FontSize", 20, "set");
+            testCase.verifySubstring(document.CurrentText, "title(app.Control, 'A', ""FontSize"", 20);");
+        end
+
         % Guarantee: Undoing an option added to an existing call removes only that option.
         % Failure mode: The option shares the call's statement, so dropping the statement also deletes the main text.
         function undoingAnAddedOptionKeepsItsCall(testCase)
