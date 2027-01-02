@@ -45,8 +45,7 @@ classdef CallbackSourceEdits
                     binding = yamada.source.CallbackSourceEdits.defaultClose(component.Name);
                 end
                 if ~isempty(edit.BindingSpan)
-                    edits(end + 1) = struct("Start", edit.BindingSpan.StartOffset, ...
-                        "End", edit.BindingSpan.EndOffset, "Text", binding); %#ok<AGROW>
+                    edits(end + 1) = yamada.source.CallbackSourceEdits.rebinding(document, edit.BindingSpan, binding); %#ok<AGROW>
                 elseif any(edit.Action == ["New", "Connect"]) && yamada.model.SourceOwnership.hasSource(component)
                     if edit.BindingAnchor <= 0
                         diagnostics(end + 1) = yamada.model.Diagnostic("unsafe-callback-anchor", "error", ...
@@ -57,6 +56,35 @@ classdef CallbackSourceEdits
                         "Text", ending + "            " + binding); %#ok<AGROW>
                 end
             end
+        end
+
+        function edit = rebinding(document, span, binding)
+            % rebinding Replace the value of an existing binding, or remove the binding when BINDING is "".
+            %   The span of a statement without a semicolon reaches the end of its
+            %   line, so the edit covers only code and keeps a trailing comment. A
+            %   replacement also keeps the target and the terminator as written.
+            arguments (Input)
+                document (1, 1) yamada.model.DocumentModel
+                span (1, 1) omal.SourceSpan
+                binding (1, 1) string
+            end
+            arguments (Output)
+                edit (1, 1) struct
+            end
+            analysis = document.sourceAnalysis();
+            statement = analysis.Statements(analysis.statementIndices(span));
+            assert(isscalar(statement), "yamada:CallbackSourceEdits:BindingMissing", "A binding owns one current statement.");
+            code = char(statement.Text);
+            offsets = statement.CodeOffsets;
+            first = span.StartOffset;
+            last = offsets(find(~isspace(code), 1, "last"));
+            if binding == ""
+                if statement.Terminated, last = span.EndOffset; end
+            else
+                first = offsets(regexp(code, '=\s*', "end", "once") + 1);
+                binding = regexprep(binding, '^.*? = (.*);$', "$1");
+            end
+            edit = struct("Start", first, "End", last, "Text", binding);
         end
 
         function anchor = lineStart(source, anchor)

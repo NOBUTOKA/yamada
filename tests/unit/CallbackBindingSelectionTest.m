@@ -120,6 +120,53 @@ classdef (TestTags = {'fast', 'parser', 'generation'}) CallbackBindingSelectionT
             testCase.verifyEqual(document.HistoryIndex, count);
         end
 
+        % Guarantee: Connect, New, and Disconnect keep a comment that follows the binding, with or without a semicolon.
+        % Failure mode: a statement without a semicolon spans its line, so replacing or removing that span deletes the comment.
+        function bindingEditsKeepTrailingComments(testCase)
+            % bindingEditsKeepTrailingComments Compare the whole binding line after each action and its replay.
+            [document, ~, button] = CallbackBindingSelectionTest.fixture();
+            document.applyCallbackAction(button.Id, "ButtonPushedFcn", "Connect", "run0");
+            name = button.Name;
+            original = "app." + name + ".ButtonPushedFcn = @(~, ~) app.run0();";
+            figure = "app." + document.getComponent(document.RootComponentId).Name + ".CloseRequestFcn = ";
+            defaultClose = figure + "@(~, ~) delete(app);";
+            testCase.assertEqual(count(document.CurrentText, defaultClose), 1);
+            for terminator = [";", "", " ..." + newline + "    ;"]
+                comment = terminator + "   % keep: a = 'b';";
+                source = replace(document.CurrentText, original, ...
+                    "app." + name + ".ButtonPushedFcn=@(~, ~) app.run0()" + comment);
+                source = replace(source, defaultClose, figure + "@app.run2" + comment);
+                for action = ["Connect", "New", "Disconnect", "Close"]
+                    opened = yamada.source.AppSourceParser.parseText(source);
+                    component = opened.getComponentByName(name);
+                    switch action
+                        case "Connect"
+                            opened.applyCallbackAction(component.Id, "ButtonPushedFcn", "Connect", "run1");
+                            expected = replace(source, "=@(~, ~) app.run0()", "=@(~, event) app.run1(event)");
+                        case "New"
+                            opened.applyCallbackAction(component.Id, "ButtonPushedFcn", "New", "Created");
+                            expected = replace(source, "=@(~, ~) app.run0()", "=@app.Created");
+                        case "Disconnect"
+                            opened.applyCallbackAction(component.Id, "ButtonPushedFcn", "Disconnect");
+                            expected = replace(source, "app." + name + ".ButtonPushedFcn=@(~, ~) app.run0()" + terminator, "");
+                        case "Close"
+                            opened.applyCallbackAction(opened.RootComponentId, "CloseRequestFcn", "Disconnect");
+                            expected = replace(source, figure + "@app.run2", figure + "@(~, ~) delete(app)");
+                    end
+                    edited = opened.CurrentText;
+                    if action == "New"
+                        testCase.verifySubstring(edited, "ButtonPushedFcn=@app.Created" + comment, terminator);
+                    else
+                        testCase.verifyEqual(edited, expected, action + terminator);
+                    end
+                    opened.undo();
+                    testCase.verifyEqual(opened.CurrentText, source, action + terminator);
+                    opened.redo();
+                    testCase.verifyEqual(opened.CurrentText, edited, action + terminator);
+                end
+            end
+        end
+
         function newIsAtomicAndDisconnectRetainsItsBody(testCase)
             % newIsAtomicAndDisconnectRetainsItsBody Preserve generated bodies independently of save state.
             [document, registry, button] = CallbackBindingSelectionTest.fixture();
