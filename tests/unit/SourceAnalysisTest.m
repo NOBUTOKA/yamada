@@ -154,7 +154,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
         % Guarantee: a local rescan whose window starts at an attached body rereads it from its outermost header without a full scan.
         % Failure mode: the window starts at "x -1" or at the inner header, so the body is read as a command or loses its mark, and only a fallback full scan hides the error.
         function attachedBodiesAreRereadFromTheirHeader(testCase)
-            % attachedBodiesAreRereadFromTheirHeader Apply the patch Save As makes and compare it with a full scan.
+            % attachedBodiesAreRereadFromTheirHeader Apply the patch of a class rename with a comment edit and compare it with a full scan.
             crlf = string(sprintf("\r\n"));
             source = strjoin(["classdef OldApp < handle", "    methods (Access = private)", "        function createComponents(app)", ...
                 "            x = 3;", "            if(true)if(true)x -1;", "            end", "            % OldApp example", "            end", ...
@@ -162,6 +162,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) SourceAnalysisTest < matla
                 "        end", "    end", "end", ""], crlf);
             [renamed, diagnostics] = yamada.source.AppClassIdentityRewriter.rewrite(source, "NewApp");
             testCase.assertEmpty(diagnostics);
+            renamed = replace(renamed, "% OldApp example", "% NewApp example");
             batch = yamada.model.SourceHistoryRebaser.lineChanges(source, renamed);
             original = yamada.source.SourceAnalysis(source);
 

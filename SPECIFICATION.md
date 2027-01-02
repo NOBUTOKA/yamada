@@ -60,7 +60,7 @@ An app can be opened on an older supported release when the bundled catalogs rec
 
 ### Existing applications
 
-Supported input classes directly inherit from `handle` and own exactly one `uifigure`. All other UI components must be descendants of that figure. Applications outside this hierarchy, arbitrary inheritance graphs, dynamic construction, and AppBase input are unsupported.
+Supported input classes directly inherit from `handle`, with or without class attributes such as `(Sealed)`, and own exactly one `uifigure`. All other UI components must be descendants of that figure. Applications outside this hierarchy, arbitrary inheritance graphs, dynamic construction, and AppBase input are unsupported.
 
 yamada currently does not support source files containing a line whose first non-whitespace character is `!`, such as `!echo hello`.
 
@@ -342,6 +342,8 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 - New files use the platform's standard line ending; existing files keep their CRLF or LF convention.
 - Save As asks before replacing an existing file. Save writes to the current confirmed path without asking again, and asks for a path when there is none or the file no longer exists.
 - Before writing, yamada checks that the output still represents the supported settings and hierarchy. A save that fails this check, or whose class name cannot be changed safely, writes nothing and shows the reason.
+- Save As under another name renames the class and its constructor. Comments stay as written, except the class name in the help of the class and constructor.
+- A class name that a property or method of the app already has is rejected.
 - Save keeps Undo/Redo. Reopening or reloading starts a new history.
 
 **Failed saves**

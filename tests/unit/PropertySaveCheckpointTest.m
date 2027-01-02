@@ -129,6 +129,69 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation', 'lifecycle'}) Pro
             testCase.verifyEqual(control.getProperty("Tooltip").LiteralValue, "Long changed length");
         end
 
+        % Guarantee: saving renames the declaration, constructor, self types, and help of this class only, and
+        %   every history step follows; saving under the same name changes nothing.
+        % Failure mode: a commented declaration or an unrelated comment is renamed, or a constructor with a
+        %   bracketed output or a class with attributes keeps its old name.
+        function saveAsRenamesOnlyTheDeclaredClass(testCase)
+            % saveAsRenamesOnlyTheDeclaredClass Save an attributed class under shorter, equal, and longer names.
+            source = strjoin(["%{", "classdef Old < handle", "%}", "classdef (Sealed) Host < handle % Host comment", ...
+                "    % Host Show a pump.", "    %   app = Host();", "    properties", "        F matlab.ui.Figure", ...
+                "        B matlab.ui.control.Button", "    end", "    methods", "        function [app] = Host()", ...
+                "            % Host of the pump", "            app.F = uifigure('Visible', 'off');", ...
+                "            app.B = uibutton(app.F);", "            app.B.Text = 'Host';", "        end", ...
+                "        function accept(app, other)", "            % Host values are checked here.", "", ...
+                "            arguments", "                app (1, 1) Host", "                other Host = app", ...
+                "            end", "        end", "    end", "end", ""], sprintf("\r\n"));
+            for name = ["Host", "Ab", "Pump", "LongerName"]
+                renamed = source;
+                for part = ["classdef (Sealed) @ <", "% @ Show", "app = @();" + sprintf("\r\n") + "    prop", ...
+                        "[app] = @()", "(1, 1) @", "other @ ="]
+                    testCase.assertEqual(count(source, replace(part, "@", "Host")), 1);
+                    renamed = replace(renamed, replace(part, "@", "Host"), replace(part, "@", name));
+                end
+                document = yamada.source.AppSourceParser.parseText(source);
+                testCase.assertFalse(yamada.validation.ModelValidator.hasErrors(document.Diagnostics));
+                button = document.getComponentByName("B");
+                document.setProperty(button.Id, struct("Path", "Text", "Value", {'Longer text'}));
+                document.setProperty(button.Id, struct("Path", "Tooltip", "Value", {"Hint"}));
+                document.undo();
+                testCase.verifyEqual(yamada.source.AppClassIdentityRewriter.rewrite(source, name), renamed);
+                output = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, name);
+                document.confirmSavedSource(yamada.model.SavedSourceCheckpoint(document, output, name + ".m"));
+                testCase.verifyEqual(document.ClassName, name);
+                testCase.verifyEqual(document.CurrentText, output);
+                EditAssertions.verifySource(testCase, document);
+                document.undo(); testCase.verifyEqual(document.CurrentText, renamed);
+                document.redo(); testCase.verifyEqual(document.CurrentText, output);
+                document.redo(); EditAssertions.verifySource(testCase, document);
+            end
+        end
+
+        % Guarantee: a class name that a member of the app has, now or after Undo, is refused before the file is written.
+        % Failure mode: the saved class and one of its properties share a name, or Undo restores such a property.
+        function saveAsRefusesNamesOfClassMembers(testCase)
+            % saveAsRefusesNamesOfClassMembers Leave the document unchanged for current and deleted members.
+            [document, ~, control] = testCase.fixture("app.Control = uidropdown(app.Left);");
+            before = EditAssertions.capture(document);
+            for name = ["Control", "createComponents"]
+                [output, reports] = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, name);
+                testCase.verifyEqual(string({reports.Code}), "class-name-collision");
+                testCase.verifyTrue(yamada.validation.ModelValidator.hasErrors(reports));
+                testCase.verifyEqual(output, document.CurrentText);
+            end
+            EditAssertions.verifyUnchanged(testCase, document, before);
+
+            % The name is free in the current source, but Undo would bring the component back.
+            document.removeSubtree(control.Id);
+            before = EditAssertions.capture(document);
+            [output, reports] = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, "Control");
+            testCase.assertEmpty(reports);
+            testCase.verifyError(@() yamada.model.SavedSourceCheckpoint(document, output, "Control.m"), ...
+                "yamada:SourceHistoryRebaser:ClassName");
+            EditAssertions.verifyUnchanged(testCase, document, before);
+        end
+
         function saveAsKeepsSeparatedPatchesAcrossUnrelatedSettings(testCase)
             % saveAsKeepsSeparatedPatchesAcrossUnrelatedSettings Rebase insertion and replacement without consuming another component's ranges.
             [document, registry, control] = testCase.fixture([ ...
