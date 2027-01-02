@@ -79,7 +79,7 @@ classdef (TestTags = {'fast', 'inspector', 'model'}) PropertyTransactionTest < m
                 paths = ["XLim" "XTick" "CLim"];
                 if factory == "polaraxes", paths = ["RLim" "ThetaTick" "ALim"]; end
                 for path = paths
-                    valid = {[0 1], [2; 5]};
+                    valid = {[0 1], [2 5]};
                     invalid = {[1 0], [1 1]};
                     if endsWith(path, "Tick")
                         valid = [valid {[1 2 3], 4}]; %#ok<AGROW>
