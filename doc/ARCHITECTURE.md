@@ -1625,6 +1625,30 @@ Catalogs are projections of one audited ledger onto each release, as the [catalo
 
 Put the native adapter or dialog in `+yamada/+ui/+inspector`. The list, data, Items, table, column-settings, date-list, and weekday editors are draft editors. The axes text settings dialog commits each row immediately and the colormap dialog commits one value, so neither is.
 
+### Add an edit operation
+
+**Conditions to preserve**
+
+- Name the operation in `EditKind`, and run its body only through `EditTransaction.run` in a public method of `DocumentModel` or `ComponentClipboard`. Write the body in the operation class of its group, and write no rollback: the transaction restores a failed edit.
+- If the operation changes the source, publish the edited source inside the body, through the publication steps the other operations use. They bind added components, write changed values, and stamp the revision, which together establish the guarantees of [Document state invariants](#document-state-invariants).
+- Publish every source with a classification checked against that source and its inputs. `publishParsedSource` and `publishPlannedSource` adopt the one of their checked candidate; `publishReclassifiedSource` classifies the live document. `publishCurrentSource` refuses any other.
+- Add the kind to `DocumentModel.finishAnalysisUpdate`, which refuses a kind it does not name. If a check or a policy starts to read a new input, add that input to `EditImpact`, never to the operation.
+- If the user can undo the operation, record one history entry for each accepted change, with its forward and inverse patches and the source states they join. Reuse an existing format when its replay restores everything the edit changed.
+- Give a new format a replay in `HistoryEdit`. If an entry records source positions or method names, add them to `SourceHistoryRebaser`, as [Saved-source checkpoints](#saved-source-checkpoints) requires.
+
+**Details**
+
+Not every `EditKind` changes the source or adds a history entry:
+
+| Operation | Source publication | History |
+|---|---|---|
+| Undoable edit | Publishes the edited source | Adds one entry |
+| Undo and Redo | Publish the replayed source | Move the history position |
+| Save confirmation | Publishes a changed source only when the class name changes | Marks the saved position, and rebases the entries when the class name changes |
+| Copy | None | None |
+
+`EditTransactionTest` runs every `EditKind` member through its public method and fails for a member without a case, so add the case there. Test the operation itself with `EditAssertions`: `verifySource` compares an accepted edit with an independent parse, `verifyReplay` checks Undo and Redo of an undoable edit, and `verifyUnchanged` checks a rejection. For a new history format, also replay it after Save As under a longer class name.
+
 ### Extend source syntax
 
 **Conditions to preserve**
