@@ -448,6 +448,14 @@ classdef yamada < handle
             if ~accepted
                 return
             end
+            % Refuse a name that cannot become a class before building anything from it.
+            if ~isscalar(className) || ~isvarname(className)
+                app.setStatus("New failed; the current document is unchanged.");
+                app.Lifecycle.reportLoadFailure("New Failed", """" + join(className, " ") + ...
+                    """ is not a valid class name. Use letters, digits, and underscores, start with a letter, " + ...
+                    "and do not use a MATLAB keyword.");
+                return
+            end
             document = yamada.model.NewAppFactory.create(className);
             if ~app.allowDocumentTransition(), return, end
             app.showDocument(document, "Created new document " + className);
@@ -541,9 +549,20 @@ classdef yamada < handle
             end
 
             % Parse before prompting about replacement so a failure retains this document.
-            shown = app.ParseProgress.show("Loading", "Loading source...");
-            [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath);
-            clear shown
+            try
+                shown = app.ParseProgress.show("Loading", "Loading source...");
+                [document, diagnostics] = yamada.source.AppSourceParser.parseFile(filePath);
+                clear shown
+            catch exception
+                clear shown
+                app.setStatus("Open failed; the current document is unchanged.");
+                reason = string(exception.message);
+                if ~app.Lifecycle.fileExists(filePath)
+                    reason = "The file does not exist. It may have been moved or deleted after you chose it.";
+                end
+                app.Lifecycle.reportLoadFailure("Open Failed", filePath + " could not be loaded:" + newline + "- " + reason);
+                return
+            end
             if yamada.validation.ModelValidator.hasErrors(diagnostics)
                 app.setStatus("Open failed; the current document is unchanged.");
                 app.reportLoadFailure("Open", filePath, diagnostics);
