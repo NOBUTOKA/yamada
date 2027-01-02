@@ -1638,7 +1638,7 @@ A form may be parsed only to be preserved, without becoming editable.
 
 **Conditions to preserve**
 
-- Choose the `quick`, `area`, or `full` profile of `tests/runYamadaTests.m` for the change, and run focused files while iterating.
+- Choose the `quick`, `area`, or `full` profile or a single tag of `tests/runYamadaTests.m` for the change, and run focused files while iterating.
 - Known failures and unfinished capabilities belong in [ROADMAP.md](../ROADMAP.md), not here.
 - Synthetic DOM events do not prove OS mouse or keyboard behavior.
 - Preserved input apps live directly under `tests/fixtures/` with their notices and provenance.
@@ -1647,7 +1647,7 @@ A form may be parsed only to be preserved, without becoming editable.
 
 **Details**
 
-`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, validation findings, and retained effective states, and only reads the committed document. The committed findings must all be validation findings. It is on in the `full` profile, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
+`yamada.validation.ShadowVerification` replays each fast literal commit of `setProperty` and `applyGridLayoutEdit` on an independent copy with every fast path off. It requires equal source, component model, validation findings, and retained effective states, and only reads the committed document. The committed findings must all be validation findings. It is on in the `full` profile, single-tag runs, `runYamadaFullTestPartition`, `area` runs that include `model` or `generation`, and with `YAMADA_SHADOW=1`.
 
 The full path on the copy can share a defect with the fast path, so shadow verification compares the committed source classification with an independent parse of the committed text instead. The records must agree in order, stage, execution site, rule, diagnostic, and region, for every owner.
 

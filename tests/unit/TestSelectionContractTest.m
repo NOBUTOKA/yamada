@@ -2,12 +2,12 @@ classdef (TestTags = {'selectionContract'}) TestSelectionContractTest < matlab.u
     % TestSelectionContractTest Verify the tags that define documented test profiles.
     %   This class guards the test-tag taxonomy so new tests cannot silently fall
     %   outside the quick profile or broaden its UI smoke coverage by accident.
-    %   Catalog-wide sweeps carry the exhaustive tag and run in full and area
-    %   profiles only.
+    %   Catalog-wide sweeps carry the exhaustive tag, which keeps them out of
+    %   the quick profile.
 
     methods (Test)
         % Guarantee: test tags and runner arguments implement the documented profiles.
-        % Failure mode: a new test lacks a profile tag and silently never runs, or a mistyped area runs nothing without an error.
+        % Failure mode: a new test lacks a profile tag and silently never runs, or a mistyped area or tag runs nothing without an error.
         function quickTagCoversNonUiTestsAndABoundedUiSmoke(testCase)
             % quickTagCoversNonUiTestsAndABoundedUiSmoke Verify fast coverage.
 
@@ -56,6 +56,8 @@ classdef (TestTags = {'selectionContract'}) TestSelectionContractTest < matlab.u
                 "yamada:TestSelection:AreasRequired");
             testCase.verifyError(@() runYamadaTests("area", "unknown"), ...
                 "yamada:TestSelection:UnsupportedArea");
+            testCase.verifyError(@() runYamadaTests("unknown"), ...
+                "yamada:TestSelection:UnknownProfile");
             testCase.verifyError(@() runYamadaTests("quick", "parser"), ...
                 "yamada:TestSelection:UnexpectedAreas");
             testCase.verifyError(@() runYamadaTests("quick", Workers=0), ...

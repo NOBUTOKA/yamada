@@ -1,13 +1,15 @@
 function results = runYamadaFullTestPartition(selection, shard, shardCount)
 % runYamadaFullTestPartition Run a subset of the full suite in this MATLAB session.
-%   Use "all", "ui", or "non-ui" to select tests by their ui tag. When
-%   splitting across CI jobs, pass a one-based shard and the total shard
-%   count. Classes stay intact within the selected subset. Like the full
-%   profile of runYamadaTests, it compares every fast-path property commit
-%   with the full path (yamada.validation.ShadowVerification) and restores
-%   the previous switch on exit.
+%   Use "all" for every test, "non-ui" for the tests without the ui tag, or
+%   a tag for the tests that carry it. A tag may contain the wildcards * and
+%   ?, as in runYamadaTests. When splitting across CI jobs, pass a one-based
+%   shard and the total shard count. Classes stay intact within the selected
+%   subset. Like the full profile of runYamadaTests, it compares every
+%   fast-path property commit with the full path
+%   (yamada.validation.ShadowVerification) and restores the previous switch on
+%   exit.
 arguments (Input)
-    selection (1, 1) string {mustBeMember(selection, ["all", "ui", "non-ui"])}
+    selection (1, 1) string
     shard (1, 1) double {mustBeInteger, mustBePositive} = 1
     shardCount (1, 1) double {mustBeInteger, mustBePositive} = 1
 end
@@ -15,18 +17,19 @@ arguments (Output)
     results (1, :) matlab.unittest.TestResult
 end
 
-% Select complementary UI subsets from the same full profile.
+% Select the requested tests from the full profile.
 suite = selectYamadaTests("full", string.empty(1, 0));
 fullCount = numel(suite);
-isUi = arrayfun(@(test) any(strcmp(test.Tags, "ui")), suite);
-switch selection
-    case "ui"
-        suite = suite(isUi);
-        isUi = isUi(isUi);
-    case "non-ui"
-        suite = suite(~isUi);
-        isUi = isUi(~isUi);
+if selection == "non-ui"
+    suite = suite(~arrayfun(@(test) any(strcmp(test.Tags, "ui")), suite));
+elseif selection ~= "all"
+    suite = selectIf(suite, "Tag", selection);
+    if isempty(suite)
+        error("yamada:TestSelection:UnknownSelection", ...
+            "%s is neither ""all"", ""non-ui"", nor a tag pattern that matches a test.", selection);
+    end
 end
+isUi = arrayfun(@(test) any(strcmp(test.Tags, "ui")), suite);
 
 % Assign every selected class exactly once using deterministic size estimates.
 [classNames, ~, classIndex] = unique(extractBefore(string({suite.Name}), "/"));
