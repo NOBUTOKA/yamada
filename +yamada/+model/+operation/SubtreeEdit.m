@@ -353,7 +353,7 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
             if ~isempty(referenceEdits), restored = yamada.model.RestoreRecord(document); end
 
             % Apply only validated changes, retaining existing component handles.
-            document.applySubtreeReparentState(id, afterRoot, afterParents, afterComponents);
+            document.applySubtreeReparentState(id, afterRoot, afterParents, afterComponents, RestoreSettings=true);
             % Recording publishes the placed source and its findings.
             document.GeneratedText = source;
             document.recordHistory(struct("Kind", "subtree-reparent", "RootId", id, ...

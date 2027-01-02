@@ -48,7 +48,7 @@ classdef (Abstract) PropertyEdit < yamada.model.EditOperation
             changes = document.onOffInSourceStyle(component, changes);
             paths = string({changes.Path});
             historyChanges = repmat(struct("Path", "", "HadOldValue", false, ...
-                "OldValue", [], "NewValue", [], "TargetSettingId", 0, "OldEntry", []), 1, numel(changes));
+                "OldValue", [], "NewValue", [], "OldEntry", []), 1, numel(changes));
             implied = false(1, numel(changes));
             for index = 1:numel(changes)
                 entry = component.getProperty(paths(index));
@@ -62,7 +62,6 @@ classdef (Abstract) PropertyEdit < yamada.model.EditOperation
                 historyChanges(index).HadOldValue = ~isempty(entry);
                 if ~isempty(entry)
                     historyChanges(index).OldValue = entry.LiteralValue;
-                    historyChanges(index).TargetSettingId = document.propertySettingId(entry);
                 end
                 % An implied value compares by the call's literal, which the entry does not expose.
                 if implied(index)
@@ -301,7 +300,6 @@ classdef (Abstract) PropertyEdit < yamada.model.EditOperation
                 if implied(index), component.removeProperty(historyChanges(index).Path); end
                 entries(end + 1) = component.setProperty( ...
                     historyChanges(index).Path, historyChanges(index).NewValue); %#ok<AGROW>
-                historyChanges(index).TargetSettingId = document.propertySettingId(entries(end));
             end
             if ~isempty(historyChanges)
                 document.recordHistory(struct("Kind", "property-batch", ...
