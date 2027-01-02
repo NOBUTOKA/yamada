@@ -222,6 +222,8 @@ classdef (Abstract) SubtreeEdit < yamada.model.EditOperation
                 % Components recover their settings from the inserted statements.
                 fresh.CreationArguments = record.CreationArguments;
                 fresh.Metadata = record.Metadata;
+                % A copy holds the recognized settings only, not the indexed or dynamic writes of its original.
+                if isfield(fresh.Metadata, "PartialWrites"), fresh.Metadata = rmfield(fresh.Metadata, "PartialWrites"); end
                 fresh.IsEditable = record.IsEditable;
                 inserted(end + 1) = fresh; %#ok<AGROW>
             end

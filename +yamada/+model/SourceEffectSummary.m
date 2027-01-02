@@ -31,7 +31,7 @@ classdef SourceEffectSummary
                         end
                     end
                     % Audited execution triggers can mutate other components, not only this setter's receiver.
-                    if any(setting.Path == ["Parent", "Children"]) || ...
+                    if yamada.model.SourceEffectSummary.writesHierarchy(setting.Path) || ...
                             (member.Factory == "uitoggletool" && setting.Path == "State") || ...
                             (member.Factory == "uihtml" && any(setting.Path == ["HTMLSource", "Data"]))
                         document.Metadata.HasUnresolvedExecutableEffects = true;
@@ -40,15 +40,40 @@ classdef SourceEffectSummary
                             ~(setting.ValueKind == "literal" && isempty(setting.LiteralValue))
                         document.Metadata.HasUnresolvedLifecycleEffects = true;
                     end
-                    % A cataloged setting excluded by the runtime release remains source-owned.
-                    if setting.Method ~= "functionCall" && ~sourceOnly && ~any(string({concrete.Properties.Path}) == setting.Path) && ...
-                            ~any(setting.Path == ["Layout.Row", "Layout.Column", yamada.model.AxesInspectorProperties.paths(member.Factory)]) && ...
-                            ~registry.isUnavailableSourceProperty(concrete.Id, setting.Path)
+                    if setting.Method ~= "functionCall" && ~sourceOnly && ...
+                            yamada.model.SourceEffectSummary.isUncataloged(registry, concrete, setting.Path)
                         document.Metadata.HasUnrecognizedSetter = true;
                     end
                 end
             end
 
+        end
+
+        function result = writesHierarchy(path)
+            % writesHierarchy Tell whether a setting can move or delete components other than its own.
+            arguments (Input)
+                path (1, 1) string
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = any(path == ["Parent", "Children"]);
+        end
+
+        function result = isUncataloged(registry, definition, path)
+            % isUncataloged Tell whether a component variant has no catalog entry for a written property.
+            %   A cataloged setting excluded by the runtime release remains source-owned.
+            arguments (Input)
+                registry (1, 1) yamada.model.ComponentRegistry
+                definition (1, 1) yamada.model.ComponentDefinition
+                path (1, 1) string
+            end
+            arguments (Output)
+                result (1, 1) logical
+            end
+            result = ~any(string({definition.Properties.Path}) == path) && ...
+                ~any(path == ["Layout.Row", "Layout.Column", yamada.model.AxesInspectorProperties.paths(definition.Factory)]) && ...
+                ~registry.isUnavailableSourceProperty(definition.Id, path);
         end
     end
 end

@@ -293,7 +293,9 @@ Safe Preview therefore may not match the running app exactly. It shows what coul
 - yamada cannot always determine which function MATLAB will call when the app runs. If a user-defined function or method shadows a MATLAB function such as `zeros`, yamada may miss its side effects or show an initial value that differs from the running app.
 - Unknown initialization calls are kept and reported, and their effects are the user's responsibility. They do not make every component uneditable.
 - Non-literal expressions, local variables, and function results are kept as written, not evaluated. yamada does not guarantee the value an expression reads when the app runs or the order in which it reads values. An edit keeps the expression's text but may change when it runs.
+- An indexed or dynamic assignment, such as `app.Button.Position(1) = 5` or `app.Button.("Text") = 'Go'`, is kept and reported. The properties it can change are unknown and read-only; the component's other properties stay editable.
 - Nonempty construction callbacks, uncataloged setters, and unsupported `Parent` or `Children` assignments remove guarantees about initial values, including those of sibling components. Registering a callback does not imply that its body ran.
+- A `Parent` or `Children` assignment and an uncataloged menu or toolbar setting are reported with the statement that makes the properties of other components read-only.
 - Radio and toggle button selection follows the button group and the creation order of the buttons. Mixed radio/toggle groups and unresolved selection references are outside the supported contract. There is no editor for handle references.
 - Mismatched `Items` and `ItemsData` lengths are outside the supported editing scope.
 - Unknown values stay unknown rather than approximated: getters that depend on decoration, child positions affected by later ancestor resizing, axes camera coupling, and unresolved tree or tab references.

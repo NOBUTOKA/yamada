@@ -282,6 +282,69 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
             end
         end
 
+        % Guarantee: an indexed or dynamic write of a component property is reported at its statement, and only the properties it can change become unknown and read-only. Edits, copies, and replays agree with a reparse.
+        % Failure mode: the superseded literal is shown as a certain, editable value without a diagnostic, or the uncertainty spreads to unrelated properties or to a copy that lacks the write.
+        function partialWritesMakeOnlyTheirPropertyUncertain(testCase)
+            % partialWritesMakeOnlyTheirPropertyUncertain Compare indexed, dynamic, and unrelated writes.
+            cases = {"app.Label.Position(1) = 5;", "Position"; "app.Label.(""Text"") = 'x';", "Text"; ...
+                "app . Label . ('Text') = 'x';", "Text"; "app.Label(1).Text = 'x';", "Text"; ...
+                "app.Label.(name) = 'x';", ["Position" "Text" "Tooltip"]; "app.Label.UserData(2) = 5;", strings(1, 0); ...
+                "app.Extra(3) = 5;", string(missing); "value = app.Label.Position(1);", string(missing)};
+            watched = ["Position" "Text" "Tooltip"];
+            for index = 1:size(cases, 1)
+                [tail, uncertain] = cases{index, :};
+                source = PropertyEffectBoundaryTest.fixture(["app.Label.Position = [10 20 100 30];"; tail]);
+                document = yamada.source.AppSourceParser.parseText(source);
+                label = document.getComponentByName("Label");
+                reported = document.Diagnostics(string({document.Diagnostics.Code}) == "partial-property-write");
+                testCase.verifyNumElements(reported, double(~any(ismissing(uncertain))), tail);
+                for diagnostic = reported
+                    testCase.verifyEqual(extractBetween(source, diagnostic.SourceSpan.StartOffset, diagnostic.SourceSpan.EndOffset), tail, tail);
+                end
+                states = document.getEffectivePropertyStates(label.Id);
+                for path = watched
+                    state = states(arrayfun(@(item) item.Definition.Path == path, states)).Resolution;
+                    testCase.verifyEqual(state.IsEditable, ~any(uncertain == path), tail + " " + path);
+                    testCase.verifyTrue(state.IsEditable || ~state.IsKnown, tail + " " + path);
+                end
+                % The refused property and an accepted edit both leave a document that a parse reproduces.
+                before = EditAssertions.capture(document);
+                if any(uncertain == "Text")
+                    testCase.verifyError(@() document.commitPropertyChanges(label.Id, struct("Path", "Text", "Value", 'new')), ...
+                        "yamada:DocumentModel:UnsafePropertyEdit", tail);
+                    EditAssertions.verifyUnchanged(testCase, document, before);
+                end
+                document.pasteSubtree(document.copySubtree(label.Id), document.RootComponentId);
+                EditAssertions.verifySource(testCase, document, before);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
+
+        % Guarantee: an uncataloged menu setting and a Children write are reported at their statements, because they make the properties of every component read-only.
+        % Failure mode: unrelated properties become read-only while the document has no diagnostic that leads to the cause.
+        function documentWideWritesAreReported(testCase)
+            % documentWideWritesAreReported Match each report with its statement and with the unrelated label.
+            tails = ["app.UIFigure.Children = [];" "app.Menu.NoSuchName = 1;" "app.Menu.Text = 'File';"];
+            for tail = tails
+                source = PropertyEffectBoundaryTest.fixture(["app.Menu = uimenu(app.UIFigure);"; tail]);
+                source = replace(source, "Label matlab.ui.control.Label", "Label matlab.ui.control.Label" + newline + "Menu");
+                document = yamada.source.AppSourceParser.parseText(source);
+                label = document.getComponentByName("Label");
+                states = document.getEffectivePropertyStates(label.Id);
+                text = states(arrayfun(@(item) item.Definition.Path == "Text", states)).Resolution;
+                reported = document.Diagnostics(string({document.Diagnostics.Code}) == "document-wide-write");
+                blocked = tail ~= tails(end);
+                testCase.verifyEqual(text.IsEditable, ~blocked, tail);
+                testCase.verifyNumElements(reported, double(blocked), tail);
+                for diagnostic = reported
+                    testCase.verifyEqual(extractBetween(source, diagnostic.SourceSpan.StartOffset, diagnostic.SourceSpan.EndOffset), tail, tail);
+                end
+                before = EditAssertions.capture(document);
+                document.renameComponent(label.Id, "Renamed");
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
+
         function ancestorResizeInvalidatesOnlyGeometry(testCase)
             % ancestorResizeInvalidatesOnlyGeometry Do not equate a stored child input with reflowed layout.
             % Guarantee and failure mode: shared with unsupportedSetterInvalidatesOnlyDeclaredAffectedPaths.

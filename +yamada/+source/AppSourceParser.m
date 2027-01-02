@@ -171,7 +171,7 @@ classdef AppSourceParser
             creationSettings = dictionary(string([]), {});
             definitions = dictionary(string([]), yamada.model.ComponentDefinition.empty);
             sequence = 0;
-            binder = struct("Create", @createComponent, "Creation", @recordCreation, ...
+            binder = struct("Create", @createComponent, "Creation", @recordCreation, "Partial", @recordPartialWrite, ...
                 "Assignment", @assignmentSetting, "Record", @recordSetting, "Effects", @recordEffects, ...
                 "RecordsSettings", true);
             classifier = yamada.source.SourceClassifier(context, binder);
@@ -240,6 +240,14 @@ classdef AppSourceParser
                     yamada.source.VisitSettings.visit(index, initializationLayout, document.Metadata.SourceSnapshotId, sequence, single));
                 for setting = placed, component.recordSetting(setting); end
                 sequence = sequence + numel(placed);
+            end
+
+            function recordPartialWrite(component, path)
+                % recordPartialWrite Remember a property that an indexed or dynamic write may change.
+                %   Edits keep these statements and refuse the property, so the paths stay valid until the next parse.
+                paths = path;
+                if isfield(component.Metadata, "PartialWrites"), paths = [component.Metadata.PartialWrites path]; end
+                component.Metadata.PartialWrites = unique(paths);
             end
 
             function setting = assignmentSetting(statement, index, ~, component, ~, certain, ~)
