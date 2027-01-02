@@ -201,9 +201,7 @@ classdef RoundTripGenerator
             end
             % Property declarations own the CR preceding their newline; insert after that whole line.
             declaration = edits(1); ending = obj.lineEnding(document);
-            tail = extractAfter(source, declaration.End); nextLine = strfind(tail, newline);
-            assert(~isempty(nextLine), "yamada:DocumentModel:UnsafeSubtreeEdit", "A declaration requires its existing line terminator.");
-            declaration.End = declaration.End + nextLine(1); declaration.Start = declaration.End + 1;
+            declaration.End = obj.lineEnd(source, declaration.End); declaration.Start = declaration.End + 1;
             declaration.Text = extractAfter(declaration.Text, strlength(ending)) + ending;
             edits(1) = declaration;
             edits = yamada.source.SourceFormatting.separateComponents(source, edits, document.sourceAnalysis());
@@ -277,7 +275,12 @@ classdef RoundTripGenerator
                     "error", "Parsed component source spans are incomplete.");
                 return
             end
-            declarationOffset = max([declarationSpans.EndOffset]);
+            declarationOffset = obj.declarationAnchor(source, document.sourceAnalysis(), declarationSpans);
+            if isempty(declarationOffset)
+                diagnostic = yamada.model.Diagnostic("ambiguous-component-insertion", "error", ...
+                    "No properties block has a place for the new declaration. Put the block's end on its own line.");
+                return
+            end
             try
                 creationOffset = yamada.model.AncestorGeometryPolicy.creationAnchor(document);
             catch exception
@@ -349,6 +352,53 @@ classdef RoundTripGenerator
             end
             edits = [obj.insertion(declarationOffset, declarationsText), ...
                 obj.insertion(creationOffset, creationText)];
+        end
+
+        function offset = declarationAnchor(obj, source, analysis, spans)
+            % declarationAnchor Find the last declaration whose next line still belongs to its properties block.
+            %   New declarations start on the line after an existing one. That line
+            %   is outside the block when its end shares the line of the
+            %   declaration, and inside a statement when one continues there. OFFSET
+            %   is the end of the declaration, or empty without a safe place.
+            arguments (Input)
+                obj (1, 1) yamada.source.RoundTripGenerator
+                source (1, 1) string
+                analysis (1, 1) yamada.source.SourceAnalysis
+                spans (1, :) omal.SourceSpan
+            end
+            arguments (Output)
+                offset double
+            end
+            offset = [];
+            [~, order] = sort([spans.EndOffset], "descend");
+            for span = spans(order)
+                index = analysis.statementIndices(span);
+                place = obj.lineEnd(source, span.EndOffset);
+                if ~isscalar(index) || isempty(place), continue, end
+                for block = analysis.Layout.PropertyBlocks
+                    if index <= block.Start || index >= block.End, continue, end
+                    following = [analysis.Statements(index + 1:block.End).Span];
+                    started = [following.StartOffset] <= place;
+                    if ~started(end) && all([following(started).EndOffset] <= place)
+                        offset = span.EndOffset;
+                        return
+                    end
+                end
+            end
+        end
+
+        function offset = lineEnd(~, source, offset)
+            % lineEnd Locate the newline that ends the line of an offset, or return empty without one.
+            arguments (Input)
+                ~
+                source (1, 1) string
+                offset (1, 1) double
+            end
+            arguments (Output)
+                offset double
+            end
+            next = strfind(extractAfter(source, offset), newline);
+            if isempty(next), offset = []; else, offset = offset + next(1); end
         end
 
         function text = assignmentText(~, component, entry, ~, ~)
