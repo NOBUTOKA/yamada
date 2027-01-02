@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Nobuto Kaitoh
+# Copyright (C) 2026-2027 Nobuto Kaitoh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # This file is part of yamada. See LICENSE for the license text.
 # Copies of the template text below that yamada inserts into application source are covered by the "Additional permission for generated application source" in README.md. This template file remains licensed under GPL-3.0-or-later.

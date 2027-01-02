@@ -131,7 +131,7 @@ editor = findall(row(1).Parent, "Tag", "yamada-inspector-property-editor");
 end
 
 %{
-Copyright (C) 2026 Nobuto Kaitoh
+Copyright (C) 2026-2027 Nobuto Kaitoh
 
 This file is part of yamada.
 

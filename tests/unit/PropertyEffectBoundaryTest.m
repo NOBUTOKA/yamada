@@ -336,7 +336,7 @@ classdef (TestTags = {'fast', 'catalog', 'model', 'parser', 'generation'}) Prope
 end
 
 %{
-Copyright (C) 2026 Nobuto Kaitoh
+Copyright (C) 2026-2027 Nobuto Kaitoh
 
 This file is part of yamada.
 
