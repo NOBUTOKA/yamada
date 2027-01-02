@@ -30,7 +30,7 @@ classdef TypedCellCodec
                         values{row, column} = [];
                         continue
                     end
-                    [value, isLiteral] = omal.MatlabLiteralParser.parse(text);
+                    [value, isLiteral] = yamada.ui.inspector.TypedCellCodec.parseLiteral(text);
                     if ~isLiteral
                         if allowPlainText && yamada.ui.inspector.TypedCellCodec.isPlainText(text)
                             value = text;
@@ -171,6 +171,36 @@ classdef TypedCellCodec
     end
 
     methods (Static, Access = private)
+        function [value, isLiteral] = parseLiteral(text)
+            % parseLiteral Read a cell as a literal only when the literal is the whole cell.
+            %   The literal parser reads MATLAB code, so it skips a comment or a
+            %   continuation. In a cell those characters are text the user typed.
+            arguments (Input)
+                text (1, 1) string
+            end
+            arguments (Output)
+                value
+                isLiteral (1, 1) logical
+            end
+            value = [];
+            isLiteral = false;
+            try
+                tokens = omal.MatlabLexicalScanner.tokenizeText(text);
+            catch exception
+                % The scanner indexes past its digit list on 0b without a binary digit, as in 0B7F.
+                if exception.identifier ~= "MATLAB:badsubscript", rethrow(exception); end
+                return
+            end
+
+            % Only white space may lie outside the tokens.
+            skipped = char(text);
+            for index = numel(tokens.Kind):-1:1
+                skipped(tokens.Start(index):tokens.Stop(index)) = [];
+            end
+            if ~all(isspace(skipped)), return, end
+            [value, isLiteral] = omal.MatlabLiteralParser.parse(text);
+        end
+
         function [value, isValid, message] = parseTableCell(text, kind)
             % parseTableCell Decode one visible table cell for its selected output representation.
             isBlank = strlength(strtrim(text)) == 0;
@@ -195,7 +225,7 @@ classdef TypedCellCodec
             end
 
             if kind == "charCell"
-                [value, isLiteral] = omal.MatlabLiteralParser.parse(text);
+                [value, isLiteral] = yamada.ui.inspector.TypedCellCodec.parseLiteral(text);
                 if isLiteral && ischar(value) && isrow(value)
                     % Retain explicitly quoted character text without its delimiters.
                 elseif isLiteral && isstring(value) && isscalar(value)
@@ -209,7 +239,7 @@ classdef TypedCellCodec
                 return
             end
 
-            [value, isLiteral] = omal.MatlabLiteralParser.parse(text);
+            [value, isLiteral] = yamada.ui.inspector.TypedCellCodec.parseLiteral(text);
             if ~isLiteral && yamada.ui.inspector.TypedCellCodec.isPlainText(text)
                 value = text;
                 isLiteral = true;
