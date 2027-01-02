@@ -255,7 +255,6 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) SourcePatchBatch
             testCase.verifyNotEqual(first, second);
             testCase.verifyEqual(document.OriginalText, original);
             testCase.verifyEqual(owner.getProperty("Text"), entry);
-            testCase.verifyEmpty(document.PendingEdits);
             testCase.verifyTrue(document.sourceAnalysis().matches(second));
             generated = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifyEqual(generated, second);

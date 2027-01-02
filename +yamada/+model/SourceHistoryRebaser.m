@@ -2,12 +2,15 @@ classdef SourceHistoryRebaser
     % SourceHistoryRebaser Rebase current text and reversible history when Save As changes class identity.
     %   Saving changes no history node and introduces no extra Undo operation.
     methods (Static)
-        function [text, history] = rename(current, history, index, className)
+        function [text, history] = rename(current, history, index, previousName, className)
             % rename Prepare renamed source transitions and setting ranges across both history branches.
+            %   The class is renamed from previousName to className, and its
+            %   constructor with it, so records the constructor owns follow.
             arguments (Input)
                 current (1, 1) string
                 history cell
                 index (1, 1) double
+                previousName (1, 1) string
                 className (1, 1) string
             end
             arguments (Output)
@@ -45,13 +48,21 @@ classdef SourceHistoryRebaser
                 end
                 % Insertion anchors belong to the before-source coordinate system, including nested batch owners.
                 if isfield(edit, "Insertions")
-                    edit.Insertions = yamada.model.SourceHistoryRebaser.mapInsertions(edit.Insertions, mappings{cursor});
+                    edit.Insertions = yamada.model.SourceHistoryRebaser.mapInsertions( ...
+                        edit.Insertions, mappings{cursor}, previousName, className);
                 end
                 if isfield(edit, "Owners")
                     for ownerIndex = 1:numel(edit.Owners)
                         edit.Owners(ownerIndex).Insertions = yamada.model.SourceHistoryRebaser.mapInsertions( ...
-                            edit.Owners(ownerIndex).Insertions, mappings{cursor});
+                            edit.Owners(ownerIndex).Insertions, mappings{cursor}, previousName, className);
                     end
+                end
+                % An axes replay inserts its statement into the source on one side and reads it on the other.
+                if edit.Kind == "axes-inspector"
+                    edit.AxesForward.Placements = yamada.model.SourceHistoryRebaser.mapStatements( ...
+                        edit.AxesForward.Placements, mappings{cursor}, mappings{cursor + 1}, previousName, className);
+                    edit.AxesInverse.Placements = yamada.model.SourceHistoryRebaser.mapStatements( ...
+                        edit.AxesInverse.Placements, mappings{cursor + 1}, mappings{cursor}, previousName, className);
                 end
                 % A deletion restores records of the source before it, an insertion those of the source after it.
                 if any(edit.Kind == ["source-subtree-delete", "source-subtree-insert"])
@@ -162,19 +173,69 @@ classdef SourceHistoryRebaser
                 "Renamed history must reproduce the exact current source.");
         end
 
-        function placements = mapInsertions(placements, mapping)
-            % mapInsertions Retain primary insertion anchors when Save As shifts source positions.
+        function placements = mapInsertions(placements, mapping, previousName, className)
+            % mapInsertions Retain primary insertion anchors when Save As shifts source positions and renames the constructor.
             arguments (Input)
                 placements (1, :) struct
                 mapping (1, 1) yamada.source.SourcePatchBatch
+                previousName (1, 1) string
+                className (1, 1) string
             end
             arguments (Output)
                 placements (1, :) struct
             end
             for index = 1:numel(placements)
-                [offset, valid] = mapping.mapBoundary(placements(index).Offset, "right");
-                assert(valid, "yamada:SourceHistoryRebaser:InsertionMismatch", "Save As must preserve an owned insertion anchor.");
-                placements(index).Offset = offset;
+                placements(index).Offset = yamada.model.SourceHistoryRebaser.mapAnchor(placements(index).Offset, mapping);
+                if placements(index).OwnerMethod == previousName, placements(index).OwnerMethod = className; end
+            end
+        end
+
+        function offset = mapAnchor(offset, mapping)
+            % mapAnchor Carry the source position behind which a replay inserts its text.
+            arguments (Input)
+                offset (1, 1) double
+                mapping (1, 1) yamada.source.SourcePatchBatch
+            end
+            arguments (Output)
+                offset (1, 1) double
+            end
+            [offset, valid] = mapping.mapBoundary(offset, "right");
+            assert(valid, "yamada:SourceHistoryRebaser:InsertionMismatch", "Save As must preserve an owned insertion anchor.");
+        end
+
+        function placements = mapStatements(placements, before, after, previousName, className)
+            % mapStatements Carry recorded axes statements and their settings across a class rename.
+            %   BEFORE maps the source a replay starts from, which owns the
+            %   insertion anchors. AFTER maps the source the replay produces,
+            %   which owns the statements and the settings read from them.
+            arguments (Input)
+                placements (1, :) struct
+                before (1, 1) yamada.source.SourcePatchBatch
+                after (1, 1) yamada.source.SourcePatchBatch
+                previousName (1, 1) string
+                className (1, 1) string
+            end
+            arguments (Output)
+                placements (1, :) struct
+            end
+            for index = 1:numel(placements)
+                placements(index).Offset = yamada.model.SourceHistoryRebaser.mapAnchor(placements(index).Offset, before);
+                % An option added to an existing call records no statement of its own.
+                statement = placements(index).Statement;
+                if ~isempty(statement)
+                    [span, valid] = after.mapSpan(statement.Span);
+                    shift = span.StartOffset - statement.Span.StartOffset;
+                    assert(valid && span.EndOffset - statement.Span.EndOffset == shift, ...
+                        "yamada:SourceHistoryRebaser:InsertionMismatch", "Save As must preserve an owned axes statement.");
+                    placements(index).Statement = statement.withText(statement.Text, span, statement.CodeOffsets + shift);
+                end
+                settings = placements(index).Setting;
+                for item = 1:numel(settings)
+                    record = yamada.model.SourceLocationUpdate.relocateSettings(settings(item).toStruct(), after);
+                    if record.Location.OwnerMethod == previousName, record.Location.OwnerMethod = className; end
+                    settings(item) = yamada.model.PropertySetting(record.Path, record.Value, record.Location);
+                end
+                placements(index).Setting = settings;
             end
         end
 

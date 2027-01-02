@@ -73,24 +73,6 @@ classdef RoundTripGenerator
 
             % Build source edits first, then apply them from the end backwards.
             edits = struct("Start", {}, "End", {}, "Text", {});
-            % Complete subtree ownership includes internal child-parent references.
-            for pendingIndex = 1:numel(document.PendingEdits)
-                pending = document.PendingEdits{pendingIndex};
-                if isstruct(pending) && isfield(pending, "Kind") && pending.Kind == "delete-subtree"
-                    try
-                        if isfield(pending, "Records"), records = pending.Records;
-                        else, records = yamada.model.SourceOwnership.snapshot(pending.Components); end
-                        removals = yamada.source.SubtreeSourceEdits.deletion(records);
-                        edits = [edits removals]; %#ok<AGROW>
-                    catch exception
-                        diagnostics(end + 1) = yamada.model.Diagnostic("unsafe-subtree-deletion", ...
-                            "error", string(exception.message)); %#ok<AGROW>
-                    end
-                end
-            end
-            if yamada.validation.ModelValidator.hasErrors(diagnostics)
-                return
-            end
 
             % Rewrite only parsed assignment statements whose literal value changed.
             for index = 1:numel(document.Components)

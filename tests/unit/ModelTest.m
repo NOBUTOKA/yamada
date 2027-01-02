@@ -146,12 +146,11 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             testCase.verifyEqual(document.CurrentText, initial);
         end
 
-        % Guarantee: Undo of insertion or deletion restores the exact pending intention.
-        % Failure mode: undoing an insertion records a deletion of parsed source, or undoing a deletion loses it.
-        function insertionUndoRemovesWithoutDeletionIntent(testCase)
-            % insertionUndoRemovesWithoutDeletionIntent Verify generated undo semantics.
+        % Guarantee: Undo of an insertion removes the component and its source, and Redo returns both.
+        % Failure mode: undoing an insertion leaves its statements in the source, or Redo returns another component.
+        function insertionUndoRemovesItsSource(testCase)
+            % insertionUndoRemovesItsSource Verify insertion replay on a new document.
 
-            % Undoing a new component must not create a source deletion request.
             document = yamada.model.NewAppFactory.create("ExampleApp");
             before = EditAssertions.capture(document);
             label = document.insertComponent("uilabel", ...
@@ -160,7 +159,6 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) ModelTest < matlab.unitte
             EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
             document.undo();
             testCase.verifyEmpty(document.getComponent(label.Id));
-            testCase.verifyEmpty(document.PendingEdits);
             document.redo();
             testCase.verifyEqual(document.getComponent(label.Id).Name, "Label");
         end

@@ -326,6 +326,52 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             testCase.verifyEqual(EditAssertions.capture(document).SettingIds, opened.SettingIds);
         end
 
+        % Guarantee: Save As of an app that builds its components in the constructor keeps every edit that inserts, rewrites, extends, or removes a setting replayable with the same settings.
+        % Failure mode: history keeps the statement positions or the constructor name from before Save As, and Undo or Redo of the edit is rejected.
+        function savedClassIdentityRebasesEditedSettings(testCase)
+            % savedClassIdentityRebasesEditedSettings Edit properties, a grid, and axes calls, save under a longer name halfway, then replay.
+            source = strjoin(["classdef PlotApp < handle", "properties", "UIFigure", "Grid", "First", "Second", "Plot", "end", ...
+                "methods", "function app = PlotApp", "app.UIFigure = uifigure('Visible','off');", ...
+                "app.Grid = uigridlayout(app.UIFigure);", "app.First = uibutton(app.Grid);", "app.Second = uibutton(app.Grid);", ...
+                "app.Plot = uiaxes(app.Grid);", "title(app.Plot, 'Plot', 'Sub', Color=[1 0 0]);", "axis(app.Plot, 'equal');", ...
+                "end", "end", "end"], string(newline));
+            document = yamada.source.AppSourceParser.parseText(source);
+            registry = yamada.model.ComponentRegistry.current();
+            id = @(name) document.getComponentByName(name).Id;
+            settingIds = @() arrayfun(@(component) {[component.Settings.Id]}, document.Components);
+
+            % Each step records one history entry of a different source transition.
+            steps = {@() document.setProperty(id("First"), struct("Path", "Text", "Value", {"Added"})), ...
+                @() document.applyGridLayoutEdit(id("Grid"), struct("ComponentId", {id("First"), id("Second")}, ...
+                    "Path", "Layout.Row", "Value", {2, 1})), ...
+                @() document.editAxesInspector(id("Plot"), "XAxis.TickLabelFormat", "%.2f", "set"), ...
+                @() document.editAxesInspector(id("Plot"), "AxisStyle", "square", "set"), ...
+                @() document.editAxesInspector(id("Plot"), "Title.FontSize", 14, "set"), ...
+                @() document.editAxesInspector(id("Plot"), "Subtitle.Color", [], "override"), ...
+                @() document.editAxesInspector(id("Plot"), "Subtitle.Color", [], "share")};
+            identities = {settingIds()};
+            for step = 1:numel(steps)
+                steps{step}();
+                testCase.assertEqual(document.HistoryIndex, step);
+                identities{step + 1} = settingIds();
+            end
+
+            % Save with both an Undo and a Redo branch, so each branch is rebased.
+            for step = 1:4, document.undo(); end
+            name = "PlotAppSavedUnderALongerName";
+            renamed = yamada.source.AppClassIdentityRewriter.rewrite(document.CurrentText, name);
+            document.confirmSavedSource(yamada.model.SavedSourceCheckpoint(document, renamed, name + ".m"));
+            while document.canRedo(), document.redo(); end
+            testCase.verifyEqual(settingIds(), identities{end});
+            verifyBindings(testCase, document, registry);
+            while document.canUndo()
+                document.undo();
+                testCase.verifyEqual(settingIds(), identities{document.HistoryIndex + 1});
+            end
+            verifyBindings(testCase, document, registry);
+            while document.canRedo(), document.redo(); end
+            testCase.verifyEqual(settingIds(), identities{end});
+        end
     end
 end
 
