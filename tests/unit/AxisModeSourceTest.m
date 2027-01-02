@@ -445,8 +445,8 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(sort(callPaths(control)), formPaths(registry,"axis.image"));
         end
 
-        % Guarantee: An axis call of several aspect-ratio keywords, such as axis(ax, 'equal', 'vis3d'), is read as each keyword's catalog effects in order; the style and the vis3d toggle edit the keyword list of that one call in its quote style, a call left without keywords is removed, and Undo restores the call.
-        % Failure mode: The combined call is kept as unrecognized source, a later normal still shows vis3d in effect, the style edit drops vis3d, the toggle writes a second call or leaves an empty call, or Undo leaves the edited keywords.
+        % Guarantee: An axis call of several aspect-ratio keywords, such as axis(ax, 'equal', 'vis3d'), is read as each keyword's catalog effects in order; the style and the vis3d toggle edit the keyword list of that one call in its quote style, a call left without keywords is removed, and Undo restores the call. The edited call and each replay record the effects in the order of a parse.
+        % Failure mode: The combined call is kept as unrecognized source, a later normal still shows vis3d in effect, the style edit drops vis3d, the toggle writes a second call or leaves an empty call, or Undo leaves the edited keywords. The effects of an earlier keyword are recorded after a later keyword, so the model differs from a parse of its source.
         % axisStyleKeywordIsReplacedInPlace edits a call of one keyword; this test detects the keyword list of a combined call.
         function combinedAxisKeywordsAreReadAndEdited(testCase)
             % combinedAxisKeywordsAreReadAndEdited Read equal with vis3d, then change the style and remove vis3d.
@@ -461,8 +461,11 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual([style string(vis3d)], ["equal" "true"]);
 
             % The style keeps vis3d, and turning vis3d off removes only its keyword.
+            before = EditAssertions.capture(document);
             document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
             testCase.verifySubstring(document.CurrentText, "axis(app.Control, 'square', 'vis3d');");
+            EditAssertions.verifySource(testCase, document);
+            EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
             document.editAxesInspector(control.Id, "AxisVis3d", false, "set");
             edited = yamada.source.RoundTripGenerator().generate(document);
             testCase.verifySubstring(edited, "axis(app.Control, 'square');");
