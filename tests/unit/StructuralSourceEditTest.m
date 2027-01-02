@@ -221,6 +221,39 @@ classdef (TestTags = {'fast', 'model', 'generation'}) StructuralSourceEditTest <
             for index = 1:3, document.redo(); verifyBindings(testCase, document, registry); end
         end
 
+        % Guarantee: an inserted or pasted declaration stays inside a properties block, or the edit is refused unchanged.
+        % Failure mode: the declaration follows the line that also ends the block, so the edited file is no longer valid MATLAB.
+        function declarationsStayInsideTheirPropertiesBlock(testCase)
+            % declarationsStayInsideTheirPropertiesBlock Insert into blocks whose end shares a line with a declaration.
+            figureLine = "F matlab.ui.Figure"; panelLine = "P matlab.ui.container.Panel";
+
+            % Insert and Paste refuse a source whose only block is one line.
+            document = yamada.source.AppSourceParser.parseText( ...
+                declarationSource("properties (Access = private), " + figureLine + ", " + panelLine + ", end"));
+            before = EditAssertions.capture(document);
+            testCase.verifyError(@() document.insertComponent("uibutton", document.RootComponentId, {'push'}), ...
+                "yamada:DocumentModel:UnsafeSubtreeEdit");
+            copied = document.copySubtree(document.getComponentByName("P").Id);
+            testCase.verifyError(@() document.pasteSubtree(copied, document.RootComponentId), ...
+                "yamada:DocumentModel:UnsafeSubtreeEdit");
+            EditAssertions.verifyUnchanged(testCase, document, before);
+
+            % An earlier declaration still offers a place when the line of the last one holds the end of
+            % the block or the start of a statement that continues, also when it stands in another block.
+            accepted = {["properties", figureLine, panelLine + "; end"], ...
+                ["properties", figureLine, panelLine + ", Count (1, 1) ...", "double = 1", "end"], ...
+                ["properties", figureLine, "end", "properties, " + panelLine + ", end"]};
+            for lines = accepted
+                document = yamada.source.AppSourceParser.parseText(declarationSource(lines{1}));
+                before = EditAssertions.capture(document);
+                document.insertComponent("uibutton", document.RootComponentId, {'push'});
+                testCase.verifyNotEmpty(regexp(document.CurrentText, ...
+                    figureLine + "\n\s*\w+ matlab\.ui\.control\.Button\n", "once"));
+                EditAssertions.verifySource(testCase, document);
+                EditAssertions.verifyReplay(testCase, document, before, EditAssertions.capture(document));
+            end
+        end
+
         % Guarantee: a value edit at the end of a statement without a terminator keeps every later position, so
         %   the next added setting follows the whole new value, with LF and CRLF line endings alike.
         % Failure mode: a one-character value grows and the statement's insertion position stays at its first
@@ -384,6 +417,18 @@ end
 registry = yamada.model.ComponentRegistry.current();
 root = fileparts(fileparts(mfilename("fullpath")));
 document = yamada.source.AppSourceParser.parseText(string(fileread(fullfile(root, "fixtures", "SmallPreviewFixtureApp.m"))));
+end
+
+function source = declarationSource(properties)
+% declarationSource Build an app with the given properties lines, a figure F, and a panel P.
+arguments (Input)
+    properties (1, :) string
+end
+arguments (Output)
+    source (1, 1) string
+end
+source = join(["classdef Host < handle", properties, "methods", "function app = Host", ...
+    "app.F = uifigure('Position', [100 100 400 300]);", "app.P = uipanel(app.F);", "end", "end", "end", ""], newline);
 end
 
 function verifyBindings(testCase, document, registry)
