@@ -1,5 +1,5 @@
 @echo off
-rem Copyright (C) 2026 Nobuto Kaitoh
+rem Copyright (C) 2026-2027 Nobuto Kaitoh
 rem SPDX-License-Identifier: GPL-3.0-or-later
 rem This file is part of yamada. See LICENSE for the license text.
 

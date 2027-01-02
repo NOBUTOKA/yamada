@@ -98,7 +98,7 @@ fprintf("GRID_LAYOUT_PROBE Cases=%d Errors=%d\n", numel(results), sum(strlength(
 end
 
 %{
-Copyright (C) 2026 Nobuto Kaitoh
+Copyright (C) 2026-2027 Nobuto Kaitoh
 
 This file is part of yamada.
 

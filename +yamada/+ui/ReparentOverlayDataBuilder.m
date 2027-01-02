@@ -168,7 +168,7 @@ classdef ReparentOverlayDataBuilder
 end
 
 %{
-Copyright (C) 2026 Nobuto Kaitoh
+Copyright (C) 2026-2027 Nobuto Kaitoh
 
 This file is part of yamada.
 

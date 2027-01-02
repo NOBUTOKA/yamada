@@ -1,5 +1,5 @@
 % SimpleCalculatorApp - A small calculator fixture for parser tests.
-% Copyright (C) 2026 yamada contributors
+% Copyright (C) 2026-2027 Nobuto Kaitoh
 %
 % This file is part of yamada.
 %

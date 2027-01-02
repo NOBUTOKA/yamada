@@ -4,7 +4,7 @@
   "version": "1.2.1",
   "identifier": "222df787-1420-4fae-a7b7-68d9990d2559",
   "author": "Nobuto Kaitoh",
-  "copyright": "Copyright (C) 2026 Nobuto Kaitoh",
+  "copyright": "Copyright (C) 2026-2027 Nobuto Kaitoh",
   "email": "nobutoka@gmail.com",
   "company": "",
   "summary": "A visual editor for MATLAB handle-class GUI applications using ordinary .m source files.",

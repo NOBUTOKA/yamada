@@ -75,7 +75,7 @@ classdef (TestTags = {'fast', 'gridOverlay', 'model'}) GridTrackListTest < matla
 end
 
 %{
-Copyright (C) 2026 Nobuto Kaitoh
+Copyright (C) 2026-2027 Nobuto Kaitoh
 
 This file is part of yamada.
 
