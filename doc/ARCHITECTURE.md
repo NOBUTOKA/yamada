@@ -144,7 +144,7 @@ This walk-through follows one value typed into the Inspector, for example a new 
 - [`DocumentModel`](../+yamada/+model/DocumentModel.m) is the authoritative state for new and parsed applications. Parent relationships use stable model IDs, not Preview handles or hierarchy nodes.
 - A supported [`PropertyEntry`](../+yamada/+model/PropertyEntry.m) value is either an editable literal or a read-only source expression that keeps its exact text. Document state stays separate from catalog capabilities.
 - `DocumentModel` owns the Undo/Redo history and makes each edit all-or-nothing. A batch becomes one history entry; its requests are parsed and planned against the unchanged document before any change is applied. A parsed deletion keeps enough intent for Undo to restore the source.
-- A failed edit returns the source and every state related to it to what they were immediately before the edit: components and property values, pending source edits, the setting store, Undo/Redo history with its save point and `IsDirty`, and the clipboard. The failed edit leaves no history entry.
+- A failed edit returns the source and every state related to it to what they were immediately before the edit: components and property values, the setting store, Undo/Redo history with its save point and `IsDirty`, and the clipboard. The failed edit leaves no history entry.
 - If that rollback cannot be completed, the document refuses further edits and saving with `yamada:EditTransaction:Unrecoverable` until the source is reloaded.
 - Every public edit of a document, and every clipboard Copy, Cut, and Paste, runs as one [`EditTransaction`](../+yamada/+model/EditTransaction.m) named by an [`EditKind`](../+yamada/+model/EditKind.m) member. While it runs, the document and the clipboard refuse any other edit with `yamada:EditTransaction:Busy`.
 - Overlay move and resize gestures commit `Position` through the same batch path as Inspector rows and dialogs, so they get the same validation.
@@ -165,7 +165,7 @@ Setting `Components`, `ParentId`, or `Children` advances the structure revision 
 - the class name, file path, encoding, and line-ending policy;
 - the original text and the latest generated text;
 - the ordered components and the root, which only `DocumentModel` assigns;
-- the load findings, the source classification with its unknown source regions, the validation findings, and pending source edits; and
+- the load findings, the source classification with its unknown source regions, and the validation findings; and
 - bounded Undo/Redo history with a saved-history checkpoint and the `IsDirty` flag.
 
 [`ComponentRecord`](../+yamada/+model/ComponentRecord.m) represents one component. Its ID is assigned at random by `ComponentRecord.newId` to every new, inserted, pasted, and parsed component, so no document content decides it and it never recurs in another document. The record also stores the member name, factory, declared type, creation arguments, parent and child IDs, origin, source spans, and ordered `PropertyEntry` objects.
@@ -200,14 +200,14 @@ Models returned directly by `createEmpty` or `parseText`, candidates, shadow cop
 
 A document is *published* when `DocumentModel.hasPublishedModel` holds: it has a current source, and no model input has changed since that source was published. The check compares the input revision with the one stamped at publication and never scans the document.
 
-The model inputs are the properties whose setters advance the input revision. They are the document's class name, file path, encoding, line ending, original text, metadata, unknown regions, components, root, current source, pending source edits, and callback intentions; every record and entry property except `Diagnostics`; and a record's settings. The setting store changes its records only inside the document's publication steps, which advance the revision themselves. History, the history position and save point, `IsDirty`, `GeneratedText`, the diagnostics, and derived caches are not inputs, so writing them leaves a published document published. No edit or check reads `GeneratedText`, and diagnostics never accept or reject an edit.
+The model inputs are the properties whose setters advance the input revision. They are the document's class name, file path, encoding, line ending, original text, metadata, unknown regions, components, root, current source, and callback intentions; every record and entry property except `Diagnostics`; and a record's settings. The setting store changes its records only inside the document's publication steps, which advance the revision themselves. History, the history position and save point, `IsDirty`, `GeneratedText`, the diagnostics, and derived caches are not inputs, so writing them leaves a published document published. No edit or check reads `GeneratedText`, and diagnostics never accept or reject an edit.
 
 Each guarantee a published document gives rests on its own code:
 
 | Guarantee | What holds it |
 | --- | --- |
 | No model input has changed since publication | `hasPublishedModel` |
-| The pending source edits and callback intentions are empty | `publishCurrentSource`, which empties them when it stamps the revision |
+| The callback intentions are empty | `publishCurrentSource`, which empties them when it stamps the revision |
 | No component is *unbound*, that is, lacks its source statements | The publication steps of Insert, Paste, and the other edits that add components, which bind each new component to its statements |
 | No value is *unpublished*, that is, differs from its source setting | The publication steps of each operation, which write the values it changed into the source |
 
@@ -252,7 +252,7 @@ A failed edit restores the published findings but discards the validation eviden
 
 ### Transaction and rollback
 
-To save the state before an edit, `EditTransaction` captures a [`DocumentSnapshot`](../+yamada/+model/DocumentSnapshot.m) before the body runs. A capture that fails leaves the edit unexecuted. The snapshot holds the document fields, including the history with its save point, the setting store, and the clipboard contents. It also holds the original `ComponentRecord` and `PropertyEntry` handles with their field values: the live components and the removed records that history or pending edits keep for Redo. Each class that owns state implements its own `captureEditState` and `restoreEditState` pair, open only to `DocumentSnapshot`.
+To save the state before an edit, `EditTransaction` captures a [`DocumentSnapshot`](../+yamada/+model/DocumentSnapshot.m) before the body runs. A capture that fails leaves the edit unexecuted. The snapshot holds the document fields, including the history with its save point, the setting store, and the clipboard contents. It also holds the original `ComponentRecord` and `PropertyEntry` handles with their field values: the live components and the removed records that history keeps for Undo and Redo. Each class that owns state implements its own `captureEditState` and `restoreEditState` pair, open only to `DocumentSnapshot`.
 
 To roll back a failed edit, `EditTransaction` restores the snapshot and rethrows the original error. Edit bodies therefore write no rollback of their own. The restore writes the captured values back into the original handles and records no history, so a view or history entry that holds a handle reads the restored values.
 

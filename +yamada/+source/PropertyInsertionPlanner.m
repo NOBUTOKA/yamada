@@ -235,9 +235,9 @@ classdef PropertyInsertionPlanner
             end
             plans = struct("ComponentId", {}, "Edits", {}, "Placements", {});
             parsed = yamada.model.DocumentModel.empty;
-            % Deletion and callback edits retain their established proof paths.
+            % Callback edits retain their established proof path.
             origins = string({document.Components.Origin});
-            if ~isempty(document.PendingEdits) || ~isempty(document.CallbackEdits) || ...
+            if ~isempty(document.CallbackEdits) || ...
                     any(~ismember(origins, ["parsed", "generated"]))
                 return
             end

@@ -310,8 +310,7 @@ classdef EvaluationContext < handle
             registry = yamada.model.ComponentRegistry.current();
             [clock, revision, tracked] = document.inputStamp();
             % DocumentModel calls this after a semantic join or an owned callback-only source projection.
-            safe = tracked && isempty(document.PendingEdits) && ...
-                isempty(document.CallbackEdits);
+            safe = tracked && isempty(document.CallbackEdits);
             components = struct([]);
             for component = document.Components
                 properties = struct([]);
@@ -333,7 +332,7 @@ classdef EvaluationContext < handle
                 "OriginalText", document.CurrentText, "RootComponentId", document.RootComponentId, ...
                 "Encoding", document.Encoding, "LineEnding", document.LineEnding, ...
                 "Metadata", document.Metadata, "UnknownRegions", document.UnknownRegions, ...
-                "PendingEdits", {document.PendingEdits}, "CallbackEdits", document.CallbackEdits);
+                "CallbackEdits", document.CallbackEdits);
             obj.Key.Components = components;
             obj.InputClock = clock; obj.InputRevision = revision; obj.Registry = registry;
         end
@@ -381,7 +380,6 @@ classdef EvaluationContext < handle
                 key.Metadata.HasAxesSettingCalls = document.Metadata.HasAxesSettingCalls;
             end
             key.UnknownRegions = document.UnknownRegions;
-            key.PendingEdits = document.PendingEdits;
             key.CallbackEdits = document.CallbackEdits;
             obj = yamada.model.EvaluationContext();
             obj.Key = key;
@@ -665,7 +663,7 @@ classdef EvaluationContext < handle
                 "OriginalText", document.CurrentText, "RootComponentId", document.RootComponentId, ...
                 "Encoding", document.Encoding, "LineEnding", document.LineEnding, ...
                 "Metadata", document.Metadata, "UnknownRegions", document.UnknownRegions, ...
-                "PendingEdits", {document.PendingEdits}, "CallbackEdits", document.CallbackEdits);
+                "CallbackEdits", document.CallbackEdits);
             key = yamada.model.EvaluationContext.freeze(key);
             key.Components = components;
         end

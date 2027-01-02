@@ -1,7 +1,7 @@
 classdef DocumentModel < handle
     % DocumentModel Hold shared state for new and parsed handle-based documents.
     %   This handle class owns document identity, ordered component records,
-    %   source snapshots, diagnostics, unknown regions, and pending edits. It does
+    %   source snapshots, diagnostics, unknown regions, and edit history. It does
     %   not parse source, render UI controls, or generate MATLAB code itself.
     %
     %   Example:
@@ -83,12 +83,6 @@ classdef DocumentModel < handle
         %   findings of the checks it completed, and the findings of a
         %   removed component leave with it.
         ValidationDiagnostics yamada.model.Diagnostic = yamada.model.Diagnostic.empty
-    end
-
-    properties (SetAccess = {?yamada.model.operation.SubtreeEdit, ?matlab.unittest.TestCase})
-        % PendingEdits - Structured edits awaiting source application.
-        %   A move adds its request to a detached candidate before planning it.
-        PendingEdits cell = {}
     end
 
     properties (SetAccess = {?yamada.source.AppSourceParser, ?yamada.model.SourceEffectSummary, ...
@@ -295,9 +289,9 @@ classdef DocumentModel < handle
     methods (Access = ?yamada.model.DocumentSnapshot)
         function [state, records, entries] = captureEditState(obj)
             % captureEditState Return document fields as values and every reachable mutable record.
-            %   records lists the live components and every record that history or
-            %   pending edits retain, such as removed components that Redo inserts
-            %   again. entries lists the property entries of those records. A
+            %   records lists the live components and every record that history
+            %   retains, such as removed components that Redo inserts again.
+            %   entries lists the property entries of those records. A
             %   handle may appear more than once; restoring it twice is harmless.
             arguments (Input)
                 obj (1, 1) yamada.model.DocumentModel
@@ -320,8 +314,8 @@ classdef DocumentModel < handle
                 state.InputClockTracked = obj.InputClock.IsTracked;
             end
 
-            % Mutable records that history and pending edits retain outside Components.
-            [records, entries] = yamada.model.DocumentModel.retainedHandles({obj.History, obj.PendingEdits});
+            % Mutable records that history retains outside Components.
+            [records, entries] = yamada.model.DocumentModel.retainedHandles(obj.History);
             records = [reshape(obj.Components, 1, []) records];
             for record = records
                 entries = [entries reshape(record.Properties, 1, [])]; %#ok<AGROW>
@@ -588,7 +582,7 @@ classdef DocumentModel < handle
             end
             fields = ["ClassName", "FilePath", "OriginalText", "GeneratedText", "LoadDiagnostics", ...
                 "SourceFindings", "ValidationDiagnostics", ...
-                "PendingEdits", "Encoding", "LineEnding", "Metadata", ...
+                "Encoding", "LineEnding", "Metadata", ...
                 "History", "HistoryIndex", "HistoryLimit", "RootComponentId", "Components", ...
                 "CallbackEdits", "IsDirty", "SavedSource", "ParseNotice", "CurrentSource", "AppliedEdits", ...
                 "SourceTracking", "SourceInputRevision", "HasPublishedInputStamp", "ClassifiedSource", ...
@@ -1371,7 +1365,7 @@ classdef DocumentModel < handle
             values = struct();
             fields = ["FilePath", "OriginalText", "GeneratedText", "RootComponentId", ...
                 "LoadDiagnostics", "SourceFindings", "ValidationDiagnostics", ...
-                "Encoding", "LineEnding", "Metadata", "CallbackEdits", "PendingEdits"];
+                "Encoding", "LineEnding", "Metadata", "CallbackEdits"];
             for field = fields, values.(field) = obj.(field); end
             snapshot = struct("ClassName", obj.ClassName, ...
                 "Components", yamada.model.SubtreeSnapshot(obj, obj.RootComponentId), ...
@@ -1768,16 +1762,6 @@ classdef DocumentModel < handle
             end
             obj.CurrentSource = value;
             if changed, obj.noteInput(); end
-        end
-
-        function set.PendingEdits(obj, value)
-            % set.PendingEdits Track assignments that affect semantic evaluation inputs.
-            arguments (Input)
-                obj (1, 1) yamada.model.DocumentModel
-                value
-            end
-            obj.PendingEdits = value;
-            obj.noteInput();
         end
 
         function set.Encoding(obj, value)
@@ -2357,8 +2341,6 @@ classdef DocumentModel < handle
                 "Encoding", "LineEnding", "Metadata"];
             for field = fields, candidate.(field) = obj.(field); end
             candidate.CallbackEdits = obj.CallbackEdits;
-            % Pending deletion records are read-only inputs to generation.
-            candidate.PendingEdits = obj.PendingEdits;
             candidate.SourceAnalysisData = obj.SourceAnalysisData;
             candidate.CurrentSource = obj.CurrentSource;
             candidate.SourceOwners = obj.SourceOwners;
@@ -2846,7 +2828,7 @@ classdef DocumentModel < handle
                     "Encoding", "LineEnding", "Metadata"]
                 copy.(field) = obj.(field);
             end
-            copy.CallbackEdits = obj.CallbackEdits; copy.PendingEdits = obj.PendingEdits;
+            copy.CallbackEdits = obj.CallbackEdits;
             copy.SourceAnalysisData = obj.SourceAnalysisData; copy.CurrentSource = obj.CurrentSource;
             copy.SourceTracking = obj.SourceTracking; copy.ShadowReplay = true;
             copy.ParseNotice = obj.ParseNotice;
@@ -3677,9 +3659,6 @@ classdef DocumentModel < handle
                 before = obj.CurrentSource;
                 if strlength(preparedSource) > 0
                     text = preparedSource; diagnostics = yamada.model.Diagnostic.empty;
-                elseif isfield(edit, "SourceCandidateText") && strlength(edit.SourceCandidateText) > 0
-                    text = edit.SourceCandidateText;
-                    diagnostics = yamada.model.Diagnostic.empty;
                 else
                     % Generation reports to this edit; the edited source's publication replaces its findings.
                     [text, diagnostics, preparedEdits] = yamada.source.RoundTripGenerator().generate(obj);
@@ -3712,7 +3691,6 @@ classdef DocumentModel < handle
                 edit.SourceBeforeId = before.StateId;
                 edit.SourceAfterId = obj.CurrentSource.StateId;
             end
-            if isfield(edit, "SourceCandidateText"), edit = rmfield(edit, "SourceCandidateText"); end
             if obj.HistoryIndex < numel(obj.History)
                 % A replacement branch makes every previous checkpoint uncertain.
                 obj.History = obj.History(1:obj.HistoryIndex);
@@ -3962,7 +3940,7 @@ classdef DocumentModel < handle
                 result (1, 1) logical
             end
             result = false;
-            if ~isempty(obj.PendingEdits) || ~isempty(obj.CallbackEdits), return, end
+            if ~isempty(obj.CallbackEdits), return, end
             for component = obj.Components
                 if isempty(component.SourceSpans.Creation) || any(string({component.Settings.Method}) == "generated"), return, end
                 for entry = component.Properties
@@ -4509,7 +4487,6 @@ classdef DocumentModel < handle
                     "StateId", state.StateId);
             end
             obj.GeneratedText = state.Text;
-            obj.PendingEdits = {};
             obj.CallbackEdits = yamada.model.CallbackEdit.empty;
             % A changed source advanced the input token above, so reads reject validation of the old one.
             obj.Metadata.SourceSnapshotText = state.Text;
@@ -4823,38 +4800,10 @@ classdef DocumentModel < handle
                         obj.applySubtreeReparentState(edit.RootId, edit.BeforeRoot, edit.BeforeParents, ...
                             edit.BeforeComponents);
                     end
-                case "subtree-insert"
-                    parent = obj.getComponent(edit.ParentId);
-                    if forward
-                        obj.Components = edit.AfterComponents;
-                        children = edit.AfterChildren;
-                    else
-                        obj.Components = edit.BeforeComponents;
-                        children = edit.BeforeChildren;
-                    end
-                    parent.replaceChildren(children);
-                case "subtree-delete"
-                    parent = obj.getComponent(edit.ParentId);
-                    if forward
-                        obj.Components = edit.AfterComponents;
-                        obj.PendingEdits = edit.AfterPending;
-                        children = edit.AfterChildren;
-                    else
-                        obj.Components = edit.BeforeComponents;
-                        obj.PendingEdits = edit.BeforePending;
-                        children = edit.BeforeChildren;
-                    end
-                    parent.replaceChildren(children);
                 case "axes-inspector"
                     % Exact source is restored by the shared history publication.
                 case "callback"
                     if forward, obj.CallbackEdits = edit.After; else, obj.CallbackEdits = edit.Before; end
-                case "insert"
-                    if forward
-                        obj.addComponentAt(edit.Component, edit.ParentId, edit.Index);
-                    else
-                        obj.removeComponentAt(edit.Component);
-                    end
                 case "property-batch"
                     component = obj.getComponent(edit.ComponentId);
                     for index = 1:numel(edit.Changes)

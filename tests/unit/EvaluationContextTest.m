@@ -256,7 +256,7 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
         end
 
         function nestedAssignmentsInvalidateAllOwners(testCase)
-            % nestedAssignmentsInvalidateAllOwners Observe public struct and cell subscript writes.
+            % nestedAssignmentsInvalidateAllOwners Observe nested struct writes to records and entries.
             document = yamada.model.NewAppFactory.createEmpty("CacheFixture");
             root = document.getComponent(document.RootComponentId);
             entry = root.getProperty("Name");
@@ -265,9 +265,6 @@ classdef (TestTags = {'fast', 'model', 'generation'}) EvaluationContextTest < ma
             testCase.verifyFalse(context.matches(document));
             context = document.evaluationContext();
             entry.Metadata.Nested.Value = 2;
-            testCase.verifyFalse(context.matches(document));
-            context = document.evaluationContext();
-            document.PendingEdits{end + 1} = struct("Example", 3);
             testCase.verifyFalse(context.matches(document));
         end
 
