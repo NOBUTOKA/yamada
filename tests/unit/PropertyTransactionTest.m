@@ -134,6 +134,37 @@ classdef (TestTags = {'fast', 'inspector', 'model'}) PropertyTransactionTest < m
             testCase.verifyEqual(message, "This cell has an invalid MATLAB literal.");
         end
 
+        % Guarantee: a cell is read as a literal only as a whole; otherwise its text is kept or the cell is reported.
+        % Failure mode: a color code such as #0B5394 raises an indexing error, or "100 % cotton" becomes the number 100.
+        function typedCellCodecReadsWholeCells(testCase)
+            % typedCellCodecReadsWholeCells Keep text that MATLAB code would skip as a comment or continuation.
+            texts = ["#0B5394", "0B7F", "0b2", "100 % cotton", "5 ... more", "50 %"];
+            for text = texts
+                [values, row, column] = yamada.ui.inspector.TypedCellCodec.parse(["1"; text], true);
+                testCase.verifyEqual(values, {1; text}, text);
+                testCase.verifyEqual([row column], [0 0], text);
+                [~, row, column, message] = yamada.ui.inspector.TypedCellCodec.parse(["1"; text], false);
+                testCase.verifyEqual([row column], [2 1], text);
+                testCase.verifyEqual(message, "This cell has an invalid MATLAB literal.", text);
+
+                % Typed table data keeps the text where text is allowed and names the cell where it is not.
+                testCase.verifyEqual(yamada.ui.inspector.TypedCellCodec.parseTableMatrix(["A", text], "string"), ...
+                    ["A", text], text);
+                testCase.verifyEqual(yamada.ui.inspector.TypedCellCodec.parseTableMatrix(["1", text], "cell"), ...
+                    {1, char(text)}, text);
+                testCase.verifyEqual(yamada.ui.inspector.TypedCellCodec.parseTableMatrix(["1", text], "charCell"), ...
+                    {'1', char(text)}, text);
+                [~, row, column, message] = yamada.ui.inspector.TypedCellCodec.parseTableMatrix(["1", text], "numeric");
+                testCase.verifyEqual([row column], [1 2], text);
+                testCase.verifyEqual(message, "Numeric cells must contain a scalar number.", text);
+            end
+            % Text after a quoted literal is not dropped either, and quoted text may hold any of these characters.
+            [~, row, column] = yamada.ui.inspector.TypedCellCodec.parse("""A"" % B", true);
+            testCase.verifyEqual([row column], [1 1]);
+            values = yamada.ui.inspector.TypedCellCodec.parse(["""100 % cotton""", " 'a ... b' ", "[1 2]"], true);
+            testCase.verifyEqual(values, {"100 % cotton", 'a ... b', [1 2]});
+        end
+
         function typedCellCodecPacksHomogeneousValues(testCase)
             % typedCellCodecPacksHomogeneousValues Retain compact homogeneous vector forms.
 
