@@ -568,6 +568,27 @@ classdef (TestTags = {'fast', 'parser', 'catalog', 'model', 'generation'}) AxisM
             testCase.verifyEqual(yamada.source.RoundTripGenerator().generate(document), document.OriginalText);
         end
 
+        % Guarantee: An axis call whose target has spaces or a continuation, such as axis(app . Control, "equal"), takes a style edit that changes only its keywords and keeps the written target.
+        % Failure mode: Only the exact text app.Control is accepted, so a call that the parser reads is refused. The other axis tests write the target without spaces.
+        function spacedAxisTargetIsEditedInPlace(testCase)
+            % spacedAxisTargetIsEditedInPlace Change the style and vis3d of each written target.
+            for target = ["app . Control", "app. Control ", "app. ... target" + sprintf('\r\n') + "    Control"]
+                call = "axis(" + target + ",""equal"");";
+                [document, ~, control] = testCase.fixture(["app.Control = uiaxes(app.UIFigure);", call + " % aspect"]);
+                before = EditAssertions.capture(document);
+                original = document.CurrentText;
+                document.editAxesInspector(control.Id, "AxisStyle", "square", "set");
+                testCase.verifyEqual(document.CurrentText, replace(original, """equal""", """square"""), target);
+                EditAssertions.verifySource(testCase, document, before);
+                styled = EditAssertions.capture(document);
+                EditAssertions.verifyReplay(testCase, document, before, styled);
+                document.editAxesInspector(control.Id, "AxisVis3d", true, "set");
+                testCase.verifyEqual(document.CurrentText, replace(original, """equal""", """square"", ""vis3d"""), target);
+                EditAssertions.verifySource(testCase, document, styled);
+                EditAssertions.verifyReplay(testCase, document, styled, EditAssertions.capture(document));
+            end
+        end
+
         % Guarantee: Calls separated by commas on one line, such as axis equal, grid on, are read as separate calls, and an Inspector edit of one of them adds an explicit call on its own line after that line.
         % Failure mode: The line is read as one unrecognized statement, so its axes effects are dropped, or the new call is written inside the line.
         function commaSeparatedCallsAreReadAndSuperseded(testCase)
