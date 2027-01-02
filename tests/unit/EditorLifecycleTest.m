@@ -966,14 +966,12 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
         % Failure mode: a save report stays listed after an edit changed the document it described, a rename to the same name drops it, or a blocked save leaves Save disabled in a valid document.
         function appliedEditEndsOperationReports(testCase)
             % appliedEditEndsOperationReports Keep reports through a same-name rename and drop them once Undo applies.
-            [target, source] = reloadFixture();
+            target = reloadFixture();
             fileCleanup = onCleanup(@() deleteTemporaryFile(target));
-            % The parser accepts a continued class declaration that the class-name rewrite of a save refuses.
-            split = replace(source, "classdef ReloadFixture < handle", "classdef ReloadFixture < ..." + newline + "        handle");
-            testCase.assertNotEqual(split, source);
-            yamada.source.SourceWriter.write(target, split, "CRLF");
+            % A save under the name of a property is refused, because the class cannot take that name.
+            refused = fullfile(fileparts(target), "UIFigure.m");
             bytes = fileread(target);
-            app = yamada(lifecycleForTest(struct("OpenPath", target)), Visible="off");
+            app = yamada(lifecycleForTest(struct("OpenPath", target, "SavePath", refused)), Visible="off");
             cleanup = onCleanup(@() deleteIfValid(app));
             invokeEditorMenu("Open...");
             addPaletteComponent("Button");
@@ -983,9 +981,10 @@ classdef (TestTags = {'lifecycle', 'ui'}) EditorLifecycleTest < matlab.unittest.
 
             % The save is blocked before it writes, and changes neither the document nor its findings.
             before = {app.Document.CurrentText, app.Document.ValidationDiagnostics, app.Document.SourceDiagnostics};
-            invokeEditorMenu("Save");
-            reported = @() any(string({app.Document.Diagnostics.Code}) == "class-rename-unsupported");
+            invokeEditorMenu("Save As...");
+            reported = @() any(string({app.Document.Diagnostics.Code}) == "class-name-collision");
             testCase.assertTrue(reported());
+            testCase.verifyFalse(isfile(refused));
             testCase.verifyEqual(fileread(target), bytes);
             testCase.verifyTrue(app.Document.IsDirty);
             testCase.verifyEqual({app.Document.CurrentText, app.Document.ValidationDiagnostics, app.Document.SourceDiagnostics}, before);

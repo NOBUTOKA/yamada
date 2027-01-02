@@ -321,25 +321,27 @@ classdef EditorAxesInteractionTest < matlab.uitest.TestCase
             path = string(tempname()) + ".m";
             testCase.addTeardown(@() delete(path));
             [~,name] = fileparts(path);
-            % The class-name rewrite of a save refuses a continued class declaration.
-            source = strjoin(["classdef " + name + " < ...", "        handle", "properties", ...
+            source = strjoin(["classdef " + name + " < handle", "properties", ...
                 "UIFigure", "Axes", "end", "methods", "function app = " + name, ...
                 "app.UIFigure = uifigure(Visible='off');", "app.Axes = uiaxes(app.UIFigure);", ...
                 "end", "end", "end"],newline);
             yamada.source.SourceWriter.write(path,source);
-            app = yamada(yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn",@() deal(true,path))),Visible="off");
+            % A save under the name of a property is refused, because the class cannot take that name.
+            refused = fullfile(fileparts(path),"UIFigure.m");
+            app = yamada(yamada.ui.DocumentLifecycleService(struct("RequestOpenPathFcn",@() deal(true,path), ...
+                "RequestSavePathFcn",@(~) deal(true,refused),"FileExistsFcn",@(file) file == path)),Visible="off");
             cleanup = onCleanup(@() deleteIfValid(app));
             figure = findall(0,"Type","figure","Tag","yamada-editor");
             menus = findall(figure,"Type","uimenu");
             open = menus(erase(string({menus.Text}),"&") == "Open...");
-            save = menus(erase(string({menus.Text}),"&") == "Save");
+            save = menus(erase(string({menus.Text}),"&") == "Save As...");
             open.MenuSelectedFcn(open,struct());
             app.Document.HistoryLimit = 2;
             tree = findall(figure,"Type","uitree");
             node = findall(tree,"Type","uitreenode","NodeData",app.Document.getComponentByName("Axes").Id);
             tree.SelectedNodes = node;
             tree.SelectionChangedFcn(tree,struct("SelectedNodes",node));
-            blocked = @() any(string({app.Document.Diagnostics.Code}) == "class-rename-unsupported");
+            blocked = @() any(string({app.Document.Diagnostics.Code}) == "class-name-collision");
             for format = ["%.1f" "%.2f" "%.3f" "%.4f"]
                 save.MenuSelectedFcn(save,struct());
                 testCase.assertTrue(blocked());
