@@ -546,7 +546,7 @@ classdef PropertyInsertionPlanner
                         % and the restated candidate is judged again with those values requested.
                         if accepted && ~deferValidation && anchor.Visit >= preferred
                             [rewrites, restated, rewritable] = yamada.source.PropertyInsertionPlanner.dependentRewrites( ...
-                                states, sourceSettings, dependents);
+                                component, states, sourceSettings, dependents);
                             if ~rewritable
                                 accepted = false;
                                 failure = "An existing dependent setting would change without an owned literal to restate it.";
@@ -598,11 +598,13 @@ classdef PropertyInsertionPlanner
             reaches = yamada.model.PropertyApplicationPolicy.prerequisiteClosure(definitions);
         end
 
-        function [edits, restated, rewritable] = dependentRewrites(states, sourceSettings, dependents)
+        function [edits, restated, rewritable] = dependentRewrites(component, states, sourceSettings, dependents)
             % dependentRewrites Replace diverged dependent literals with their candidate final values.
             %   states are the candidate owner's resolved states, from a reparsed candidate or an
             %   owner-local projection, so both paths restate dependents by this one rule.
+            %   A dependent that component already replaces in this edit keeps that one replacement.
             arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
                 states yamada.model.PropertyState
                 sourceSettings yamada.model.PropertySetting
                 dependents (1, :) string
@@ -625,9 +627,11 @@ classdef PropertyInsertionPlanner
                 setting = settings(end);
                 state = states(statePaths == path);
                 if ~isscalar(state) || ~state.IsKnown, continue, end
-                if setting.ValueKind == "literal" && ...
-                        yamada.model.PropertyStateResolver.matchesRequested(state, setting.LiteralValue)
-                    continue
+                if setting.ValueKind == "literal"
+                    [value, replaced] = yamada.source.PropertyInsertionPlanner.currentLiteral(component, setting);
+                    if yamada.model.PropertyStateResolver.matchesRequested(state, value), continue, end
+                    % The replacement is part of the request, so a different final value rejects this slot.
+                    if replaced, rewritable = false; return, end
                 end
                 span = setting.ValueSpan;
                 if setting.ValueKind ~= "literal" || ~setting.IsEditable || ~setting.IsCertain || ...
@@ -639,6 +643,26 @@ classdef PropertyInsertionPlanner
                 edits(end + 1) = struct("Start", span.StartOffset, "End", span.EndOffset, ...
                     "Text", omal.LiteralEncoder.encode(value)); %#ok<AGROW>
                 restated(end + 1) = struct("Path", path, "Value", {value}, "SettingId", setting.Id); %#ok<AGROW>
+            end
+        end
+
+        function [value, replaced] = currentLiteral(component, setting)
+            % currentLiteral Read a source setting's literal, or the value that component replaces it with.
+            arguments (Input)
+                component (1, 1) yamada.model.ComponentRecord
+                setting (1, 1) yamada.model.PropertySetting
+            end
+            arguments (Output)
+                value
+                replaced (1, 1) logical
+            end
+            value = setting.LiteralValue;
+            replaced = false;
+            entry = component.getProperty(setting.Path);
+            if ~isempty(entry) && entry.ValueKind == "literal" && isfield(entry.Metadata, "SourceSettingId") && ...
+                    string(entry.Metadata.SourceSettingId) == string(setting.Id)
+                value = entry.LiteralValue;
+                replaced = ~isequaln(value, setting.LiteralValue);
             end
         end
 
@@ -669,12 +693,7 @@ classdef PropertyInsertionPlanner
             for setting = component.Settings
                 if ~any(modes == setting.Path) || setting.Method == "generated" || ...
                         ~setting.IsCertain || setting.ValueKind ~= "literal", continue, end
-                value = setting.LiteralValue;
-                entry = component.getProperty(setting.Path);
-                if ~isempty(entry) && entry.ValueKind == "literal" && isfield(entry.Metadata, "SourceSettingId") && ...
-                        string(entry.Metadata.SourceSettingId) == string(setting.Id)
-                    value = entry.LiteralValue;
-                end
+                value = yamada.source.PropertyInsertionPlanner.currentLiteral(component, setting);
                 if ((ischar(value) && isrow(value)) || (isstring(value) && isscalar(value))) && string(value) == "manual"
                     settings(end + 1) = setting; %#ok<AGROW>
                 end

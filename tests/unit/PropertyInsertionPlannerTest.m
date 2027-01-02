@@ -265,6 +265,27 @@ classdef (TestTags = {'fast', 'parser', 'model', 'generation'}) PropertyInsertio
             testCase.verifySubstring(document.CurrentText, "app.Control.Value = 60;");
         end
 
+        % Guarantee: new Limits after a constructor Value store the clamped value once, with both changes in one undo step.
+        % Failure mode: the request and the placement both replace the same constructor literal, so the edit fails with overlapping edits. narrowedLimitsClampALaterStoredValue places no new setting.
+        function narrowedLimitsClampAConstructorValue(testCase)
+            % narrowedLimitsClampAConstructorValue Insert Limits after an assignment that blocks a constructor argument.
+            for factory = ["uislider" "uispinner" "uiknob"]
+                [document, component] = testCase.fixture(["app.Control = " + factory + "(app.UIFigure,""Value"",50);", ...
+                    "app.Control.Visible = 'on';"]);
+                before = document.CurrentText;
+                document.commitPropertyChanges(component.Id, struct("Path", "Limits", "Value", [0 10]));
+                after = document.CurrentText;
+                testCase.verifySubstring(after, factory + "(app.UIFigure,""Value"",10);");
+                testCase.verifySubstring(after, "app.Control.Visible = 'on';");
+                testCase.verifySubstring(after, "app.Control.Limits = [0 10];");
+                testCase.verifyEqual(document.HistoryIndex, 1);
+                document.undo();
+                testCase.verifyEqual(document.CurrentText, before);
+                document.redo();
+                testCase.verifyEqual(document.CurrentText, after);
+            end
+        end
+
         % Guarantee: a dependent is left unrestated only when its manual Mode or a later assignment keeps it, is restated whenever its Mode or copy source can still change it, and a kept dependent is decided without any candidate trial.
         % Failure mode: a planner skips the restatement of a dependent whose stored Mode or literal the edit changes, restates one it keeps, or falls back to whole-document candidate trials for a dependent the catalog already decides, making the edit slow.
         function restatementsFollowModesAndAutomaticCopies(testCase)
