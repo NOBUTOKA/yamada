@@ -256,8 +256,9 @@ function dropCandidate(gesture, point) {
   if (target.grid && target.grid.geometryAvailable) {
     var cell = gridCellAt(target.grid, point);
     if (!cell) { result.enabled = false; result.reason = "Drop inside a grid cell."; return result; }
-    var span = {rowStart: cell.row, rowEnd: Math.min(target.grid.rowTracks.length, cell.row + Number(source.rowSpan) - 1),
-      columnStart: cell.column, columnEnd: Math.min(target.grid.columnTracks.length, cell.column + Number(source.columnSpan) - 1)};
+    var rowCount = componentArray(target.grid.rowTracks).length, columnCount = componentArray(target.grid.columnTracks).length;
+    var span = {rowStart: cell.row, rowEnd: Math.min(rowCount, cell.row + Number(source.rowSpan) - 1),
+      columnStart: cell.column, columnEnd: Math.min(columnCount, cell.column + Number(source.columnSpan) - 1)};
     result.targetCell = [cell.row, cell.column];
     var bounds = gridSpanBounds(target.grid, span);
     if (!bounds) { result.enabled = false; result.reason = "The span exceeds the destination grid."; return result; }
@@ -353,7 +354,10 @@ function renderTabControls(components) {
   var controls = document.getElementById("tab-controls");
   controls.innerHTML = "";
   components.forEach(function(item) {
-    if (!item.tabGroup || !item.tabTitles || item.tabTitles.length === 0) return;
+    if (!item.tabGroup) return;
+    // A single title arrives as a string, which is empty for an untitled tab.
+    var titles = typeof item.tabTitles === "string" ? [item.tabTitles] : componentArray(item.tabTitles);
+    if (titles.length === 0) return;
     var selector = document.createElement("select");
     selector.className = "tab-selector";
     var controlWidth = Math.min(110, item.width);
@@ -361,7 +365,7 @@ function renderTabControls(components) {
     selector.style.top = (currentData.height - item.y - item.height + 3) + "px";
     selector.style.width = controlWidth + "px";
     selector.dataset.componentId = item.id;
-    item.tabTitles.forEach(function(title, index) {
+    titles.forEach(function(title, index) {
       var option = document.createElement("option");
       option.value = String(index + 1);
       option.textContent = String(title);
@@ -1168,6 +1172,7 @@ function addRootHandles(parent) {
 }
 
 function componentArray(value) {
+  // MATLAB sends a one-element array as the element itself.
   if (!value) return [];
   if (Array.isArray(value)) return value;
   return [value];

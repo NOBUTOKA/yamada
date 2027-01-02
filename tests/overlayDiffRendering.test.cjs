@@ -95,3 +95,11 @@ listeners.DataChanged({});
 assert.equal(renders, 1, 'native layout or catalog invalidation must restore rendering');
 context.render = render;
 console.log('Geometry reuse skips region rendering while preserving current event revisions.');
+
+// Guarantee: a tab group offers one option for each tab, including a single tab, whose title MATLAB sends as a string.
+// Failure mode: the string is iterated as an array, and the exception stops the rest of the overlay from rendering.
+for (const [titles, expected] of [[['One', 'Two'], ['One', 'Two']], [['One'], ['One']], ['One', ['One']], ['', ['']], [[], null]]) {
+  context.renderTabControls([{id: 'group', tabGroup: true, tabTitles: titles, tabSelected: 1, x: 0, y: 0, width: 100, height: 100}]);
+  const selector = layers['tab-controls'].children[0];
+  assert.deepEqual(selector ? selector.children.map(option => option.textContent) : null, expected);
+}
